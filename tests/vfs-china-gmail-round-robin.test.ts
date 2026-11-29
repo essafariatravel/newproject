@@ -1,100 +1,446 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 const script = readFileSync("scripts/integrations/vfs-china-gmail-apps-script.js", "utf8");
 const origin = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app";
+const route = "/api/integrations/vfs-china/mail";
+const syntheticKey = "SYNTHETIC_TEST_KEY_".repeat(4);
+const hour = 3600_000;
+const baseTime = Date.parse("2026-11-28T10:00:00.000Z");
+const headerFixture = [
+  "Received: from example.invalid by mx.google.com with ESMTPS;",
+  "Authentication-Results: mx.google.com;",
+  "  dkim=pass header.d=visaforchina.org;",
+  "  dmarc=pass (p=reject) header.from=visaforchina.org",
+].join("\r\n");
+const pdfFixture = Uint8Array.from(Buffer.from("%PDF-1.4\nSynthetic unit fixture.\n" + " ".repeat(100)));
 
-function harness(destination = origin) {
+type Fixture = { id: string; at: number };
+type Request = {
+  gmailMessageId: string; from: string; recipients: string[]; gmailDmarcVerified: boolean; pdfFilename: string;
+};
+type Stats = {
+  processed: number; completed: number; offline: number; review: number;
+  matchedDryRun: number; error: number; cleanupError: number;
+};
+
+function message(id: string, at = baseTime - 60_000) {
+  return { id: "testMessage_" + id, at };
+}
+
+function harness(options: {
+  destination?: string;
+  threads?: Fixture[][];
+  reply?: (request: Request) => string;
+  sender?: string;
+  recipients?: string;
+  subject?: string;
+  raw?: string;
+  body?: string;
+  bytes?: Uint8Array;
+  pdfNames?: string[];
+  certificateText?: string;
+  driveError?: "create" | "read" | "remove";
+  metadataDelay?: number;
+  conversionDelay?: number;
+  locked?: boolean;
+  failOutcomeSaveOnce?: boolean;
+} = {}) {
   const properties = new Map<string, string>([
-    ["VISA_OS_URL", destination],
-    ["VFS_CHINA_MAIL_HMAC_SECRET", "SYNTHETIC_TEST_SECRET_".repeat(4)],
+    ["VISA_OS_URL", options.destination ?? origin],
+    ["VFS_CHINA_MAIL_HMAC_SECRET", syntheticKey],
   ]);
+  const stats: Stats[] = [];
   const logs: string[] = [];
-  let now = Date.parse("2026-11-23T10:00:00.000Z");
+  const sent: Request[] = [];
+  const searches: number[] = [];
+  let now = baseTime;
   let conversions = 0;
-  let requests = 0;
-  let searchedThreads = 0;
-  const makeMessage = (id: string) => ({
-    getId: () => id,
-    getFrom: () => "VFS <service@visaforchina.org>",
-    getTo: () => "visa@essafariavoyages.com",
-    getSubject: () => "Online review completed / 线上审核完成",
-    getRawContent: () =>
-      "Authentication-Results: mx.google.com; dmarc=pass header.from=visaforchina.org\r\n\r\nbody",
-    getPlainBody: () => "Your Application ALG123456789000 has completed the online review",
+  let attachmentReads = 0;
+  let removals = 0;
+  let releases = 0;
+  let failOutcomeSave = options.failOutcomeSaveOnce;
+  const settings = {
+    getProperty: (key: string) => properties.get(key) ?? null,
+    getProperties: () => Object.fromEntries(properties),
+    setProperty: (key: string, value: string) => {
+      if (key.startsWith("vfs:") && failOutcomeSave) {
+        failOutcomeSave = false;
+        throw new Error("SENSITIVE_PROVIDER_ERROR");
+      }
+      properties.set(key, value);
+    },
+    deleteProperty: (key: string) => properties.delete(key),
+  };
+  let threads = options.threads ?? [[message("a")]];
+  const makeMessage = (fixture: Fixture) => ({
+    getDate: () => {
+      now += options.metadataDelay ?? 0;
+      return new Date(fixture.at);
+    },
+    getId: () => fixture.id,
+    getFrom: () => options.sender ?? "VFS <service@visaforchina.org>",
+    getTo: () => options.recipients ?? "visa@essafariavoyages.com",
+    getSubject: () => options.subject ?? "Online review completed / 线上审核完成",
+    getRawContent: () => options.raw ?? headerFixture + "\r\n\r\nSynthetic body",
+    getPlainBody: () => options.body ?? "Your Application ALG123456789000 has completed the online review",
     getAttachments: () => {
-      conversions++;
-      return [{
+      attachmentReads++;
+      return (options.pdfNames ?? ["ALG123456789000.pdf"]).map((name) => ({
         getContentType: () => "application/pdf",
-        getName: () => "ALG123456789000.pdf",
-        getSize: () => 300,
-        getBytes: () => [37, 80, 68, 70],
-      }];
+        getName: () => name,
+        getSize: () => (options.bytes ?? pdfFixture).length,
+        getBytes: () => Array.from(options.bytes ?? pdfFixture),
+      }));
     },
   });
-  // Three certificates in one conversation; another in a second conversation.
-  const messages = ["A", "B", "C", "D"].map((id) => makeMessage("testMessage_" + id));
-  const threads = [
-    { getMessages: () => messages.slice(0, 3) },
-    { getMessages: () => messages.slice(3) },
-  ];
   const context = createContext({
-    GmailApp: { search: (_query: string, start: number, limit: number) => {
-      expect(start).toBe(0);
-      expect(limit).toBe(25);
-      searchedThreads++;
-      return threads;
-    } },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => undefined }) },
-    PropertiesService: { getScriptProperties: () => ({
-      getProperty: (key: string) => properties.get(key),
-      setProperty: (key: string, value: string) => properties.set(key, value),
+    GmailApp: {
+      search: (query: string, start: number, limit: number) => {
+        expect(limit).toBeGreaterThan(0);
+        expect(limit).toBeLessThanOrEqual(25);
+        searches.push(start);
+        const after = Number(query.match(/\bafter:(\d+)/)?.[1] ?? 0) * 1000;
+        const before = Number(query.match(/\bbefore:(\d+)/)?.[1] ?? Number.MAX_SAFE_INTEGER) * 1000;
+        // Gmail returns a conversation if a message matches, and getMessages()
+        // returns the whole conversation, including messages outside the window.
+        return threads
+          .filter((thread) => thread.length === 0 || thread.some((m) => after <= m.at && m.at < before))
+          .slice(start, start + limit)
+          .map((thread) => ({ getMessages: () => thread.map(makeMessage) }));
+      },
+    },
+    LockService: { getScriptLock: () => ({
+      tryLock: () => !options.locked, releaseLock: () => { releases++; },
     }) },
-    Date: class extends Date { static now() { return now; } },
-    console: { log: (value: string) => logs.push(value) },
-    Utilities: { base64Encode: () => "AAAA" },
+    PropertiesService: { getScriptProperties: () => settings },
+    Date: class extends Date { static override now() { return now; } },
+    console: { log: (value: string) => {
+      logs.push(value);
+      if (value.startsWith("VFS China sweep summary ")) {
+        stats.push(JSON.parse(value.slice("VFS China sweep summary ".length)) as Stats);
+      }
+    } },
+    Drive: { Files: {
+      create: () => {
+        conversions++;
+        if (options.driveError === "create") throw new Error("SENSITIVE_PROVIDER_ERROR");
+        now += options.conversionDelay ?? 0;
+        return { id: "temporary-test-doc" };
+      },
+      remove: (id: string) => {
+        expect(id).toBe("temporary-test-doc");
+        removals++;
+        if (options.driveError === "remove") throw new Error("SENSITIVE_PROVIDER_ERROR");
+      },
+    } },
+    DocumentApp: { openById: () => {
+      if (options.driveError === "read") throw new Error("SENSITIVE_PROVIDER_ERROR");
+      return { getBody: () => ({
+        getText: () => options.certificateText ?? "SYNTHETIC CERTIFICATE TEXT FOR THE OFFLINE VM FIXTURE",
+      }) };
+    } },
+    Utilities: {
+      base64Encode: (value: number[]) => Buffer.from(value).toString("base64"),
+      newBlob: (text: string) => ({ getBytes: () => Array.from(Buffer.from(text)) }),
+      computeHmacSha256Signature: (content: string, secret: string) =>
+        Array.from(createHmac("sha256", secret).update(content).digest()),
+      sleep: (ms: number) => { now += ms; },
+    },
+    UrlFetchApp: { fetch: (url: string, req: {
+      method: string; payload: string; headers: Record<string, string>; followRedirects: boolean;
+    }) => {
+      expect(url).toBe(origin + route);
+      expect(req.followRedirects).toBe(false);
+      expect(req.method).toBe("post");
+      expect(req.headers).not.toHaveProperty("x-vercel-protection-bypass");
+      const signed = req.headers["x-vfs-timestamp"] + "\nPOST\n" + route + "\n" +
+        Buffer.from(req.payload).toString("base64");
+      expect(req.headers["x-vfs-signature"]).toBe(createHmac("sha256", syntheticKey).update(signed).digest("hex"));
+      const input = JSON.parse(req.payload) as Request;
+      sent.push(input);
+      const outcome = options.reply?.(input) ?? "IGNORED_OFFLINE";
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ outcome }) };
+    } },
   });
   runInContext(script, context);
-  context.extractCertificateText_ = () => "TEST CERTIFICATE TEXT WITH MORE THAN THIRTY FIVE CHARACTERS";
-  context.hmacPost_ = () => { requests++; return { outcome: "IGNORED_OFFLINE" }; };
   return {
-    properties, messages, logs,
+    properties, sent, searches, logs, stats,
     execute: () => runInContext("runVfsChinaSweep()", context),
-    advanceHours: (hours: number) => { now += hours * 3600_000; },
-    metrics: () => ({ conversions, requests, searchedThreads }),
+    preflight: () => runInContext("runVfsChinaPreflight()", context),
+    checkFields: () => runInContext("runVfsChinaFieldsCheck()", context),
+    advance: (ms: number) => { now += ms; },
+    addNewestThread: (id: string) => { threads = [[message(id, now - 1000)], ...threads]; },
+    setThreads: (newThreads: Fixture[][]) => { threads = newThreads; },
+    metrics: () => ({ conversions, attachmentReads, removals, releases }),
   };
 }
 
-describe("VFS China Gmail runner — Preview round-robin safety", () => {
-  it("visits all conversations before retrying the first offline certificate", () => {
-    const run = harness();
-    for (const message of run.messages) {
-      run.advanceHours(7); // All previous offline messages are eligible again.
+describe("VFS China Gmail runner — Preview safety and progress", () => {
+  it.each([1, 10, 25, 26])("reaches every conversation in a %s-thread mailbox", (count) => {
+    const fixtures = Array.from({ length: count }, (_, thread) => [message(String(thread))]);
+    const run = harness({ threads: fixtures });
+    for (let i = 0; i < count * 2; i++) {
+      const before = run.metrics().conversions;
       run.execute();
-      expect(run.properties.get("VFS_CHINA_LAST_SCANNED_MESSAGE_ID")).toBe(message.getId());
-      expect(run.logs.at(-1)).toContain('"processed":1');
-      expect(run.logs.at(-1)).toContain('"offline":1');
+      expect(run.metrics().conversions - before).toBeLessThanOrEqual(1);
+      run.advance(hour);
     }
-    expect(run.metrics()).toEqual({ conversions: 4, requests: 4, searchedThreads: 4 });
-    run.execute();
-    expect(run.properties.get("VFS_CHINA_LAST_SCANNED_MESSAGE_ID")).toBe("testMessage_A");
+    expect(new Set(run.sent.map((req) => req.gmailMessageId)))
+      .toEqual(new Set(fixtures.flat().map((fixture) => fixture.id)));
   });
 
-  it("never processes more than one candidate in one sweep", () => {
-    const run = harness();
-    run.execute();
-    expect(run.metrics().conversions).toBe(1);
-    expect(run.metrics().requests).toBe(1);
-    run.execute(); // First certificate is in cooldown; next is selected.
-    expect(run.properties.get("VFS_CHINA_LAST_SCANNED_MESSAGE_ID")).toBe("testMessage_B");
-    expect(run.metrics().conversions).toBe(2);
-    expect(run.metrics().requests).toBe(2);
+  it.each([1, 10])("makes progress on all 150 messages across %s conversations", (count) => {
+    const fixtures = Array.from({ length: count }, (_, thread) =>
+      Array.from({ length: 150 / count }, (_, index) => message(thread + "_" + index)));
+    const run = harness({ threads: fixtures });
+    for (let i = 0; i < 150; i++) {
+      const conversions = run.metrics().conversions;
+      run.execute();
+      expect(run.metrics().conversions).toBe(conversions + 1);
+      expect(run.stats.at(-1)).toMatchObject({ processed: 1, offline: 1 });
+      run.advance(hour);
+    }
+    expect(new Set(run.sent.map((req) => req.gmailMessageId)))
+      .toEqual(new Set(fixtures.flat().map((fixture) => fixture.id)));
   });
 
-  it("refuses a non-Preview target before reading Gmail or sending data", () => {
-    const run = harness("https://visa.essafariavoyages.com");
+  it("crosses the first Gmail page despite arrivals and a disappearing conversation", () => {
+    const recent = Array.from({ length: 25 }, (_, index) => [message("recent_" + index)]);
+    const oldest = message("oldest", baseTime - 10 * hour);
+    const run = harness({ threads: [...recent, [oldest]] });
+    run.execute();
+    run.setThreads([...recent.slice(1), [oldest]]);
+    for (let i = 0; i < 4; i++) {
+      run.advance(hour);
+      // At least a whole page of new mail appears between runs.
+      for (let j = 0; j < 25; j++) run.addNewestThread("new_" + i + "_" + j);
+      run.execute();
+    }
+    expect(run.searches.some((offset) => offset > 0)).toBe(true);
+    expect(run.sent.map((req) => req.gmailMessageId)).toContain(oldest.id);
+  });
+
+  it("never opens Gmail or issues HTTP with an unapproved URL", () => {
+    const run = harness({ destination: "https://visa.essafariavoyages.com" });
     expect(run.execute).toThrow(/Preview-only policy/);
-    expect(run.metrics()).toEqual({ conversions: 0, requests: 0, searchedThreads: 0 });
+    expect(run.searches).toHaveLength(0);
+    expect(run.sent).toHaveLength(0);
+    expect(run.metrics()).toMatchObject({ attachmentReads: 0, conversions: 0, releases: 1 });
+  });
+
+  it("reports configuration as booleans and leaves mailbox, Drive and endpoint untouched in preflight", () => {
+    const run = harness({ destination: "https://wrong.example.invalid" });
+    run.preflight();
+    expect(run.logs.at(-1)).toContain('"previewOriginApproved":false');
+    expect(run.logs.at(-1)).toContain('"mailHmacConfigured":true');
+    expect(run.logs.at(-1)).not.toMatch(/wrong\.example\.invalid|SYNTHETIC_TEST_KEY_/);
+    expect(run.sent).toHaveLength(0);
+    expect(run.metrics()).toMatchObject({ attachmentReads: 0, conversions: 0 });
+  });
+
+  it("uses the lock before reading Gmail or persisting progress", () => {
+    const run = harness({ locked: true });
+    run.execute();
+    expect(run.searches).toHaveLength(0);
+    expect(run.properties.size).toBe(2);
+    expect(run.metrics().releases).toBe(0);
+  });
+
+  it("handles an empty conversation and accepts exact addresses with a quoted display name", () => {
+    const run = harness({ threads: [[], [message("a")]], recipients: '"Operations, Visa" <visa@essafariavoyages.com>' });
+    run.execute();
+    expect(run.sent).toHaveLength(1);
+    expect(run.sent[0]).toMatchObject({
+      from: "service@visaforchina.org", recipients: ["visa@essafariavoyages.com"], gmailDmarcVerified: true,
+    });
+  });
+
+  it.each([
+    { sender: "service@visaforchina.org.example.invalid" },
+    { recipients: "different-visa@essafariavoyages.com" },
+    { subject: "Online review completed - unrelated" },
+    { body: "The e-mail does not contain the official certificate wording." },
+  ])("rejects ineligible envelope or body metadata before opening the PDF (%j)", (options) => {
+    const run = harness(options);
+    run.execute();
+    expect(run.metrics().attachmentReads).toBe(0);
+    expect(run.sent).toHaveLength(0);
+  });
+
+  it.each([
+    ["body-only", "From: test@example.invalid\r\n\r\n" + headerFixture],
+    ["wrong domain", headerFixture.replace("header.from=visaforchina.org", "header.from=example.invalid") + "\r\n\r\n"],
+    ["ambiguous results", headerFixture + "\r\nAuthentication-Results: mx.google.com; dmarc=fail\r\n\r\n"],
+    ["not Google's receiver result", "Received: by example.invalid;\r\n" + headerFixture.split("\r\n").slice(1).join("\r\n") + "\r\n\r\n"],
+    ["different method only", headerFixture.replace("dmarc=pass", "arc=pass") + "\r\n\r\n"],
+  ])("requires an unambiguous receiver DMARC result (%s)", (_name, raw) => {
+    const run = harness({ raw });
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, review: 1 });
+    expect(run.metrics().attachmentReads).toBe(0);
+    expect(run.sent).toHaveLength(0);
+  });
+
+  it("counts dry-run matches separately and retries them on a daily cooldown", () => {
+    const run = harness({ reply: () => "MATCHED_DRY_RUN" });
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ matchedDryRun: 1, completed: 0, review: 0, error: 0 });
+    run.advance(6 * hour);
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ processed: 0, matchedDryRun: 0 });
+    run.advance(18 * hour);
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ matchedDryRun: 1, completed: 0 });
+    expect(run.sent).toHaveLength(2);
+  });
+
+  it.each([
+    ["IGNORED_OFFLINE", 6 * hour],
+    ["REVIEW_REQUIRED", hour / 2],
+  ])("lets an earlier %s outcome retry after its cooldown", (outcome, cooldown) => {
+    const run = harness({ reply: () => outcome });
+    run.execute();
+    run.advance(cooldown - 1);
+    run.execute();
+    expect(run.stats.at(-1)?.processed).toBe(0);
+    run.advance(1);
+    run.execute();
+    expect(run.sent).toHaveLength(2);
+  });
+
+  it("honors the installed runner's done state and drops its records after retention", () => {
+    const run = harness();
+    run.properties.set("vfs:" + message("a").id, "done");
+    run.properties.set("UNRELATED_SETTING", "leave in place");
+    run.execute();
+    expect(run.sent).toHaveLength(0);
+    run.advance(31 * 24 * hour);
+    run.execute();
+    expect(run.properties.has("vfs:" + message("a").id)).toBe(false);
+    expect(run.properties.get("UNRELATED_SETTING")).toBe("leave in place");
+    expect(run.sent).toHaveLength(0);
+  });
+
+  it("expires attempted records and never processes an aged message in a still-matching conversation", () => {
+    const old = message("old", baseTime - 30 * 24 * hour + 1000);
+    const newMessage = message("new", baseTime);
+    const run = harness({ threads: [[old]] });
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([old.id]);
+    run.setThreads([[old, newMessage]]);
+    run.advance(2 * hour);
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([old.id, newMessage.id]);
+    expect(run.properties.has("vfs:" + old.id)).toBe(false);
+  });
+
+  it("resumes scanning inside a long conversation after the metadata budget runs out", () => {
+    const done = message("already-done");
+    const waiting = message("waiting");
+    const run = harness({ threads: [[done, waiting]], metadataDelay: 47_000 });
+    run.properties.set("vfs:" + done.id, "done");
+    run.execute();
+    expect(run.sent).toHaveLength(0);
+    run.advance(hour);
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([waiting.id]);
+  });
+
+  it("restarts the conversation when the message at the saved position disappears", () => {
+    const done = message("already-done");
+    const waiting = message("waiting");
+    const run = harness({ threads: [[done, waiting]], metadataDelay: 47_000 });
+    run.properties.set("vfs:" + done.id, "done");
+    run.execute();
+    run.setThreads([[waiting]]);
+    run.advance(hour);
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([waiting.id]);
+  });
+
+  it("does not post after going over the execution budget during conversion", () => {
+    const run = harness({ conversionDelay: 61_000 });
+    run.execute();
+    expect(run.sent).toHaveLength(0);
+    expect(run.metrics()).toMatchObject({ conversions: 1, removals: 1 });
+    expect(run.stats.at(-1)?.error).toBe(1);
+  });
+
+  it("retries a response lost after posting without crossing the one-PDF limit", () => {
+    let calls = 0;
+    const run = harness({ reply: () => {
+      if (++calls === 1) throw new Error("SENSITIVE_PROVIDER_ERROR");
+      return "ALREADY_PROCESSED";
+    } });
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, error: 1 });
+    run.advance(hour);
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([message("a").id, message("a").id]);
+    expect(run.stats.at(-1)).toMatchObject({ completed: 1 });
+    expect(run.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
+  it("retries the same page when interrupted after the server response and before the outcome is saved", () => {
+    const first = message("first", baseTime - hour);
+    const otherThreads = Array.from({ length: 25 }, (_, index) => [message("other" + index)]);
+    const run = harness({ threads: [[first], ...otherThreads], failOutcomeSaveOnce: true });
+    expect(run.execute).toThrow("VFS China sweep could not complete");
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, error: 1 });
+    run.advance(hour);
+    run.execute();
+    expect(run.sent.map((req) => req.gmailMessageId)).toEqual([first.id, first.id]);
+    expect(run.searches).toEqual([0, 0]);
+    expect(run.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
+  it.each(["create", "read", "remove"] as const)("keeps Drive %s failures out of the API and logs only counts", (driveError) => {
+    const run = harness({ driveError });
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, error: 1, cleanupError: driveError === "remove" ? 1 : 0 });
+    expect(run.metrics().removals).toBe(driveError === "create" ? 0 : 1);
+    expect(run.sent).toHaveLength(0);
+    expect(run.logs.join()).not.toMatch(/SENSITIVE_PROVIDER_ERROR|temporary-test-doc|testMessage_|SYNTHETIC_TEST_KEY_/);
+  });
+
+  it("rejects a mislabeled blob before sending it to Google Drive", () => {
+    const run = harness({ bytes: new Uint8Array(200) });
+    run.execute();
+    expect(run.metrics().conversions).toBe(0);
+    expect(run.sent).toHaveLength(0);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, review: 1 });
+  });
+
+  it("rejects two PDF attachments even when only one has the certificate filename", () => {
+    const run = harness({ pdfNames: ["ALG123456789000.pdf", "unrelated.pdf"] });
+    run.execute();
+    expect(run.metrics().conversions).toBe(0);
+    expect(run.sent).toHaveLength(0);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, review: 1 });
+  });
+
+  it("keeps the normalized reference when the filename has an ordinary duplicate suffix", () => {
+    const run = harness({ pdfNames: ["ALG123456789000 (1).pdf"] });
+    run.execute();
+    expect(run.sent).toHaveLength(1);
+    expect(run.sent[0]?.pdfFilename).toBe("ALG123456789000 (1).pdf");
+  });
+
+  it("recognizes bilingual certificate fields without printing values", () => {
+    const run = harness({
+      certificateText: [
+        "凭证号码 Certificate No.: ALG123456789000",
+        "申请表编号 Application Form No.: 100001000001",
+        "护照号码 Passport No.: TEST12345",
+      ].join("\n"),
+    });
+    run.checkFields();
+    expect(run.logs.at(-1)).toContain('{"certificateNo":true,"applicationFormNo":true,"passportNo":true}');
+    expect(run.logs.at(-1)).not.toMatch(/ALG123456789000|100001000001|TEST12345/);
+    expect(run.sent).toHaveLength(0);
+    expect(run.metrics()).toMatchObject({ conversions: 1, removals: 1 });
   });
 });
