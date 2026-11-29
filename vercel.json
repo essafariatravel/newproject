@@ -12,8 +12,7 @@
       "codex/essafaria-product-excellence": false,
       "release/essafaria-rc-2026-09": false,
       "security/pre-codex-gate-2026-10-03": false,
-      "release/essafaria-auth-security-20261112": false,
-      "fix/vfs-china-mail-round-robin-20261123": false
+      "release/essafaria-auth-security-20261112": false
     }
   }
 }
