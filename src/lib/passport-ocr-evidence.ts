@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { qualifiedTable } from "@/lib/database-schema";
 import {
@@ -12,8 +12,41 @@ import { assertAgencyOperational } from "@/lib/agency-identity";
 import { recordAudit } from "@/lib/audit";
 import { extractVerifiedPassportMrz } from "@/lib/passport-mrz";
 import { vfsChinaStaffBindingEnabled } from "@/lib/vfs-china-bindings";
+import { VFS_CHINA_PASSPORT_STATUSES, VFS_CHINA_PASSPORT_TYPES } from "@/lib/vfs-china-certificate";
 
 export type PassportOcrRecordOutcome = "RECORDED" | "UNCHANGED" | "REVIEW_REQUIRED";
+
+type PassportReader = Pick<typeof db, "select">;
+
+function latestPassportQuery(reader: PassportReader, applicationId: string | typeof applications.id) {
+  return reader.select({
+    id: documents.id,
+    status: documents.status,
+    applicantId: documents.applicantId,
+  }).from(documents)
+    .where(and(
+      eq(documents.applicationId, applicationId),
+      exists(reader.select({ id: documentTypes.id }).from(documentTypes).where(and(
+        eq(documentTypes.id, documents.documentTypeId),
+        inArray(documentTypes.code, VFS_CHINA_PASSPORT_TYPES),
+      ))),
+      ne(documents.status, "REJECTED"),
+    ))
+    .orderBy(desc(documents.createdAt), desc(documents.id)).limit(1);
+}
+
+/** Use in a query joining applications, applicants and passportMrzEvidence. */
+export function currentPassportMrzEvidence(reader: PassportReader, lockPassport = false) {
+  const passportQuery = latestPassportQuery(reader, applications.id);
+  // Staff review can change the passport status without locking the application.
+  const latestPassport = (lockPassport ? passportQuery.for("share") : passportQuery).as("vfs_latest_passport");
+  const passportOcrVerified = sql<boolean>`coalesce(${and(
+    eq(latestPassport.id, passportMrzEvidence.documentId),
+    inArray(latestPassport.status, VFS_CHINA_PASSPORT_STATUSES),
+    or(isNull(latestPassport.applicantId), eq(latestPassport.applicantId, applicants.id)),
+  )}, false)`;
+  return { latestPassport, passportOcrVerified };
+}
 
 /**
  * Persist an OCR-derived passport number only after ALL TD3 MRZ check digits
@@ -67,8 +100,9 @@ export async function recordVerifiedPassportFromOcr(input: {
       .limit(1);
 
     if (!doc) throw new AppError("NOT_FOUND", "Passport document not found.");
-    if (doc.countryIso2 !== "CN" || doc.terminal || !["PASSPORT", "COD-PASS"].includes(doc.docType) ||
-        !["UPLOADED", "ACCEPTED", "UNDER_REVIEW"].includes(doc.docStatus)) {
+    if (doc.countryIso2 !== "CN" || doc.terminal ||
+        !VFS_CHINA_PASSPORT_TYPES.some((type) => type === doc.docType) ||
+        !VFS_CHINA_PASSPORT_STATUSES.some((status) => status === doc.docStatus)) {
       throw new AppError("INVALID_DOCUMENT", "Only an open China dossier's passport document can be read.");
     }
     if (input.actor.agencyId) {
@@ -83,13 +117,7 @@ export async function recordVerifiedPassportFromOcr(input: {
 
     // A replacement passport may have been submitted while OCR was running.
     // Never persist an older document as the current verified identity.
-    const [latestPassport] = await tx.select({ id: documents.id }).from(documents)
-      .innerJoin(documentTypes, eq(documents.documentTypeId, documentTypes.id))
-      .where(and(
-        eq(documents.applicationId, doc.applicationId),
-        inArray(documentTypes.code, ["PASSPORT", "COD-PASS"]),
-        ne(documents.status, "REJECTED"),
-      )).orderBy(desc(documents.createdAt), desc(documents.id)).limit(1);
+    const [latestPassport] = await latestPassportQuery(tx, doc.applicationId);
     if (!latestPassport || latestPassport.id !== doc.id) return "REVIEW_REQUIRED";
 
     stage = "applicant-check";
@@ -150,7 +178,12 @@ export async function recordVerifiedPassportFromOcr(input: {
 
 export async function isPassportMrzVerified(applicationId: string): Promise<boolean> {
   if (!vfsChinaStaffBindingEnabled()) return false;
-  const [row] = await db.select({ applicationId: passportMrzEvidence.applicationId })
-    .from(passportMrzEvidence).where(eq(passportMrzEvidence.applicationId, applicationId)).limit(1);
-  return Boolean(row);
+  const { latestPassport, passportOcrVerified } = currentPassportMrzEvidence(db);
+  const rows = await db.select({ passportNumber: applicants.passportNumber, passportOcrVerified })
+    .from(applications)
+    .innerJoin(applicants, eq(applicants.applicationId, applications.id))
+    .innerJoin(passportMrzEvidence, eq(passportMrzEvidence.applicationId, applications.id))
+    .leftJoinLateral(latestPassport, sql`true`)
+    .where(eq(applications.id, applicationId)).limit(2);
+  return rows.length === 1 && Boolean(rows[0]!.passportNumber) && rows[0]!.passportOcrVerified;
 }

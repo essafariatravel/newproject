@@ -26,6 +26,7 @@ const dossier: ChinaApplicationCandidate = {
   agencyId: "owning-agency-1",
   destinationIso2: "CN",
   statusCode: "IN_PROCESS",
+  isTerminal: false,
   vfsReference: reference,
   passportNumber: passport,
   passportOcrVerified: true,
@@ -99,5 +100,25 @@ describe("VFS China certificate ingestion safety contract", () => {
     expect(parseVfsCertificateText("not a certificate")).toBeNull();
     expect(parseVfsCertificateText(pdfText.replace(passport, "xx"))).toBeNull();
     expect(parseVfsCertificateText(pdfText + "\nPassport No. OTHERPASS1")).toBeNull();
+  });
+
+  it("rejects a missing passport instead of taking the first word of the following label", () => {
+    expect(parseVfsCertificateText(pdfText.replace(
+      `Passport No. ${passport}\n联系人姓名 Contact Name SOME STAFF CONTACT`,
+      "Passport No.\nContact Name SOME STAFF CONTACT",
+    ))).toBeNull();
+  });
+
+  it("accepts bilingual labels and their identifier on separate lines", () => {
+    expect(parseVfsCertificateText(pdfText
+      .replace("凭证号码 Certificate No. ", "凭证号码\nCertificate No.\n")
+      .replace("申请表编号 Application Form No. ", "申请表编号\nApplication Form No.\n")
+      .replace("护照号码 Passport No. ", "护照号码\nPassport No.\n")
+      .replace(passport, "FICTIF")
+    )).toEqual({ reference, applicationFormNumber: "2026111775482696540", passportNumber: "FICTIF" });
+  });
+
+  it("rejects non-ASCII passport characters before normalizing case", () => {
+    expect(parseVfsCertificateText(pdfText.replace(passport, "FICTıF001"))).toBeNull();
   });
 });

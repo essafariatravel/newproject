@@ -733,6 +733,7 @@ interface DecisionInput {
   applicationId: string; outcome: DecisionOutcome; actor: AuthUser;
   file?: { name: string; type: string; size: number; data: Buffer };
   note?: string | null; ipAddress?: string | null;
+  assertEligibility?: (tx: Pick<typeof db, "select">, locked: { id: string; agencyId: string }) => Promise<void>;
 }
 export async function recordApplicationDecision(params: DecisionInput): Promise<{ documentId: string; statusCode: string }> {
   const { actor, file: f } = params;
@@ -775,6 +776,8 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
         eq(statusTransitions.fromStatusId, from.id), eq(statusTransitions.toStatusId, to.id),
       ));
       if (!transition || !["STAFF", "BOTH"].includes(transition.scope)) throw new AppError("BAD_STATE", "This decision is not allowed by the configured workflow.");
+      // Integration-specific evidence must still be current after taking the dossier lock.
+      await params.assertEligibility?.(tx, locked);
       const now = new Date();
       {
         const [dt] = await tx.select().from(documentTypes).where(and(eq(documentTypes.code, documentTypeForOutcome(params.outcome)), eq(documentTypes.active, true)));
