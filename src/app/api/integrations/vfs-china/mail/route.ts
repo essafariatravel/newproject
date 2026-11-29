@@ -18,7 +18,7 @@ import {
   type ChinaApplicationCandidate, type VfsChinaCertificate,
 } from "@/lib/vfs-china-certificate";
 import {
-  requireSignedVfsRequest, vfsIntegrationEnabled, vfsMailDecisionEnabled,
+  isVfsChinaMailPreviewTarget, requireSignedVfsRequest, vfsIntegrationEnabled, vfsMailDecisionEnabled,
   vfsServiceActor, MAX_VFS_INTAKE_BYTES,
 } from "@/lib/vfs-integration-auth";
 
@@ -37,6 +37,7 @@ const mailShape = z.object({
   pdfBase64: z.string().min(100).max(MAX_PDF_B64).regex(/^[A-Za-z0-9+/]+={0,2}$/),
   certificateText: z.string().min(35).max(80_000),
   gmailDmarcVerified: z.literal(true),
+  previewDryRun: z.literal(true).optional(),
 }).strict();
 
 function failure(err: unknown): NextResponse {
@@ -160,12 +161,14 @@ export async function POST(request: Request) {
     const raw = await readRequestBodyLimited(request, MAX_VFS_INTAKE_BYTES);
     requireSignedVfsRequest(request, raw, "mail");
     const input = mailShape.parse(JSON.parse(raw.toString("utf8")) as unknown);
-    const decisionEnabled = vfsMailDecisionEnabled();
+    const automaticDecisionEnabled = vfsMailDecisionEnabled();
+    if (input.previewDryRun && !isVfsChinaMailPreviewTarget()) return outcome("REVIEW_REQUIRED");
     // A synthetic Preview smoke test must NEVER enter the decision workflow,
     // even if someone accidentally enables the auto-decision feature flag.
     if (input.gmailMessageId.startsWith("PREVIEWDRYRUN_") &&
-        (process.env.VERCEL_ENV !== "preview" || decisionEnabled))
+        (process.env.VERCEL_ENV !== "preview" || automaticDecisionEnabled))
       return outcome("REVIEW_REQUIRED");
+    const decisionEnabled = automaticDecisionEnabled && !input.previewDryRun;
     const file = Buffer.from(input.pdfBase64, "base64");
     if (file.length < 100 || file.length > MAX_UPLOAD_BYTES ||
         file.toString("base64") !== input.pdfBase64 ||

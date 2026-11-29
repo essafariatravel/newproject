@@ -2,13 +2,15 @@
 """One-shot, synthetic VFS China mail-matching test on a fixed Preview host.
 
 No Gmail access, no real passport/certificate, no PDF saved to disk.
-The server must have VFS_CHINA_AUTO_DECISION_ENABLED=false.
+Use --readiness-only to check the authorized Preview without sending a PDF.
+The server must report that VFS automatic decisions are disabled.
 The test account uses a fictional MRZ passport and a fictional VFS form number.
 Obtain the independent Gmail HMAC key from the Windows encrypted local file,
 not from the repository or terminal output.
 """
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import hmac
@@ -18,11 +20,11 @@ import secrets
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 PREVIEW = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 ROUTE = "/api/integrations/vfs-china/mail"
+READINESS = {"status": "healthy", "environment": "preview", "automaticDecision": False}
 FORM = "202611220000000001"
 CERT = "ALGTEST20261122001"
 PASSPORT = "L898902C3"  # fictional ICAO MRZ specimen, NOT client data
@@ -69,16 +71,57 @@ def build_synthetic_pdf() -> bytes:
     return bytes(output)
 
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_json(request: Request) -> dict:
+    with build_opener(NoRedirect()).open(request, timeout=30) as response:
+        if response.getcode() != 200 or response.geturl() != request.full_url:
+            raise ValueError("Unexpected response")
+        if "application/json" not in response.headers.get("Content-Type", "").lower():
+            raise ValueError("Non-JSON response")
+        raw = response.read(4097)
+        if len(raw) > 4096:
+            raise ValueError("Unexpected response size")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Unexpected response shape")
+        return data
+
+
 def main() -> int:
-    key = os.environ.get("VFS_CHINA_MAIL_HMAC_SECRET", "")
-    if len(key) < 40:
-        print("TEST ABORTED: Gmail HMAC secret missing", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--readiness-only", action="store_true")
+    options = parser.parse_args()
     if os.environ.get("VISA_OS_URL", PREVIEW).rstrip("/") != PREVIEW:
         print("TEST ABORTED: this test is strictly Preview-only", file=sys.stderr)
         return 2
-    if not os.environ.get("VERCEL_OIDC_TOKEN"):
+    identity = os.environ.get("VERCEL_OIDC_TOKEN")
+    if not identity:
         print("TEST ABORTED: Vercel OIDC token missing; use vercel.cmd env run", file=sys.stderr)
+        return 2
+    authorization = {"x-vercel-trusted-oidc-idp-token": identity}
+
+    try:
+        readiness = read_json(Request(PREVIEW + ROUTE + "/ready", headers=authorization))
+    except HTTPError as exc:
+        print("VFS PREVIEW READINESS: HTTP", exc.code, file=sys.stderr)
+        return 1
+    except (URLError, TimeoutError, ValueError) as exc:
+        print("VFS PREVIEW READINESS:", type(exc).__name__, file=sys.stderr)
+        return 1
+    if readiness != READINESS:
+        print("VFS PREVIEW READINESS: UNAVAILABLE", file=sys.stderr)
+        return 1
+    print("VFS PREVIEW READINESS: HEALTHY / AUTOMATIC DECISION FALSE")
+    if options.readiness_only:
+        return 0
+
+    key = os.environ.get("VFS_CHINA_MAIL_HMAC_SECRET", "")
+    if len(key) < 40:
+        print("TEST ABORTED: Gmail HMAC secret missing", file=sys.stderr)
         return 2
 
     pdf = build_synthetic_pdf()
@@ -99,6 +142,7 @@ def main() -> int:
             "Passport No. " + PASSPORT + "\n"
         ),
         "gmailDmarcVerified": True,
+        "previewDryRun": True,
     }
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
     timestamp = str(int(time.time() * 1000))
@@ -114,25 +158,21 @@ def main() -> int:
             "Content-Type": "application/json",
             "x-vfs-timestamp": timestamp,
             "x-vfs-signature": signature,
-            "x-vercel-trusted-oidc-idp-token": os.environ["VERCEL_OIDC_TOKEN"],
+            **authorization,
         },
     )
     try:
-        with urlopen(req, timeout=30) as response:
-            if urlsplit(response.geturl()).netloc != urlsplit(PREVIEW).netloc:
-                raise ValueError("Unexpected redirect")
-            if "application/json" not in response.headers.get("Content-Type", "").lower():
-                raise ValueError("Non-JSON response; Vercel authentication may be blocking")
-            result = json.loads(response.read(4096).decode("utf-8"))
+        result = read_json(req)
     except HTTPError as exc:
         print("MATCH TEST: API HTTP", exc.code, file=sys.stderr)
         return 1
-    except (URLError, TimeoutError, ValueError, KeyError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError, ValueError) as exc:
         print("MATCH TEST: transport or validation failure:", type(exc).__name__, file=sys.stderr)
         return 1
 
     outcome = result.get("outcome")
-    print("VFS MATCH TEST:", outcome if isinstance(outcome, str) else "INVALID_RESPONSE")
+    known = ("MATCHED_DRY_RUN", "IGNORED_OFFLINE", "REVIEW_REQUIRED", "ALREADY_PROCESSED")
+    print("VFS MATCH TEST:", outcome if outcome in known else "INVALID_RESPONSE")
     print("MODE: PREVIEW; SYNTHETIC; NO GMAIL; NO AUTOMATIC DECISION")
     return 0 if outcome == "MATCHED_DRY_RUN" else 1
 

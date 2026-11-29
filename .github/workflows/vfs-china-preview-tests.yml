@@ -5,6 +5,7 @@ on:
     branches:
       - feature/vfs-china-email-import-20261119
       - fix/vfs-china-mail-round-robin-20261123
+      - codex/isolated-clean-preview-vfs-oidc-20261129
 
 permissions:
   contents: read

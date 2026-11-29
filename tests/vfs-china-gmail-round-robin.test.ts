@@ -6,6 +6,9 @@ import { describe, expect, it } from "vitest";
 const script = readFileSync("scripts/integrations/vfs-china-gmail-apps-script.js", "utf8");
 const origin = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app";
 const route = "/api/integrations/vfs-china/mail";
+const readyRoute = route + "/ready";
+const identityHeader = "x-vercel-trusted-oidc-idp-token";
+const syntheticIdentityToken = "synthetic.identity.fixture";
 const syntheticKey = "SYNTHETIC_TEST_KEY_".repeat(4);
 const hour = 3600_000;
 const baseTime = Date.parse("2026-11-28T10:00:00.000Z");
@@ -20,10 +23,18 @@ const pdfFixture = Uint8Array.from(Buffer.from("%PDF-1.4\nSynthetic unit fixture
 type Fixture = { id: string; at: number };
 type Request = {
   gmailMessageId: string; from: string; recipients: string[]; gmailDmarcVerified: boolean; pdfFilename: string;
+  previewDryRun: boolean;
+};
+type FetchOptions = {
+  method: string;
+  payload?: string;
+  headers: Record<string, string>;
+  followRedirects: boolean;
 };
 type Stats = {
   processed: number; completed: number; offline: number; review: number;
   matchedDryRun: number; error: number; cleanupError: number;
+  transport: string; transportHttpStatus: number | null;
 };
 
 function message(id: string, at = baseTime - 60_000) {
@@ -47,6 +58,12 @@ function harness(options: {
   conversionDelay?: number;
   locked?: boolean;
   failOutcomeSaveOnce?: boolean;
+  identityToken?: string | null;
+  identityError?: boolean;
+  health?: { status: number; body?: string };
+  healthDelay?: number;
+  healthError?: boolean;
+  postStatus?: number;
 } = {}) {
   const properties = new Map<string, string>([
     ["VISA_OS_URL", options.destination ?? origin],
@@ -55,6 +72,8 @@ function harness(options: {
   const stats: Stats[] = [];
   const logs: string[] = [];
   const sent: Request[] = [];
+  const fetches: { url: string; req: FetchOptions }[] = [];
+  const events: string[] = [];
   const searches: number[] = [];
   let now = baseTime;
   let conversions = 0;
@@ -66,13 +85,17 @@ function harness(options: {
     getProperty: (key: string) => properties.get(key) ?? null,
     getProperties: () => Object.fromEntries(properties),
     setProperty: (key: string, value: string) => {
+      events.push("state");
       if (key.startsWith("vfs:") && failOutcomeSave) {
         failOutcomeSave = false;
         throw new Error("SENSITIVE_PROVIDER_ERROR");
       }
       properties.set(key, value);
     },
-    deleteProperty: (key: string) => properties.delete(key),
+    deleteProperty: (key: string) => {
+      events.push("state");
+      properties.delete(key);
+    },
   };
   let threads = options.threads ?? [[message("a")]];
   const makeMessage = (fixture: Fixture) => ({
@@ -102,6 +125,7 @@ function harness(options: {
         expect(limit).toBeGreaterThan(0);
         expect(limit).toBeLessThanOrEqual(25);
         searches.push(start);
+        events.push("gmail");
         const after = Number(query.match(/\bafter:(\d+)/)?.[1] ?? 0) * 1000;
         const before = Number(query.match(/\bbefore:(\d+)/)?.[1] ?? Number.MAX_SAFE_INTEGER) * 1000;
         // Gmail returns a conversation if a message matches, and getMessages()
@@ -123,9 +147,15 @@ function harness(options: {
         stats.push(JSON.parse(value.slice("VFS China sweep summary ".length)) as Stats);
       }
     } },
+    ScriptApp: { getIdentityToken: () => {
+      events.push("identity");
+      if (options.identityError) throw new Error("SENSITIVE_PROVIDER_ERROR");
+      return options.identityToken === undefined ? syntheticIdentityToken : options.identityToken;
+    } },
     Drive: { Files: {
       create: () => {
         conversions++;
+        events.push("drive");
         if (options.driveError === "create") throw new Error("SENSITIVE_PROVIDER_ERROR");
         now += options.conversionDelay ?? 0;
         return { id: "temporary-test-doc" };
@@ -149,27 +179,45 @@ function harness(options: {
         Array.from(createHmac("sha256", secret).update(content).digest()),
       sleep: (ms: number) => { now += ms; },
     },
-    UrlFetchApp: { fetch: (url: string, req: {
-      method: string; payload: string; headers: Record<string, string>; followRedirects: boolean;
-    }) => {
+    UrlFetchApp: { fetch: (url: string, req: FetchOptions) => {
+      fetches.push({ url, req });
+      if (url === origin + readyRoute) {
+        events.push("health");
+        if (options.healthError) throw new Error("SENSITIVE_PROVIDER_ERROR");
+        now += options.healthDelay ?? 0;
+        return {
+          getResponseCode: () => options.health?.status ?? 200,
+          getContentText: () => options.health?.body ??
+            JSON.stringify({ status: "healthy", environment: "preview", automaticDecision: false }),
+        };
+      }
+      events.push("post");
       expect(url).toBe(origin + route);
       expect(req.followRedirects).toBe(false);
       expect(req.method).toBe("post");
       expect(req.headers).not.toHaveProperty("x-vercel-protection-bypass");
       const signed = req.headers["x-vfs-timestamp"] + "\nPOST\n" + route + "\n" +
-        Buffer.from(req.payload).toString("base64");
+        Buffer.from(req.payload ?? "").toString("base64");
       expect(req.headers["x-vfs-signature"]).toBe(createHmac("sha256", syntheticKey).update(signed).digest("hex"));
-      const input = JSON.parse(req.payload) as Request;
+      const input = JSON.parse(req.payload ?? "") as Request;
       sent.push(input);
       const outcome = options.reply?.(input) ?? "IGNORED_OFFLINE";
-      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ outcome }) };
+      return { getResponseCode: () => options.postStatus ?? 200, getContentText: () => JSON.stringify({ outcome }) };
     } },
   });
   runInContext(script, context);
   return {
-    properties, sent, searches, logs, stats,
+    properties, sent, searches, logs, stats, fetches, events,
     execute: () => runInContext("runVfsChinaSweep()", context),
     preflight: () => runInContext("runVfsChinaPreflight()", context),
+    transportCheck: () => runInContext("runVfsChinaTransportCheck()", context),
+    hmacProbe: () => runInContext("runVfsChinaMailHmacProbe()", context),
+    postTo: (destination: string, path = route) => {
+      const post = runInContext("hmacPost_", context) as (
+        path: string, input: object, origin: string, secret: string, identityToken: string,
+      ) => unknown;
+      return post(path, {}, destination, syntheticKey, syntheticIdentityToken);
+    },
     checkFields: () => runInContext("runVfsChinaFieldsCheck()", context),
     advance: (ms: number) => { now += ms; },
     addNewestThread: (id: string) => { threads = [[message(id, now - 1000)], ...threads]; },
@@ -179,6 +227,123 @@ function harness(options: {
 }
 
 describe("VFS China Gmail runner — Preview safety and progress", () => {
+  it("requires the authenticated Preview readiness check before touching Gmail, Drive or state", () => {
+    const run = harness();
+    run.execute();
+    expect(run.events).toEqual(["identity", "health", "gmail", "drive", "post", "state", "state"]);
+    expect(run.fetches.map((entry) => entry.url)).toEqual([origin + readyRoute, origin + route]);
+    const [get, post] = run.fetches;
+    expect(get?.req).toMatchObject({ method: "get", followRedirects: false });
+    expect(get?.req).not.toHaveProperty("payload");
+    expect(get?.req.headers).toEqual({ [identityHeader]: syntheticIdentityToken });
+    expect(post?.req).toMatchObject({
+      method: "post", followRedirects: false,
+      headers: { [identityHeader]: syntheticIdentityToken },
+    });
+    expect(run.sent.at(-1)?.previewDryRun).toBe(true);
+    expect(run.stats.at(-1)).toMatchObject({ transport: "READY", transportHttpStatus: 200 });
+    expect(run.logs.join()).not.toContain(syntheticIdentityToken);
+  });
+
+  it.each([
+    [null, false],
+    ["invalid\nheader", false],
+    [null, true],
+  ] as const)("stops before network and Gmail when no usable script identity is available (%s, %s)", (identityToken, identityError) => {
+    const run = harness({ identityToken, identityError });
+    expect(run.execute).toThrow(/IDENTITY_UNAVAILABLE/);
+    expect(run.events).toEqual(["identity"]);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 0, error: 1, transport: "IDENTITY_UNAVAILABLE" });
+    expect(run.logs.join()).not.toMatch(/SENSITIVE_PROVIDER_ERROR|invalid/);
+  });
+
+  it.each([
+    [302, "REDIRECT"],
+    [401, "ACCESS_DENIED"],
+    [403, "ACCESS_DENIED"],
+    [503, "HTTP_ERROR"],
+  ] as const)("stops after readiness HTTP %s without processing or updating state", (status, transport) => {
+    const run = harness({ health: { status, body: "SENSITIVE_PROVIDER_ERROR" } });
+    expect(run.execute).toThrow(transport);
+    expect(run.events).toEqual(["identity", "health"]);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 0, error: 1, transport, transportHttpStatus: status });
+    expect(run.logs.join()).not.toMatch(/SENSITIVE_PROVIDER_ERROR|synthetic\.identity/);
+  });
+
+  it.each([
+    [{ status: "healthy", environment: "production", automaticDecision: false }, "WRONG_ENVIRONMENT"],
+    [{ status: "healthy", automaticDecision: false }, "WRONG_ENVIRONMENT"],
+    [{ status: "unavailable", environment: "preview", automaticDecision: false }, "NOT_READY"],
+    [{ status: "healthy", environment: "preview", automaticDecision: true }, "NOT_READY"],
+    [{ status: "healthy", environment: "preview" }, "NOT_READY"],
+    ["SENSITIVE_PROVIDER_ERROR", "INVALID_RESPONSE"],
+  ] as const)("requires the expected readiness contract even after HTTP 200 (%j)", (body, transport) => {
+    const run = harness({ health: { status: 200, body: typeof body === "string" ? body : JSON.stringify(body) } });
+    expect(run.execute).toThrow(transport);
+    expect(run.events).toEqual(["identity", "health"]);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 0, transport, transportHttpStatus: 200 });
+    expect(run.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
+  it("stops after a readiness network error or an exhausted time budget", () => {
+    for (const [options, expected] of [
+      [{ healthError: true }, "REQUEST_FAILED"],
+      [{ healthDelay: 45_000 }, "DEADLINE_EXCEEDED"],
+    ] as const) {
+      const run = harness(options);
+      expect(run.execute).toThrow(expected);
+      expect(run.events).toEqual(["identity", "health"]);
+      expect(run.stats.at(-1)).toMatchObject({ transport: expected, error: 1 });
+      expect(run.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+    }
+  });
+
+  it("keeps the failed POST outcome retryable if transport authorization is denied after readiness", () => {
+    const run = harness({ postStatus: 403 });
+    expect(run.execute).toThrow("ACCESS_DENIED");
+    expect(run.events).toEqual(["identity", "health", "gmail", "drive", "post"]);
+    expect(run.stats.at(-1)).toMatchObject({
+      processed: 1, completed: 0, error: 1, transport: "ACCESS_DENIED", transportHttpStatus: 403,
+    });
+  });
+
+  it("treats an approval reply as a protocol error during a dry run", () => {
+    const run = harness({ reply: () => "APPROVED" });
+    expect(run.execute).toThrow("UNEXPECTED_DECISION");
+    expect(run.events).toEqual(["identity", "health", "gmail", "drive", "post"]);
+    expect(run.stats.at(-1)).toMatchObject({ completed: 0, error: 1, transport: "UNEXPECTED_DECISION" });
+  });
+
+  it("checks transport manually using just one GET and aggregate output", () => {
+    const run = harness();
+    run.transportCheck();
+    expect(run.events).toEqual(["identity", "health"]);
+    expect(run.logs).toEqual(['VFS China transport check {"transport":"READY","transportHttpStatus":200}']);
+    const denied = harness({ health: { status: 403, body: "SENSITIVE_PROVIDER_ERROR" } });
+    denied.transportCheck();
+    expect(denied.events).toEqual(["identity", "health"]);
+    expect(denied.logs).toEqual(['VFS China transport check {"transport":"ACCESS_DENIED","transportHttpStatus":403}']);
+  });
+
+  it("keeps the manual HMAC probe Preview-only and on the same authenticated transport", () => {
+    const run = harness({ reply: () => "REVIEW_REQUIRED" });
+    run.hmacProbe();
+    expect(run.events).toEqual(["identity", "health", "post"]);
+    expect(run.sent.at(-1)?.previewDryRun).toBe(true);
+    expect(run.fetches.map(({ req }) => req.headers[identityHeader]))
+      .toEqual([syntheticIdentityToken, syntheticIdentityToken]);
+    const unexpected = harness({ reply: () => "SENSITIVE_PROVIDER_ERROR" });
+    expect(unexpected.hmacProbe).toThrow("Unexpected HMAC test outcome");
+    expect(unexpected.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
+  it("never sends the script identity to another origin or an arbitrary path", () => {
+    const run = harness();
+    expect(() => run.postTo("https://visa.essafariavoyages.com")).toThrow(/approved Preview/);
+    expect(() => run.postTo(origin, "@example.invalid")).toThrow(/UNAPPROVED_PATH/);
+    expect(run.fetches).toHaveLength(0);
+  });
+
   it.each([1, 10, 25, 26])("reaches every conversation in a %s-thread mailbox", (count) => {
     const fixtures = Array.from({ length: count }, (_, thread) => [message(String(thread))]);
     const run = harness({ threads: fixtures });
@@ -238,6 +403,7 @@ describe("VFS China Gmail runner — Preview safety and progress", () => {
     expect(run.logs.at(-1)).toContain('"mailHmacConfigured":true');
     expect(run.logs.at(-1)).not.toMatch(/wrong\.example\.invalid|SYNTHETIC_TEST_KEY_/);
     expect(run.sent).toHaveLength(0);
+    expect(run.events).toEqual(["gmail"]);
     expect(run.metrics()).toMatchObject({ attachmentReads: 0, conversions: 0 });
   });
 
