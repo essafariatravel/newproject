@@ -188,6 +188,22 @@ function vfsReadJson_(response, status) {
   throw new VfsTransportError("INVALID_RESPONSE", status);
 }
 
+function isVfsApplicationValidationFailure_(response) {
+  try {
+    const contentType = Object.entries(response.getHeaders())
+      .find(([name]) => name.toLowerCase() === "content-type")?.[1];
+    if (typeof contentType !== "string" || !/^application\/json(?:\s*;|$)/i.test(contentType.trim())) {
+      return false;
+    }
+    const body = response.getContentText();
+    if (body.length > 128) return false;
+    const error = JSON.parse(body);
+    return error?.code === "VALIDATION" && Object.keys(error).length === 1;
+  } catch (_) {
+    return false;
+  }
+}
+
 function vfsCheckTransport_(origin, deadline) {
   requireVfsPreviewOrigin_(origin);
   let identityToken;
@@ -262,6 +278,9 @@ function hmacPost_(path, input, origin, secret, identityToken, deadline = Infini
     throw new Error("VFS mail request failed");
   }
   const status = vfsResponseStatus_(response);
+  if (status === 400 && isVfsApplicationValidationFailure_(response)) {
+    throw new VfsTransportError("APPLICATION_VALIDATION", status);
+  }
   if (status !== 200) throw new VfsTransportError("HTTP_ERROR", status);
   return vfsReadJson_(response, status);
 }
@@ -452,9 +471,13 @@ function runVfsChinaSweep() {
       try {
         state = vfsProcessCandidate_(candidate, origin, secret, identityToken, deadline);
       } catch (error) {
-        if (error instanceof VfsTransportError) throw error;
-        if (error instanceof VfsDriveCleanupError) counters.cleanupError++;
-        state = "error";
+        if (error instanceof VfsTransportError) {
+          if (error.code !== "APPLICATION_VALIDATION") throw error;
+          state = "review";
+        } else {
+          if (error instanceof VfsDriveCleanupError) counters.cleanupError++;
+          state = "error";
+        }
       }
       settings.setProperty(VFS_CHINA_STATE_PREFIX + candidate.id,
         state + ":" + Date.now() + ":" + (candidate.receivedAt + VFS_CHINA_MAX_AGE_MS));
@@ -581,4 +604,79 @@ function runVfsChinaMailHmacProbe() {
     throw new Error("Unexpected HMAC test outcome");
   }
   console.log('VFS HMAC PROBE: {"outcome":"REVIEW_REQUIRED"}');
+}
+
+function vfsSyntheticPdfBytes_(fields) {
+  // The fixed synthetic text is ASCII, so string offsets are byte offsets.
+  const lines = ["SYNTHETIC TEST ONLY - NOT AN OFFICIAL VFS CERTIFICATE", ...fields];
+  const escapedLines = lines.map(line => "(" + line.replace(/[\\()]/g, "\\$&") + ") Tj");
+  const stream = "BT\n/F1 11 Tf\n55 740 Td\n" + escapedLines.join("\n0 -24 Td\n") + "\nET\n";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + stream.length + " >>\nstream\n" + stream + "endstream",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(pdf.length);
+    pdf += (index + 1) + " 0 obj\n" + object + "\nendobj\n";
+  }
+  const xrefStart = pdf.length;
+  const size = objects.length + 1;
+  pdf += "xref\n0 " + size + "\n0000000000 65535 f \n";
+  for (const offset of offsets) pdf += String(offset).padStart(10, "0") + " 00000 n \n";
+  pdf += "trailer\n<< /Size " + size + " /Root 1 0 R >>\nstartxref\n" + xrefStart + "\n%%EOF\n";
+  return Utilities.newBlob(pdf).getBytes();
+}
+
+function vfsSyntheticAcceptanceFixture_(certificate, form) {
+  const fields = [
+    "Certificate No. " + certificate,
+    "Application Form No. " + form,
+    "Passport No. L898902C3", // Fictional ICAO specimen, shared with the repository probe.
+  ];
+  return {
+    gmailMessageId: "PREVIEWDRYRUN_" + Utilities.getUuid(),
+    from: "service@visaforchina.org",
+    recipients: ["visa@essafariavoyages.com"],
+    subject: "Online review completed",
+    body: "Application " + certificate + " has completed the online review. PREVIEW SYNTHETIC TEST ONLY.",
+    pdfFilename: certificate + ".pdf",
+    pdfBase64: Utilities.base64Encode(vfsSyntheticPdfBytes_(fields)),
+    certificateText: fields.join("\n"),
+    gmailDmarcVerified: true,
+  };
+}
+
+/** Manual Preview qualification with two fictional fixtures. No Gmail or Drive access. */
+function runVfsChinaSyntheticAcceptance() {
+  const report = { matched: "NOT_EXECUTED", offline: "NOT_EXECUTED", status: "FAILED" };
+  try {
+    const settings = PropertiesService.getScriptProperties();
+    const origin = configuredVfsOrigin_(settings);
+    const secret = configuredVfsSecret_(settings);
+    if (secret.length < 40) throw new VfsTransportError("HMAC_UNCONFIGURED");
+    const deadline = Date.now() + VFS_CHINA_RUN_BUDGET_MS;
+    const identityToken = vfsCheckTransport_(origin, deadline);
+    const fixtures = [
+      { label: "matched", certificate: "ALGTEST20261122001", form: "202611220000000001" },
+      { label: "offline", certificate: "ALGTEST20261122002", form: "202611220000000002" },
+    ];
+    for (const { label, certificate, form } of fixtures) {
+      report[label] = "NO_RESULT";
+      const result = hmacPost_(VFS_CHINA_MAIL_PATH, vfsSyntheticAcceptanceFixture_(certificate, form),
+        origin, secret, identityToken, deadline);
+      if (result.outcome !== "MATCHED_DRY_RUN" && result.outcome !== "IGNORED_OFFLINE") {
+        report[label] = "UNEXPECTED_OUTCOME";
+        break;
+      }
+      report[label] = result.outcome;
+    }
+    if (report.matched === "MATCHED_DRY_RUN" && report.offline === "IGNORED_OFFLINE") report.status = "PASSED";
+  } catch (_) { /* Report only the fixed aggregate, never provider text or credentials. */ }
+  console.log("VFS China synthetic acceptance " + JSON.stringify(report));
+  if (report.status !== "PASSED") throw new Error("VFS China synthetic acceptance did not pass");
 }

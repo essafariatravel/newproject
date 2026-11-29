@@ -74,13 +74,15 @@ un chat, un commit, des logs ou une capture.**
 
 Installer Tesseract OCR avec les données `eng` et Poppler `pdftoppm`.
 Les deux exécutables doivent être dans le `PATH`. Installer Python 3.10+
-(aucune dépendance pip obligatoire). Puis définir dans les variables locales
-`VISA_OS_URL` (URL Preview HTTPS), `VFS_CHINA_OCR_HMAC_SECRET` et,
-éventuellement, `VFS_CHINA_OCR_MAX_DOCS=10`.
-Lancer :
+(aucune dépendance pip obligatoire). Définir `VISA_OS_URL` sur l’alias
+[VFS Preview](https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app),
+injecter la clé privée `VFS_CHINA_OCR_HMAC_SECRET` et régler éventuellement
+`VFS_CHINA_OCR_MAX_DOCS=10`. Le travailleur refuse tout autre hôte et toute
+redirection avant de transmettre ses en-têtes. Depuis la CLI Vercel
+authentifiée au projet, lancer la commande suivante.
 
 ```sh
-python scripts/workers/vfs_china_passport_ocr.py
+vercel env run -e development -- python scripts/workers/vfs_china_passport_ocr.py
 ```
 
 Sur Windows, créer une tâche planifiée uniquement après tests positifs.
@@ -104,6 +106,8 @@ Le balayage couvre les messages admissibles de moins de 30 jours et enregistre s
 - Exécuter `npm test -- tests/vfs-china- tests/vfs-signature.test.ts tests/build-preview-guard.test.ts` sur la branche VFS ou sa branche corrective. Les cas signés utilisent des données fictives et des doublures de base. Vérifier `MATCHED_DRY_RUN` pour les références ALG et numériques, `IGNORED_OFFLINE` et l'absence d'écriture métier ou dans le registre VFS.
 - Vérifier `VFS_CHINA_AUTO_DECISION_ENABLED=false` dans la configuration Preview qui s'applique au déploiement testé. Contrôler le SHA, l'ID de déploiement et les statuts GitHub/Vercel avant de qualifier l'alias.
 - Depuis une CLI Vercel déjà authentifiée au projet, utiliser `vercel env run -e development -- python scripts/integrations/vfs-china-preview-dry-run.py --readiness-only`. Ce mode vérifie le GET de configuration VFS avec l'identité de projet Vercel. L'identité Google du déclencheur est vérifiée séparément avec `runVfsChinaTransportCheck`.
+- Après un diagnostic de transport réussi, exécuter `runVfsChinaMailHmacProbe` dans Apps Script. Le PDF volontairement invalide doit donner `REVIEW_REQUIRED`. Ce résultat confirme que le serveur a reçu et vérifié le POST signé.
+- Vérifier en `SELECT` que la fixture synthétique liée correspond à la sonde et que la référence synthétique hors plateforme ne correspond à aucune liaison. Exécuter `runVfsChinaSyntheticAcceptance` depuis Apps Script. Attendre `matched=MATCHED_DRY_RUN`, `offline=IGNORED_OFFLINE` et `status=PASSED`. Les deux POST utilisent la clé de script en mémoire, des PDF de test et aucun accès à Gmail ou à Drive.
 - Contrôler les compteurs anonymes du schéma `visa_os_preview` par `SELECT`. Comparer le statut de la fixture Preview et la visibilité de la référence si des sessions Staff et Agence de test sont disponibles. Les builds des deux branches VFS ignorent migrations et seed.
 
 ### Limites non levées par le code

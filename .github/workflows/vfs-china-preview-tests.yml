@@ -6,6 +6,7 @@ on:
       - feature/vfs-china-email-import-20261119
       - fix/vfs-china-mail-round-robin-20261123
       - codex/isolated-clean-preview-vfs-oidc-20261129
+      - codex/isolated-clean-preview-vfs-acceptance-20261129
 
 permissions:
   contents: read
@@ -32,4 +33,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: node --check scripts/integrations/vfs-china-gmail-apps-script.js
+      - run: python3 -B -m unittest discover -s tests -p 'test_vfs_china_passport_ocr.py'
       - run: npm test -- tests/vfs-china- tests/vfs-signature.test.ts tests/passport-mrz.test.ts tests/build-preview-guard.test.ts
