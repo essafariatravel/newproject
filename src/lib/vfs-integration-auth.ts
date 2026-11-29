@@ -22,6 +22,10 @@ export function vfsMailDecisionEnabled(): boolean {
 
 export function requireSignedVfsRequest(request: Request, body: Uint8Array, channel: "mail" | "ocr"): void {
   if (!vfsIntegrationEnabled()) throw new AppError("NOT_ENABLED", "VFS automation is not active.");
+  const mailKey = process.env.VFS_CHINA_MAIL_HMAC_SECRET;
+  const ocrKey = process.env.VFS_CHINA_OCR_HMAC_SECRET;
+  if (mailKey && mailKey === ocrKey)
+    throw new AppError("NOT_CONFIGURED", "VFS mail and OCR require distinct credentials.");
   const url = new URL(request.url);
   if (!validateVfsWorkerSignature({
     timestamp: request.headers.get("x-vfs-timestamp"),
@@ -31,9 +35,7 @@ export function requireSignedVfsRequest(request: Request, body: Uint8Array, chan
     body,
     // Independent credentials: an OCR workstation can NEVER impersonate a
     // Gmail certificate decision, even if its own signing key is compromised.
-    secret: channel === "mail"
-      ? process.env.VFS_CHINA_MAIL_HMAC_SECRET
-      : process.env.VFS_CHINA_OCR_HMAC_SECRET,
+    secret: channel === "mail" ? mailKey : ocrKey,
   })) {
     throw new AppError("UNAUTHENTICATED", "Invalid integration authentication.");
   }

@@ -13,13 +13,13 @@ import { recordAudit } from "@/lib/audit";
 import { currentOperationActor } from "@/lib/operation-identity";
 import { AppError } from "@/lib/types";
 import { readRequestBodyLimited } from "@/lib/http-body";
+import { VFS_CHINA_PASSPORT_STATUSES, VFS_CHINA_PASSPORT_TYPES } from "@/lib/vfs-china-certificate";
 import { z } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const uuid = z.string().uuid();
-const passportStatuses = ["UPLOADED", "ACCEPTED", "UNDER_REVIEW"] as const;
 
 function failed(err: unknown): NextResponse {
   if (err instanceof AppError) {
@@ -48,9 +48,9 @@ export async function GET(request: Request) {
     const eligibility = and(
       eq(countries.iso2, "CN"),
       eq(statuses.isTerminal, false),
-      inArray(documentTypes.code, ["PASSPORT", "COD-PASS"]),
+      inArray(documentTypes.code, VFS_CHINA_PASSPORT_TYPES),
       testDocumentId ? eq(documents.id, testDocumentId) : undefined,
-      inArray(documents.status, [...passportStatuses]),
+      inArray(documents.status, VFS_CHINA_PASSPORT_STATUSES),
       isNull(passportMrzEvidence.applicationId),
     );
 

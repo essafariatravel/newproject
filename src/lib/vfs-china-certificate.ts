@@ -13,6 +13,8 @@ export const VFS_CHINA_ALIAS = "visa@essafariavoyages.com";
 export const VFS_CHINA_REFERENCE = /^ALG[A-Z0-9]{10,26}$/;
 /** Staff may pre-enter the VFS numeric Application Form No. (available earlier). */
 export const VFS_CHINA_BINDING_REFERENCE = /^(?:ALG[A-Z0-9]{10,26}|[0-9]{12,24})$/;
+export const VFS_CHINA_PASSPORT_TYPES = ["PASSPORT", "COD-PASS"] as const;
+export const VFS_CHINA_PASSPORT_STATUSES = ["UPLOADED", "ACCEPTED", "UNDER_REVIEW"] as const;
 
 export interface VfsChinaMailMetadata {
   from: string;
@@ -35,6 +37,7 @@ export interface ChinaApplicationCandidate {
   agencyId: string;
   destinationIso2: string;
   statusCode: string;
+  isTerminal: boolean;
   /** Optional record created when the VFS application is submitted. */
   vfsReference: string | null;
   /** Sensitive passport number; use only for a transient server-side match. */
@@ -51,23 +54,39 @@ export type VfsMatchResult =
       "AMBIGUOUS_MATCH" | "NOT_ELIGIBLE" | "OCR_NOT_VERIFIED" };
 
 function mailbox(raw: string): string {
-  return (raw.match(/<([^<>]+)>/)?.[1] ?? raw).trim().toLowerCase();
+  const value = raw.trim();
+  return (value.match(/^[^<>\r\n]*<([^<>\s]+)>$/)?.[1] ?? value).toLowerCase();
 }
 function normalizedId(raw: string): string {
   return raw.replace(/\s+/g, "").trim().toUpperCase();
 }
-function uniqueCapture(source: string, re: RegExp): string | null {
-  const matches = [...source.matchAll(re)].map((x) => normalizedId(x[1] ?? ""));
-  if (matches.length === 0 || new Set(matches).size !== 1) return null;
-  return matches[0] ?? null;
+function uniqueIdentifier(candidates: readonly string[], format: RegExp): string | null {
+  const values = new Set(candidates.map((value) => value.toUpperCase()));
+  const [value] = values;
+  return values.size === 1 && value !== undefined && format.test(value) ? value : null;
+}
+
+function certificateField(text: string, labels: RegExp, format: RegExp): string | null {
+  return uniqueIdentifier(Array.from(text.matchAll(labels), (label) => {
+    const afterLabel = text.slice(label.index + label[0].length);
+    // A value may be on the next line. Require the entire value line so a
+    // missing passport cannot be inferred from a following contact label.
+    return afterLabel.match(/^[^\S\r\n]*[:：]?\s*([A-Za-z0-9]+)[^\S\r\n]*(?:\r?\n|$)/)?.[1] ?? "";
+  }), format);
 }
 
 /** Extract from the PDF's text layer (never infer a passport from a contact name). */
 export function parseVfsCertificateText(text: string): VfsChinaCertificate | null {
-  const reference = uniqueCapture(text, /(?:Certificate\s*No\.|凭证号码)\s*[:：]?\s*(ALG[A-Z0-9]{10,26})/gi);
-  const applicationFormNumber = uniqueCapture(text, /(?:Application\s*Form\s*No\.|申请表编号)\s*[:：]?\s*([0-9]{12,24})/gi);
-  const passportNumber = uniqueCapture(text, /(?:Passport\s*No\.|护照号码)\s*[:：]?\s*([A-Z0-9]{5,16})/gi);
-  if (!reference || !applicationFormNumber || !passportNumber || !VFS_CHINA_REFERENCE.test(reference)) return null;
+  const reference = certificateField(text,
+    /(?:凭证号码(?:\s*Certificate\s*No\.)?|\bCertificate\s*No\.(?:\s*凭证号码)?)/gi,
+    VFS_CHINA_REFERENCE);
+  const applicationFormNumber = certificateField(text,
+    /(?:申请表编号(?:\s*Application\s*Form\s*No\.)?|\bApplication\s*Form\s*No\.(?:\s*申请表编号)?)/gi,
+    /^[0-9]{12,24}$/);
+  const passportNumber = certificateField(text,
+    /(?:护照号码(?:\s*Passport\s*No\.)?|\bPassport\s*No\.(?:\s*护照号码)?)/gi,
+    /^[A-Z0-9]{5,16}$/);
+  if (!reference || !applicationFormNumber || !passportNumber) return null;
   return { reference, applicationFormNumber, passportNumber };
 }
 
@@ -76,11 +95,14 @@ export function inspectVfsChinaMail(mail: VfsChinaMailMetadata): string | null {
   if (!mail.gmailDmarcVerified ||
       mailbox(mail.from) !== VFS_CHINA_SENDER ||
       !mail.recipients.map(mailbox).includes(VFS_CHINA_ALIAS) ||
-      !/^online review completed\b/i.test(mail.subject.trim()) ||
+      !/^online review completed(?:\s*\/\s*线上审核完成)?$/i.test(mail.subject.trim()) ||
       !/completed the online review/i.test(mail.body)) return null;
-  const reference = uniqueCapture(mail.body, /\b(ALG[A-Z0-9]{10,26})\b/gi);
-  const filenameReference = normalizedId(mail.pdfFilename).match(/^(ALG[A-Z0-9]{10,26})(?:\s*\(\d+\))?\.PDF$/)?.[1];
-  if (!reference || !filenameReference || reference !== filenameReference || !VFS_CHINA_REFERENCE.test(reference)) return null;
+  const reference = uniqueIdentifier(
+    Array.from(mail.body.matchAll(/\b(ALG[A-Z0-9]{10,})\b/gi), (match) => match[1]!),
+    VFS_CHINA_REFERENCE,
+  );
+  const filenameReference = mail.pdfFilename.trim().toUpperCase().match(/^(ALG[A-Z0-9]{10,26})(?:\s*\(\d+\))?\.PDF$/)?.[1];
+  if (!reference || reference !== filenameReference) return null;
   return reference;
 }
 
@@ -109,7 +131,7 @@ export function matchVfsChinaCertificate(
   if (!match.passportOcrVerified) return { state: "REVIEW_REQUIRED", reason: "OCR_NOT_VERIFIED" };
   if (normalizedId(match.passportNumber) !== normalizedId(certificate.passportNumber))
     return { state: "REVIEW_REQUIRED", reason: "INCONSISTENT_CERTIFICATE" };
-  if (match.destinationIso2 !== "CN" || !["IN_PROCESS", "EMBASSY_SENT"].includes(match.statusCode))
+  if (match.destinationIso2 !== "CN" || match.isTerminal || !["IN_PROCESS", "EMBASSY_SENT"].includes(match.statusCode))
     return { state: "REVIEW_REQUIRED", reason: "NOT_ELIGIBLE" };
   if (!match.applicationId || !match.agencyId)
     return { state: "REVIEW_REQUIRED", reason: "MISSING_IDENTIFIER" };

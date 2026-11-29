@@ -1,108 +1,158 @@
 /**
  * ESSAFARIA VISA OS — owner-installed Apps Script for the Gmail alias.
  *
- * Setup by the mailbox owner (not automatic from the ChatGPT connection):
- * 1) Create Apps Script in the account receiving visa@essafariavoyages.com.
- * 2) Enable Advanced Google Service "Drive API" (v3). Authorize Gmail,
- *    Drive/Docs and outbound HTTPS for text-layer extraction.
- * 3) Add Script properties: VISA_OS_URL (Preview URL without trailing slash),
- *    VFS_CHINA_MAIL_HMAC_SECRET (shared 40+ char secret, never in source code).
- * 4) Run manual Preview-only acceptance tests with the one-message limit.
- * 5) Enable an hourly trigger only after operator approval. Keep auto decisions OFF.
+ * Replace the code in the already installed project. Keep its Advanced Drive
+ * service (v3), Script Properties, permissions and single hourly trigger.
+ * VISA_OS_URL must point to the approved Preview and VFS_CHINA_MAIL_HMAC_SECRET
+ * stays in Script Properties. Verify configuration with the metadata preflight
+ * and observe the next scheduled run. Keep automatic decisions disabled.
  *
- * The PDF is temporarily converted to a Google Doc, read and immediately
- * permanently deleted. This uses Google Drive processing; it does not send a passport.
- * The original Gmail messages are never moved, deleted or marked read.
+ * The PDF is temporarily converted to a Google Doc and permanently deleted
+ * after reading. Gmail messages are never moved, deleted or marked read.
  */
-// Hard safety boundary: this script can never send certificates to Production.
 const VFS_CHINA_APPROVED_ORIGIN =
   "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app";
-const VFS_CHINA_MAX_MESSAGES_PER_RUN = 1;
 const VFS_CHINA_MAX_THREADS_PER_RUN = 25;
+const VFS_CHINA_SCAN_PROPERTY = "VFS_CHINA_SCAN_POSITION";
+const VFS_CHINA_LEGACY_STATE_EXPIRY = "VFS_CHINA_LEGACY_STATE_EXPIRY";
+const VFS_CHINA_STATE_PREFIX = "vfs:";
+const VFS_CHINA_MAX_AGE_MS = 30 * 24 * 3600000;
+const VFS_CHINA_SCAN_BUDGET_MS = 45000;
+const VFS_CHINA_RUN_BUDGET_MS = 60000;
+const VFS_CHINA_MAX_PDF_BYTES = 2 * 1024 * 1024;
+const VFS_CHINA_COOLDOWNS = {
+  offline: 6 * 3600000,
+  review: 30 * 60000,
+  matchedDryRun: 24 * 3600000,
+  error: 30 * 60000,
+};
 
 const VFS_CHINA_QUERY =
   'to:visa@essafariavoyages.com from:service@visaforchina.org ' +
-  'subject:"Online review completed" has:attachment newer_than:30d';
+  'subject:"Online review completed" has:attachment';
+const VFS_CHINA_RECENT_QUERY = VFS_CHINA_QUERY + " newer_than:30d";
 
-function strictVfsHeaders_(message) {
-  const raw = String(message.getRawContent() || "");
-  // Parse only the RFC 822 header section; never match a forged body excerpt.
-  const headerBlock = raw.substring(0, 24000).split("\r\n\r\n")[0].split("\n\n")[0];
-  const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, " ");
-  const results = unfolded.match(/^Authentication-Results:[^\r\n]*$/gim) || [];
-  const googleVerified = results.some(line =>
-    /^Authentication-Results:\s*mx\.google\.com\s*;/i.test(line) &&
-    /\bdmarc=pass\b/i.test(line) &&
-    /\bheader\.from=visaforchina\.org\b/i.test(line));
-  return googleVerified;
+function vfsMailboxes_(input) {
+  const value = String(input || "");
+  const parts = value.match(/(?:[^,;"\\\r\n]|"(?:[^"\\\r\n]|\\.)*")+|[,;]/g) || [];
+  if (parts.join("") !== value) return [];
+  const mailboxes = [];
+  for (const part of parts) {
+    if (part === "," || part === ";") continue;
+    const nameAndAddress = part.trim();
+    const address = (nameAndAddress.match(/^[^<>]*<([^<>]+)>$/)?.[1] ?? nameAndAddress).trim();
+    if (!/^[^\s<>"@,;]+@[a-z0-9.-]+$/i.test(address)) return [];
+    mailboxes.push(address.toLowerCase());
+  }
+  return mailboxes;
 }
 
-/**
- * Safe first authorization test. Checks basic Gmail message headers only.
- * No getRawContent(), no attachment/PDF access, no Drive and no HTTP requests.
- * Aggregated counts only, no message IDs or applicant information.
- */
+function vfsMessageMetadata_(message) {
+  const from = vfsMailboxes_(message.getFrom());
+  const recipients = vfsMailboxes_(message.getTo());
+  const subject = String(message.getSubject() || "").trim();
+  if (from.length !== 1 || from[0] !== "service@visaforchina.org" ||
+      !recipients.includes("visa@essafariavoyages.com") || recipients.length > 12 ||
+      !/^online review completed(?:\s*\/\s*线上审核完成)?$/i.test(subject)) return null;
+  return { from: from[0], recipients, subject };
+}
+
+function strictVfsHeaders_(message) {
+  const raw = String(message.getRawContent() || "").slice(0, 24000);
+  const separator = raw.search(/\r?\n\r?\n/);
+  if (separator < 0) return false;
+  const headers = raw.slice(0, separator).replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/);
+  const ingress = headers.findIndex(line =>
+    /^Received:\s*from\s.+\sby\s+mx\.google\.com(?=\s|;|$)/i.test(line));
+  if (ingress < 0) return false;
+  const nextHop = headers.findIndex((line, index) => index > ingress && /^Received:/i.test(line));
+  const isGoogleResult = line => /^Authentication-Results:\s*mx\.google\.com\s*;/i.test(line);
+  const results = headers.filter(isGoogleResult);
+  const index = headers.findIndex(isGoogleResult);
+  // Trust only Gmail's receiving-hop result. Reject duplicate claims rather
+  // than picking a passing value from an earlier relay or the message body.
+  if (results.length !== 1 || index <= ingress || (nextHop >= 0 && index >= nextHop)) return false;
+
+  const cleaned = results[0].replace(/"(?:[^"\\]|\\.)*"|\([^()]*\)/g, " ");
+  if (/[()"]/.test(cleaned)) return false;
+  const dmarc = cleaned.split(";").slice(1).map(part => part.trim())
+    .filter(part => /^dmarc\s*=/i.test(part));
+  if (dmarc.length !== 1 || !/^dmarc\s*=\s*pass(?:\s|$)/i.test(dmarc[0])) return false;
+  const from = [...dmarc[0].matchAll(/(?:^|\s)header\.from\s*=\s*(\S+)/gi)];
+  return from.length === 1 && from[0][1].toLowerCase() === "visaforchina.org";
+}
+
+/** Metadata only. No raw message, attachment, Drive or HTTP access. */
 function runVfsChinaPreflight() {
-  const counts = { threads: 0, messagesScanned: 0, metadataMatches: 0 };
-  const threads = GmailApp.search(VFS_CHINA_QUERY, 0, 10);
+  const startedAt = Date.now();
+  const settings = PropertiesService.getScriptProperties();
+  const counts = {
+    threads: 0, messagesScanned: 0, metadataMatches: 0,
+    previewOriginApproved: configuredVfsOrigin_(settings) === VFS_CHINA_APPROVED_ORIGIN,
+    mailHmacConfigured: configuredVfsSecret_(settings).length >= 40,
+  };
+  const threads = GmailApp.search(VFS_CHINA_RECENT_QUERY, 0, 10);
   counts.threads = threads.length;
   for (const thread of threads) {
+    if (Date.now() - startedAt >= VFS_CHINA_SCAN_BUDGET_MS) break;
     for (const message of thread.getMessages()) {
+      if (Date.now() - startedAt >= VFS_CHINA_SCAN_BUDGET_MS) break;
       counts.messagesScanned++;
-      const sender = String(message.getFrom() || "");
-      const recipients = String(message.getTo() || "");
-      const title = String(message.getSubject() || "");
-      if (/service@visaforchina\.org/i.test(sender) &&
-          /visa@essafariavoyages\.com/i.test(recipients) &&
-          /^Online review completed\b/i.test(title)) counts.metadataMatches++;
+      if (vfsMessageMetadata_(message)) counts.metadataMatches++;
     }
   }
   console.log("VFS China preflight summary " + JSON.stringify(counts));
 }
 
-function extractCertificateText_(pdfBlob) {
-  // Requires the Drive advanced service; Docs conversion uses Google's
-  // document OCR/text extraction. No persistent Drive file is retained.
+class VfsDriveCleanupError extends Error {}
+
+function extractCertificateText_(pdfBlob, deadline = Date.now() + VFS_CHINA_RUN_BUDGET_MS) {
   let tempId = null;
   try {
     const doc = Drive.Files.create({
       name: "VISA_OS_VFS_TEMP_" + Date.now(),
       mimeType: "application/vnd.google-apps.document",
     }, pdfBlob, { fields: "id" });
+    if (!doc?.id) throw new Error("Temporary Google document ID unavailable");
     tempId = String(doc.id);
-    let lastError = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try { return DocumentApp.openById(tempId).getBody().getText().slice(0, 80000); }
-      catch (err) { lastError = err; Utilities.sleep(700); }
+    for (let attempt = 0; attempt < 3 && Date.now() < deadline; attempt++) {
+      try {
+        return DocumentApp.openById(tempId).getBody().getText().slice(0, 80000);
+      } catch (_) {
+        if (attempt < 2 && Date.now() + 700 < deadline) Utilities.sleep(700);
+        else break;
+      }
     }
     throw new Error("Temporary certificate text could not be read");
   } finally {
     if (tempId) {
-      // Permanently delete rather than leaving sensitive PDFs in Drive Trash.
       try { Drive.Files.remove(tempId); }
-      catch (_error) { throw new Error("Temporary Google document deletion failed"); }
+      catch (_) { throw new VfsDriveCleanupError("Temporary Google document deletion failed"); }
     }
   }
 }
 
-function hmacPost_(path, input, origin, secret) {
+function configuredVfsOrigin_(settings) {
+  return String(settings.getProperty("VISA_OS_URL") || "").replace(/\/+$/, "");
+}
+
+function configuredVfsSecret_(settings) {
+  return String(settings.getProperty("VFS_CHINA_MAIL_HMAC_SECRET") || "");
+}
+
+function hmacPost_(path, input, origin, secret, deadline = Infinity) {
   const body = JSON.stringify(input);
   const timestamp = String(Date.now());
   const canonical = timestamp + "\nPOST\n" + path + "\n" +
     Utilities.base64Encode(Utilities.newBlob(body).getBytes());
   const signature = Utilities.computeHmacSha256Signature(canonical, secret);
   const hex = signature.map(b => ("0" + ((b + 256) % 256).toString(16)).slice(-2)).join("");
-  const headers = { "x-vfs-timestamp": timestamp, "x-vfs-signature": hex };
-  // Optional, owner-approved Vercel protection bypass for external Apps Script.
-  // Keep this secret in Script Properties only; do not create it during preflight.
-  const previewBypass = String(PropertiesService.getScriptProperties()
-    .getProperty("VFS_CHINA_VERCEL_BYPASS_SECRET") || "");
-  if (previewBypass) headers["x-vercel-protection-bypass"] = previewBypass;
+  if (Date.now() >= deadline) throw new Error("VFS request budget elapsed");
   const response = UrlFetchApp.fetch(origin + path, {
     method: "post",
     contentType: "application/json",
     payload: body,
-    headers: headers,
+    headers: { "x-vfs-timestamp": timestamp, "x-vfs-signature": hex },
     muteHttpExceptions: true,
     followRedirects: false,
   });
@@ -111,132 +161,220 @@ function hmacPost_(path, input, origin, secret) {
   return JSON.parse(response.getContentText());
 }
 
-/**
- * PREVIEW-ONLY PILOT.
- * At most one eligible Gmail message per invocation, including its PDF import.
- * A Gmail conversation can contain many messages, so the limit belongs inside
- * the inner message loop, not only in GmailApp.search(..., 0, 1).
- * State is retained for offline/review retries; neither mail nor PDF is logged.
- */
+function vfsScanPosition_(value, now) {
+  try {
+    const saved = JSON.parse(value || "null");
+    if (saved && Number.isSafeInteger(saved.snapshotAt) &&
+        now - VFS_CHINA_MAX_AGE_MS < saved.snapshotAt && saved.snapshotAt <= now &&
+        Number.isSafeInteger(saved.threadOffset) && saved.threadOffset >= 0 &&
+        Number.isSafeInteger(saved.messageOffset) && saved.messageOffset >= 0) return saved;
+  } catch (_) { /* Restart from the start of a fresh search window. */ }
+  return { snapshotAt: now, threadOffset: 0, messageOffset: 0 };
+}
+
+function vfsLoadMessageStates_(settings, properties, now) {
+  const states = new Map();
+  const legacyExpiry = Number(properties[VFS_CHINA_LEGACY_STATE_EXPIRY]) || now + VFS_CHINA_MAX_AGE_MS;
+  let legacyDoneFound = false;
+  for (const [key, value] of Object.entries(properties)) {
+    if (!key.startsWith(VFS_CHINA_STATE_PREFIX)) continue;
+    const cached = value.match(/^(done|offline|review|matchedDryRun|error):(\d+)(?::(\d+))?$/);
+    if (value === "done") legacyDoneFound = true;
+    const state = value === "done" ? { kind: "done", at: 0, expiresAt: legacyExpiry } : cached && {
+      kind: cached[1], at: Number(cached[2]),
+      expiresAt: cached[3] ? Number(cached[3]) : Number(cached[2]) + VFS_CHINA_MAX_AGE_MS,
+    };
+    if (state && Number.isSafeInteger(state.expiresAt) && state.expiresAt > now) {
+      states.set(key.slice(VFS_CHINA_STATE_PREFIX.length), state);
+    } else {
+      settings.deleteProperty(key);
+    }
+  }
+  if (legacyDoneFound && !properties[VFS_CHINA_LEGACY_STATE_EXPIRY]) {
+    settings.setProperty(VFS_CHINA_LEGACY_STATE_EXPIRY, String(legacyExpiry));
+  } else if (!legacyDoneFound && properties[VFS_CHINA_LEGACY_STATE_EXPIRY]) {
+    settings.deleteProperty(VFS_CHINA_LEGACY_STATE_EXPIRY);
+  }
+  return states;
+}
+
+function vfsComesFirst_(candidate, other) {
+  if (!other) return true;
+  if (Boolean(candidate.state) !== Boolean(other.state)) return !candidate.state;
+  const candidateAttempt = candidate.state?.at ?? candidate.threadLastAttempt;
+  const otherAttempt = other.state?.at ?? other.threadLastAttempt;
+  if (candidateAttempt !== otherAttempt) return candidateAttempt < otherAttempt;
+  if (candidate.receivedAt !== other.receivedAt) return candidate.receivedAt < other.receivedAt;
+  return candidate.id < other.id;
+}
+
+function vfsScanCandidates_(position, states, now) {
+  // Freeze the upper and lower query bounds across pages. New arrivals will be
+  // visible on the next traversal instead of shifting older pages indefinitely.
+  const lower = Math.floor((position.snapshotAt - VFS_CHINA_MAX_AGE_MS) / 1000) - 1;
+  const upper = Math.floor(position.snapshotAt / 1000) + 1;
+  const threads = GmailApp.search(VFS_CHINA_QUERY + " after:" + lower + " before:" + upper,
+    position.threadOffset, VFS_CHINA_MAX_THREADS_PER_RUN);
+  const scanDeadline = now + VFS_CHINA_SCAN_BUDGET_MS;
+  let candidate = null;
+  let threadOffset = 0;
+  let messageOffset = position.messageOffset;
+  let nextMessageId = position.nextMessageId;
+  for (; threadOffset < threads.length && Date.now() < scanDeadline; threadOffset++, messageOffset = 0) {
+    const messages = threads[threadOffset].getMessages();
+    // The page or conversation may have changed since the previous run.
+    if (messageOffset && messages[messageOffset]?.getId() !== nextMessageId) messageOffset = 0;
+    let threadCandidate = null;
+    let threadLastAttempt = 0;
+    for (; messageOffset < messages.length && Date.now() < scanDeadline; messageOffset++) {
+      const message = messages[messageOffset];
+      const receivedAt = message.getDate().getTime();
+      if (!Number.isFinite(receivedAt) || receivedAt <= now - VFS_CHINA_MAX_AGE_MS ||
+          receivedAt > position.snapshotAt) continue;
+      const id = message.getId();
+      const state = states.get(id);
+      if (state) {
+        threadLastAttempt = Math.max(threadLastAttempt, state.at);
+        if (state.kind === "done" || now - state.at < VFS_CHINA_COOLDOWNS[state.kind]) continue;
+      }
+      const metadata = vfsMessageMetadata_(message);
+      if (!metadata) continue;
+      const item = { message, receivedAt, id, state, metadata, threadLastAttempt: 0 };
+      if (vfsComesFirst_(item, threadCandidate)) threadCandidate = item;
+    }
+    if (threadCandidate) {
+      threadCandidate.threadLastAttempt = threadLastAttempt;
+      if (vfsComesFirst_(threadCandidate, candidate)) candidate = threadCandidate;
+    }
+    if (messageOffset < messages.length) {
+      nextMessageId = messages[messageOffset].getId();
+      break;
+    }
+    nextMessageId = undefined;
+  }
+  const hasMore = threadOffset < threads.length || threads.length === VFS_CHINA_MAX_THREADS_PER_RUN;
+  return { candidate, next: hasMore ? {
+    snapshotAt: position.snapshotAt, threadOffset: position.threadOffset + threadOffset, messageOffset, nextMessageId,
+  } : null };
+}
+
+function vfsFindPdf_(message) {
+  const pdfs = message.getAttachments({ includeInlineImages: false })
+    .filter(file => /^application\/pdf$/i.test(file.getContentType()));
+  if (pdfs.length !== 1) return null;
+  const blob = pdfs[0];
+  const filename = blob.getName().trim();
+  const reference = filename.toUpperCase().match(/^(ALG[A-Z0-9]{10,26})(?:\s*\(\d+\))?\.PDF$/)?.[1];
+  const size = blob.getSize();
+  if (!reference || size < 100 || size > VFS_CHINA_MAX_PDF_BYTES) return null;
+  const bytes = blob.getBytes();
+  if (bytes.length < 100 || bytes.length > VFS_CHINA_MAX_PDF_BYTES ||
+      String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-") return null;
+  return { blob, bytes, filename, reference };
+}
+
+function vfsProcessCandidate_(candidate, origin, secret, deadline) {
+  const { message, id, metadata } = candidate;
+  if (!strictVfsHeaders_(message)) return "review";
+  const body = String(message.getPlainBody() || "").slice(0, 20000);
+  if (!/completed the online review/i.test(body)) return "review";
+  const references = new Set((body.toUpperCase().match(/\bALG[A-Z0-9]{10,}\b/g) || []));
+  if (references.size !== 1) return "review";
+
+  const pdf = vfsFindPdf_(message);
+  if (!pdf || !references.has(pdf.reference)) return "review";
+  if (Date.now() >= deadline) return "error";
+
+  const text = extractCertificateText_(pdf.blob, deadline);
+  if (Date.now() >= deadline) return "error";
+  if (!text || text.length < 35) return "review";
+  const result = hmacPost_("/api/integrations/vfs-china/mail", {
+    gmailMessageId: id,
+    ...metadata,
+    body,
+    pdfFilename: pdf.filename,
+    pdfBase64: Utilities.base64Encode(pdf.bytes),
+    certificateText: text,
+    gmailDmarcVerified: true,
+  }, origin, secret, deadline);
+
+  switch (result.outcome) {
+    case "APPROVED":
+    case "ALREADY_PROCESSED":
+      return "done";
+    case "MATCHED_DRY_RUN":
+      return "matchedDryRun";
+    case "IGNORED_OFFLINE":
+      return "offline";
+    case "REVIEW_REQUIRED":
+      return "review";
+    default:
+      return "error";
+  }
+}
+
+/** Hourly Preview pilot. Process at most one candidate and one PDF per run. */
 function runVfsChinaSweep() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   const counters = {
-    processed: 0, completed: 0, offline: 0, review: 0, error: 0,
+    processed: 0, completed: 0, offline: 0, review: 0, matchedDryRun: 0, error: 0, cleanupError: 0,
   };
   const startedAt = Date.now();
 
   try {
     const settings = PropertiesService.getScriptProperties();
-    const origin = String(settings.getProperty("VISA_OS_URL") || "").replace(/\/+$/, "");
-    const secret = String(settings.getProperty("VFS_CHINA_MAIL_HMAC_SECRET") || "");
-
+    const origin = configuredVfsOrigin_(settings);
+    const secret = configuredVfsSecret_(settings);
     if (origin !== VFS_CHINA_APPROVED_ORIGIN) {
+      counters.error++;
       throw new Error("Preview-only policy: destination is not the approved Preview");
     }
     if (secret.length < 40) {
+      counters.error++;
       throw new Error("The dedicated Gmail HMAC secret is missing");
     }
 
-    const threads = GmailApp.search(VFS_CHINA_QUERY, 0, VFS_CHINA_MAX_THREADS_PER_RUN);
-
-    vfsThreadLoop: for (const thread of threads) {
-      for (const message of thread.getMessages()) {
-        if (counters.processed >= VFS_CHINA_MAX_MESSAGES_PER_RUN) break vfsThreadLoop;
-        if (Date.now() - startedAt >= 60000) break vfsThreadLoop;
-
-        const key = "vfs:" + message.getId();
-        const cached = String(settings.getProperty(key) || "");
-        if (cached === "done") continue;
-
-        // Keep offline/review messages retryable; avoid repeated PDF conversion.
-        const temporary = cached.match(/^(offline|review):(\d{13})$/);
-        if (temporary && Date.now() - Number(temporary[2]) <
-            (temporary[1] === "offline" ? 6 * 3600000 : 30 * 60000)) {
-          continue;
-        }
-
-        const sender = String(message.getFrom() || "");
-        const recipients = String(message.getTo() || "");
-        const title = String(message.getSubject() || "");
-        if (!/service@visaforchina\.org/i.test(sender) ||
-            !/visa@essafariavoyages\.com/i.test(recipients) ||
-            !/^Online review completed\b/i.test(title)) {
-          continue;
-        }
-
-        // Count even a rejected/failed message, so a single call cannot
-        // download, convert or transmit more than one candidate certificate.
+    try {
+      const properties = settings.getProperties();
+      const states = vfsLoadMessageStates_(settings, properties, startedAt);
+      const position = vfsScanPosition_(properties[VFS_CHINA_SCAN_PROPERTY], startedAt);
+      const { candidate, next } = vfsScanCandidates_(position, states, startedAt);
+      const deadline = startedAt + VFS_CHINA_RUN_BUDGET_MS;
+      if (candidate && Date.now() < deadline) {
         counters.processed++;
-
+        let state;
         try {
-          if (!strictVfsHeaders_(message)) {
-            counters.review++;
-            settings.setProperty(key, "review:" + Date.now());
-            continue;
-          }
-
-          const body = String(message.getPlainBody() || "").slice(0, 20000);
-          const pdfs = message.getAttachments({ includeInlineImages: false })
-            .filter(a => /^application\/pdf$/i.test(a.getContentType()) &&
-              /^ALG[A-Z0-9]{10,26}\.pdf$/i.test(a.getName()) &&
-              a.getSize() > 0 && a.getSize() <= 2 * 1024 * 1024);
-          if (pdfs.length !== 1) {
-            counters.review++;
-            settings.setProperty(key, "review:" + Date.now());
-            continue;
-          }
-          const blob = pdfs[0];
-          const text = extractCertificateText_(blob);
-          if (!text || text.length < 35) {
-            counters.review++;
-            settings.setProperty(key, "review:" + Date.now());
-            continue;
-          }
-
-          const result = hmacPost_("/api/integrations/vfs-china/mail", {
-            gmailMessageId: message.getId(),
-            from: sender,
-            recipients: recipients.split(/[,;]/).map(v => v.trim()),
-            subject: title, body,
-            pdfFilename: blob.getName(),
-            pdfBase64: Utilities.base64Encode(blob.getBytes()),
-            certificateText: text,
-            gmailDmarcVerified: true,
-          }, origin, secret);
-
-          if (["APPROVED", "ALREADY_PROCESSED"].includes(result.outcome)) {
-            settings.setProperty(key, "done");
-            counters.completed++;
-          } else if (result.outcome === "IGNORED_OFFLINE") {
-            settings.setProperty(key, "offline:" + Date.now());
-            counters.offline++;
-          } else {
-            settings.setProperty(key, "review:" + Date.now());
-            counters.review++;
-          }
-        } catch (_error) {
-          // No personally identifiable data, PDF, headers or secrets in logs.
-          counters.error++;
-          settings.setProperty(key, "review:" + Date.now());
+          state = vfsProcessCandidate_(candidate, origin, secret, deadline);
+        } catch (error) {
+          if (error instanceof VfsDriveCleanupError) counters.cleanupError++;
+          state = "error";
         }
+        settings.setProperty(VFS_CHINA_STATE_PREFIX + candidate.id,
+          state + ":" + Date.now() + ":" + (candidate.receivedAt + VFS_CHINA_MAX_AGE_MS));
+        counters[state === "done" ? "completed" : state]++;
       }
+      // Commit the scan position only after recording the candidate outcome.
+      // Interrupted attempts can be revisited on the same window, or on wrap.
+      if (next) settings.setProperty(VFS_CHINA_SCAN_PROPERTY, JSON.stringify(next));
+      else settings.deleteProperty(VFS_CHINA_SCAN_PROPERTY);
+    } catch (_) {
+      counters.error++;
+      throw new Error("VFS China sweep could not complete");
     }
-    console.log("VFS China sweep summary " + JSON.stringify(counters));
   } finally {
     lock.releaseLock();
+    console.log("VFS China sweep summary " + JSON.stringify(counters));
   }
 }
 
-/** Preview-only, metadata-only checks retained for troubleshooting. */
+/** Verify the receiving header and log aggregate counts without opening PDFs. */
 function runVfsChinaAuthCheck() {
-  const threads = GmailApp.search(VFS_CHINA_QUERY, 0, 2);
+  const threads = GmailApp.search(VFS_CHINA_RECENT_QUERY, 0, 2);
   const result = { candidates: 0, verified: 0, review: 0, errors: 0 };
   for (const thread of threads) {
     for (const message of thread.getMessages()) {
-      if (!/service@visaforchina\.org/i.test(message.getFrom()) ||
-          !/visa@essafariavoyages\.com/i.test(message.getTo()) ||
-          !/^Online review completed\b/i.test(message.getSubject())) continue;
+      if (!vfsMessageMetadata_(message)) continue;
       result.candidates++;
       try {
         if (strictVfsHeaders_(message)) result.verified++;
@@ -249,20 +387,14 @@ function runVfsChinaAuthCheck() {
 
 /** One real email's PDF text extraction; does not transmit any data. */
 function runVfsChinaPdfPreflight() {
-  const threads = GmailApp.search(VFS_CHINA_QUERY, 0, 2);
+  const threads = GmailApp.search(VFS_CHINA_RECENT_QUERY, 0, 2);
   for (const thread of threads) {
     for (const message of thread.getMessages()) {
-      if (!/service@visaforchina\.org/i.test(message.getFrom()) ||
-          !/visa@essafariavoyages\.com/i.test(message.getTo()) ||
-          !/^Online review completed\b/i.test(message.getSubject()) ||
-          !strictVfsHeaders_(message)) continue;
-      const pdfs = message.getAttachments({ includeInlineImages: false })
-        .filter(file => /^application\/pdf$/i.test(file.getContentType()) &&
-          /^ALG[A-Z0-9]{10,26}\.pdf$/i.test(file.getName()) &&
-          file.getSize() > 0 && file.getSize() <= 2 * 1024 * 1024);
-      if (pdfs.length !== 1) continue;
+      if (!vfsMessageMetadata_(message) || !strictVfsHeaders_(message)) continue;
+      const pdf = vfsFindPdf_(message);
+      if (!pdf) continue;
       try {
-        const text = extractCertificateText_(pdfs[0]);
+        const text = extractCertificateText_(pdf.blob);
         console.log("VFS PDF TEST : " + JSON.stringify({
           conversion: "OK", textDetected: text.length >= 35,
           characters: text.length,
@@ -278,32 +410,34 @@ function runVfsChinaPdfPreflight() {
 
 /** Checks the presence of certificate/form/passport fields; logs booleans only. */
 function runVfsChinaFieldsCheck() {
-  const threads = GmailApp.search(VFS_CHINA_QUERY, 0, 2);
-  function uniqueField(text, regex) {
-    const values = Array.from(text.matchAll(regex), m =>
-      String(m[1] || "").replace(/\s+/g, "").toUpperCase());
-    return values.length > 0 && new Set(values).size === 1;
+  const threads = GmailApp.search(VFS_CHINA_RECENT_QUERY, 0, 2);
+  function uniqueField(text, labelAndValue, format) {
+    const values = new Set(Array.from(text.matchAll(labelAndValue), match => match[1].toUpperCase()));
+    const [value] = values;
+    return values.size === 1 && format.test(value);
   }
   for (const thread of threads) {
     for (const message of thread.getMessages()) {
-      if (!/service@visaforchina\.org/i.test(message.getFrom()) ||
-          !/visa@essafariavoyages\.com/i.test(message.getTo()) ||
-          !/^Online review completed\b/i.test(message.getSubject()) ||
-          !strictVfsHeaders_(message)) continue;
-      const pdfs = message.getAttachments({ includeInlineImages: false })
-        .filter(file => /^application\/pdf$/i.test(file.getContentType()) &&
-          /^ALG[A-Z0-9]{10,26}\.pdf$/i.test(file.getName()) &&
-          file.getSize() > 0 && file.getSize() <= 2 * 1024 * 1024);
-      if (pdfs.length !== 1) continue;
+      if (!vfsMessageMetadata_(message) || !strictVfsHeaders_(message)) continue;
+      const pdf = vfsFindPdf_(message);
+      if (!pdf) continue;
 
-      const text = extractCertificateText_(pdfs[0]);
+      let text;
+      try { text = extractCertificateText_(pdf.blob); }
+      catch (_) {
+        console.log("VFS FIELDS CHECK : ERROR");
+        return;
+      }
       const result = {
         certificateNo: uniqueField(text,
-          /(?:Certificate\s*No\.|凭证号码)\s*[:：]?\s*(ALG[A-Z0-9]{10,26})/gi),
+          /(?:凭证号码(?:\s*Certificate\s*No\.)?|Certificate\s*No\.(?:\s*凭证号码)?)\s*[:：]?\s*(\S*)/gi,
+          /^ALG[A-Z0-9]{10,26}$/),
         applicationFormNo: uniqueField(text,
-          /(?:Application\s*Form\s*No\.|申请表编号)\s*[:：]?\s*([0-9]{12,24})/gi),
+          /(?:申请表编号(?:\s*Application\s*Form\s*No\.)?|Application\s*Form\s*No\.(?:\s*申请表编号)?)\s*[:：]?\s*(\S*)/gi,
+          /^[0-9]{12,24}$/),
         passportNo: uniqueField(text,
-          /(?:Passport\s*No\.|护照号码)\s*[:：]?\s*([A-Z0-9]{5,16})/gi),
+          /(?:护照号码(?:\s*Passport\s*No\.)?|Passport\s*No\.(?:\s*护照号码)?)\s*[:：]?\s*(\S*)/gi,
+          /^[A-Z0-9]{5,16}$/),
       };
       console.log("VFS FIELDS CHECK : " + JSON.stringify(result));
       return;
@@ -315,8 +449,8 @@ function runVfsChinaFieldsCheck() {
 /** Synthetic HMAC test. Never sends a real email or a real PDF. */
 function runVfsChinaMailHmacProbe() {
   const settings = PropertiesService.getScriptProperties();
-  const origin = String(settings.getProperty("VISA_OS_URL") || "").replace(/\/+$/, "");
-  const secret = String(settings.getProperty("VFS_CHINA_MAIL_HMAC_SECRET") || "");
+  const origin = configuredVfsOrigin_(settings);
+  const secret = configuredVfsSecret_(settings);
   if (origin !== VFS_CHINA_APPROVED_ORIGIN || secret.length < 40) {
     throw new Error("Preview URL or Gmail HMAC secret not configured");
   }
@@ -325,7 +459,7 @@ function runVfsChinaMailHmacProbe() {
     gmailMessageId: "VFS_TEST_ONLY_20261122_01",
     from: "service@visaforchina.org",
     recipients: ["visa@essafariavoyages.com"],
-    subject: "Online review completed - TEST ONLY",
+    subject: "Online review completed",
     body: "TEST ONLY - no personal data",
     pdfFilename: "ALGTEST1234567890.pdf",
     pdfBase64: Utilities.base64Encode(Utilities.newBlob(fakePdf).getBytes()),

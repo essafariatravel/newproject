@@ -86,7 +86,7 @@ def main() -> int:
         "gmailMessageId": "PREVIEWDRYRUN_" + str(int(time.time())) + "_" + secrets.token_hex(4),
         "from": "service@visaforchina.org",
         "recipients": ["visa@essafariavoyages.com"],
-        "subject": "Online review completed - PREVIEW TEST ONLY",
+        "subject": "Online review completed",
         "body": (
             "Your Application " + CERT +
             " has completed the online review. PREVIEW SYNTHETIC TEST ONLY."

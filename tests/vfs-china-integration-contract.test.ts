@@ -15,7 +15,7 @@ describe("VFS China integration — deployment safety contract", () => {
     expect(auth).toContain('process.env.VFS_CHINA_INTEGRATION_ENABLED === "true"');
     expect(auth).toContain('process.env.VFS_CHINA_OCR_ENABLED === "true"');
     expect(auth).toContain('process.env.VFS_CHINA_AUTO_DECISION_ENABLED === "true"');
-    expect(mail).toContain("if (!vfsMailDecisionEnabled()) return outcome(\"MATCHED_DRY_RUN\")");
+    expect(mail).toContain("if (!decisionEnabled) return outcome(\"MATCHED_DRY_RUN\")");
     expect(ocr).toContain("if (!vfsOcrWorkerEnabled())");
   });
 
@@ -27,9 +27,9 @@ describe("VFS China integration — deployment safety contract", () => {
   });
 
   it("requires evidence and exact linking before calling the existing canonical decision workflow", () => {
-    expect(mail).toContain("candidateForVfsReference(certificate.reference)");
+    expect(mail).toContain("candidateForVfsReference(certificate)");
     expect(mail).toContain("matchVfsChinaCertificate(source, certificate, candidates)");
-    expect(mail).toContain("passportOcrVerified:");
+    expect(mail).toContain("currentPassportMrzEvidence(executor, lockPassport)");
     expect(mail).toContain("recordApplicationDecision({");
     expect(mail).toContain('outcome: "APPROVED"');
     expect(mail).toContain("claimMail({");
@@ -46,7 +46,7 @@ describe("VFS China integration — deployment safety contract", () => {
   });
 
   it("uses only scoped OCR requests and no third-party paid OCR upload", () => {
-    expect(ocr).toContain('eq(documentTypes.code, "COD-PASS")');
+    expect(ocr).toContain("inArray(documentTypes.code, VFS_CHINA_PASSPORT_TYPES)");
     expect(ocr).toContain("isNull(passportMrzEvidence.applicationId)");
     expect(ocr).toContain("assertStoredFileIntegrity({");
     expect(ocr).toContain("recordVerifiedPassportFromOcr({");
