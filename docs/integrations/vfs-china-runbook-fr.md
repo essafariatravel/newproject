@@ -39,7 +39,8 @@
 - Endpoint `GET /api/integrations/vfs-china/ocr?action=queue` (liste minimale)
 - Endpoint `GET /api/integrations/vfs-china/ocr?action=file&documentId=UUID`
 - Endpoint `POST /api/integrations/vfs-china/ocr` (résultat Tesseract/MRZ)
-- Endpoint `POST /api/integrations/vfs-china/mail` (message Gmail signé)
+- Endpoint `GET /api/integrations/vfs-china/mail/ready` (configuration du pilote Preview)
+- Endpoint `POST /api/integrations/vfs-china/mail` (message Gmail signé, `previewDryRun: true` pour ce pilote)
 - `scripts/workers/vfs_china_passport_ocr.py` (OCR local Python stdlib +
   exécutables `tesseract` et `pdftoppm`; les fichiers temporaires sont supprimés)
 - `scripts/integrations/vfs-china-gmail-apps-script.js` (mail/Drive)
@@ -91,9 +92,10 @@ globale pour ce projet.
 ### Synchronisation du projet Gmail existant
 
 1. Depuis le compte Gmail propriétaire de l'alias, ouvrir le [projet existant dans Apps Script](https://script.google.com/home) et sauvegarder une copie locale de son code.
-2. Vérifier la présence de `VISA_OS_URL`, du secret HMAC dédié et de Drive API v3. La destination doit être l'alias Preview approuvé dans le script. Si cet alias est protégé par Vercel Authentication, confirmer d'abord un accès autorisé depuis le déclencheur Apps Script. Une session Vercel ouverte dans Chrome ne donne pas cet accès au déclencheur.
-3. Dans **Editor**, remplacer le code par le fichier complet `scripts/integrations/vfs-china-gmail-apps-script.js` et cliquer sur **Save**. Conserver les propriétés, les autorisations, les services existants et l'unique déclencheur horaire `runVfsChinaSweep` de type **Time-driven**. La version dans GitHub doit être copiée manuellement dans le projet Apps Script.
-4. Attendre l'exécution horaire suivante. Vérifier dans **Executions** `processed`, `completed`, `offline`, `review`, `matchedDryRun`, `error` et `cleanupError`. `runVfsChinaPreflight` peut compter les métadonnées sans conversion ni transmission. Garder `runVfsChinaSweep` réservé au déclencheur existant.
+2. Vérifier la présence de `VISA_OS_URL`, du secret HMAC dédié et de Drive API v3. La destination doit être l'alias Preview approuvé dans le script. Vérifier les portées existantes dans **Overview → Project OAuth Scopes**. Après autorisation du propriétaire, conserver ces portées dans `appsscript.json` et y ajouter uniquement `openid`. Le consentement Google doit être effectué sous le compte qui a créé le déclencheur. [Portées Apps Script](https://developers.google.com/apps-script/concepts/scopes) · [Identité du déclencheur](https://developers.google.com/apps-script/guides/triggers/installable#restrictions)
+3. Dans Vercel **Settings → Deployment Protection → Trusted Sources → External Services**, une entrée Google dédiée doit épingler l’émetteur, l’audience du client OAuth de ce script (`aud`) et l’identité du créateur du déclencheur (`sub`). Relever les claims auprès du propriétaire dans une session privée. Conserver uniquement la destination **Preview**. Vercel applique cette règle à l'environnement Preview du projet entier, donc l'octroi doit être approuvé pour ce périmètre. [Règles Vercel Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources#add-another-external-service)
+4. Dans **Editor**, remplacer le code par le fichier complet `scripts/integrations/vfs-china-gmail-apps-script.js` et cliquer sur **Save**. Conserver les propriétés, Drive v3 et l'unique déclencheur horaire `runVfsChinaSweep`. Exécuter `runVfsChinaTransportCheck` sous le compte propriétaire. Le journal doit afficher `transport=READY` et HTTP 200. `runVfsChinaPreflight` permet aussi de contrôler les métadonnées et la présence des propriétés. Les deux diagnostics évitent les PDF et la modification des messages.
+5. Laisser le déclencheur horaire lancer le balayage. Vérifier dans **Executions** `transport`, `transportHttpStatus`, `processed`, `completed`, `offline`, `review`, `matchedDryRun`, `error` et `cleanupError`. Un refus d'accès ou une configuration indisponible arrête le balayage avant l'ouverture de Gmail. Le registre du dossier reste en lecture seule pour cet expéditeur grâce au marqueur `previewDryRun` inclus dans le corps signé.
 
 Le balayage couvre les messages admissibles de moins de 30 jours et enregistre sa position entre les pages de conversations. `MATCHED_DRY_RUN` compte séparément et redevient éligible après 24 h, `IGNORED_OFFLINE` après 6 h et les états `review`/`error` après 30 min. Un `cleanupError` indique que le propriétaire doit vérifier la suppression du document Google temporaire. La capacité maximale de 24 tentatives par jour inclut les reprises. Le délai de parcours dépend du volume et de l'ordre des résultats Gmail.
 
@@ -101,6 +103,7 @@ Le balayage couvre les messages admissibles de moins de 30 jours et enregistre s
 
 - Exécuter `npm test -- tests/vfs-china- tests/vfs-signature.test.ts tests/build-preview-guard.test.ts` sur la branche VFS ou sa branche corrective. Les cas signés utilisent des données fictives et des doublures de base. Vérifier `MATCHED_DRY_RUN` pour les références ALG et numériques, `IGNORED_OFFLINE` et l'absence d'écriture métier ou dans le registre VFS.
 - Vérifier `VFS_CHINA_AUTO_DECISION_ENABLED=false` dans la configuration Preview qui s'applique au déploiement testé. Contrôler le SHA, l'ID de déploiement et les statuts GitHub/Vercel avant de qualifier l'alias.
+- Depuis une CLI Vercel déjà authentifiée au projet, utiliser `vercel env run -e development -- python scripts/integrations/vfs-china-preview-dry-run.py --readiness-only`. Ce mode vérifie le GET de configuration VFS avec l'identité de projet Vercel. L'identité Google du déclencheur est vérifiée séparément avec `runVfsChinaTransportCheck`.
 - Contrôler les compteurs anonymes du schéma `visa_os_preview` par `SELECT`. Comparer le statut de la fixture Preview et la visibilité de la référence si des sessions Staff et Agence de test sont disponibles. Les builds des deux branches VFS ignorent migrations et seed.
 
 ### Limites non levées par le code

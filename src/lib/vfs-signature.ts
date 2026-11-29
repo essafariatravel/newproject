@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const MAX_VFS_INTAKE_BYTES = 3 * 1024 * 1024;
+export const MIN_VFS_SIGNING_KEY_LENGTH = 40;
 const SIGNATURE_WINDOW_MS = 180_000;
 
 /** Stable UTF-8 HMAC input shared by Google Apps Script and local OCR worker. */
@@ -22,7 +23,7 @@ export function validateVfsWorkerSignature(input: {
   const { timestamp, signatureHex, secret } = input;
   if (!timestamp || !/^\d{13}$/.test(timestamp) ||
       !signatureHex || !/^[0-9a-f]{64}$/i.test(signatureHex) ||
-      !secret || secret.length < 40 ||
+      !secret || secret.length < MIN_VFS_SIGNING_KEY_LENGTH ||
       input.body.length > MAX_VFS_INTAKE_BYTES) return false;
   const millis = Number(timestamp);
   if (Math.abs((input.now ?? Date.now()) - millis) > SIGNATURE_WINDOW_MS) return false;
