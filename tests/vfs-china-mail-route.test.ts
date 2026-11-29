@@ -255,7 +255,7 @@ describe("VFS China signed mail handler with an offline database double", () => 
       vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/vfs-china-email-import-20261119");
       vi.stubEnv("DATABASE_SCHEMA", "visa_os_preview");
       // Readiness validates this fixture URI without opening a connection.
-      vi.stubEnv("DATABASE_URL", "postgresql://postgres:fixture@db.xgetzgixalrsmuvfthpf.supabase.co/essafaria");
+      vi.stubEnv("DATABASE_URL", "postgresql://db.xgetzgixalrsmuvfthpf.supabase.co/essafaria");
     });
 
     it("answers readiness without starting a database query", async () => {
