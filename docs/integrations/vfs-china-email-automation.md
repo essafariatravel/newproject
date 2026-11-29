@@ -52,27 +52,27 @@ from inbound certificates. Do not enable the ingestion cron or production API.
    engine is qualified; do not alter their original PDFs.
 3. Backfill only matched, MRZ-verified online China requests. Unlinked
    or offline VFS mails remain untouched; no new dossier is created.
-4. Add a Gmail intake job for the connected mailbox. Search:
+4. Keep the existing hourly Apps Script trigger for the connected mailbox. Search:
    `to:visa@essafariavoyages.com from:service@visaforchina.org subject:"Online review completed" has:attachment`.
-   Choose Google Apps Script time-driven scan or Gmail API subscription, with
-   a durable retry cursor and least-privilege authorization. No hidden costs.
-5. Authenticate source; require one PDF <= 2MB with valid magic bytes and
-   extracted text showing the exact reference/form/passport. The pure policy
-   lives in `src/lib/vfs-china-certificate.ts`; tests use synthetic identities.
+   Read Gmail without changing labels or read state. Process at most one PDF
+   per execution and keep the scan and cooldown state in Script Properties.
+5. Authenticate the source with Gmail's header result. Require one PDF up to
+   2 MiB and compare the reference in its name, the mail and the extracted
+   certificate text. Apps Script extracts the text from a temporary Drive
+   conversion and signs the complete request. Synthetic tests exercise the
+   signed mail route with in-memory database and decision fixtures.
 6. Resolve matching **only** against the exact Staff-bound reference AND
    OCR-verified passport in a single, non-terminal eligible China application. If missing,
-   duplicate or conflicting, IGNORE_OFFLINE or REVIEW_REQUIRED — never approve.
+   duplicate or conflicting, return `IGNORED_OFFLINE` or `REVIEW_REQUIRED`.
 7. Finalize using a purpose-limited service actor with a complete audit trail
    and the existing decision transaction/transition and approved-document
    policy. Preserve document integrity, notification agency scoping and
-   processing-duration freeze. Idempotency MUST use Gmail message ID + PDF
-   SHA-256 + VFS reference with a unique DB constraint; locking must avoid
-   duplicate approvals from concurrent webhooks.
-8. Run staged tests (success, offline, duplicate, mismatched passport, wrong
-   agency, expired/decided dossier, malicious/spoofed source, malformed PDF,
-   crash/retry, storage failure, MFA/RBAC regression). Publish gated by an
-   explicit VFS_CHINA_AUTOMATION_ENABLED=false-by-default flag and approved
-   secret/configuration; enable after safe end-to-end tests, with a kill switch.
+   processing-duration freeze. The ledger has a unique Gmail message ID and
+   a unique completed certificate reference. The handler checks the PDF
+   SHA-256 and uses the application lock in the decision workflow.
+8. Qualify Preview with `VFS_CHINA_AUTO_DECISION_ENABLED=false`. A match
+   returns `MATCHED_DRY_RUN` without a decision, attachment, notification or
+   ledger write. The integration and Staff controls have separate flags.
 
 ## Platform boundaries
 
@@ -83,8 +83,9 @@ from inbound certificates. Do not enable the ingestion cron or production API.
   without independent authentication; it is a private trusted-input fact only.
 - Do not store raw PDF text, full passport numbers, email content, or secrets in
   logs; retain only necessary audit hashes/IDs and secured official PDF.
-- No Production DB migration, automatic final decision or external webhook is
-  activated by this initial matching-policy PR.
+- The two VFS Preview branch builds skip database migrations and seeding.
+- See [the owner runbook](vfs-china-runbook-fr.md) for the installed script,
+  authorization and Preview verification steps.
 
 ## Work implemented (Preview only)
 - `src/lib/passport-mrz.ts`: ICAO checksum-verified MRZ parser.

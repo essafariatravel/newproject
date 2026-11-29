@@ -88,37 +88,20 @@ récurrente. Si Vercel protège Preview, obtenir une autorisation d'accès
 Preview contrôlée avant les essais : ne jamais désactiver la protection
 globale pour ce projet.
 
-### Installation Gmail — action explicite du propriétaire
+### Synchronisation du projet Gmail existant
 
-1. Ouvrir Apps Script sur **le compte Gmail principal** recevant
-   `visa@essafariavoyages.com` comme alias.
-2. Coller `scripts/integrations/vfs-china-gmail-apps-script.js`.
-3. Activer le service avancé **Drive API v3**, puis autoriser Gmail, Drive,
-   Docs et UrlFetch. La conversion du PDF utilise Google Drive (déjà
-   l'écosystème de la boîte), avec suppression immédiate du temporaire.
-4. Définir les propriétés de script `VISA_OS_URL` et
-   `VFS_CHINA_MAIL_HMAC_SECRET`.
-5. Conserver **l'unique déclencheur horaire existant** `runVfsChinaSweep` (type `Time-driven`) : ne pas créer de second déclencheur, ne pas accélérer la fréquence et ne pas activer les décisions automatiques.
-6. Après revue, le propriétaire de Gmail remplace le code dans **le projet Apps Script déjà installé**, sans modifier les propriétés ni les autorisations. Le code GitHub n'est pas synchronisé automatiquement avec Apps Script.
-7. Vérifier les compteurs `processed`, `offline`, `review` et `error` lors de l'exécution horaire suivante. Le curseur `VFS_CHINA_LAST_SCANNED_MESSAGE_ID` permet de passer aux autres confirmations tout en conservant un seul PDF par exécution.
-6. Ne pas activer les décisions tant que les cas tests ne passent pas.
+1. Depuis le compte Gmail propriétaire de l'alias, ouvrir le [projet existant dans Apps Script](https://script.google.com/home) et sauvegarder une copie locale de son code.
+2. Vérifier la présence de `VISA_OS_URL`, du secret HMAC dédié et de Drive API v3. La destination doit être l'alias Preview approuvé dans le script. Si cet alias est protégé par Vercel Authentication, confirmer d'abord un accès autorisé depuis le déclencheur Apps Script. Une session Vercel ouverte dans Chrome ne donne pas cet accès au déclencheur.
+3. Dans **Editor**, remplacer le code par le fichier complet `scripts/integrations/vfs-china-gmail-apps-script.js` et cliquer sur **Save**. Conserver les propriétés, les autorisations, les services existants et l'unique déclencheur horaire `runVfsChinaSweep` de type **Time-driven**. La version dans GitHub doit être copiée manuellement dans le projet Apps Script.
+4. Attendre l'exécution horaire suivante. Vérifier dans **Executions** `processed`, `completed`, `offline`, `review`, `matchedDryRun`, `error` et `cleanupError`. `runVfsChinaPreflight` peut compter les métadonnées sans conversion ni transmission. Garder `runVfsChinaSweep` réservé au déclencheur existant.
 
-### Qualification avant décisions réelles
+Le balayage couvre les messages admissibles de moins de 30 jours et enregistre sa position entre les pages de conversations. `MATCHED_DRY_RUN` compte séparément et redevient éligible après 24 h, `IGNORED_OFFLINE` après 6 h et les états `review`/`error` après 30 min. Un `cleanupError` indique que le propriétaire doit vérifier la suppression du document Google temporaire. La capacité maximale de 24 tentatives par jour inclut les reprises. Le délai de parcours dépend du volume et de l'ordre des résultats Gmail.
 
-Tester sur la **base de test isolée uniquement** :
-- VFS authentifié + référence unique + MRZ valide -> MATCHED_DRY_RUN
-- Dossier offline absent -> IGNORED_OFFLINE sans dossier créé
-- Reference dupliquée -> refus par contrainte
-- Mauvais passeport / OCR illisible / scan remplacé -> REVIEW_REQUIRED
-- Faux expéditeur, signature manquante, deux comptes, mauvais tenant -> refus
-- Dossier déjà clôturé -> aucune nouvelle approbation
-- PDF corrompu ou >2MB -> refus
-- Rejeu du même message / timeout / arrêt du worker -> jamais deux approbations
-- Validation réelle dans Preview -> document officiel, date décision, audit,
-  notifications seulement agence, compteur figé; tests rollback.
-- Mesures CPU/mémoire du worker local, quotas Apps Script et consommation
-  Vercel/Supabase avant toute activation. Les logiciels sont open source,
-  mais l'utilisation des services cloud peut compter dans les quotas.
+### Qualification Preview en lecture seule
+
+- Exécuter `npm test -- tests/vfs-china- tests/vfs-signature.test.ts tests/build-preview-guard.test.ts` sur la branche VFS ou sa branche corrective. Les cas signés utilisent des données fictives et des doublures de base. Vérifier `MATCHED_DRY_RUN` pour les références ALG et numériques, `IGNORED_OFFLINE` et l'absence d'écriture métier ou dans le registre VFS.
+- Vérifier `VFS_CHINA_AUTO_DECISION_ENABLED=false` dans la configuration Preview qui s'applique au déploiement testé. Contrôler le SHA, l'ID de déploiement et les statuts GitHub/Vercel avant de qualifier l'alias.
+- Contrôler les compteurs anonymes du schéma `visa_os_preview` par `SELECT`. Comparer le statut de la fixture Preview et la visibilité de la référence si des sessions Staff et Agence de test sont disponibles. Les builds des deux branches VFS ignorent migrations et seed.
 
 ### Limites non levées par le code
 
@@ -133,7 +116,7 @@ Tester sur la **base de test isolée uniquement** :
 - Production reste sur la version en service tant que ces prérequis ne sont
   pas validés; flags false ou absents par défaut.
 
-## Vérification actuelle (branch Preview)
+## Observations historiques (novembre 2026)
 
 - Les compilations Next.js/TypeScript Vercel du code sont READY.
 - Les migrations 0036 à 0039 existent dans le schéma **visa_os_preview**,
