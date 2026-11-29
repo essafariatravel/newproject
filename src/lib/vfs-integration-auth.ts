@@ -5,7 +5,7 @@ import { users } from "@/db/schema";
 import type { AuthUser } from "@/lib/types";
 import { AppError } from "@/lib/types";
 
-import { validateVfsWorkerSignature } from "@/lib/vfs-signature";
+import { MIN_VFS_SIGNING_KEY_LENGTH, validateVfsWorkerSignature } from "@/lib/vfs-signature";
 export { MAX_VFS_INTAKE_BYTES } from "@/lib/vfs-signature";
 
 export function vfsIntegrationEnabled(): boolean {
@@ -18,6 +18,18 @@ export function vfsOcrWorkerEnabled(): boolean {
 
 export function vfsMailDecisionEnabled(): boolean {
   return vfsIntegrationEnabled() && process.env.VFS_CHINA_AUTO_DECISION_ENABLED === "true";
+}
+
+export function isVfsChinaMailPreviewTarget(): boolean {
+  return process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "feature/vfs-china-email-import-20261119" &&
+    process.env.DATABASE_SCHEMA === "visa_os_preview";
+}
+
+export function hasVfsChinaMailSigningKey(): boolean {
+  const mailKey = process.env.VFS_CHINA_MAIL_HMAC_SECRET;
+  return Boolean(mailKey && mailKey.length >= MIN_VFS_SIGNING_KEY_LENGTH &&
+    mailKey !== process.env.VFS_CHINA_OCR_HMAC_SECRET);
 }
 
 export function requireSignedVfsRequest(request: Request, body: Uint8Array, channel: "mail" | "ocr"): void {

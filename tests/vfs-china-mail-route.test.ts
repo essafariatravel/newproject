@@ -79,7 +79,7 @@ function mailInput() {
   };
 }
 
-function signedRequest(input: ReturnType<typeof mailInput>, options: {
+function signedRequest(input: ReturnType<typeof mailInput> & { previewDryRun?: true }, options: {
   key?: string;
   timestamp?: number;
   path?: string;
@@ -248,6 +248,63 @@ describe("VFS China signed mail handler with an offline database double", () => 
   });
 
   afterAll(() => vi.doUnmock("server-only"));
+
+  describe("Preview worker contract", () => {
+    beforeEach(() => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/vfs-china-email-import-20261119");
+      vi.stubEnv("DATABASE_SCHEMA", "visa_os_preview");
+      // Readiness validates this fixture URI without opening a connection.
+      vi.stubEnv("DATABASE_URL", "postgresql://postgres:fixture@db.xgetzgixalrsmuvfthpf.supabase.co/essafaria");
+    });
+
+    it("answers readiness without starting a database query", async () => {
+      const { GET } = await import("@/app/api/integrations/vfs-china/mail/ready/route");
+      const response = GET();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ status: "healthy", environment: "preview", automaticDecision: false });
+      expect(reads).toEqual([]);
+    });
+
+    it.each([
+      ["VERCEL_ENV", "production", 404],
+      ["VERCEL_GIT_COMMIT_REF", "other-preview-branch", 404],
+      ["DATABASE_SCHEMA", "visa_os", 404],
+      ["DATABASE_URL", undefined, 503],
+      ["VFS_CHINA_INTEGRATION_ENABLED", "false", 503],
+      ["VFS_CHINA_AUTO_DECISION_ENABLED", "true", 503],
+      ["VFS_CHINA_AUTO_DECISION_ENABLED", undefined, 503],
+      ["VFS_CHINA_MAIL_HMAC_SECRET", "short", 503],
+      ["VFS_CHINA_OCR_HMAC_SECRET", mailKey, 503],
+    ] as const)("withholds readiness when %s is not configured for this pilot", async (name, value, status) => {
+      vi.stubEnv(name, value);
+      const { GET } = await import("@/app/api/integrations/vfs-china/mail/ready/route");
+      const response = GET();
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ status: "unavailable" });
+      expect(reads).toEqual([]);
+    });
+
+    it("honors signed dry-run intent even if the automatic decision flag changes", async () => {
+      vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", "true");
+      const decision = vi.spyOn(decisions, "recordApplicationDecision").mockRejectedValue(new Error("Unexpected decision"));
+      await expectOutcome(signedRequest({ ...mailInput(), previewDryRun: true }), "MATCHED_DRY_RUN");
+      expect(candidates[0]!.status).toBe("IN_PROCESS");
+      expect(ledger).toEqual([]);
+      expect(decision).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["VERCEL_ENV", "production"],
+      ["VERCEL_GIT_COMMIT_REF", "other-preview-branch"],
+      ["DATABASE_SCHEMA", "visa_os"],
+    ] as const)("refuses signed Preview mail outside the intended %s", async (name, value) => {
+      vi.stubEnv(name, value);
+      await expectOutcome(signedRequest({ ...mailInput(), previewDryRun: true }), "REVIEW_REQUIRED");
+      expect(reads).toEqual([]);
+    });
+  });
 
   it.each([["T01 ALG", reference], ["T02 numeric form", form]])(
     "%s returns MATCHED_DRY_RUN and leaves dossier status and event ledger unchanged",

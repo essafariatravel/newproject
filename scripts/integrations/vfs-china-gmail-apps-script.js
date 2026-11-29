@@ -2,16 +2,21 @@
  * ESSAFARIA VISA OS — owner-installed Apps Script for the Gmail alias.
  *
  * Replace the code in the already installed project. Keep its Advanced Drive
- * service (v3), Script Properties, permissions and single hourly trigger.
+ * service (v3), Script Properties, existing scopes and single hourly trigger.
+ * The owner must authorize the explicit openid scope. Vercel Trusted Sources
+ * must accept the owner's script identity for Preview.
  * VISA_OS_URL must point to the approved Preview and VFS_CHINA_MAIL_HMAC_SECRET
- * stays in Script Properties. Verify configuration with the metadata preflight
- * and observe the next scheduled run. Keep automatic decisions disabled.
+ * stays in Script Properties. Verify access with runVfsChinaTransportCheck
+ * before observing the next scheduled run. Keep automatic decisions disabled.
  *
  * The PDF is temporarily converted to a Google Doc and permanently deleted
  * after reading. Gmail messages are never moved, deleted or marked read.
  */
 const VFS_CHINA_APPROVED_ORIGIN =
   "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app";
+const VFS_CHINA_MAIL_PATH = "/api/integrations/vfs-china/mail";
+const VFS_CHINA_READY_PATH = VFS_CHINA_MAIL_PATH + "/ready";
+const VFS_CHINA_IDENTITY_HEADER = "x-vercel-trusted-oidc-idp-token";
 const VFS_CHINA_MAX_THREADS_PER_RUN = 25;
 const VFS_CHINA_SCAN_PROPERTY = "VFS_CHINA_SCAN_POSITION";
 const VFS_CHINA_LEGACY_STATE_EXPIRY = "VFS_CHINA_LEGACY_STATE_EXPIRY";
@@ -140,25 +145,125 @@ function configuredVfsSecret_(settings) {
   return String(settings.getProperty("VFS_CHINA_MAIL_HMAC_SECRET") || "");
 }
 
-function hmacPost_(path, input, origin, secret, deadline = Infinity) {
-  const body = JSON.stringify(input);
+class VfsTransportError extends Error {
+  constructor(code, httpStatus = null) {
+    super(code === "UNAPPROVED_ORIGIN"
+      ? "Preview-only policy: destination is not the approved Preview"
+      : "VFS China transport: " + code);
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+function requireVfsPreviewOrigin_(origin) {
+  if (origin !== VFS_CHINA_APPROVED_ORIGIN) throw new VfsTransportError("UNAPPROVED_ORIGIN");
+}
+
+function requireVfsIdentityToken_(token) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
+    throw new VfsTransportError("IDENTITY_UNAVAILABLE");
+  }
+  return token;
+}
+
+function vfsTransportSummary_(error) {
+  if (error instanceof VfsTransportError) {
+    return { transport: error.code, transportHttpStatus: error.httpStatus };
+  }
+  return { transport: "REQUEST_FAILED", transportHttpStatus: null };
+}
+
+function vfsResponseStatus_(response) {
+  const status = response.getResponseCode();
+  if (status >= 300 && status < 400) throw new VfsTransportError("REDIRECT", status);
+  if (status === 401 || status === 403) throw new VfsTransportError("ACCESS_DENIED", status);
+  return status;
+}
+
+function vfsReadJson_(response, status) {
+  try {
+    const result = JSON.parse(response.getContentText());
+    if (result && typeof result === "object" && !Array.isArray(result)) return result;
+  } catch (_) { /* Ignore provider text and decoder messages. */ }
+  throw new VfsTransportError("INVALID_RESPONSE", status);
+}
+
+function vfsCheckTransport_(origin, deadline) {
+  requireVfsPreviewOrigin_(origin);
+  let identityToken;
+  try { identityToken = requireVfsIdentityToken_(ScriptApp.getIdentityToken()); }
+  catch (_) { throw new VfsTransportError("IDENTITY_UNAVAILABLE"); }
+  if (Date.now() >= deadline) throw new VfsTransportError("DEADLINE_EXCEEDED");
+
+  let response;
+  let status;
+  try {
+    response = UrlFetchApp.fetch(origin + VFS_CHINA_READY_PATH, {
+      method: "get",
+      headers: { [VFS_CHINA_IDENTITY_HEADER]: identityToken },
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+    status = vfsResponseStatus_(response);
+  } catch (error) {
+    if (error instanceof VfsTransportError) throw error;
+    throw new VfsTransportError("REQUEST_FAILED");
+  }
+  if (status !== 200) throw new VfsTransportError("HTTP_ERROR", status);
+
+  const ready = vfsReadJson_(response, status);
+  if (ready.environment !== "preview") throw new VfsTransportError("WRONG_ENVIRONMENT", status);
+  if (ready.status !== "healthy" || ready.automaticDecision !== false) {
+    throw new VfsTransportError("NOT_READY", status);
+  }
+  if (Date.now() >= deadline) throw new VfsTransportError("DEADLINE_EXCEEDED", status);
+  return identityToken;
+}
+
+/** Authenticated readiness only. No Gmail, Drive, certificate or state writes. */
+function runVfsChinaTransportCheck() {
+  let report;
+  try {
+    const origin = configuredVfsOrigin_(PropertiesService.getScriptProperties());
+    vfsCheckTransport_(origin, Date.now() + VFS_CHINA_RUN_BUDGET_MS);
+    report = { transport: "READY", transportHttpStatus: 200 };
+  } catch (error) {
+    report = vfsTransportSummary_(error);
+  }
+  console.log("VFS China transport check " + JSON.stringify(report));
+}
+
+function hmacPost_(path, input, origin, secret, identityToken, deadline = Infinity) {
+  requireVfsPreviewOrigin_(origin);
+  if (path !== VFS_CHINA_MAIL_PATH) throw new VfsTransportError("UNAPPROVED_PATH");
+  requireVfsIdentityToken_(identityToken);
+
+  const body = JSON.stringify({ ...input, previewDryRun: true });
   const timestamp = String(Date.now());
   const canonical = timestamp + "\nPOST\n" + path + "\n" +
     Utilities.base64Encode(Utilities.newBlob(body).getBytes());
   const signature = Utilities.computeHmacSha256Signature(canonical, secret);
   const hex = signature.map(b => ("0" + ((b + 256) % 256).toString(16)).slice(-2)).join("");
   if (Date.now() >= deadline) throw new Error("VFS request budget elapsed");
-  const response = UrlFetchApp.fetch(origin + path, {
-    method: "post",
-    contentType: "application/json",
-    payload: body,
-    headers: { "x-vfs-timestamp": timestamp, "x-vfs-signature": hex },
-    muteHttpExceptions: true,
-    followRedirects: false,
-  });
-  const status = response.getResponseCode();
-  if (status !== 200) throw new Error("VISA OS endpoint unavailable (" + status + ")");
-  return JSON.parse(response.getContentText());
+  let response;
+  try {
+    response = UrlFetchApp.fetch(origin + path, {
+      method: "post",
+      contentType: "application/json",
+      payload: body,
+      headers: {
+        [VFS_CHINA_IDENTITY_HEADER]: identityToken,
+        "x-vfs-timestamp": timestamp, "x-vfs-signature": hex,
+      },
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+  } catch (_) {
+    throw new Error("VFS mail request failed");
+  }
+  const status = vfsResponseStatus_(response);
+  if (status !== 200) throw new VfsTransportError("HTTP_ERROR", status);
+  return vfsReadJson_(response, status);
 }
 
 function vfsScanPosition_(value, now) {
@@ -273,7 +378,7 @@ function vfsFindPdf_(message) {
   return { blob, bytes, filename, reference };
 }
 
-function vfsProcessCandidate_(candidate, origin, secret, deadline) {
+function vfsProcessCandidate_(candidate, origin, secret, identityToken, deadline) {
   const { message, id, metadata } = candidate;
   if (!strictVfsHeaders_(message)) return "review";
   const body = String(message.getPlainBody() || "").slice(0, 20000);
@@ -288,7 +393,7 @@ function vfsProcessCandidate_(candidate, origin, secret, deadline) {
   const text = extractCertificateText_(pdf.blob, deadline);
   if (Date.now() >= deadline) return "error";
   if (!text || text.length < 35) return "review";
-  const result = hmacPost_("/api/integrations/vfs-china/mail", {
+  const result = hmacPost_(VFS_CHINA_MAIL_PATH, {
     gmailMessageId: id,
     ...metadata,
     body,
@@ -296,10 +401,11 @@ function vfsProcessCandidate_(candidate, origin, secret, deadline) {
     pdfBase64: Utilities.base64Encode(pdf.bytes),
     certificateText: text,
     gmailDmarcVerified: true,
-  }, origin, secret, deadline);
+  }, origin, secret, identityToken, deadline);
 
   switch (result.outcome) {
     case "APPROVED":
+      throw new VfsTransportError("UNEXPECTED_DECISION", 200);
     case "ALREADY_PROCESSED":
       return "done";
     case "MATCHED_DRY_RUN":
@@ -319,49 +425,52 @@ function runVfsChinaSweep() {
   if (!lock.tryLock(10000)) return;
   const counters = {
     processed: 0, completed: 0, offline: 0, review: 0, matchedDryRun: 0, error: 0, cleanupError: 0,
+    transport: "NOT_CHECKED", transportHttpStatus: null,
   };
   const startedAt = Date.now();
 
   try {
     const settings = PropertiesService.getScriptProperties();
     const origin = configuredVfsOrigin_(settings);
+    requireVfsPreviewOrigin_(origin);
     const secret = configuredVfsSecret_(settings);
-    if (origin !== VFS_CHINA_APPROVED_ORIGIN) {
-      counters.error++;
-      throw new Error("Preview-only policy: destination is not the approved Preview");
-    }
     if (secret.length < 40) {
-      counters.error++;
-      throw new Error("The dedicated Gmail HMAC secret is missing");
+      throw new VfsTransportError("HMAC_UNCONFIGURED");
     }
+    const deadline = startedAt + VFS_CHINA_RUN_BUDGET_MS;
+    const identityToken = vfsCheckTransport_(origin, startedAt + VFS_CHINA_SCAN_BUDGET_MS);
+    counters.transport = "READY";
+    counters.transportHttpStatus = 200;
 
-    try {
-      const properties = settings.getProperties();
-      const states = vfsLoadMessageStates_(settings, properties, startedAt);
-      const position = vfsScanPosition_(properties[VFS_CHINA_SCAN_PROPERTY], startedAt);
-      const { candidate, next } = vfsScanCandidates_(position, states, startedAt);
-      const deadline = startedAt + VFS_CHINA_RUN_BUDGET_MS;
-      if (candidate && Date.now() < deadline) {
-        counters.processed++;
-        let state;
-        try {
-          state = vfsProcessCandidate_(candidate, origin, secret, deadline);
-        } catch (error) {
-          if (error instanceof VfsDriveCleanupError) counters.cleanupError++;
-          state = "error";
-        }
-        settings.setProperty(VFS_CHINA_STATE_PREFIX + candidate.id,
-          state + ":" + Date.now() + ":" + (candidate.receivedAt + VFS_CHINA_MAX_AGE_MS));
-        counters[state === "done" ? "completed" : state]++;
+    const properties = settings.getProperties();
+    const states = vfsLoadMessageStates_(settings, properties, startedAt);
+    const position = vfsScanPosition_(properties[VFS_CHINA_SCAN_PROPERTY], startedAt);
+    const { candidate, next } = vfsScanCandidates_(position, states, startedAt);
+    if (candidate && Date.now() < deadline) {
+      counters.processed++;
+      let state;
+      try {
+        state = vfsProcessCandidate_(candidate, origin, secret, identityToken, deadline);
+      } catch (error) {
+        if (error instanceof VfsTransportError) throw error;
+        if (error instanceof VfsDriveCleanupError) counters.cleanupError++;
+        state = "error";
       }
-      // Commit the scan position only after recording the candidate outcome.
-      // Interrupted attempts can be revisited on the same window, or on wrap.
-      if (next) settings.setProperty(VFS_CHINA_SCAN_PROPERTY, JSON.stringify(next));
-      else settings.deleteProperty(VFS_CHINA_SCAN_PROPERTY);
-    } catch (_) {
-      counters.error++;
-      throw new Error("VFS China sweep could not complete");
+      settings.setProperty(VFS_CHINA_STATE_PREFIX + candidate.id,
+        state + ":" + Date.now() + ":" + (candidate.receivedAt + VFS_CHINA_MAX_AGE_MS));
+      counters[state === "done" ? "completed" : state]++;
     }
+    // Commit the scan position only after recording the candidate outcome.
+    // Interrupted attempts can be revisited on the same window, or on wrap.
+    if (next) settings.setProperty(VFS_CHINA_SCAN_PROPERTY, JSON.stringify(next));
+    else settings.deleteProperty(VFS_CHINA_SCAN_PROPERTY);
+  } catch (error) {
+    counters.error++;
+    if (error instanceof VfsTransportError) {
+      Object.assign(counters, vfsTransportSummary_(error));
+      throw error;
+    }
+    throw new Error("VFS China sweep could not complete");
   } finally {
     lock.releaseLock();
     console.log("VFS China sweep summary " + JSON.stringify(counters));
@@ -454,8 +563,10 @@ function runVfsChinaMailHmacProbe() {
   if (origin !== VFS_CHINA_APPROVED_ORIGIN || secret.length < 40) {
     throw new Error("Preview URL or Gmail HMAC secret not configured");
   }
+  const deadline = Date.now() + VFS_CHINA_RUN_BUDGET_MS;
+  const identityToken = vfsCheckTransport_(origin, deadline);
   const fakePdf = "NOT_A_REAL_PDF_TEST_ONLY_" + "X".repeat(180);
-  const result = hmacPost_("/api/integrations/vfs-china/mail", {
+  const result = hmacPost_(VFS_CHINA_MAIL_PATH, {
     gmailMessageId: "VFS_TEST_ONLY_20261122_01",
     from: "service@visaforchina.org",
     recipients: ["visa@essafariavoyages.com"],
@@ -465,9 +576,9 @@ function runVfsChinaMailHmacProbe() {
     pdfBase64: Utilities.base64Encode(Utilities.newBlob(fakePdf).getBytes()),
     certificateText: "TEST ONLY - NO REAL VFS CERTIFICATE OR PASSPORT DATA",
     gmailDmarcVerified: true,
-  }, origin, secret);
-  console.log("VFS HMAC PROBE: " + JSON.stringify({ outcome: result.outcome }));
+  }, origin, secret, identityToken, deadline);
   if (result.outcome !== "REVIEW_REQUIRED") {
     throw new Error("Unexpected HMAC test outcome");
   }
+  console.log('VFS HMAC PROBE: {"outcome":"REVIEW_REQUIRED"}');
 }
