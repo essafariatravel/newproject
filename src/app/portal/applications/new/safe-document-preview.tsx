@@ -6,10 +6,10 @@ import {reportClientUploadError} from "@/lib/client-upload-errors";
 type Locale="fr"|"en"|"ar";
 const copy={fr:{fallback:"Aperçu indisponible. Le fichier reste sélectionné.",open:"Ouvrir le PDF local",download:"Télécharger le fichier local",retry:"Réessayer l’aperçu",loading:"Chargement de l’aperçu…",pdf:"Document PDF sélectionné. Ouvrez-le pour vérifier son contenu.",analysis:"Analyse visuelle indisponible. Les fichiers restent sélectionnés."},en:{fallback:"Preview unavailable. The file remains selected.",open:"Open local PDF",download:"Download local file",retry:"Retry preview",loading:"Loading preview…",pdf:"PDF selected. Open it to verify its content.",analysis:"Visual analysis unavailable. Files remain selected."},ar:{fallback:"المعاينة غير متاحة. يبقى الملف محدداً.",open:"فتح ملف PDF محلياً",download:"تنزيل الملف المحلي",retry:"إعادة المعاينة",loading:"جارٍ تحميل المعاينة…",pdf:"تم تحديد ملف PDF. افتحوه للتحقق من محتواه.",analysis:"التحليل المرئي غير متاح. تبقى الملفات محددة."}} as const;
 export class DocumentCrashBoundary extends Component<{children:ReactNode;locale:Locale;fallback?:ReactNode},{failed:boolean}>{
- state={failed:false};
+ override state={failed:false};
  static getDerivedStateFromError(){return {failed:true}}
- componentDidCatch(error:Error){reportClientUploadError(error)}
- render(){return this.state.failed?<div role="status" className="booking-muted"><span>{this.props.fallback??copy[this.props.locale].analysis}</span> <button type="button" className="booking-link" onClick={()=>this.setState({failed:false})}>{copy[this.props.locale].retry}</button></div>:this.props.children}
+ override componentDidCatch(error:Error){reportClientUploadError(error)}
+ override render(){return this.state.failed?<div role="status" className="booking-muted"><span>{this.props.fallback??copy[this.props.locale].analysis}</span> <button type="button" className="booking-link" onClick={()=>this.setState({failed:false})}>{copy[this.props.locale].retry}</button></div>:this.props.children}
 }
 export function useSafeObjectUrl(file:File|null|undefined,active=true){
  const [entry,setEntry]=useState<{file:File;url:string;failed:boolean}|null>(null);
