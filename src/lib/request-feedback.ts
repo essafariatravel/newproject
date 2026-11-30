@@ -35,6 +35,9 @@ export function requestErrorMessage(code: string, locale: UiLocale): string {
 }
 export async function readRequestResponse<T extends object>(response: Response, _locale: UiLocale): Promise<T> {
   let data: Record<string, unknown>;
+  if(response.status===413)throw new RequestFailure("FILE_TOO_LARGE");
+  if(response.status===401)throw new RequestFailure("UNAUTHENTICATED");
+  if(response.status===403)throw new RequestFailure("FORBIDDEN");
   try { data=await response.json(); } catch {throw new RequestFailure("NETWORK");}
   if (!response.ok) throw new RequestFailure(typeof data.code === "string" ? data.code : response.status === 401 ? "UNAUTHENTICATED" : "INTERNAL");
   return data as T;

@@ -9,7 +9,9 @@ import { requireAgencyUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { applications, applicants, statuses, visaTypes, countries, visaCategories } from "@/db/schema";
 import { getBalance } from "@/lib/wallet";
-import { AppError } from "@/lib/types";
+import { AppError, type AuthUser } from "@/lib/types";
+import { recordUploadFailure } from "@/lib/upload-diagnostics";
+import { compatibleMime, uploadExtension, UPLOAD_CODES, UPLOAD_PHASES } from "@/lib/upload-reliability";
 import { submitVisaRequest,coalesceVisaSubmission,listRequirementsForVisaType } from "@/lib/requests";
 import { stageRequestUpload, resolveRequestUploads, clearRequestUploads } from "@/lib/request-uploads";
 import { requestErrorMessage } from "@/lib/request-feedback";
@@ -23,11 +25,16 @@ const submission = z.object({ locale: z.enum(["en","fr","ar"]).optional(), attem
 const stageReference=z.object({action:z.literal("stageTravellerReference"),profileId:z.string().uuid(),documentId:z.string().uuid(),vault:z.boolean(),sha256:z.string().regex(/^[a-f0-9]{64}$/),attempt:z.string().uuid(),visaTypeId:z.string().uuid(),documentTypeId:z.string().uuid(),slot:z.number().int().min(0).max(2)});
 const preflight = z.object({ expectedCatalogue:z.string().regex(/^[a-f0-9]{64}$/).optional(), action: z.literal("preflight"), visaTypeId: z.string().uuid(), countryId: z.string().uuid(), fullName: z.string().trim().min(1).max(200), nationality: z.string().trim().min(1).max(80) });
 
+const uploadDiagnostic=z.object({action:z.literal("uploadDiagnostic"),phase:z.enum(UPLOAD_PHASES),code:z.enum(UPLOAD_CODES),format:z.string().max(8).optional(),size:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()}).strict();
 export async function POST(request: Request) {
+  let diagnosticActor:AuthUser|undefined;
+  let diagnostic:{phase:string;format?:string;size?:number}|undefined;
   try {
     // Session cookies alone do not authorize a cross-site mutation.
     if (request.headers.get("origin") !== new URL(request.url).origin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const actor = await requireAgencyUser();
+    diagnosticActor=actor;
+    if(request.headers.get("content-type")?.startsWith("multipart/form-data"))diagnostic={phase:"staging"};
     const maxBodyBytes = 3 * 1024 * 1024;
     if (Number(request.headers.get("content-length") ?? 0) > maxBodyBytes) throw new AppError("FILE_TOO_LARGE", "Files must be 2 MB or smaller.");
     // Content-Length is only an early reject. The streamed cap remains authoritative
@@ -37,9 +44,10 @@ export async function POST(request: Request) {
     if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
       const form = await replay.formData(), file = form.get("file");
       if (!(file instanceof File)) throw new AppError("EMPTY_FILE", "Choose a file.");
+      diagnostic={phase:"staging",format:uploadExtension(file.name),size:file.size};
       const token = await stageRequestUpload({ actor, attempt: String(form.get("attempt")), visaTypeId: String(form.get("visaTypeId")),
         documentTypeId: String(form.get("documentTypeId")), slot: Number(form.get("slot")),
-        file: { name: file.name, type: file.type, size: file.size, data: Buffer.from(await file.arrayBuffer()) } });
+        file: { name: file.name, type: compatibleMime(file.name,file.type), size: file.size, data: Buffer.from(await file.arrayBuffer()) } });
       return NextResponse.json({ token }, { headers: { "Cache-Control": "no-store" } });
     }
     let json: unknown;
@@ -48,7 +56,14 @@ export async function POST(request: Request) {
     } catch {
       throw new AppError("VALIDATION", "Invalid request.");
     }
-    if(typeof json==="object"&&json!==null&&"action" in json&&json.action==="stageTravellerReference"){const input=stageReference.parse(json);const token=await stageTravellerReference(actor,input);return NextResponse.json({token},{headers:{"Cache-Control":"no-store"}});}
+    if(typeof json==="object"&&json!==null&&"action" in json&&json.action==="uploadDiagnostic"){
+      const input=uploadDiagnostic.parse(json);
+      // Client reports are limited to local selection, inspection and transport.
+      if(!["selection","inspection","transport"].includes(input.phase))return NextResponse.json({error:"Invalid diagnostic"},{status:400});
+      await recordUploadFailure(actor,request,input);
+      return new Response(null,{status:204,headers:{"Cache-Control":"no-store"}});
+    }
+    if(typeof json==="object"&&json!==null&&"action" in json&&json.action==="stageTravellerReference"){diagnostic={phase:"reference"};const input=stageReference.parse(json);const token=await stageTravellerReference(actor,input);return NextResponse.json({token},{headers:{"Cache-Control":"no-store"}});}
     if (typeof json === "object" && json !== null && "action" in json && json.action === "preflight") {
       const input = preflight.parse(json);
       const [programmes, wallet, matching, requirements] = await Promise.all([
@@ -70,6 +85,7 @@ export async function POST(request: Request) {
       return NextResponse.json({catalogueChanged,fee:programme?.fee??null,balance:wallet.balance,possibleDuplicate:matching.length>0, similarApplicationId:matching[0]?.id??null}, {headers:{"Cache-Control":"no-store"}});
     }
     const input = submission.parse(json);
+    diagnostic={phase:"confirmation"};
     // A retry after a lost response works even after temporary files are removed.
     const id=await coalesceVisaSubmission(actor,input.attempt,async()=>{
     const [existing] = await db.select({ id: applications.id }).from(applications)
@@ -88,6 +104,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const locale = await getUiLocale();
     const code = error instanceof AppError ? error.code : error instanceof z.ZodError ? "VALIDATION" : "INTERNAL";
+    if(diagnosticActor&&diagnostic&&(diagnostic.phase!=="confirmation"||["EMPTY_FILE","INTERNAL","STORAGE_READ_FAILED","STORAGE_WRITE_FAILED"].includes(code)))await recordUploadFailure(diagnosticActor,request,{...diagnostic,code});
     return NextResponse.json({ code, error: requestErrorMessage(code,locale) }, { status: code === "UNAUTHENTICATED" ? 401 : code === "FORBIDDEN" ? 403 : code === "INTERNAL" ? 500 : 400 });
   }
 }

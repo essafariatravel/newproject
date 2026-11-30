@@ -31,6 +31,9 @@ import {TravellerLookup} from "./traveller-lookup";
 import { PassportValidity,PassportValiditySummary,GuardSummary,FileGuardReport,FinalGuardReview,guardCopy,useDocumentGuard } from "./document-studio";
 import {expiryAssessment,guardTechnical,guardStatus,documentKind} from "@/lib/document-intelligence";
 import { runBoundedUploads } from "@/lib/bounded-upload";
+import { reportUploadFailure,recoverUpload } from "@/lib/upload-recovery-browser";
+import { compatibleMime } from "@/lib/upload-reliability";
+import { fileNameProblem } from "@/lib/filename";
 import { stagingReceiptKey,reusableStagingToken,type StagedReceipt } from "@/lib/request-upload-retry";
 import { contentT } from "@/lib/i18n-content";
 import { formatDZD, formatProcessingDays } from "@/lib/format";
@@ -368,6 +371,8 @@ export function RequestWizard(props: Props) {
   const expiry=expiryAssessment(passportExpiry,props.today??algeriaToday(),departure);
   const expiryBlocked=Boolean(props.documentIntelligence&&expiry.state!=="valid");
   const technicalError=Boolean(guard.result&&Object.values(guard.result.byId).some(list=>list.some(guardTechnical)));
+  const reportedGuard=useRef(new WeakSet<File>());
+  useEffect(()=>{if(!guard.result||guard.checking)return;for(const [id,issues] of Object.entries(guard.result.byId)){if(!issues.some(guardTechnical))continue;for(const file of files[id]??[]){const report=guard.result.reports.get(file);if(!report||!report.issues.some(guardTechnical)||reportedGuard.current.has(file))continue;reportedGuard.current.add(file);reportUploadFailure("inspection",report.issues.includes("pdfProtected")?"GUARD_PROTECTED":report.issues.includes("unreadable")?"GUARD_UNREADABLE":"GUARD_INVALID",file);}}},[guard.result,guard.checking,files]);
   const [acceptedRisk,setAcceptedRisk]=useState<{result:typeof guard.result;expiry:string;departure:string;visa:string}|null>(null);
   const accepted=acceptedRisk?.result===guard.result&&acceptedRisk?.expiry===passportExpiry&&acceptedRisk?.departure===departure&&acceptedRisk?.visa===visaTypeId;
   const requiredDocs=requirements.filter(r=>r.required);
@@ -527,11 +532,15 @@ export function RequestWizard(props: Props) {
     const incoming = Array.from(list);
     if(!incoming.length)return false;
     const invalid=incoming.find(f=>!(/\.(pdf|jpe?g|png|webp|docx?)$/i.test(f.name))||f.size===0);
-    if(invalid){setFileError(ui.invalid+" ("+invalid.name+")");return false;}
+    if(invalid){reportUploadFailure("selection",invalid.size===0?"EMPTY_FILE":"UNSUPPORTED_TYPE",invalid);setFileError(ui.invalid+" ("+invalid.name+")");return false;}
+    const invalidName=incoming.find(f=>fileNameProblem(f.name));
+    if(invalidName){reportUploadFailure("selection","INVALID_FILENAME",invalidName);setFileError(ui.invalid+" ("+invalidName.name+")");return false;}
+    if(incoming.length>3){reportUploadFailure("selection","SLOT_LIMIT",incoming[3]);setFileError({fr:"Maximum trois fichiers par document.",en:"Choose at most three files per document.",ar:"ثلاثة ملفات كحد أقصى لكل وثيقة."}[props.locale]);return false;}
     const signature=(f:File)=>f.name+"|"+f.size+"|"+f.lastModified;
-    if(new Set(incoming.map(signature)).size!==incoming.length||incoming.some(f=>Object.entries(files).some(([id,arr])=>id!==documentTypeId&&arr.some(other=>signature(other)===signature(f))))){setFileError(ui.duplicate);return false;}
+    if(new Set(incoming.map(signature)).size!==incoming.length||incoming.some(f=>Object.entries(files).some(([id,arr])=>id!==documentTypeId&&arr.some(other=>signature(other)===signature(f))))){reportUploadFailure("selection","DUPLICATE",incoming[0]);setFileError(ui.duplicate);return false;}
     const tooBig = incoming.find((f) => f.size > MAX_FILE_BYTES);
     if (tooBig) {
+      reportUploadFailure("selection","FILE_TOO_LARGE",tooBig);
       setFileError(`${t.fileTooLarge} (${tooBig.name})`);
       return false;
     }
@@ -630,10 +639,10 @@ export function RequestWizard(props: Props) {
             stagingReceipts.current.delete(key);
             const reference=await travellerFileReference(file,travellerSource?.id);
             let response:Response;
-            if(reference){response=await fetch("/api/agency/requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"stageTravellerReference",...reference,attempt:idempotencyKey,visaTypeId,documentTypeId:requirement.documentTypeId,slot})});}
-            else{const body = new FormData();body.set("attempt", idempotencyKey);body.set("visaTypeId", visaTypeId);body.set("documentTypeId", requirement.documentTypeId);body.set("slot", String(slot));body.set("file", file);response=await fetch("/api/agency/requests",{method:"POST",body});}
+            if(reference){response=await recoverUpload(signal=>fetch("/api/agency/requests",{method:"POST",signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"stageTravellerReference",...reference,attempt:idempotencyKey,visaTypeId,documentTypeId:requirement.documentTypeId,slot})}),file);}
+            else{const body = new FormData();body.set("attempt", idempotencyKey);body.set("visaTypeId", visaTypeId);body.set("documentTypeId", requirement.documentTypeId);body.set("slot", String(slot));const mime=compatibleMime(file.name,file.type);body.set("file",mime&&mime!==file.type?new File([file],file.name,{type:mime,lastModified:file.lastModified}):file);response=await recoverUpload(signal=>fetch("/api/agency/requests",{method:"POST",body,signal}),file);}
             const data = await readRequestResponse<{token:string}>(response,props.locale);
-            if(data.token!==expectedToken)throw Error("Invalid staging receipt");
+            if(data.token!==expectedToken){reportUploadFailure("transport","RECEIPT_INVALID",file);throw Error("Invalid staging receipt");}
             token=data.token;
             stagingReceipts.current.set(key,{file,token,at:Date.now()});
           }

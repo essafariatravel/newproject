@@ -95,16 +95,19 @@ export default async function AdminAuditPage({
     listUsers(),
     listAgencies(),
   ]);
-  const entityLabel = (entity: string) => ct(ENTITY_LABELS[entity] ?? "Other");
+  const uploadLabel={fr:"Incidents de téléversement",en:"Upload incidents",ar:"أخطاء رفع الملفات"}[uiLocale];
+  const uploadMonitor=query.entity==="upload_failure";
+  const entityLabel = (entity: string) => entity==="upload_failure"?uploadLabel:ct(ENTITY_LABELS[entity] ?? "Other");
   const actionOptions = [...new Map(result.filterOptions.map(({ action, entity }) => [action, { value: action, label: `${businessLabel(action, uiLocale)} · ${entityLabel(entity)}` }])).values()]
     .sort((a, b) => a.label.localeCompare(b.label, uiLocale));
-  const entityOptions = [...new Set(result.filterOptions.map(({ entity }) => entity))]
+  const entityOptions = [...new Set(["upload_failure",...result.filterOptions.map(({ entity }) => entity)])]
     .map((entity) => ({ value: entity, label: entityLabel(entity) }))
     .sort((a, b) => a.label.localeCompare(b.label, uiLocale));
 
   return (
     <>
-      <PageHeader title={ct("Audit Logs")} subtitle={ct("Immutable record of sensitive actions. Audit logs cannot be modified through the application.")} />
+      <PageHeader title={uploadMonitor?uploadLabel:ct("Audit Logs")} subtitle={uploadMonitor?{fr:"Échecs signalés par les agences et le serveur. Aucun contenu ni nom de fichier enregistré.",en:"Client and server failures. No file names or document content recorded.",ar:"أخطاء من المتصفح والخادم دون تسجيل أسماء الملفات أو محتواها."}[uiLocale]:ct("Immutable record of sensitive actions. Audit logs cannot be modified through the application.")} />
+      <div className="mb-4 flex flex-wrap gap-3"><Link className="btn-secondary" href={uploadMonitor?"/admin/audit":"/admin/audit?entity=upload_failure"}>{uploadMonitor?ct("Audit Logs"):uploadLabel}</Link>{uploadMonitor?<span className="self-center text-sm tabular-nums text-slate-500">{result.total} · {uploadLabel}</span>:null}</div>
       <Flash {...flash} />
       {result.filterError ? <Flash error={ct(result.filterError)} /> : null}
 
@@ -147,7 +150,7 @@ export default async function AdminAuditPage({
                   <td className="td text-xs">{log.actorRole ? businessLabel(log.actorRole, uiLocale) : "—"}</td>
                   <td className="td max-w-[140px] truncate text-xs">{agencyName ?? "—"}</td>
                   <td className="td">
-                    <span className="badge bg-navy-900/5 text-navy-800">{businessLabel(log.action, uiLocale)}</span>
+                    <span className="badge bg-navy-900/5 text-navy-800">{log.action==="UPLOAD_FAILED"?{fr:"Échec d’envoi",en:"Upload failed",ar:"فشل الرفع"}[uiLocale]:businessLabel(log.action, uiLocale)}</span>
                   </td>
                   <td className="td text-xs text-slate-500">{auditTarget(log.entity, log.entityId, log.metadata) ? <Link href={auditTarget(log.entity, log.entityId, log.metadata)!} className="text-navy-800 underline">{entityLabel(log.entity)}</Link> : entityLabel(log.entity)}</td>
                   <td className="td max-w-[260px]">
