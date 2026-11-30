@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     if(typeof json==="object"&&json!==null&&"action" in json&&json.action==="uploadDiagnostic"){
       const input=uploadDiagnostic.parse(json);
       // Client reports are limited to local selection, inspection and transport.
-      if(!["selection","inspection","transport"].includes(input.phase))return NextResponse.json({error:"Invalid diagnostic"},{status:400});
+      if(!["selection","inspection","transport","client","preview"].includes(input.phase))return NextResponse.json({error:"Invalid diagnostic"},{status:400});
       await recordUploadFailure(actor,request,input);
       return new Response(null,{status:204,headers:{"Cache-Control":"no-store"}});
     }

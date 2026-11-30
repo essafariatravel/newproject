@@ -31,6 +31,8 @@ import {TravellerLookup} from "./traveller-lookup";
 import { PassportValidity,PassportValiditySummary,GuardSummary,FileGuardReport,FinalGuardReview,guardCopy,useDocumentGuard } from "./document-studio";
 import {expiryAssessment,guardTechnical,guardStatus,documentKind} from "@/lib/document-intelligence";
 import { runBoundedUploads } from "@/lib/bounded-upload";
+import {DocumentCrashBoundary,SafeDocumentPreview,useSafeObjectUrl} from "./safe-document-preview";
+import {observeClientUploadErrors,reportClientUploadError} from "@/lib/client-upload-errors";
 import { reportUploadFailure,recoverUpload } from "@/lib/upload-recovery-browser";
 import { compatibleMime } from "@/lib/upload-reliability";
 import { fileNameProblem } from "@/lib/filename";
@@ -216,10 +218,9 @@ export function RequestWizard(props: Props) {
   const [programmeCategory,setProgrammeCategory]=useState("");
   const [programmeSort,setProgrammeSort]=useState<"catalogue"|"price"|"time">("catalogue");
   const [reviewFile,setReviewFile]=useState<File|null>(null);
-  const [reviewObject,setReviewObject]=useState<{file:File;url:string}|null>(null);
-  const reviewUrl=reviewObject?.file===reviewFile?reviewObject?.url??"":"";
   const reviewDialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{if(!reviewFile){setReviewObject(null);return;}const url=URL.createObjectURL(reviewFile);setReviewObject({file:reviewFile,url});setZoom(false);if(reviewDialog.current&&!reviewDialog.current.open)reviewDialog.current.showModal();return()=>URL.revokeObjectURL(url)},[reviewFile]);
+  useEffect(()=>{if(!reviewFile)return;setZoom(false);try{if(reviewDialog.current&&!reviewDialog.current.open){if(typeof reviewDialog.current.showModal==="function")reviewDialog.current.showModal();else reviewDialog.current.setAttribute("open","");}}catch(error){reportClientUploadError(error);setReviewFile(null)}},[reviewFile]);
+  useEffect(()=>observeClientUploadErrors(),[]);
   const [destinationOpen, setDestinationOpen] = useState(false);
   const destinationPickerRef = useRef<HTMLDivElement>(null);
   const destinationListRef = useRef<HTMLDivElement>(null);
@@ -230,7 +231,6 @@ export function RequestWizard(props: Props) {
   const [fileError, setFileError] = useState("");
   const [activeDoc,setActiveDoc]=useState("");
   const [previewIndex,setPreviewIndex]=useState(0);
-  const [previewUrl,setPreviewUrl]=useState("");
   const [dragging,setDragging]=useState(false);
   const [travellerSource,setTravellerSource]=useState(props.travellerSource??null);
   const [pickerRevision,setPickerRevision]=useState(0);
@@ -400,7 +400,7 @@ export function RequestWizard(props: Props) {
   const checkoutFileIndex=reviewFile?checkoutFiles.indexOf(reviewFile):-1;
   const checkoutCategory=/^(tourist|tourism|tourisme|touristique|سياحة)$/i.test(visa?.categoryName.trim()??"")?checkout.tourist:visa?.categoryName;
   const genericProgramme=Boolean(visa&&country&&[normalize(country.name),normalize("Visa "+country.name),normalize(country.name+" Visa"),normalize("تأشيرة "+country.name)].includes(normalize(visa.name)));
-  useEffect(()=>{if(!selectedFile){setPreviewUrl("");return;}const url=URL.createObjectURL(selectedFile);setPreviewUrl(url);return ()=>URL.revokeObjectURL(url);},[selectedFile]);
+
   function chooseTraveller(source:TravellerSource){if(pending||step!==1)return false;if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(hubText.selectWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);setAutoFailed(false);setFiles({});setBatch([]);setActiveDoc("");setPreviewIndex(0);setFileError("");setClientError("");setTravellerSource(source);setNameDraft(source.name);setNationalityDraft(props.nationalities.some(n=>n.code===source.nationality)?source.nationality:"");setPassportDraft(source.passport);setPassportExpiry(source.expiry);setPickerRevision(n=>n+1);setDirty(true);return true;}
   function selectDoc(id:string){setActiveDoc(id);setPreviewIndex(0);setFileError("");}
   function clearForProgrammeChange(){if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(ui.changeWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);setAutoFailed(false);setFiles({});setBatch([]);setActiveDoc("");setPreviewIndex(0);setFileError("");return true;}
@@ -528,6 +528,7 @@ export function RequestWizard(props: Props) {
   }
 
   function onFileChange(documentTypeId: string, list: FileList | File[] | null): boolean {
+    try{
     if (!list) return false;
     const incoming = Array.from(list);
     if(!incoming.length)return false;
@@ -549,6 +550,7 @@ export function RequestWizard(props: Props) {
     setFiles((prev) => ({ ...prev, [documentTypeId]: incoming }));
     setClientError("");setPreviewIndex(0);
     return true;
+    }catch(error){reportClientUploadError(error);setFileError({fr:"Sélection impossible. Vos fichiers précédents sont conservés. Réessayez.",en:"Selection failed. Existing files are retained. Try again.",ar:"تعذر تحديد الملف. تم الاحتفاظ بالملفات السابقة. أعيدوا المحاولة."}[props.locale]);return false;}
   }
 
   function removeFile(documentTypeId: string, index: number) {
@@ -675,7 +677,7 @@ export function RequestWizard(props: Props) {
   }
 
   return (
-    <form ref={formRef} className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
+    <form ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
@@ -925,7 +927,7 @@ export function RequestWizard(props: Props) {
         <div className="booking-doc-head"><div><h2>{t.documents}</h2><small>{country?.name} · {visa?.name} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></small></div><div className="booking-doc-progress" role="status"><strong>{completedDocs}/{requiredDocs.length}</strong> <span>{progressCopy.selected}</span>{requiredDocs.length>0?<progress value={completedDocs} max={requiredDocs.length} aria-label={progressCopy.selected}/>:null}</div></div>
         {fileError?<p role="alert" className="booking-warning" data-testid="wizard-file-error">{fileError}</p>:null}
         {step===2&&props.travellerHub&&(autoBusy||autoFailed||autoCount>0)?<p className="th-note" role="status">{autoBusy?({fr:"Récupération automatique des documents…",en:"Retrieving saved documents…",ar:"جارٍ استرجاع الوثائق المحفوظة…"}[props.locale]):autoFailed?({fr:"Certaines pièces sont indisponibles. Complétez les pièces manquantes.",en:"Some files are unavailable. Add missing files.",ar:"بعض الوثائق غير متاحة. أضيفوا الوثائق الناقصة."}[props.locale]):({fr:"Pièces récupérées automatiquement : ",en:"Automatically retrieved files: ",ar:"الوثائق المسترجعة تلقائياً: "}[props.locale])+autoCount}</p>:null}
-        {props.documentIntelligence&&step===2?<GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues}/>:null}
+        {props.documentIntelligence&&step===2?<DocumentCrashBoundary locale={props.locale}><GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues}/></DocumentCrashBoundary>:null}
         {requirements.length===0?<p>{t.noDocumentsRequired}</p>:<div className="booking-doc-grid" data-single={requirements.length===1&&batch.length===0}>
           <div className="booking-doc-list" role="group" aria-label={t.summaryDocuments} hidden={requirements.length===1&&batch.length===0}>
             <label className="booking-batch btn-secondary"><span>＋ {assist.batch}</span><input className="sr-only" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={e=>{const incoming=Array.from(e.currentTarget.files??[]);if(incoming.length){setBatch(prev=>[...prev,...incoming]);setDirty(true)}e.currentTarget.value=""}}/></label>
@@ -943,9 +945,9 @@ export function RequestWizard(props: Props) {
               {!selectedFiles.length?<small>{t.uploadHint}</small>:null}
             </label>
             {selectedFiles.length?<><div className="booking-files">{selectedFiles.map((f,i)=><div key={i} className="booking-line"><button type="button" className="booking-file-name" aria-pressed={i===previewIndex} onClick={()=>setPreviewIndex(i)}>{f.name} <small>{Math.ceil(f.size/1024)} KB</small></button><button type="button" className="booking-link" onClick={()=>{removeFile(selectedRequirement.documentTypeId,i);setPreviewIndex(0)}}>{t.remove}</button></div>)}</div>
-            {selectedFile&&previewUrl?<div className="booking-preview">{/^image\/(jpeg|png|webp)$/.test(selectedFile.type)?<button type="button" className="booking-preview-image" onClick={()=>setReviewFile(selectedFile)} aria-label={ux.full}><img src={previewUrl} alt={selectedFile.name}/></button>:selectedFile.type==="application/pdf"?<iframe title={selectedFile.name} src={previewUrl}/>:<p>{ui.unavailable}</p>}</div>:null}</>:null}
+            {selectedFile?<div className="booking-preview"><DocumentCrashBoundary key={selectedRequirement.documentTypeId+":"+previewIndex+":"+selectedFile.lastModified} locale={props.locale} fallback={ui.unavailable}><SafeDocumentPreview file={selectedFile} locale={props.locale} onExpand={()=>setReviewFile(selectedFile)}/></DocumentCrashBoundary></div>:null}</>:null}
             {selectedFile&&reused.current.has(selectedFile)?<p className="th-note">{({fr:"Document repris du profil · à contrôler dans cette demande",en:"Retrieved from profile · check for this application",ar:"وثيقة مسترجعة من الملف · للتحقق في هذا الطلب"}[props.locale])}</p>:null}
-            {props.documentIntelligence&&selectedFile?<FileGuardReport locale={props.locale} requirement={selectedRequirement} report={guard.result?.reports.get(selectedFile)} checking={guard.checking} issues={guard.result?.byId[selectedRequirement.documentTypeId]??[]}/>:null}
+            {props.documentIntelligence&&selectedFile?<DocumentCrashBoundary key={selectedRequirement.documentTypeId+":"+previewIndex} locale={props.locale}><FileGuardReport locale={props.locale} requirement={selectedRequirement} report={guard.result?.reports.get(selectedFile)} checking={guard.checking} issues={guard.result?.byId[selectedRequirement.documentTypeId]??[]}/></DocumentCrashBoundary>:null}
             <div className="booking-line"><small>{props.documentIntelligence?ux.local:ux.verify}</small>{selectedFile?<button type="button" className="booking-link" onClick={()=>setReviewFile(selectedFile)}>{ux.full}</button>:null}{requirements.some(r=>r.documentTypeId!==selectedRequirement.documentTypeId&&r.required&&!(files[r.documentTypeId]??[]).length)?<button type="button" className="btn-secondary" onClick={()=>{const next=requirements.find(r=>r.documentTypeId!==selectedRequirement.documentTypeId&&r.required&&!(files[r.documentTypeId]??[]).length);if(next)selectDoc(next.documentTypeId)}}>{ui.nextDoc} →</button>:null}</div>
           </div>:null}
         </div>}
@@ -970,7 +972,7 @@ export function RequestWizard(props: Props) {
             <div className="checkout-doc-heading"><h3>{t.summaryDocuments}</h3><span className="checkout-count"><bdi>{completedDocs}/{requiredDocs.length}</bdi> {checkout.selected}</span><button type="button" className="checkout-edit" disabled={pending} onClick={()=>editStep(2)} aria-label={ui.edit+" · "+t.summaryDocuments}><CheckoutIcon kind="edit"/><span>{ui.edit}</span></button></div>
             {fileError?<p role="alert" className="booking-warning" data-testid="checkout-file-error">{fileError}</p>:null}
             {!props.documentIntelligence&&flaggedRequirements.length?<details className="checkout-attention"><summary><span className="checkout-attention-dot" aria-hidden="true"/><span>{checkout.attention} · <bdi>{flaggedRequirements.length}</bdi></span></summary><small>{smart.noValidation}</small></details>:null}
-            {props.documentIntelligence?<GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues} onFix={id=>{if(id)selectDoc(id);editStep(2)}}/>:null}
+            {props.documentIntelligence?<DocumentCrashBoundary locale={props.locale}><GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues} onFix={id=>{if(id)selectDoc(id);editStep(2)}}/></DocumentCrashBoundary>:null}
             {requirements.length===0?<p className="booking-muted">{t.noDocumentsRequired}</p>:<div className="checkout-gallery" data-single={requirements.length===1} role="group" aria-label={t.summaryDocuments}>
               {requirements.map(r=>{
                 const attached=files[r.documentTypeId]??[];
@@ -1030,7 +1032,7 @@ export function RequestWizard(props: Props) {
         ) : null}
       </div>
       <dialog ref={reviewDialog} className="booking-review-dialog" onClose={()=>setReviewFile(null)} onCancel={()=>setReviewFile(null)} aria-label={ui.preview}>
-        {reviewFile?<><div className="booking-dialog-head"><strong dir="auto">{reviewFile.name}</strong>{step===3&&checkoutFileIndex>=0&&checkoutFiles.length>1?<div className="checkout-dialog-navigation"><button type="button" className="btn-secondary" disabled={checkoutFileIndex===0} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex-1]??null)}>{checkout.previous}</button><small><bdi>{checkoutFileIndex+1}/{checkoutFiles.length}</bdi></small><button type="button" className="btn-secondary" disabled={checkoutFileIndex===checkoutFiles.length-1} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex+1]??null)}>{checkout.next}</button></div>:null}{reviewFile.type.startsWith("image/")?<button type="button" className="btn-secondary" onClick={()=>setZoom(v=>!v)}>{zoom?assist.fit:ux.full}</button>:null}<button type="button" className="btn-secondary" onClick={()=>reviewDialog.current?.close()}>{ux.close}</button></div><div className="booking-dialog-body" data-zoom={zoom}>{!reviewUrl?<p role="status">{checkout.loading}</p>:/^image\/(jpeg|png|webp)$/.test(reviewFile.type)?<img src={reviewUrl} alt={reviewFile.name}/>:reviewUrl&&reviewFile.type==="application/pdf"?<iframe title={reviewFile.name} src={reviewUrl}/>:<p>{ui.unavailable}</p>}</div></>:null}
+        {reviewFile?<><div className="booking-dialog-head"><strong dir="auto">{reviewFile.name}</strong>{step===3&&checkoutFileIndex>=0&&checkoutFiles.length>1?<div className="checkout-dialog-navigation"><button type="button" className="btn-secondary" disabled={checkoutFileIndex===0} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex-1]??null)}>{checkout.previous}</button><small><bdi>{checkoutFileIndex+1}/{checkoutFiles.length}</bdi></small><button type="button" className="btn-secondary" disabled={checkoutFileIndex===checkoutFiles.length-1} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex+1]??null)}>{checkout.next}</button></div>:null}{reviewFile.type.startsWith("image/")?<button type="button" className="btn-secondary" onClick={()=>setZoom(v=>!v)}>{zoom?assist.fit:ux.full}</button>:null}<button type="button" className="btn-secondary" onClick={()=>{try{reviewDialog.current?.close()}catch{reviewDialog.current?.removeAttribute("open")}setReviewFile(null)}}>{ux.close}</button></div><div className="booking-dialog-body" data-zoom={zoom}><DocumentCrashBoundary key={checkoutFileIndex+":"+reviewFile.lastModified} locale={props.locale} fallback={ui.unavailable}><SafeDocumentPreview file={reviewFile} locale={props.locale}/></DocumentCrashBoundary></div></>:null}
       </dialog>
     </form>
   );
@@ -1081,11 +1083,13 @@ function CheckoutIcon({kind}:{kind:"edit"|"expand"|"file"}){
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{kind==="edit"?<><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></>:kind==="expand"?<path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6"/>:<><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></>}</svg>;
 }
 function CheckoutThumbnail({file,active}:{file:File;active:boolean}){
-  const [url,setUrl]=useState("");
-  const image=/^image\/(jpeg|png|webp)$/.test(file.type);
-  useEffect(()=>{if(!active||!image){setUrl("");return;}const next=URL.createObjectURL(file);setUrl(next);return()=>URL.revokeObjectURL(next)},[file,active,image]);
+  const image=/^image\/(jpeg|png|webp)$/.test(compatibleMime(file.name,file.type));
+  const entry=useSafeObjectUrl(file,active&&image);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>setFailed(false),[file]);
+  const url=entry?.url??"";
   const extension=(file.name.split(".").pop()??"").slice(0,5).toUpperCase();
-  return <span className="checkout-thumb" aria-hidden="true">{image&&url?<img src={url} alt="" loading="lazy" decoding="async"/>:<span className="checkout-file-glyph"><svg viewBox="0 0 48 60" width="42" height="52" fill="none"><path d="M7 2h24l10 10v46H7z" fill="#fff" stroke="#a9b8c5" strokeWidth="1.4"/><path d="M31 2v11h10M14 23h20M14 30h20M14 37h16" stroke="#a9b8c5" strokeWidth="1.4" strokeLinecap="round"/></svg><span>{extension||"FILE"}</span></span>}</span>;
+  return <span className="checkout-thumb" aria-hidden="true">{image&&url&&!failed?<img src={url} alt="" loading="lazy" decoding="async" onError={()=>{setFailed(true);reportUploadFailure("preview","PREVIEW_UNAVAILABLE",file)}}/>:<span className="checkout-file-glyph"><svg viewBox="0 0 48 60" width="42" height="52" fill="none"><path d="M7 2h24l10 10v46H7z" fill="#fff" stroke="#a9b8c5" strokeWidth="1.4"/><path d="M31 2v11h10M14 23h20M14 30h20M14 37h16" stroke="#a9b8c5" strokeWidth="1.4" strokeLinecap="round"/></svg><span>{extension||"FILE"}</span></span>}</span>;
 }
 const checkoutCss = `
 /* Intelligent Checkout 4.0 — one explanation for each disabled action. */

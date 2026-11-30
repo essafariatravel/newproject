@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
+import {reportUploadFailure} from "@/lib/upload-recovery-browser";
 import {DatePicker} from "@/components/date-picker";
 import {expiryAssessment,guardTechnical,documentKind,classifyVisual,guardStatus,type GuardIssue} from "@/lib/document-intelligence";
 import {inspectDocuments,type GuardResult,type GuardFileReport} from "@/lib/document-guard-browser";
@@ -281,7 +282,7 @@ export function useDocumentGuard(enabled:boolean,files:Record<string,File[]>,req
  const priorityRef=useRef(priority);priorityRef.current=priority;
  const [result,setResult]=useState<{files:Record<string,File[]>;requirements:readonly Requirement[];value:GuardResult}|null>(null);
  const hasFiles=enabled&&requirements.some(r=>(files[r.documentTypeId]??[]).length>0);
- useEffect(()=>{if(!hasFiles)return;let live=true;void inspectDocuments(files,requirements,()=>live,()=>priorityRef.current).then(value=>{if(live)setResult({files,requirements,value})}).catch(()=>{if(live)setResult({files,requirements,value:{byId:Object.fromEntries(requirements.filter(r=>(files[r.documentTypeId]??[]).length).map(r=>[r.documentTypeId,["limited"] as GuardIssue[]])),reports:new Map(),checked:0,total:0}})});return()=>{live=false}},[hasFiles,files,requirements]);
+ useEffect(()=>{if(!hasFiles)return;let live=true;void inspectDocuments(files,requirements,()=>live,()=>priorityRef.current).then(value=>{if(live)setResult({files,requirements,value})}).catch(()=>{if(live){reportUploadFailure("inspection","ANALYSIS_UNAVAILABLE");setResult({files,requirements,value:{byId:Object.fromEntries(requirements.filter(r=>(files[r.documentTypeId]??[]).length).map(r=>[r.documentTypeId,["limited"] as GuardIssue[]])),reports:new Map(),checked:0,total:0}})}});return()=>{live=false}},[hasFiles,files,requirements]);
  const current=hasFiles&&result?.files===files&&result.requirements===requirements?result.value:null;
  return {result:current,checking:hasFiles&&!current};
 }
