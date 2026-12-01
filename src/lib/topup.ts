@@ -1,3 +1,5 @@
+import { requirePermission } from "@/lib/rbac";
+import {logEvent,logErrorOnce} from "@/lib/observability";
 import { configuredStorageProvider } from "@/lib/storage-config";
 /**
  * Wallet top-up requests — §10.
@@ -265,6 +267,10 @@ export async function processTopupRequest(params: {
   amount: string;
   balanceAfter: string | null;
 }> {
+  const started=performance.now();
+  const timings:Record<string,number>={};
+  let checkpoint=started;
+  const mark=(phase:string)=>{const now=performance.now();timings[phase]=Math.round(now-checkpoint);checkpoint=now;};
   // Authorization lives in the service, not only in the action/page that calls
   // it: agency roles (and VISA_AGENT, which may VIEW wallets but never move
   // money) can never process their own or anyone else's top-up request.
@@ -311,7 +317,9 @@ export async function processTopupRequest(params: {
     }
   }
 
+  mark("proof_check_ms");
   const client = await pool.connect();
+  mark("connection_ms");
   let outcome: {
     status: "PROCESSED" | "REJECTED";
     reference: string;
@@ -323,6 +331,8 @@ export async function processTopupRequest(params: {
   try {
     await client.query("begin");
     const actor = await currentOperationActorPg(client, params.actor);
+    requirePermission(actor,"wallet.adjust");
+    mark("identity_lock_ms");
 
     // 1. Claim — FOR UPDATE + status guard makes concurrent processing impossible.
     const claim = await client.query<{
@@ -408,6 +418,7 @@ export async function processTopupRequest(params: {
           `Credit cannot exceed the requested amount (${requested} DZD). Raise a wallet adjustment instead.`,
         );
       }
+      mark("locked_proof_check_ms");
       const amountAbs = (Math.round(credit * 100) / 100).toFixed(2);
       if (Number(amountAbs) <= 0) throw new AppError("INVALID_AMOUNT", "Credit amount must be at least 0.01 DZD.");
 
@@ -420,6 +431,7 @@ export async function processTopupRequest(params: {
         actorId: actor.id,
       });
 
+      mark("wallet_mutation_ms");
       // 3. Link + close the request (unique index guarantees 1:1).
       const updated = await client.query<{ id: string }>(
         `update ${qualifiedTable("wallet_topup_requests")}
@@ -454,6 +466,7 @@ export async function processTopupRequest(params: {
             balanceAfter: mutation.balanceAfter,
             evidenceId: req.id,
             evidenceIntegrity: "VERIFIED",
+            processingTimingsMs: {...timings},
           }),
           params.ipAddress ?? null,
         ],
@@ -474,7 +487,9 @@ export async function processTopupRequest(params: {
   } finally {
     client.release();
   }
-
+  mark("commit_and_release_ms");
+  // Notification failure cannot invalidate an already committed credit.
+  try {
   const recipients = await agencyUserIds(outcome.agencyId);
   const money = (value: string | number | null | undefined) => {
     const n = typeof value === "string" ? Number(value) : value;
@@ -497,6 +512,9 @@ export async function processTopupRequest(params: {
     link: "/portal/wallet",
     agencyId: outcome.agencyId,
   });
+  } catch(error) { logErrorOnce("wallet.topup.notification_failed",error,{severity:"error",classification:"BUSINESS_FAILURE",result:"notification_failed",action:"wallet_topup"}); }
+  mark("notification_ms");
+  logEvent({eventName:"wallet.topup.processed",action:"wallet_topup",result:outcome.status,durationMs:Math.round(performance.now()-started),metadata:timings});
 
   return {
     status: outcome.status,

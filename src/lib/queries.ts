@@ -1169,3 +1169,6 @@ export async function listApplicants(filters: { q?: string; page?: number; agenc
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
+
+/** Billing only: do not calculate unrelated agency user and case counts. */
+export async function listBillingAgencies(){return db.select({agency:{id:agencies.id,legalName:agencies.legalName,tradingName:agencies.tradingName,balance:agencies.balance}}).from(agencies).where(sql`${agencies.status} <> 'CLOSED'`).orderBy(asc(agencies.legalName));}

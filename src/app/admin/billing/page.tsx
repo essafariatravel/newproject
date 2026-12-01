@@ -2,7 +2,7 @@ import { businessLabel, businessReason } from "@/lib/business-labels";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
 import { hasPermission } from "@/lib/rbac";
-import { listAgencies, listWalletTransactions, totalWalletBalance } from "@/lib/queries";
+import { listBillingAgencies, listWalletTransactions, totalWalletBalance } from "@/lib/queries";
 import { flashFrom } from "@/lib/action-helpers";
 import { WalletAdjustmentForm } from "@/components/wallet-adjustment-form";
 import { formatAmount, formatDateTime } from "@/lib/format";
@@ -43,7 +43,7 @@ export default async function AdminBillingPage({
   const page = Number(sp.page ?? "1") || 1;
   const [txs, agencies, topups, totalBalance, bankAccounts] = await Promise.all([
     listWalletTransactions({ agencyId: agencyFilter, page }),
-    listAgencies(),
+    listBillingAgencies(),
     listTopupRequests({ status: "PENDING", limit: 50 }),
     totalWalletBalance(),
     staff.role === "SUPER_ADMIN" ? listBankAccounts(staff) : Promise.resolve([]),
@@ -87,7 +87,7 @@ export default async function AdminBillingPage({
                       · <bdi dir="ltr">{formatAmount(t.amount, "DZD", uiLocale)}</bdi>
                     </p>
                     {t.note ? <p className="mt-1 text-xs text-slate-500">{t.note}</p> : null}
-                    {t.proofFilename ? <Link className="text-base underline" href={`/api/topups/${t.id}/proof`}>{ct("Open bank transfer receipt")}</Link> : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
+                    {t.proofFilename ? <a className="text-base underline" href={`/api/topups/${t.id}/proof`} target="_blank" rel="noopener noreferrer">{ct("Open bank transfer receipt")}</a> : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
                   </div>
                   <p className="text-xs text-slate-400">{formatDateTime(t.createdAt, uiLocale)}</p>
                 </div>

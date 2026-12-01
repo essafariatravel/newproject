@@ -12,7 +12,9 @@
  * Neither form decides anything: all validation, authorisation and money
  * movement happen server-side in the top-up service.
  */
-import { useState } from "react";
+import { useState,useRef,useEffect } from "react";
+import {useRouter} from "next/navigation";
+import {isTerminalTopup,type TopupDecisionState} from "@/lib/topup-decision-state";
 import { SubmitButton } from "@/components/forms";
 import { formatAmount } from "@/lib/format";
 import { contentT } from "@/lib/i18n-content";
@@ -161,17 +163,54 @@ export function TopupProcessForm({
   const ct = contentT(locale);
   const [decision, setDecision] = useState<"CREDIT" | "REJECT">("CREDIT");
   const [amount, setAmount] = useState(requestedAmount);
-  const numeric = Number(String(amount).replace(/[^\d.]/g, ""));
-  const valid = Number.isFinite(numeric) && numeric > 0;
+  const numeric = Number(amount);
+  const valid = Number.isFinite(numeric) && numeric > 0 && numeric<=Number(requestedAmount);
   const after = valid ? Number(agencyBalance) + numeric : null;
+  const router=useRouter();
+  const busyRef=useRef(false);
+  const [phase,setPhase]=useState<"idle"|"processing"|"verifying"|"uncertain"|"done">("idle");
+  const [result,setResult]=useState<TopupDecisionState|null>(null);
+  const [message,setMessage]=useState("");
+  const [elapsed,setElapsed]=useState(0);
+  const text={fr:{processing:"Validation sécurisée du crédit…",verifying:"Vérification du registre financier…",uncertain:"Confirmation non reçue. Vérifiez le statut avant de recommencer.",check:"Vérifier le statut",pending:"Demande toujours en attente. Vous pouvez réessayer si nécessaire.",credited:"Recharge confirmée",rejected:"Demande refusée",cancelled:"Demande annulée",refresh:"Actualiser les finances",error:"Opération non confirmée. Vérifiez le statut.",balance:"Solde après transaction"},en:{processing:"Secure transaction processing…",verifying:"Checking the financial ledger…",uncertain:"Confirmation not received. Check status before trying again.",check:"Check status",pending:"Request still pending. Retry if necessary.",credited:"Credit confirmed",rejected:"Request rejected",cancelled:"Request cancelled",refresh:"Refresh billing",error:"Operation not confirmed. Check status.",balance:"Balance after transaction"},ar:{processing:"جارٍ التحقق من المعاملة المالية…",verifying:"جارٍ التحقق من السجل المالي…",uncertain:"لم يصل التأكيد. تحققوا من الحالة قبل المحاولة مجدداً.",check:"التحقق من الحالة",pending:"الطلب لا يزال قيد الانتظار. يمكن إعادة المحاولة عند الحاجة.",credited:"تم تأكيد الرصيد",rejected:"تم رفض الطلب",cancelled:"تم إلغاء الطلب",refresh:"تحديث المالية",error:"لم يتم تأكيد العملية. تحققوا من الحالة.",balance:"الرصيد بعد المعاملة"}}[locale];
+  useEffect(()=>{if(phase!=="processing"&&phase!=="verifying")return;const start=Date.now();setElapsed(0);const timer=setInterval(()=>setElapsed(Math.floor((Date.now()-start)/1000)),1000);return()=>clearInterval(timer)},[phase]);
+  function finish(state:TopupDecisionState){setResult(state);setPhase("done");setMessage("");}
+  async function recover(manual=false){
+    setPhase("verifying");
+    for(let n=0;n<(manual?1:4);n++){
+      try{
+        const response=await fetch("/api/admin/topup-decision?requestId="+encodeURIComponent(requestId),{cache:"no-store",signal:AbortSignal.timeout(7000)});
+        if(response.ok){const state:TopupDecisionState=await response.json();if(isTerminalTopup(state)){finish(state);return;}if(manual&&state.status==="PENDING"){setPhase("idle");setMessage(text.pending);return;}}
+        else if(response.status===401||response.status===403)break;
+      }catch{/* A read-only check is safe to repeat. */}
+      if(n<3&&!manual)await new Promise(resolve=>setTimeout(resolve,1500));
+    }
+    setPhase("uncertain");setMessage(text.uncertain);
+  }
+  async function submit(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(busyRef.current||phase!=="idle"||(decision==="CREDIT"&&(!valid||!proofAvailable)))return;
+    busyRef.current=true;
+    const form=new FormData(event.currentTarget);
+    setPhase("processing");setMessage("");
+    try{
+      const response=await fetch("/api/admin/topup-decision",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,decision,amount:decision==="CREDIT"?numeric:undefined,decisionNote:String(form.get("decisionNote")??"")}),signal:AbortSignal.timeout(20000)});
+      const data=await response.json().catch(()=>null);
+      if(response.ok&&data&&isTerminalTopup(data)){finish(data);return;}
+      if(response.status===400&&data?.error){setMessage(data.error);setPhase("idle");return;}
+      await recover();
+    }catch{await recover();}finally{busyRef.current=false;}
+  }
+  const locked=phase!=="idle";
+  if(result)return <div className="space-y-2 border-t border-line pt-4" role="status"><strong className="text-navy-900">{result.status==="PROCESSED"?text.credited:result.status==="REJECTED"?text.rejected:text.cancelled}</strong><p className="text-sm text-slate-600">{result.reference}{result.walletReference?" · "+result.walletReference:""}</p>{result.balanceAfter!==null?<p className="tabular-nums">{text.balance}: <strong>{formatAmount(result.balanceAfter,"DZD",locale)}</strong></p>:null}<button type="button" className="btn-secondary btn-sm" onClick={()=>router.refresh()}>{text.refresh}</button></div>;
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={submit} className="space-y-4" aria-busy={phase==="processing"||phase==="verifying"}>
       <input type="hidden" name="back" value={back} />
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="decision" value={decision} />
-      {proofAvailable ? <a className="btn-secondary btn-sm" href={`/api/topups/${requestId}/proof`}>{ct("Open bank transfer receipt")}</a>
-        : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
+      {message?<p role="status" className="text-sm text-slate-700">{message}</p>:null}
+      <fieldset disabled={locked} className="space-y-4">
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -235,9 +274,7 @@ export function TopupProcessForm({
               </dd>
             </div>
           </dl>
-          <SubmitButton className="btn-primary btn-sm" pendingLabel={copy.processing} disabled={!proofAvailable}>
-            {copy.confirmCredit}
-          </SubmitButton>
+          <button type="submit" className="btn-primary btn-sm" disabled={!proofAvailable||!valid||locked}>{copy.confirmCredit}</button>
         </>
       ) : (
         <>
@@ -255,11 +292,12 @@ export function TopupProcessForm({
               placeholder={copy.reasonPlaceholder}
             />
           </div>
-          <SubmitButton className="btn-danger btn-sm" pendingLabel={copy.processing}>
-            {copy.confirmReject}
-          </SubmitButton>
+          <button type="submit" className="btn-danger btn-sm" disabled={locked}>{copy.confirmReject}</button>
         </>
       )}
+      </fieldset>
+      {phase==="processing"||phase==="verifying"?<p role="status" className="text-sm tabular-nums text-slate-600">{phase==="processing"?text.processing:text.verifying} · {elapsed}s</p>:null}
+      {phase==="uncertain"?<button type="button" className="btn-secondary btn-sm" onClick={()=>{if(busyRef.current)return;busyRef.current=true;void recover(true).finally(()=>{busyRef.current=false})}}>{text.check}</button>:null}
     </form>
   );
 }
