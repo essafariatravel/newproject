@@ -14,7 +14,7 @@
  */
 import { useState,useRef,useEffect } from "react";
 import {useRouter} from "next/navigation";
-import {isTerminalTopup,type TopupDecisionState} from "@/lib/topup-decision-state";
+import {isTerminalTopup,parseTopupState,type TopupDecisionState} from "@/lib/topup-decision-state";
 import { SubmitButton } from "@/components/forms";
 import { formatAmount } from "@/lib/format";
 import { contentT } from "@/lib/i18n-content";
@@ -168,19 +168,22 @@ export function TopupProcessForm({
   const after = valid ? Number(agencyBalance) + numeric : null;
   const router=useRouter();
   const busyRef=useRef(false);
+  const terminalRef=useRef<TopupDecisionState|null>(null);
   const [phase,setPhase]=useState<"idle"|"processing"|"verifying"|"uncertain"|"done">("idle");
   const [result,setResult]=useState<TopupDecisionState|null>(null);
   const [message,setMessage]=useState("");
   const [elapsed,setElapsed]=useState(0);
   const text={fr:{processing:"Validation sécurisée du crédit…",verifying:"Vérification du registre financier…",uncertain:"Confirmation non reçue. Vérifiez le statut avant de recommencer.",check:"Vérifier le statut",pending:"Demande toujours en attente. Vous pouvez réessayer si nécessaire.",credited:"Recharge confirmée",rejected:"Demande refusée",cancelled:"Demande annulée",refresh:"Actualiser les finances",error:"Opération non confirmée. Vérifiez le statut.",balance:"Solde après transaction"},en:{processing:"Secure transaction processing…",verifying:"Checking the financial ledger…",uncertain:"Confirmation not received. Check status before trying again.",check:"Check status",pending:"Request still pending. Retry if necessary.",credited:"Credit confirmed",rejected:"Request rejected",cancelled:"Request cancelled",refresh:"Refresh billing",error:"Operation not confirmed. Check status.",balance:"Balance after transaction"},ar:{processing:"جارٍ التحقق من المعاملة المالية…",verifying:"جارٍ التحقق من السجل المالي…",uncertain:"لم يصل التأكيد. تحققوا من الحالة قبل المحاولة مجدداً.",check:"التحقق من الحالة",pending:"الطلب لا يزال قيد الانتظار. يمكن إعادة المحاولة عند الحاجة.",credited:"تم تأكيد الرصيد",rejected:"تم رفض الطلب",cancelled:"تم إلغاء الطلب",refresh:"تحديث المالية",error:"لم يتم تأكيد العملية. تحققوا من الحالة.",balance:"الرصيد بعد المعاملة"}}[locale];
   useEffect(()=>{if(phase!=="processing"&&phase!=="verifying")return;const start=Date.now();setElapsed(0);const timer=setInterval(()=>setElapsed(Math.floor((Date.now()-start)/1000)),1000);return()=>clearInterval(timer)},[phase]);
-  function finish(state:TopupDecisionState){setResult(state);setPhase("done");setMessage("");}
+  function finish(state:TopupDecisionState){if(terminalRef.current)return;terminalRef.current=state;setResult(state);setPhase("done");setMessage("");}
+  useEffect(()=>{if(!result)return;const timer=setTimeout(()=>router.refresh(),3000);return()=>clearTimeout(timer)},[result,router]);
+  async function timedFetch(url:string,init:RequestInit,timeout:number){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);try{return await fetch(url,{...init,signal:controller.signal});}finally{clearTimeout(timer)}}
   async function recover(manual=false){
     setPhase("verifying");
     for(let n=0;n<(manual?1:4);n++){
       try{
-        const response=await fetch("/api/admin/topup-decision?requestId="+encodeURIComponent(requestId),{cache:"no-store",signal:AbortSignal.timeout(7000)});
-        if(response.ok){const state:TopupDecisionState=await response.json();if(isTerminalTopup(state)){finish(state);return;}if(manual&&state.status==="PENDING"){setPhase("idle");setMessage(text.pending);return;}}
+        const response=await timedFetch("/api/admin/topup-decision?requestId="+encodeURIComponent(requestId),{cache:"no-store"},7000);
+        if(response.ok){const state=parseTopupState(await response.json());if(!state)continue;if(isTerminalTopup(state)){finish(state);return;}if(manual&&state.status==="PENDING"){setPhase("idle");setMessage(text.pending);return;}}
         else if(response.status===401||response.status===403)break;
       }catch{/* A read-only check is safe to repeat. */}
       if(n<3&&!manual)await new Promise(resolve=>setTimeout(resolve,1500));
@@ -193,13 +196,18 @@ export function TopupProcessForm({
     busyRef.current=true;
     const form=new FormData(event.currentTarget);
     setPhase("processing");setMessage("");
+    // Independently verify the committed ledger while a slow response is pending.
+    // Polling only reads; the POST is never automatically repeated.
+    let stopped=false,checking=false;
+    const probe=setInterval(async()=>{if(stopped||checking||terminalRef.current)return;checking=true;try{const response=await timedFetch("/api/admin/topup-decision?requestId="+encodeURIComponent(requestId),{cache:"no-store"},5000);if(response.ok&&!stopped){const state=parseTopupState(await response.json());if(state&&isTerminalTopup(state)&&!stopped)finish(state);}}catch{}finally{checking=false}},3000);
     try{
-      const response=await fetch("/api/admin/topup-decision",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,decision,amount:decision==="CREDIT"?numeric:undefined,decisionNote:String(form.get("decisionNote")??"")}),signal:AbortSignal.timeout(20000)});
+      const response=await timedFetch("/api/admin/topup-decision",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,decision,amount:decision==="CREDIT"?numeric:undefined,decisionNote:String(form.get("decisionNote")??"")})},20000);
+      stopped=true;clearInterval(probe);if(terminalRef.current)return;
       const data=await response.json().catch(()=>null);
-      if(response.ok&&data&&isTerminalTopup(data)){finish(data);return;}
+      const state=parseTopupState(data);if(response.ok&&state&&isTerminalTopup(state)){finish(state);return;}
       if(response.status===400&&data?.error){setMessage(data.error);setPhase("idle");return;}
       await recover();
-    }catch{await recover();}finally{busyRef.current=false;}
+    }catch{stopped=true;clearInterval(probe);if(!terminalRef.current)await recover();}finally{stopped=true;clearInterval(probe);busyRef.current=false;}
   }
   const locked=phase!=="idle";
   if(result)return <div className="space-y-2 border-t border-line pt-4" role="status"><strong className="text-navy-900">{result.status==="PROCESSED"?text.credited:result.status==="REJECTED"?text.rejected:text.cancelled}</strong><p className="text-sm text-slate-600">{result.reference}{result.walletReference?" · "+result.walletReference:""}</p>{result.balanceAfter!==null?<p className="tabular-nums">{text.balance}: <strong>{formatAmount(result.balanceAfter,"DZD",locale)}</strong></p>:null}<button type="button" className="btn-secondary btn-sm" onClick={()=>router.refresh()}>{text.refresh}</button></div>;
