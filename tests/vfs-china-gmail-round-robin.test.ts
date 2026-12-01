@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
 const script = readFileSync("scripts/integrations/vfs-china-gmail-apps-script.js", "utf8");
@@ -23,7 +24,7 @@ const pdfFixture = Uint8Array.from(Buffer.from("%PDF-1.4\nSynthetic unit fixture
 type Fixture = { id: string; at: number };
 type Request = {
   gmailMessageId: string; from: string; recipients: string[]; gmailDmarcVerified: boolean; pdfFilename: string;
-  previewDryRun: boolean;
+  previewDryRun: boolean; subject: string; body: string; certificateText: string; pdfBase64: string;
 };
 type FetchOptions = {
   method: string;
@@ -64,6 +65,7 @@ function harness(options: {
   healthDelay?: number;
   healthError?: boolean;
   postStatus?: number;
+  postError?: (request: Request) => { status: number; body: string; contentType: string } | undefined;
 } = {}) {
   const properties = new Map<string, string>([
     ["VISA_OS_URL", options.destination ?? origin],
@@ -80,6 +82,7 @@ function harness(options: {
   let attachmentReads = 0;
   let removals = 0;
   let releases = 0;
+  let uuidCalls = 0;
   let failOutcomeSave = options.failOutcomeSaveOnce;
   const settings = {
     getProperty: (key: string) => properties.get(key) ?? null,
@@ -173,6 +176,7 @@ function harness(options: {
       }) };
     } },
     Utilities: {
+      getUuid: () => "00000000-0000-4000-8000-" + String(++uuidCalls).padStart(12, "0"),
       base64Encode: (value: number[]) => Buffer.from(value).toString("base64"),
       newBlob: (text: string) => ({ getBytes: () => Array.from(Buffer.from(text)) }),
       computeHmacSha256Signature: (content: string, secret: string) =>
@@ -201,6 +205,12 @@ function harness(options: {
       expect(req.headers["x-vfs-signature"]).toBe(createHmac("sha256", syntheticKey).update(signed).digest("hex"));
       const input = JSON.parse(req.payload ?? "") as Request;
       sent.push(input);
+      const error = options.postError?.(input);
+      if (error) return {
+        getResponseCode: () => error.status,
+        getContentText: () => error.body,
+        getHeaders: () => ({ "Content-Type": error.contentType }),
+      };
       const outcome = options.reply?.(input) ?? "IGNORED_OFFLINE";
       return { getResponseCode: () => options.postStatus ?? 200, getContentText: () => JSON.stringify({ outcome }) };
     } },
@@ -212,6 +222,7 @@ function harness(options: {
     preflight: () => runInContext("runVfsChinaPreflight()", context),
     transportCheck: () => runInContext("runVfsChinaTransportCheck()", context),
     hmacProbe: () => runInContext("runVfsChinaMailHmacProbe()", context),
+    syntheticAcceptance: () => runInContext("runVfsChinaSyntheticAcceptance()", context),
     postTo: (destination: string, path = route) => {
       const post = runInContext("hmacPost_", context) as (
         path: string, input: object, origin: string, secret: string, identityToken: string,
@@ -307,6 +318,39 @@ describe("VFS China Gmail runner — Preview safety and progress", () => {
     });
   });
 
+  it("continues to the next certificate after a signed POST receives the application validation error", () => {
+    const first = message("a");
+    const second = message("b");
+    const run = harness({
+      threads: [[first], [second]],
+      postError: (request) => request.gmailMessageId === first.id
+        ? { status: 400, body: '{"code":"VALIDATION"}', contentType: "application/json; charset=utf-8" }
+        : undefined,
+    });
+    run.execute();
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, review: 1, error: 0 });
+    run.advance(hour);
+    run.execute();
+    expect(run.sent.map((request) => request.gmailMessageId)).toEqual([first.id, second.id]);
+    expect(run.sent.every((request) => request.previewDryRun)).toBe(true);
+    expect(run.stats.at(-1)).toMatchObject({ processed: 1, offline: 1, error: 0 });
+    expect(run.logs.join()).not.toContain("VALIDATION");
+  });
+
+  it.each([
+    [400, "text/html", '{"code":"VALIDATION"}'],
+    [400, "application/json", '{"code":"UNAVAILABLE"}'],
+    [400, "application/json", '{"code":"VALIDATION","detail":"SENSITIVE_PROVIDER_ERROR"}'],
+    [400, "application/json", "SENSITIVE_PROVIDER_ERROR"],
+    [503, "application/json", '{"code":"VALIDATION"}'],
+  ] as const)("keeps other POST failures fail-closed (HTTP %s, %s, fixture %s)", (status, contentType, body) => {
+    const run = harness({ postError: () => ({ status, contentType, body }) });
+    expect(run.execute).toThrow("HTTP_ERROR");
+    expect(run.events).toEqual(["identity", "health", "gmail", "drive", "post"]);
+    expect(run.stats.at(-1)).toMatchObject({ review: 0, error: 1, transportHttpStatus: status });
+    expect(run.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
   it("treats an approval reply as a protocol error during a dry run", () => {
     const run = harness({ reply: () => "APPROVED" });
     expect(run.execute).toThrow("UNEXPECTED_DECISION");
@@ -335,6 +379,65 @@ describe("VFS China Gmail runner — Preview safety and progress", () => {
     const unexpected = harness({ reply: () => "SENSITIVE_PROVIDER_ERROR" });
     expect(unexpected.hmacProbe).toThrow("Unexpected HMAC test outcome");
     expect(unexpected.logs.join()).not.toContain("SENSITIVE_PROVIDER_ERROR");
+  });
+
+  it("qualifies two coherent synthetic fixtures without accessing Gmail, Drive or sweep state", async () => {
+    const run = harness({
+      reply: (request) => request.pdfFilename === "ALGTEST20261122001.pdf" ? "MATCHED_DRY_RUN" : "IGNORED_OFFLINE",
+    });
+    run.syntheticAcceptance();
+    expect(run.events).toEqual(["identity", "health", "post", "post"]);
+    expect(run.properties.size).toBe(2);
+    expect(run.fetches.map(({ req }) => req.headers[identityHeader]))
+      .toEqual([syntheticIdentityToken, syntheticIdentityToken, syntheticIdentityToken]);
+    expect(run.sent).toHaveLength(2);
+    expect(new Set(run.sent.map((request) => request.gmailMessageId)).size).toBe(2);
+    for (const [index, certificate, form] of [
+      [0, "ALGTEST20261122001", "202611220000000001"],
+      [1, "ALGTEST20261122002", "202611220000000002"],
+    ] as const) {
+      const request = run.sent[index]!;
+      expect(request).toMatchObject({
+        gmailMessageId: expect.stringMatching(/^PREVIEWDRYRUN_[A-Za-z0-9_-]{8,100}$/),
+        from: "service@visaforchina.org", recipients: ["visa@essafariavoyages.com"],
+        subject: "Online review completed", previewDryRun: true,
+        pdfFilename: certificate + ".pdf", gmailDmarcVerified: true,
+      });
+      expect(request.body).toContain(certificate);
+      expect(request.certificateText).toContain("Application Form No. " + form);
+      const pdf = Buffer.from(request.pdfBase64, "base64");
+      expect(pdf.toString("ascii")).toContain(request.certificateText.replace(/\n/g, ") Tj\n0 -24 Td\n("));
+      expect((await PDFDocument.load(pdf, { throwOnInvalidObject: true })).getPageCount()).toBe(1);
+    }
+    expect(run.logs).toEqual([
+      'VFS China synthetic acceptance {"matched":"MATCHED_DRY_RUN","offline":"IGNORED_OFFLINE","status":"PASSED"}',
+    ]);
+  });
+
+  it("reports only whitelisted synthetic outcomes and fails if the fixture statuses differ", () => {
+    const swapped = harness({ reply: () => "IGNORED_OFFLINE" });
+    expect(swapped.syntheticAcceptance).toThrow("VFS China synthetic acceptance did not pass");
+    expect(swapped.logs).toEqual([
+      'VFS China synthetic acceptance {"matched":"IGNORED_OFFLINE","offline":"IGNORED_OFFLINE","status":"FAILED"}',
+    ]);
+    const unexpected = harness({ reply: () => "SENSITIVE_PROVIDER_ERROR" });
+    expect(unexpected.syntheticAcceptance).toThrow("VFS China synthetic acceptance did not pass");
+    expect(unexpected.events).toEqual(["identity", "health", "post"]);
+    expect(unexpected.logs).toEqual([
+      'VFS China synthetic acceptance {"matched":"UNEXPECTED_OUTCOME","offline":"NOT_EXECUTED","status":"FAILED"}',
+    ]);
+  });
+
+  it("does not post either synthetic fixture on an unapproved origin or failed readiness", () => {
+    const wrongDestination = harness({ destination: "https://visa.essafariavoyages.com" });
+    expect(wrongDestination.syntheticAcceptance).toThrow("VFS China synthetic acceptance did not pass");
+    expect(wrongDestination.events).toHaveLength(0);
+    const unauthorized = harness({ health: { status: 403 } });
+    expect(unauthorized.syntheticAcceptance).toThrow("VFS China synthetic acceptance did not pass");
+    expect(unauthorized.events).toEqual(["identity", "health"]);
+    expect(unauthorized.logs).toEqual([
+      'VFS China synthetic acceptance {"matched":"NOT_EXECUTED","offline":"NOT_EXECUTED","status":"FAILED"}',
+    ]);
   });
 
   it("never sends the script identity to another origin or an arbitrary path", () => {

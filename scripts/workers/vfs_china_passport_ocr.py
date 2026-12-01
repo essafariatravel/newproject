@@ -7,7 +7,7 @@ Never stores passport files, OCR text, or customer identities to disk after
 processing. Run on a trusted workstation/server with encrypted local disk.
 
 Configuration via environment (never commit secrets):
-  VISA_OS_URL=https://<preview-host>
+  VISA_OS_URL=<approved VFS Preview alias below>
   VFS_CHINA_OCR_HMAC_SECRET=<same value configured in Preview>
   VFS_CHINA_OCR_MAX_DOCS=10
 """
@@ -23,20 +23,27 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import quote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import quote
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.error import HTTPError, URLError
 
+PREVIEW_ORIGIN = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 ROUTE = "/api/integrations/vfs-china/ocr"
 MAX_FILE = 2 * 1024 * 1024
 MAX_TEXT = 80_000
 API_TIMEOUT = 30
 
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def request(method: str, path: str, payload: dict | None = None) -> tuple[bytes, str]:
     root = os.environ.get("VISA_OS_URL", "").rstrip("/")
     secret = os.environ.get("VFS_CHINA_OCR_HMAC_SECRET", "")
-    if not root.startswith("https://") or len(secret) < 40 or urlsplit(root).path not in ("", "/"):
-        raise RuntimeError("Missing approved HTTPS portal origin or HMAC secret")
+    if root != PREVIEW_ORIGIN or len(secret) < 40:
+        raise RuntimeError("Missing approved VFS Preview alias or HMAC secret")
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8") if payload is not None else b""
     timestamp = str(int(time.time() * 1000))
     canonical = f"{timestamp}\n{method}\n{path}\n{base64.b64encode(body).decode('ascii')}"
@@ -51,13 +58,13 @@ def request(method: str, path: str, payload: dict | None = None) -> tuple[bytes,
     if oidc_token:
         headers["x-vercel-trusted-oidc-idp-token"] = oidc_token
     req = Request(root + path, data=body if method == "POST" else None, method=method, headers=headers)
-    with urlopen(req, timeout=API_TIMEOUT) as response:
+    with build_opener(NoRedirect()).open(req, timeout=API_TIMEOUT) as response:
+        if response.geturl() != req.full_url:
+            raise RuntimeError("Unexpected OCR endpoint URL")
         data = response.read(MAX_FILE + 200_000)
         if len(data) > MAX_FILE + 150_000:
             raise RuntimeError("OCR response over limit")
         mime = response.headers.get("Content-Type", "")
-        if urlsplit(response.geturl()).netloc != urlsplit(root).netloc:
-            raise RuntimeError("Unexpected OCR endpoint redirect (check Vercel Authentication)")
         if (method == "POST" or path == ROUTE + "?action=queue") and "application/json" not in mime.lower():
             raise RuntimeError("OCR endpoint returned non-JSON content (check Vercel Authentication)")
         return data, mime
