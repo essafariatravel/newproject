@@ -26,6 +26,9 @@ export const AUTOMATIC_DATABASE_CHANGE_PROTECTED_BRANCHES = [
   "seo/legal-metadata-from-gsc-20261114",
   "seo/b2b-algeria-relevance-20261118",
   "design/agency-identity-home-20261118",
+  // Both VFS pilot branches build against the already configured Preview schema.
+  "feature/vfs-china-email-import-20261119",
+  "fix/vfs-china-mail-round-robin-20261123",
 ] as const;
 
 export function automaticDatabaseChangesForbidden(branch: string | null | undefined): boolean {
