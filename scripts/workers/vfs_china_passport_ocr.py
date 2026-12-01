@@ -3,8 +3,8 @@
 
 Requires locally installed Tesseract OCR (English) and Poppler pdftoppm.
 Fetches only undetermined China passports from a PRIVATE HMAC-protected API.
-Never stores passport files, OCR text, or customer identities to disk after
-processing. Run on a trusted workstation/server with encrypted local disk.
+Passes documents and OCR output through pipes. Run on a trusted workstation
+with encrypted local disk, including its temporary and paging volumes.
 
 Configuration via environment (never commit secrets):
   VISA_OS_URL=<approved VFS Preview alias below>
@@ -18,20 +18,27 @@ import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import time
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 PREVIEW_ORIGIN = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 ROUTE = "/api/integrations/vfs-china/ocr"
 MAX_FILE = 2 * 1024 * 1024
 MAX_TEXT = 80_000
 API_TIMEOUT = 30
+MAX_PAGES = 2
+MAX_RASTER_DIMENSION = 3000
+MAX_RASTER_BYTES = 64 * 1024 * 1024
+PNG_HEADER = b"\x89PNG\r\n\x1a\n"
+NATIVE_TOOL_ENVIRONMENT = {
+    "APPDATA", "FONTCONFIG_FILE", "FONTCONFIG_PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE",
+    "LOCALAPPDATA", "PATH", "SYSTEMROOT", "TEMP", "TESSDATA_PREFIX", "TMP", "TMPDIR",
+    "USERPROFILE", "WINDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -70,12 +77,44 @@ def request(method: str, path: str, payload: dict | None = None) -> tuple[bytes,
         return data, mime
 
 
-def _run(command: list[str], timeout: int = 60) -> str:
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+def _run(command: list[str], data: bytes, timeout: int) -> bytes:
+    environment = {k: v for k, v in os.environ.items() if k.upper() in NATIVE_TOOL_ENVIRONMENT}
+    environment["OMP_THREAD_LIMIT"] = "2"
+    result = subprocess.run(command, input=data, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, env=environment, timeout=timeout, check=False)
     if result.returncode != 0:
-        # Never include Tesseract stderr, which can contain file names.
         raise RuntimeError("OCR tool returned a nonzero exit code")
     return result.stdout
+
+
+def _rasterized_pages(pdf: bytes) -> list[bytes]:
+    # Without an output filename, Poppler writes concatenated PNG pages to stdout.
+    stream = _run(["pdftoppm", "-f", "1", "-l", str(MAX_PAGES), "-r", "250",
+                   "-scale-to", str(MAX_RASTER_DIMENSION), "-png", "-"], pdf, timeout=80)
+    if not stream or len(stream) > MAX_RASTER_BYTES:
+        raise RuntimeError("Empty or oversized Poppler output")
+
+    pages = []
+    offset = 0
+    while offset < len(stream):
+        if len(pages) == MAX_PAGES or not stream.startswith(PNG_HEADER, offset):
+            raise RuntimeError("Invalid Poppler PNG stream")
+        start = offset
+        offset += len(PNG_HEADER)
+        while True:
+            if offset + 12 > len(stream):
+                raise RuntimeError("Invalid Poppler PNG stream")
+            size = int.from_bytes(stream[offset:offset + 4], "big")
+            kind = stream[offset + 4:offset + 8]
+            offset += 12 + size  # length, type, data, CRC
+            if offset > len(stream):
+                raise RuntimeError("Invalid Poppler PNG stream")
+            if kind == b"IEND":
+                if size != 0:
+                    raise RuntimeError("Invalid Poppler PNG stream")
+                pages.append(stream[start:offset])
+                break
+    return pages
 
 
 def ocr_document(binary: bytes, mime: str) -> str:
@@ -83,37 +122,22 @@ def ocr_document(binary: bytes, mime: str) -> str:
         raise RuntimeError("Invalid or oversized passport document")
     if mime == "application/pdf" and not binary.startswith(b"%PDF-"):
         raise RuntimeError("PDF magic bytes mismatch")
-    if mime == "image/png" and not binary.startswith(b"\x89PNG\r\n\x1a\n"):
+    if mime == "image/png" and not binary.startswith(PNG_HEADER):
         raise RuntimeError("PNG magic bytes mismatch")
     if mime == "image/jpeg" and not binary.startswith(b"\xff\xd8\xff"):
         raise RuntimeError("JPEG magic bytes mismatch")
     if mime not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
         raise RuntimeError("Unsupported passport file type")
 
-    suffix = {
-        "application/pdf": ".pdf", "image/jpeg": ".jpg",
-        "image/png": ".png", "image/webp": ".webp"
-    }[mime]
-    with tempfile.TemporaryDirectory(prefix="visaos-ocr-") as temp:
-        source = Path(temp) / ("passport" + suffix)
-        source.write_bytes(binary)
-        if mime == "application/pdf":
-            # One passport scan usually occupies a single page. Bound CPU to 2.
-            images = Path(temp) / "page"
-            _run(["pdftoppm", "-f", "1", "-l", "2", "-r", "250", "-png",
-                  str(source), str(images)], timeout=80)
-            pages = sorted(Path(temp).glob("page-*.png"))
-            if not pages:
-                raise RuntimeError("No rasterized passport page")
-        else:
-            pages = [source]
-        output = []
-        for page in pages[:2]:
-            for psm in ("6", "11"):
-                text = _run(["tesseract", str(page), "stdout", "-l", "eng", "--psm", psm], timeout=60)
-                if text.strip():
-                    output.append(text[:40_000])
-        return "\n".join(output)[:MAX_TEXT]
+    pages = _rasterized_pages(binary) if mime == "application/pdf" else [binary]
+    output = []
+    for page in pages:
+        for psm in ("6", "11"):
+            recognized = _run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", psm], page, timeout=60)
+            text = recognized.decode("utf-8", errors="replace")
+            if text.strip():
+                output.append(text[:40_000])
+    return "\n".join(output)[:MAX_TEXT]
 
 
 def main() -> int:
@@ -148,7 +172,7 @@ def main() -> int:
                     counters["recorded"] += 1
                 else:
                     counters["review"] += 1
-            except (ValueError, KeyError, HTTPError, URLError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            except (ValueError, KeyError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 counters["error"] += 1
                 # Never print document IDs, OCR text, MRZ, secret headers or HTTP bodies.
                 # Only report the failed phase, exception class, and HTTP status.
@@ -158,7 +182,7 @@ def main() -> int:
                     print(f"OCR diagnostic: stage={stage}, type={type(exc).__name__}", file=sys.stderr)
         print("OCR summary:", json.dumps(counters, sort_keys=True))
         return 0 if counters["error"] == 0 else 1
-    except (HTTPError, URLError, RuntimeError, ValueError, KeyError) as exc:
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
         # No payloads, names, passport numbers, attachment contents or secrets.
         print("OCR worker unavailable:", type(exc).__name__, file=sys.stderr)
         return 1

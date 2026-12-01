@@ -7,6 +7,7 @@ on:
       - fix/vfs-china-mail-round-robin-20261123
       - codex/isolated-clean-preview-vfs-oidc-20261129
       - codex/isolated-clean-preview-vfs-acceptance-20261129
+      - codex/isolated-clean-preview-vfs-ocr-gate-20261201
 
 permissions:
   contents: read

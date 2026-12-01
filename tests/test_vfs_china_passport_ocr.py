@@ -1,8 +1,13 @@
 import io
 import os
+import struct
+import subprocess
+import tempfile
 import unittest
+import zlib
 from contextlib import ExitStack
 from email.message import Message
+from pathlib import Path
 from unittest.mock import patch
 from urllib import request
 from urllib.error import HTTPError
@@ -13,6 +18,15 @@ from scripts.workers import vfs_china_passport_ocr as worker
 
 PREVIEW = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 QUEUE = "/api/integrations/vfs-china/ocr?action=queue"
+PNG_HEADER = b'\x89PNG\r\n\x1a\n'
+
+
+def png_pixel(value):
+    def chunk(name, data):
+        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+
+    header = struct.pack('>IIBBBBB', 1, 1, 8, 0, 0, 0, 0)
+    return PNG_HEADER + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(bytes((0, value)))) + chunk(b'IEND', b'')
 
 
 class OcrTransportTests(unittest.TestCase):
@@ -72,3 +86,57 @@ class OcrTransportTests(unittest.TestCase):
         headers = {name.lower(): value for name, value in self.attempts[0].header_items()}
         self.assertIn('x-vfs-signature', headers)
         self.assertEqual(headers['x-vercel-trusted-oidc-idp-token'], 'synthetic-oidc-fixture')
+
+
+class OcrDocumentTests(unittest.TestCase):
+    def test_two_pdf_pages_are_processed_through_pipes_without_document_files(self):
+        fixture = b'%PDF-1.4 TEST FIXTURE'
+        first_page, second_page = png_pixel(64), png_pixel(128)
+        supplied_images = []
+
+        with tempfile.TemporaryDirectory(prefix='vfs-ocr-unit-') as scratch:
+            def native_tool(command, **kwargs):
+                self.assertFalse(list(Path(scratch).iterdir()), 'OCR must never place a document in the temporary directory')
+                if command[0] == 'pdftoppm':
+                    self.assertEqual(kwargs.get('input'), fixture)
+                    self.assertEqual(command[-1], '-')
+                    return subprocess.CompletedProcess(command, 0, stdout=first_page + second_page)
+                self.assertEqual(command[:3], ['tesseract', 'stdin', 'stdout'])
+                supplied_images.append(kwargs.get('input'))
+                return subprocess.CompletedProcess(command, 0, stdout=b'SYNTHETIC\n')
+
+            with patch.object(tempfile, 'tempdir', scratch), patch.object(subprocess, 'run', side_effect=native_tool):
+                text = worker.ocr_document(fixture, 'application/pdf')
+
+        self.assertEqual(supplied_images, [first_page, first_page, second_page, second_page])
+        self.assertEqual(text.count('SYNTHETIC'), 4)
+
+    def test_native_ocr_gets_required_paths_but_no_worker_credentials(self):
+        fixture = png_pixel(50)
+        environment = {
+            'VFS_CHINA_OCR_HMAC_SECRET': 'not-for-native-tools',
+            'VERCEL_OIDC_TOKEN': 'not-for-native-tools',
+            'DATABASE_URL': 'not-for-native-tools',
+            'PATH': 'fixture-path',
+        }
+
+        def native_tool(command, **kwargs):
+            self.assertEqual(kwargs.get('input'), fixture)
+            child_env = kwargs.get('env', {})
+            self.assertEqual(child_env.get('PATH'), 'fixture-path')
+            self.assertFalse(set(child_env) & {'VFS_CHINA_OCR_HMAC_SECRET', 'VERCEL_OIDC_TOKEN', 'DATABASE_URL'})
+            return subprocess.CompletedProcess(command, 0, stdout=b'SYNTHETIC\n')
+
+        with patch.dict(os.environ, environment, clear=True), patch.object(subprocess, 'run', side_effect=native_tool):
+            self.assertIn('SYNTHETIC', worker.ocr_document(fixture, 'image/png'))
+
+    def test_incomplete_poppler_image_is_rejected_before_tesseract(self):
+        fixture = b'%PDF-1.4 TEST FIXTURE'
+
+        def native_tool(command, **kwargs):
+            self.assertEqual(command[0], 'pdftoppm')
+            return subprocess.CompletedProcess(command, 0, stdout=png_pixel(64)[:-4])
+
+        with patch.object(subprocess, 'run', side_effect=native_tool):
+            with self.assertRaisesRegex(RuntimeError, 'Invalid Poppler PNG stream'):
+                worker.ocr_document(fixture, 'application/pdf')
