@@ -9,7 +9,8 @@ with encrypted local disk, including its temporary and paging volumes.
 Configuration via environment (never commit secrets):
   VISA_OS_URL=<approved VFS Preview alias below>
   VFS_CHINA_OCR_HMAC_SECRET=<same value configured in Preview>
-  VFS_CHINA_OCR_MAX_DOCS=10
+  VFS_CHINA_OCR_TEST_DOCUMENT_ID=<exact synthetic fixture UUID configured in Preview>
+  VERCEL_OIDC_TOKEN=<short-lived token from an approved Preview identity>
 """
 from __future__ import annotations
 
@@ -21,9 +22,9 @@ import os
 import subprocess
 import sys
 import time
-from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.error import HTTPError
+from uuid import UUID
 
 PREVIEW_ORIGIN = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 ROUTE = "/api/integrations/vfs-china/ocr"
@@ -49,8 +50,9 @@ class NoRedirect(HTTPRedirectHandler):
 def request(method: str, path: str, payload: dict | None = None) -> tuple[bytes, str]:
     root = os.environ.get("VISA_OS_URL", "").rstrip("/")
     secret = os.environ.get("VFS_CHINA_OCR_HMAC_SECRET", "")
-    if root != PREVIEW_ORIGIN or len(secret) < 40:
-        raise RuntimeError("Missing approved VFS Preview alias or HMAC secret")
+    oidc_token = os.environ.get("VERCEL_OIDC_TOKEN", "").strip()
+    if root != PREVIEW_ORIGIN or len(secret) < 40 or not oidc_token:
+        raise RuntimeError("Missing approved VFS Preview alias or worker credentials")
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8") if payload is not None else b""
     timestamp = str(int(time.time() * 1000))
     canonical = f"{timestamp}\n{method}\n{path}\n{base64.b64encode(body).decode('ascii')}"
@@ -58,12 +60,9 @@ def request(method: str, path: str, payload: dict | None = None) -> tuple[bytes,
     headers = {
         "x-vfs-timestamp": timestamp,
         "x-vfs-signature": signature,
+        "x-vercel-trusted-oidc-idp-token": oidc_token,
         "Content-Type": "application/json" if method == "POST" else "application/octet-stream",
     }
-    # Short-lived OIDC token from `vercel env run --`; no SSO/Preview protection disabled.
-    oidc_token = os.environ.get("VERCEL_OIDC_TOKEN", "").strip()
-    if oidc_token:
-        headers["x-vercel-trusted-oidc-idp-token"] = oidc_token
     req = Request(root + path, data=body if method == "POST" else None, method=method, headers=headers)
     with build_opener(NoRedirect()).open(req, timeout=API_TIMEOUT) as response:
         if response.geturl() != req.full_url:
@@ -142,46 +141,53 @@ def ocr_document(binary: bytes, mime: str) -> str:
 
 def main() -> int:
     try:
+        fixture_id = os.environ.get("VFS_CHINA_OCR_TEST_DOCUMENT_ID", "")
+        if str(UUID(fixture_id)) != fixture_id:
+            raise ValueError("Expected one canonical synthetic document UUID")
         raw, _ = request("GET", ROUTE + "?action=queue")
-        queue = json.loads(raw.decode("utf-8")).get("documents", [])
-        if not isinstance(queue, list):
-            raise RuntimeError("Invalid OCR queue")
-        maximum = max(1, min(30, int(os.environ.get("VFS_CHINA_OCR_MAX_DOCS", "10"))))
+        payload = json.loads(raw.decode("utf-8"))
+        queue = payload.get("documents") if isinstance(payload, dict) else None
+        if not isinstance(queue, list) or len(queue) > 1 or any(
+            not isinstance(item, dict) or item.get("id") != fixture_id for item in queue
+        ):
+            raise RuntimeError("OCR queue does not match the synthetic fixture")
         counters = {"recorded": 0, "review": 0, "error": 0}
-        for item in queue[:maximum]:
+        if queue:
             stage = "download"
             try:
-                identifier = str(item["id"])
-                if len(identifier) != 36:
-                    raise RuntimeError("Invalid document identifier")
-                path = ROUTE + "?action=file&documentId=" + quote(identifier, safe="")
+                path = ROUTE + "?action=file&documentId=" + fixture_id
                 binary, mime = request("GET", path)
                 mime = mime.split(";", 1)[0].strip().lower()
                 stage = "local-ocr"
                 text = ocr_document(binary, mime)
                 if len(text) < 10:
                     counters["review"] += 1
-                    continue
-                stage = "submit-result"
-                response, _ = request("POST", ROUTE, {
-                    "documentId": identifier, "ocrText": text,
-                    "extractorVersion": "tesseract-local-v1",
-                })
-                outcome = json.loads(response.decode("utf-8")).get("outcome")
-                if outcome in ("RECORDED", "UNCHANGED"):
-                    counters["recorded"] += 1
                 else:
-                    counters["review"] += 1
+                    stage = "submit-result"
+                    response, _ = request("POST", ROUTE, {
+                        "documentId": fixture_id, "ocrText": text,
+                        "extractorVersion": "tesseract-local-v1",
+                    })
+                    outcome = json.loads(response.decode("utf-8")).get("outcome")
+                    if outcome in ("RECORDED", "UNCHANGED"):
+                        counters["recorded"] += 1
+                    else:
+                        counters["review"] += 1
             except (ValueError, KeyError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 counters["error"] += 1
                 # Never print document IDs, OCR text, MRZ, secret headers or HTTP bodies.
                 # Only report the failed phase, exception class, and HTTP status.
                 if isinstance(exc, HTTPError):
                     print(f"OCR diagnostic: stage={stage}, type=HTTPError, status={exc.code}", file=sys.stderr)
+                    exc.close()
                 else:
                     print(f"OCR diagnostic: stage={stage}, type={type(exc).__name__}", file=sys.stderr)
         print("OCR summary:", json.dumps(counters, sort_keys=True))
         return 0 if counters["error"] == 0 else 1
+    except HTTPError as exc:
+        print(f"OCR worker unavailable: stage=queue, type=HTTPError, status={exc.code}", file=sys.stderr)
+        exc.close()
+        return 1
     except (OSError, RuntimeError, ValueError, KeyError) as exc:
         # No payloads, names, passport numbers, attachment contents or secrets.
         print("OCR worker unavailable:", type(exc).__name__, file=sys.stderr)

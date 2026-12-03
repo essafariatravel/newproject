@@ -20,7 +20,7 @@ export function vfsMailDecisionEnabled(): boolean {
   return vfsIntegrationEnabled() && process.env.VFS_CHINA_AUTO_DECISION_ENABLED === "true";
 }
 
-export function isVfsChinaMailPreviewTarget(): boolean {
+export function isVfsChinaPreviewTarget(): boolean {
   return process.env.VERCEL_ENV === "preview" &&
     process.env.VERCEL_GIT_COMMIT_REF === "feature/vfs-china-email-import-20261119" &&
     process.env.DATABASE_SCHEMA === "visa_os_preview";

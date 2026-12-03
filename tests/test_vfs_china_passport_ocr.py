@@ -1,4 +1,6 @@
 import io
+import contextlib
+import json
 import os
 import struct
 import subprocess
@@ -18,6 +20,8 @@ from scripts.workers import vfs_china_passport_ocr as worker
 
 PREVIEW = "https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app"
 QUEUE = "/api/integrations/vfs-china/ocr?action=queue"
+SYNTHETIC_DOCUMENT = '00000000-0000-4000-a000-000000000041'
+OTHER_DOCUMENT = '00000000-0000-4000-a000-000000000042'
 PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 
 
@@ -140,3 +144,25 @@ class OcrDocumentTests(unittest.TestCase):
         with patch.object(subprocess, 'run', side_effect=native_tool):
             with self.assertRaisesRegex(RuntimeError, 'Invalid Poppler PNG stream'):
                 worker.ocr_document(fixture, 'application/pdf')
+
+
+class OcrPilotScopeTests(unittest.TestCase):
+    def test_missing_synthetic_document_stops_before_connecting(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(worker, 'request') as request_mock:
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(worker.main(), 1)
+
+        request_mock.assert_not_called()
+
+    def test_rejects_every_download_when_queue_contains_another_document(self):
+        queue = {'documents': [
+            {'id': SYNTHETIC_DOCUMENT, 'mime': 'application/pdf'},
+            {'id': OTHER_DOCUMENT, 'mime': 'application/pdf'},
+        ]}
+        environment = {'VFS_CHINA_OCR_TEST_DOCUMENT_ID': SYNTHETIC_DOCUMENT}
+        with patch.dict(os.environ, environment, clear=True):
+            with patch.object(worker, 'request', return_value=(json.dumps(queue).encode(), 'application/json')) as request_mock:
+                with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(worker.main(), 1)
+
+        request_mock.assert_called_once_with('GET', QUEUE)

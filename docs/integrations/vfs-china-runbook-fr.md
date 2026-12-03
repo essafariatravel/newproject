@@ -80,12 +80,14 @@ système, celui des fichiers temporaires et celui du fichier de pagination.
 Définir `VISA_OS_URL` sur l’alias
 [VFS Preview](https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app).
 Fournir la clé `VFS_CHINA_OCR_HMAC_SECRET` au seul processus Python depuis
-le stockage de secrets approuvé du compte. Si Deployment Protection l’exige,
-fournir également le jeton Preview de courte durée autorisé pour ce processus.
+le stockage de secrets approuvé du compte. Fournir aussi `VERCEL_OIDC_TOKEN`,
+le jeton Preview de courte durée de cette identité.
 Les outils natifs reçoivent un environnement filtré sans ces valeurs.
 Le travailleur vérifie l’origine avant l’envoi et refuse de suivre les
-redirections. Pour la qualification initiale, limiter la file au passeport
-fictif approuvé et définir `VFS_CHINA_OCR_MAX_DOCS=1`.
+redirections. Configurer `VFS_CHINA_OCR_TEST_DOCUMENT_ID` avec le même UUID
+de passeport fictif côté Vercel et dans le processus local. L’API exige cet
+UUID dans la branche VFS Preview. Le travailleur s’arrête avant tout
+téléchargement si la file contient un document différent ou plusieurs entrées.
 
 ```sh
 python scripts/workers/vfs_china_passport_ocr.py
