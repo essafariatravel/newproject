@@ -10,6 +10,7 @@ const url = "https://vfs-preview.invalid/api/integrations/vfs-china/ocr";
 const key = "synthetic-test-key-never-used-outside-vitest-ocr";
 const documentId = "00000000-0000-4000-a000-000000000041";
 const otherId = "00000000-0000-4000-a000-000000000042";
+const qualificationDocumentId = "74e68ef1-aa88-47b5-8256-5e022636c51e";
 
 function signed(method: "GET" | "POST", query = "", body?: string): Request {
   const fullUrl = url + query;
@@ -35,6 +36,13 @@ function configurePilot(fixture?: string) {
   vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/vfs-china-email-import-20261119");
   vi.stubEnv("DATABASE_SCHEMA", "visa_os_preview");
   vi.stubEnv("VFS_CHINA_OCR_TEST_DOCUMENT_ID", fixture);
+}
+
+function configureQualificationPreview(fixture = qualificationDocumentId) {
+  configurePilot(fixture);
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "codex/isolated-clean-preview-vfs-ocr-gate-20261201");
+  vi.stubEnv("VFS_CHINA_OCR_QUALIFICATION_ENABLED", "true");
+  vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", "false");
 }
 
 describe("signed VFS OCR pilot scope", () => {
@@ -71,6 +79,55 @@ describe("signed VFS OCR pilot scope", () => {
 
     expect(submission.status).toBe(503);
     expect(await submission.json()).toEqual({ code: "NOT_CONFIGURED" });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("allows a signed request to reach OCR action validation on the opted-in qualification Preview", async () => {
+    configureQualificationPreview();
+
+    const response = await GET(signed("GET", "?action=invalid"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ code: "VALIDATION" });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["VERCEL_ENV", "production"],
+    ["VERCEL_GIT_COMMIT_REF", "codex/isolated-clean-preview-unrelated"],
+    ["DATABASE_SCHEMA", "visa_os"],
+    ["VFS_CHINA_OCR_QUALIFICATION_ENABLED", undefined],
+    ["VFS_CHINA_AUTO_DECISION_ENABLED", "true"],
+    ["VFS_CHINA_AUTO_DECISION_ENABLED", undefined],
+  ])("closes qualification before querying when %s is %s", async (key, value) => {
+    configureQualificationPreview();
+    vi.stubEnv(key, value);
+
+    const response = await GET(signed("GET", "?action=queue"));
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ code: "NOT_ENABLED" });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("cannot replace the qualification fixture with a different document", async () => {
+    configureQualificationPreview(otherId);
+
+    const response = await GET(signed("GET", "?action=queue"));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ code: "NOT_CONFIGURED" });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("denies a signed OCR submission for another document on the qualification Preview", async () => {
+    configureQualificationPreview();
+    const body = JSON.stringify({ documentId: otherId, ocrText: "SYNTHETIC OCR TEST", extractorVersion: "test" });
+
+    const response = await POST(signed("POST", "", body));
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ code: "NOT_FOUND" });
     expect(db.select).not.toHaveBeenCalled();
   });
 });
