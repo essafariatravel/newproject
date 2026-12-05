@@ -158,8 +158,8 @@ export default async function AgencyGrowthPage({ searchParams }: {
     <details className="mb-3 text-xs text-slate-600"><summary className="cursor-pointer">{u.rules}</summary><p className="mt-2 max-w-4xl leading-relaxed">{v.scoreHelp} {c.reviewConsent} {!writable ? v.noWrite : ""} {u.targetNote} {c.definitions}</p></details>
 
     {visible.length === 0 ? <EmptyState title={u.emptyQueue} /> : <div className="min-w-0 w-full max-w-full overflow-x-auto" tabIndex={0}><table className="w-full min-w-[880px] border-collapse text-start text-sm">
-      <thead className="border-y border-line bg-ivory-50/60 text-slate-600">
-        <tr>{[c.agency, c.stage, v.priority, c.submitted, c.activity, c.followup, c.next].map((label) => <th key={label} scope="col" className="px-3 py-3 text-start text-xs font-medium">{label}</th>)}</tr>
+      <thead className="border-y border-line bg-navy-800 text-white" style={{backgroundColor:"#203247",color:"#FFFFFF"}}>
+        <tr>{[c.agency, c.stage, v.priority, c.submitted, c.activity, c.followup, c.next].map((label) => <th key={label} scope="col" className="px-3 py-3 text-start text-xs font-semibold text-white" style={{color:"#FFFFFF"}}>{label}</th>)}</tr>
       </thead>
       <tbody className="divide-y divide-slate-200">
         {visible.map((row) => <tr key={row.kind + row.id}>

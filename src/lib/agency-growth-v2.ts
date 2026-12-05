@@ -11,7 +11,7 @@ export function normalizedEmail(s: string): string { return s.trim().toLowerCase
 
 /** High-precision flags only; never remove or suspend a real account. */
 export function suspectedTestAccount(...names: (string | null | undefined)[]): boolean {
-  return names.some(n => /^(?:rate[\s_-]*limit[\s_-]*probe|gate-\d{10,14}\s+agency\s+[a-z0-9]+|e2e|(?:qa|fixture)[\s_-]+(?:test|probe|agency|agence)|(?:test|demo)[\s_-]+(?:agency|agence|registration|partner)|(?:agency|agence)[\s_-]+(?:test|demo|fixture))(?:[\s_-]|$)/i.test((n ?? "").trim()));
+  return names.some(n => /^(?:rate[\s_-]*limit[\s_-]*probe|gate-\d{10,14}\s+(?:agency\s+[a-z0-9]+|conc)|e2e|(?:qa|fixture)[\s_-]+(?:test|probe|agency|agence)|(?:test|demo)[\s_-]+(?:agency|agence|registration|partner)|(?:agency|agence)[\s_-]+(?:test|demo|fixture))(?:[\s_-]|$)/i.test((n ?? "").trim()));
 }
 
 export function priorityScore(stage: GrowthStage, action: GrowthAction, lastLogin: Date | null, created: Date | null, now: Date): number {

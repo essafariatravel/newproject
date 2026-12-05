@@ -1,15 +1,25 @@
 import {describe,it,expect} from "vitest";
 import {suspectedTestAccount,matchCampaign} from "@/lib/agency-growth-v2";
 import {actionQueue,followUpDate,growthQueue,growthSort,growthView,latestActivity,sortGrowthRows,campaignDisplay} from "@/lib/agency-growth-v3";
+import {COMMERCIAL_RELEASE_BRANCH,hubEnabled,vaultEnabled,consolidatedProductionEnabled} from "@/lib/traveller-hub-policy";
+import {groupEnabled} from "@/lib/group-policy";
 const now=new Date("2026-12-05T15:00:00Z");
 describe("Growth V3",()=>{
  it("separates technical gate fixtures but preserves normal agency names",()=>{
   expect(suspectedTestAccount("gate-1790172439159 Agency A")).toBe(true);
   expect(suspectedTestAccount("gate-1790172833630 Agency B")).toBe(true);
   expect(suspectedTestAccount("Gate Travel")).toBe(false);
+  expect(suspectedTestAccount("gate-1790172892757 Conc")).toBe(true);
+  expect(suspectedTestAccount("gate-1790172892757 Concierge")).toBe(false);
   expect(suspectedTestAccount("Atlas Travel Group")).toBe(false);
   expect(suspectedTestAccount("gate-1790172439159 Agency A","Real name")).toBe(true);
   expect(matchCampaign([{email:"fixture@example.com",messageId:"id",sentAt:now.toISOString()}],[{id:"a",email:"fixture@example.com",legalName:"gate-1790172439159 Agency A",tradingName:null,status:"ACTIVE"}])[0]?.result).toBe("suspectedTest");
+ });
+ it("preserves existing consolidated production features on exact commercial release branch",()=>{
+  const prod={VERCEL_ENV:"production",DATABASE_SCHEMA:"visa_os",VERCEL_GIT_COMMIT_REF:COMMERCIAL_RELEASE_BRANCH};
+  const prev={...prod,VERCEL_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview"};
+  for(const enabled of [hubEnabled,vaultEnabled,groupEnabled]) {expect(enabled(prod)).toBe(true);expect(enabled(prev)).toBe(true);expect(enabled({...prod,DATABASE_SCHEMA:"visa_os_preview"})).toBe(false);expect(enabled({...prod,VERCEL_GIT_COMMIT_REF:"random"})).toBe(false);}
+  expect(consolidatedProductionEnabled(prev)).toBe(false);
  });
  it("parses and preserves safe URL state",()=>{
   expect(growthView("campaign")).toBe("campaign");

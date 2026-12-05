@@ -25,3 +25,6 @@ The canonical 93-entry manifest is SHA-256 pinned on the server; altered, incomp
 
 ## V3
 Network, Campaigns and Data Quality have separate URL-addressable views. The network uses compact metrics, actionable/waiting/opt-out queues, stable sorting and a slim table. Narrow gate-timestamp agency fixture detection is used across metrics and imports; no records are deleted. Campaign conversion metrics remain unmeasured until contacts are imported. Account activity (creation, first/last submission, sign-in) is separated from communication history. Preview remains read-only for commercial journal and import. No new migrations or outgoing messages.
+
+## Release qualification follow-up
+Fixed contrast against the inherited dark staff table header, flagged the narrow gate-timestamp Conc fixture, and retained existing consolidated release feature gates and local document asset preparation for the exact commercial release branch. No arbitrary branches enabled; Production database schema guard unchanged. Verify the complete build, protected Preview access, and Production environment configuration before promotion.
