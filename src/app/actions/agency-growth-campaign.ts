@@ -21,7 +21,7 @@ export async function importGrowthCampaign(_state: CampaignImportState, form: Fo
     catch { return { error: c.invalid }; }
     // Fingerprint of the normalized, independently verified 93-row export. No addresses or messages in Git.
     const digest = createHash("sha256").update(JSON.stringify(manifest), "utf8").digest("hex");
-    if (digest !== "b774d5bb7157bfe4529260a7ed8cf07e62e4ea2492e4341bfecc74e2a68bbcd2") return { error: c.invalid };
+    if (digest !== "ca74804f8b4595f99731b9ef76e87c49943cf9789c6b9d082095bdacca4e6804") return { error: c.invalid };
     const write = form.get("operation") === "commit";
     if (write && form.get("confirm") !== "yes") return { error: c.confirmError };
     const result = await reconcileCampaign(user, manifest, write);
