@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {marketingCopy} from "@/lib/marketing-preferences-copy";
 import { adminPageUser } from "@/lib/page-auth";
 import { hasPermission } from "@/lib/rbac";
 import { getUiLocale } from "@/lib/ui-i18n";
@@ -76,6 +77,7 @@ export default async function AgencyGrowthPage({ searchParams }: {
   return <>
     <PageHeader title={c.title} subtitle={u.workspace+" · "+(writable?u.liveLabel:u.previewLabel)} />
     <Flash {...flashFrom(sp)} />
+    <div className="mb-3 flex justify-end"><Link className="text-sm font-medium underline" href="/admin/agency-growth/marketing">{marketingCopy[locale].admin} →</Link></div>
     <Tabs current={view} tabs={[{id:"network",label:u.network,href:viewHref("network")},{id:"campaign",label:u.campaigns,href:viewHref("campaign")},{id:"quality",label:u.quality+" ("+number(flagCount)+")",href:viewHref("quality")}]} />
     {view === "network" && <>
     <h2 className="sr-only">{v.cockpit}</h2>
