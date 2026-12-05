@@ -12,7 +12,9 @@
       "codex/essafaria-product-excellence": false,
       "release/essafaria-rc-2026-09": false,
       "security/pre-codex-gate-2026-10-03": false,
-      "release/essafaria-auth-security-20261112": false
+      "release/essafaria-auth-security-20261112": false,
+      "codex/isolated-clean-preview-vfs-ocr-gate-20261201": false,
+      "feature/vfs-china-email-import-20261119": false
     }
   }
 }
