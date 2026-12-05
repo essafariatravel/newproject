@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { agencies, agencyRegistrations, auditLogs, countries, users } from "@/db/schema";
+import { agencies, agencyRegistrations, auditLogs, countries, users, visaTypes } from "@/db/schema";
 import {REGISTRATION_MARKETING_EVENT,readPendingChoice,shouldInviteMarketing} from "@/lib/marketing-onboarding";
 import { db } from "@/lib/db";
 import { recordAudit, type AuditTransaction } from "@/lib/audit";
@@ -115,6 +115,11 @@ export async function importMarketingHistory(user:AuthUser,form:FormData){
  return db.transaction(async tx=>{
   await lock(tx);
   const accounts=await tx.select({id:agencies.id,email:agencies.email,status:agencies.status,legalName:agencies.legalName,tradingName:agencies.tradingName}).from(agencies);
+  const productIds=[...new Set(rows.flatMap(r=>r.productId?[r.productId]:[]))];
+  if(productIds.length){
+   const valid=await tx.select({id:visaTypes.id}).from(visaTypes).where(inArray(visaTypes.id,productIds));
+   if(valid.length!==productIds.length)throw invalid();
+  }
   const previous=await tx.select({metadata:auditLogs.metadata}).from(auditLogs).where(inArray(auditLogs.action,[CAMPAIGN_EVENT,HISTORY_EVENT]));
   const ids=new Set(previous.map(r=>r.metadata?.messageId));
   let inserted=0,skipped=0;
@@ -122,7 +127,7 @@ export async function importMarketingHistory(user:AuthUser,form:FormData){
    const matches=accounts.filter(a=>normalizedMarketingEmail(a.email)===r.email);
    const a=matches[0];
    if(ids.has(r.messageId)||matches.length!==1||!a||a.status!=="ACTIVE"||suspectedTestAccount(a.legalName,a.tradingName)){skipped++;continue}
-   await recordAudit({actor:user,agencyId:a.id,entity:MARKETING_ENTITY,entityId:a.id,action:HISTORY_EVENT,metadata:{source:"gmail_export_owner_attested",messageId:r.messageId,sentAt:r.sentAt,campaign:r.campaign,delivery:"sent_not_confirmed_delivered"}},tx);
+   await recordAudit({actor:user,agencyId:a.id,entity:MARKETING_ENTITY,entityId:a.id,action:HISTORY_EVENT,metadata:{source:"gmail_export_owner_attested",messageId:r.messageId,sentAt:r.sentAt,campaign:r.campaign,...(r.productId?{productId:r.productId}:{}),delivery:"sent_not_confirmed_delivered"}},tx);
    ids.add(r.messageId);inserted++;
   }
   return {inserted,skipped};

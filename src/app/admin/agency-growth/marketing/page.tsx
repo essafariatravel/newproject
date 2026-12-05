@@ -4,6 +4,7 @@ import {getUiLocale} from "@/lib/ui-i18n";
 import {growthWritesAllowed,requireGrowthAccess} from "@/lib/agency-growth-access";
 import {marketingOverview} from "@/lib/marketing-preferences-data";
 import {marketingCopy} from "@/lib/marketing-preferences-copy";
+import {intelligenceCopy} from "@/lib/marketing-intelligence-copy";
 import {importSuppressionAction,importHistoryAction} from "@/app/actions/marketing-preferences";
 import {PageHeader,EmptyState,Flash} from "@/components/ui";
 import {flashFrom} from "@/lib/action-helpers";
@@ -13,7 +14,7 @@ export default async function MarketingAdmin({searchParams}:{searchParams:Promis
  try{requireGrowthAccess(user)}catch{return <EmptyState title="Not authorized"/>}
  const r=await marketingOverview(user),writable=user.role==="SUPER_ADMIN"&&growthWritesAllowed();
  const fmt=(d:Date)=>new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Algiers"}).format(d);
- return <div className="max-w-5xl"><Link href="/admin/agency-growth" className="mb-4 inline-block text-sm underline">B2B Growth</Link><PageHeader title={c.admin} subtitle={c.adminIntro}/><Flash {...flashFrom(await searchParams)}/>
+ return <div className="max-w-5xl"><Link href="/admin/agency-growth" className="mb-4 inline-block text-sm underline">B2B Growth</Link><Link href="/admin/agency-growth/intelligence" className="ms-5 mb-4 inline-block text-sm underline">{intelligenceCopy[locale].title} →</Link><PageHeader title={c.admin} subtitle={c.adminIntro}/><Flash {...flashFrom(await searchParams)}/>
  <div className="grid grid-cols-2 gap-5 border-b border-line pb-5 md:grid-cols-4">{(["consented","unknown","declined","suppressed"] as const).map(k=><div key={k}><p className="text-sm text-slate-600">{c[k]}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{r.counts[k]}</p></div>)}</div>
  <div className="flex flex-wrap gap-5 border-b border-line py-4 text-sm">{(["daily","weekly","monthly"] as const).map(k=><span key={k}>{c[k]} : <strong>{r.counts[k]}</strong></span>)}<span>{c.duplicates} : <strong>{r.counts.duplicate}</strong></span></div>
  <section className="py-5"><h2 className="text-lg font-semibold">{c.suppression} · {r.suppressionCount}</h2><p className="mt-2 text-sm text-slate-600">{c.sync}</p>{r.sync.map(s=><p key={s.source} className="mt-2 text-sm">{s.source} · {s.at?fmt(s.at):c.never}</p>)}

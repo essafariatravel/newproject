@@ -44,7 +44,7 @@ export function parseSuppressionList(raw:unknown):string[]{
  if(hashes.some(x=>!x))throw Error("Invalid email");
  return [...new Set(hashes as string[])];
 }
-export type HistoryEntry={email:string;messageId:string;sentAt:string;campaign:string};
+export type HistoryEntry={email:string;messageId:string;sentAt:string;campaign:string;productId?:string};
 export function parseMarketingHistory(raw:unknown,now:Date):HistoryEntry[]{
  if(typeof raw!=="string"||raw.length>500000)throw Error("Invalid history");
  const rows:unknown=JSON.parse(raw);
@@ -57,6 +57,8 @@ export function parseMarketingHistory(raw:unknown,now:Date):HistoryEntry[]{
   const ms=typeof e.sentAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(e.sentAt)?Date.parse(e.sentAt):NaN;
   const campaign=typeof e.campaign==="string"?e.campaign.trim():"";
   if(!email||!/^[a-f0-9]{12,64}$/.test(id)||ids.has(id)||!Number.isFinite(ms)||ms>now.getTime()||ms<Date.parse("2020-01-01T00:00:00Z")||!campaign||campaign.length>100||/[@\r\n]/.test(campaign))throw Error("Invalid row");
-  ids.add(id);return {email,messageId:id,sentAt:new Date(ms).toISOString(),campaign};
+  const productId=e.productId===undefined||e.productId===null?undefined:typeof e.productId==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(e.productId)?e.productId.toLowerCase():null;
+  if(productId===null)throw Error("Invalid product identifier");
+  ids.add(id);return {email,messageId:id,sentAt:new Date(ms).toISOString(),campaign,...(productId?{productId}:{})};
  });
 }
