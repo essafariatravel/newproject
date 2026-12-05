@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireGrowthAccess, requireGrowthWrite } from "@/lib/agency-growth-access";
 import { loadImportedContacts } from "@/lib/agency-growth-campaign-data";
 import { CAMPAIGN_EVENT, campaignMetrics, latestDate, priorityScore, readImportedContact, suspectedTestAccount } from "@/lib/agency-growth-v2";
+import { actionQueue, followUpDate, latestActivity } from "@/lib/agency-growth-v3";
 import { AppError, type AuthUser } from "@/lib/types";
 import {
   classifyGrowth, contactLogAllowed, firstWithinDays, GROWTH_ENTITY, GROWTH_EVENTS,
@@ -91,6 +92,8 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
       id: row.id, legalName: row.legalName, name: row.tradingName?.trim() || row.legalName,
       city: row.city, createdAt, submitted, firstSubmitted, lastSubmitted, lastLogin, lastContact, lastResponse,
       activeUsers: Number(row.activeUsers), suppressed: row.suppressed, stage, action,
+      queue: actionQueue(action), nextFollowUp: action === "cooldown" ? followUpDate(lastContact, now) : null,
+      latestActivity: latestActivity(createdAt, lastSubmitted, lastLogin, lastContact, lastResponse),
       lastManualContact, campaignContact, suspectedTest: suspectedTestAccount(row.legalName, row.tradingName),
       priority: priorityScore(stage, action, lastLogin, createdAt, now),
       canLogContact: contactLogAllowed(row.suppressed, lastContact, now),
@@ -100,6 +103,7 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
     id: row.id, legalName: row.legalName, name: row.tradingName?.trim() || row.legalName,
     city: row.city, status: row.status, createdAt: toGrowthDate(row.createdAt),
     suspectedTest: suspectedTestAccount(row.legalName, row.tradingName),
+    queue: actionQueue("registration"), latestActivity: toGrowthDate(row.createdAt),
     priority: priorityScore("acquisition", "registration", null, toGrowthDate(row.createdAt), now),
   }));
   const realAccounts = accounts.filter(a => !a.suspectedTest);
