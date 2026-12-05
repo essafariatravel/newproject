@@ -1,4 +1,5 @@
 "use server";
+import { createHash } from "node:crypto";
 import { requireStaff } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { AppError } from "@/lib/types";
@@ -18,6 +19,9 @@ export async function importGrowthCampaign(_state: CampaignImportState, form: Fo
     let manifest;
     try { manifest = parseCampaignManifest(await file.text(), new Date()); }
     catch { return { error: c.invalid }; }
+    // Fingerprint of the normalized, independently verified 93-row export. No addresses or messages in Git.
+    const digest = createHash("sha256").update(JSON.stringify(manifest), "utf8").digest("hex");
+    if (digest !== "b774d5bb7157bfe4529260a7ed8cf07e62e4ea2492e4341bfecc74e2a68bbcd2") return { error: c.invalid };
     const write = form.get("operation") === "commit";
     if (write && form.get("confirm") !== "yes") return { error: c.confirmError };
     const result = await reconcileCampaign(user, manifest, write);

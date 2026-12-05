@@ -11,7 +11,7 @@ export function normalizedEmail(s: string): string { return s.trim().toLowerCase
 
 /** High-precision flags only; never remove or suspend a real account. */
 export function suspectedTestAccount(...names: (string | null | undefined)[]): boolean {
-  return names.some(n => /^(?:rate[\s_-]*limit[\s_-]*probe|e2e(?:[\s_-]|$)|(?:qa|fixture)[\s_-]+(?:test|probe|agency|agence)|(?:test|demo)[\s_-]+(?:agency|agence|registration|partner)|(?:agency|agence)[\s_-]+(?:test|demo|fixture))(?:[\s_-]|$)/i.test((n ?? "").trim()));
+  return names.some(n => /^(?:rate[\s_-]*limit[\s_-]*probe|e2e|(?:qa|fixture)[\s_-]+(?:test|probe|agency|agence)|(?:test|demo)[\s_-]+(?:agency|agence|registration|partner)|(?:agency|agence)[\s_-]+(?:test|demo|fixture))(?:[\s_-]|$)/i.test((n ?? "").trim()));
 }
 
 export function priorityScore(stage: GrowthStage, action: GrowthAction, lastLogin: Date | null, created: Date | null, now: Date): number {
@@ -45,7 +45,7 @@ export function parseCampaignManifest(text: string, now: Date): CampaignManifest
     ids.add(messageId); emails.add(email);
     return { email, messageId, sentAt: date!.toISOString() };
   });
-  return { campaignId: ACTIVATION_CAMPAIGN, subject: CAMPAIGN_SUBJECT, entries };
+  return { campaignId: ACTIVATION_CAMPAIGN, subject: CAMPAIGN_SUBJECT, entries: entries.sort((a,b) => a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0) };
 }
 
 export type CampaignMatchAgency = { id: string; email: string; legalName: string; tradingName: string | null; status: string };
@@ -87,7 +87,7 @@ export function campaignMetrics(contacts: ImportedContact[], accounts: { id: str
     const a = byId.get(c.agencyId);
     if (!a || c.sentAt > now) { unknown++; continue; }
     matched++;
-    if ((a.submitted > 0 && !a.firstSubmitted) || (a.firstSubmitted && a.firstSubmitted > now)) { unknown++; continue; }
+    if ((a.submitted > 0 && !a.firstSubmitted) || (a.submitted === 0 && a.firstSubmitted) || (a.firstSubmitted && a.firstSubmitted > now)) { unknown++; continue; }
     if (a.firstSubmitted && a.firstSubmitted <= c.sentAt) { preexisting++; continue; }
     eligible++;
     const elapsed = elapsedDays(c.sentAt, now)!;

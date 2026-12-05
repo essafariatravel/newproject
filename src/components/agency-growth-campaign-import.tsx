@@ -7,16 +7,18 @@ export function CampaignImport({ copy: c, writable }: { copy: (typeof growthV2Co
   const [state, action, pending] = useActionState(importGrowthCampaign, {} as CampaignImportState);
   const [checked, setChecked] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
   return <details className="mt-4 border-t border-line pt-4">
     <summary className="cursor-pointer text-sm font-semibold text-navy-900">{c.importTitle}</summary>
     <p className="my-3 max-w-3xl text-sm text-slate-600">{c.importHelp}</p>
     {!writable && <p className="mb-3 text-xs text-slate-600">{c.preview}</p>}
-    <form action={action} className="space-y-3" onSubmit={() => { setChanged(false); }}>
-      <input type="file" name="manifest" accept=".json,application/json" required className="block max-w-full text-sm" onChange={() => { setChanged(true); setChecked(false); }} />
+    <form action={fd => { if (file) fd.set("manifest", file); setChanged(false); action(fd); }} className="space-y-3">
+      <input type="file" name="manifest" accept=".json,application/json" className="block max-w-full text-sm" disabled={pending} onChange={e => { setFile(e.target.files?.[0] ?? null); setChanged(true); setChecked(false); }} />
+      {file && <p className="text-xs text-slate-600 break-all">{file.name}</p>}
       {writable && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" checked={checked} onChange={e => setChecked(e.target.checked)} />{c.confirm}</label>}
       <div className="flex flex-wrap gap-2">
-        <button className="btn-secondary" name="operation" value="check" disabled={pending}>{c.dryRun}</button>
-        {writable && <button className="btn-primary" name="operation" value="commit" disabled={pending || !checked || changed || !state.result || state.committed === true}>{c.commit}</button>}
+        <button className="btn-secondary" name="operation" value="check" disabled={pending || !file}>{c.dryRun}</button>
+        {writable && <button className="btn-primary" name="operation" value="commit" disabled={pending || !file || !checked || changed || !!state.error || !state.result || state.committed === true}>{c.commit}</button>}
       </div>
     </form>
     <div aria-live="polite" className="mt-3">
