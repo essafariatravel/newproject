@@ -12,7 +12,6 @@
  * internal notes — those fields do not exist in the input model.
  */
 import { headers } from "next/headers";
-import {parseRegistrationMarketingChoice} from "@/lib/marketing-onboarding";
 import { redirect } from "next/navigation";
 import { recordAudit } from "@/lib/audit";
 import { registrationCopy, resolveLocale, type RegistrationCopy } from "@/lib/i18n";
@@ -153,7 +152,6 @@ export async function submitRegistrationAction(
       data: {
         ...parsed.data,
         locale,
-        marketingIntention: parseRegistrationMarketingChoice(field(formData,"marketingFrequency")),
         legalConsentVersions: {
           terms: {
             id: terms.id,

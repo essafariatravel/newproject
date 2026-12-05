@@ -1,9 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import {onboardingCopy} from "@/lib/marketing-onboarding-copy";
-import {marketingCopy} from "@/lib/marketing-preferences-copy";
-import {REGISTRATION_CHOICES} from "@/lib/marketing-onboarding";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { submitRegistrationAction, type RegistrationFormState } from "@/app/actions/registrations";
 import { FieldError, Spinner } from "@/components/forms";
@@ -409,14 +406,10 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
               </div>;
             })}
           </div>
-          <div className="mt-5 border-t border-line pt-4">
-            <label htmlFor="reg-marketing-frequency">{onboardingCopy[locale].registration}</label>
-            <p id="reg-marketing-hint" className="registration-hint">{onboardingCopy[locale].registrationHint}</p>
-            <select id="reg-marketing-frequency" name="marketingFrequency" defaultValue="" className="registration-input" aria-describedby="reg-marketing-hint">
-              <option value="">{onboardingCopy[locale].chooseLater}</option>
-              {REGISTRATION_CHOICES.map(f=><option value={f} key={f}>{marketingCopy[locale][f]}</option>)}
-            </select>
-          </div>
+          <p className="registration-hint mt-4">
+            {locale==="ar"?"قد ترسل السفارية عروضاً ومستجدات مهنية عند توفر أساس قانوني لذلك. يمكنكم الاعتراض مجاناً عبر البريد أو إلغاء الاشتراك في الرسائل.":locale==="en"?"ESSAFARIA may send professional offers and updates where permitted. You can object free of charge by email or unsubscribe in the messages.":"ESSAFARIA peut vous adresser des offres et nouveautés professionnelles lorsque cela est autorisé. Vous pouvez vous y opposer gratuitement par e-mail ou vous désinscrire dans les messages."}{" "}
+            <a href="mailto:info@essafariavoyages.com" className="underline">info@essafariavoyages.com</a>
+          </p>
           <div className="registration-submit">
             {enhanced && section === "consent" &&
               <TurnstileField ref={challenge} config={botConfig} action="agency_registration" locale={locale} onVerified={setVerified} />}
