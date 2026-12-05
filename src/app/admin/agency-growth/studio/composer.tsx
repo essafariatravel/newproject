@@ -12,11 +12,11 @@ const templates={
 };
 export function Composer({locale,product,segment,today,writable}:{locale:Locale;product:Product;segment:Segment;today:string;writable:boolean}){
  const c=studioCopy[locale],initial=segment==="all"?"crossSell":segment,template=templates[locale][initial];
- const [title,setTitle]=useState(template[0]),[body,setBody]=useState(template[1]),[a,setA]=useState("ESSAFARIA VISA OS | "+product.country),[b,setB]=useState(""),[pre,setPre]=useState(""),[variant,setVariant]=useState<"A"|"B">("A");
+ const [title,setTitle]=useState(template[0]??""),[body,setBody]=useState(template[1]??""),[a,setA]=useState("ESSAFARIA VISA OS | "+product.country),[b,setB]=useState(""),[pre,setPre]=useState(""),[variant,setVariant]=useState<"A"|"B">("A");
  return <div className="grid gap-6 xl:grid-cols-2">
   <form action={saveStudioAction} className="space-y-4">
    <input type="hidden" name="productId" value={product.id}/><input type="hidden" name="segment" value={segment}/>
-   <div><p className="mb-2 text-sm font-semibold">{c.library}</p><div className="flex flex-wrap gap-2">{(["discovery","crossSell","reactivation","loyalty"] as const).map(k=><button type="button" key={k} onClick={()=>{setTitle(templates[locale][k][0]);setBody(templates[locale][k][1])}} className="rounded border border-line px-3 py-2 text-sm">{c[k]}</button>)}</div></div>
+   <div><p className="mb-2 text-sm font-semibold">{c.library}</p><div className="flex flex-wrap gap-2">{(["discovery","crossSell","reactivation","loyalty"] as const).map(k=><button type="button" key={k} onClick={()=>{setTitle(templates[locale][k][0]??"");setBody(templates[locale][k][1]??"")}} className="rounded border border-line px-3 py-2 text-sm">{c[k]}</button>)}</div></div>
    <label className="block text-sm">{c.name}<input required name="name" maxLength={100} defaultValue={product.country+" · "+c[initial]} className="input mt-1 w-full"/></label>
    <label className="block text-sm">{c.subjectA}<input required name="subjectA" maxLength={160} value={a} onChange={e=>setA(e.target.value)} className="input mt-1 w-full"/></label>
    <label className="block text-sm">{c.subjectB}<input name="subjectB" maxLength={160} value={b} onChange={e=>setB(e.target.value)} className="input mt-1 w-full"/></label>
