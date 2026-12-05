@@ -52,6 +52,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       items: [
         { href: "/admin/registrations", label: tr("Agency Registrations"), badge: pendingRegistrations },
         { href: "/admin/agencies", label: tr("Agencies")},
+        ...(!user.agencyId && ["SUPER_ADMIN", "ADMIN"].includes(user.role) && hasPermission(user, "agencies.manage") && hasPermission(user, "registrations.view") && hasPermission(user, "reports.view") ? [{ href: "/admin/agency-growth", label: { en: "B2B growth", fr: "Développement B2B", ar: "تطوير الشبكة" }[locale] }] : []),
         { href: "/admin/users", label: tr("Users")},
       ],
     },
