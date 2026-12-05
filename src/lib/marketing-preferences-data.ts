@@ -60,7 +60,7 @@ export async function unsubscribeMarketing(token:unknown):Promise<boolean>{
   await lock(tx);
   const [r]=await tx.select({agencyId:auditLogs.agencyId,metadata:auditLogs.metadata}).from(auditLogs).where(and(eq(auditLogs.entity,MARKETING_ENTITY),eq(auditLogs.action,PREFERENCE_EVENT),sql`${auditLogs.metadata}->>'unsubscribeToken' = ${token}`)).limit(1);
   const hash=r?.metadata?.emailHash;
-  if(typeof hash!=="string"||!/^[a-f0-9]{64}$/.test(hash))return false;
+  if(!r||typeof hash!=="string"||!/^[a-f0-9]{64}$/.test(hash))return false;
   if(!(await suppressionSet(tx)).has(hash))await recordAudit({actor:null,agencyId:r.agencyId,entity:MARKETING_ENTITY,entityId:hash,action:SUPPRESSION_EVENT,metadata:{source:"unsubscribe_link"}},tx);
   return true;
  });
@@ -90,8 +90,9 @@ export async function importMarketingHistory(user:AuthUser,form:FormData){
   let inserted=0,skipped=0;
   for(const r of rows){
    const matches=accounts.filter(a=>normalizedMarketingEmail(a.email)===r.email);
-   if(ids.has(r.messageId)||matches.length!==1||matches[0].status!=="ACTIVE"||suspectedTestAccount(matches[0].legalName,matches[0].tradingName)){skipped++;continue}
-   await recordAudit({actor:user,agencyId:matches[0].id,entity:MARKETING_ENTITY,entityId:matches[0].id,action:HISTORY_EVENT,metadata:{source:"gmail_export_owner_attested",messageId:r.messageId,sentAt:r.sentAt,campaign:r.campaign,delivery:"sent_not_confirmed_delivered"}},tx);
+   const a=matches[0];
+   if(ids.has(r.messageId)||matches.length!==1||!a||a.status!=="ACTIVE"||suspectedTestAccount(a.legalName,a.tradingName)){skipped++;continue}
+   await recordAudit({actor:user,agencyId:a.id,entity:MARKETING_ENTITY,entityId:a.id,action:HISTORY_EVENT,metadata:{source:"gmail_export_owner_attested",messageId:r.messageId,sentAt:r.sentAt,campaign:r.campaign,delivery:"sent_not_confirmed_delivered"}},tx);
    ids.add(r.messageId);inserted++;
   }
   return {inserted,skipped};
