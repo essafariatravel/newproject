@@ -1,4 +1,6 @@
 import Link from "next/link";
+import {Suspense} from "react";
+import {MarketingOnboardingBanner} from "./marketing-onboarding-banner";
 import { operationalCopy } from "@/lib/operational-copy";
 import { and, count, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { qualifiedTable } from "@/lib/database-schema";
@@ -107,6 +109,7 @@ export default async function PortalDashboardPage() {
  const usualCapacity=habitual?capacityRows.find(r=>r.destination.id===habitual.id):undefined;
  return <div className="essafaria-dashboard smart-home" dir={locale==="ar"?"rtl":"ltr"}>
  <header className="dash-title home-heading"><div><h1>{agencyDisplay?<>{h.hello}, <bdi>{agencyDisplay}</bdi></>:h.workspace}</h1>{!totals.total?<p>{h.noCases}</p>:null}</div><Link className="home-active" href="/portal/applications?queue=active"><strong>{totals.active}</strong> {h.active} <span className="dash-arrow" aria-hidden="true">→</span></Link></header>
+ <Suspense fallback={null}><MarketingOnboardingBanner user={user} locale={locale}/></Suspense>
  <HomeEditorial locale={locale} items={editorial}/>
  <Link className="ops-catalogue-entry" href="/portal/catalogue-updates">{operationalCopy[locale].allUpdates} <span aria-hidden="true">→</span></Link>
  <div className="home-operational" data-wallet={canWallet}>

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { agencies, auditLogs, countries, users } from "@/db/schema";
+import { agencies, agencyRegistrations, auditLogs, countries, users } from "@/db/schema";
+import {REGISTRATION_MARKETING_EVENT,readPendingChoice,shouldInviteMarketing} from "@/lib/marketing-onboarding";
 import { db } from "@/lib/db";
 import { recordAudit, type AuditTransaction } from "@/lib/audit";
 import { growthWritesAllowed, requireGrowthAccess, requireGrowthWrite } from "@/lib/agency-growth-access";
@@ -24,13 +25,42 @@ async function latestPreference(executor:Pick<typeof db,"select">,id:string){
  const [r]=await executor.select({metadata:auditLogs.metadata,createdAt:auditLogs.createdAt}).from(auditLogs).where(and(eq(auditLogs.entity,MARKETING_ENTITY),eq(auditLogs.action,PREFERENCE_EVENT),eq(auditLogs.agencyId,id))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1);
  return r;
 }
+/** Only approved, linked registrations can suggest a pending choice. A matching
+ * current email fingerprint is required; this never grants marketing consent. */
+async function registrationIntention(agencyId:string,email:unknown){
+ const hash=emailFingerprint(email);
+ if(!hash)return null;
+ const rows=await db.select({metadata:auditLogs.metadata}).from(agencyRegistrations)
+  .innerJoin(auditLogs,and(eq(auditLogs.entityId,sql<string>`${agencyRegistrations.id}::text`),eq(auditLogs.entity,MARKETING_ENTITY),eq(auditLogs.action,REGISTRATION_MARKETING_EVENT)))
+  .where(and(eq(agencyRegistrations.agencyId,agencyId),eq(agencyRegistrations.status,"APPROVED")))
+  .orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1);
+ return readPendingChoice(rows[0]?.metadata,hash);
+}
+async function addressSuppressed(emailHash:string){
+ const [r]=await db.select({id:auditLogs.id}).from(auditLogs)
+  .where(and(eq(auditLogs.entity,MARKETING_ENTITY),eq(auditLogs.action,SUPPRESSION_EVENT),eq(auditLogs.entityId,emailHash))).limit(1);
+ return !!r;
+}
+export async function marketingOnboardingFor(user:AuthUser & {agencyId:string}){
+ if(user.role!=="AGENCY_ADMIN"||user.userStatus!=="ACTIVE"||user.mustChangePassword||user.mfaPending||!growthWritesAllowed())return null;
+ const [a]=await db.select({id:agencies.id,email:agencies.email,status:agencies.status,legalName:agencies.legalName,tradingName:agencies.tradingName}).from(agencies).where(eq(agencies.id,user.agencyId)).limit(1);
+ if(!a||a.status!=="ACTIVE"||suspectedTestAccount(a.legalName,a.tradingName))return null;
+ const hash=emailFingerprint(a.email);
+ if(!hash)return null;
+ const [p,blocked,legacy]=await Promise.all([latestPreference(db,a.id),addressSuppressed(hash),legacyBlocked(db,a.id)]);
+ const state=preferenceState(p?.metadata,a.email,blocked||legacy);
+ if(state.status!=="unknown")return null;
+ const pending=await registrationIntention(a.id,a.email);
+ return shouldInviteMarketing({status:state.status,pending,snoozed:false,editable:true,validAddress:true})?{pending}:null;
+}
 export async function marketingPreferenceFor(user:AuthUser & {agencyId:string}){
  const [a]=await db.select({id:agencies.id,email:agencies.email,status:agencies.status}).from(agencies).where(eq(agencies.id,user.agencyId)).limit(1);
  if(!a)throw deny();
  const [p,s,b,options]=await Promise.all([latestPreference(db,a.id),suppressionSet(),legacyBlocked(db,a.id),db.select({iso:countries.iso2,name:countries.name,fr:countries.nameFr,ar:countries.nameAr}).from(countries).where(eq(countries.active,true))]);
  const h=emailFingerprint(a.email),blocked=b||!!h&&s.has(h);
  const state=preferenceState(p?.metadata,a.email,blocked);
- return {email:a.email,status:state.status,frequency:state.frequency,destinations:state.destinations,updatedAt:p?.createdAt??null,options,canEdit:user.role==="AGENCY_ADMIN"&&user.userStatus==="ACTIVE"&&a.status==="ACTIVE"&&growthWritesAllowed()&&!user.mustChangePassword&&!user.mfaPending};
+ const pending=state.status==="unknown"?await registrationIntention(a.id,a.email):null;
+ return {email:a.email,status:state.status,frequency:state.frequency,destinations:state.destinations,updatedAt:p?.createdAt??null,options,pending,canEdit:user.role==="AGENCY_ADMIN"&&user.userStatus==="ACTIVE"&&a.status==="ACTIVE"&&growthWritesAllowed()&&!user.mustChangePassword&&!user.mfaPending};
 }
 export async function saveMarketingPreference(user:AuthUser & {agencyId:string},form:FormData){
  if(user.role!=="AGENCY_ADMIN"||user.userStatus!=="ACTIVE"||user.mustChangePassword||user.mfaPending||!growthWritesAllowed())throw deny();

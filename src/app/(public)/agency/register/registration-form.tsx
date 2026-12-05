@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import {onboardingCopy} from "@/lib/marketing-onboarding-copy";
+import {marketingCopy} from "@/lib/marketing-preferences-copy";
+import {REGISTRATION_CHOICES} from "@/lib/marketing-onboarding";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { submitRegistrationAction, type RegistrationFormState } from "@/app/actions/registrations";
 import { FieldError, Spinner } from "@/components/forms";
@@ -405,6 +408,14 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
                 <FieldError id={"error-" + name} message={error} />
               </div>;
             })}
+          </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <label htmlFor="reg-marketing-frequency">{onboardingCopy[locale].registration}</label>
+            <p id="reg-marketing-hint" className="registration-hint">{onboardingCopy[locale].registrationHint}</p>
+            <select id="reg-marketing-frequency" name="marketingFrequency" defaultValue="" className="registration-input" aria-describedby="reg-marketing-hint">
+              <option value="">{onboardingCopy[locale].chooseLater}</option>
+              {REGISTRATION_CHOICES.map(f=><option value={f} key={f}>{marketingCopy[locale][f]}</option>)}
+            </select>
           </div>
           <div className="registration-submit">
             {enhanced && section === "consent" &&

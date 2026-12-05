@@ -59,6 +59,8 @@ import {
 import { storageProvider, storageReferenceCommitted } from "@/lib/storage";
 import { sha256Hex } from "@/lib/file-integrity";
 import { recordAudit } from "@/lib/audit";
+import {emailFingerprint, MARKETING_ENTITY} from "@/lib/marketing-preferences";
+import {ONBOARDING_VERSION,REGISTRATION_MARKETING_EVENT,parseRegistrationMarketingChoice,type RegistrationMarketingChoice} from "@/lib/marketing-onboarding";
 import { notifyUsers, staffUserIds } from "@/lib/notifications";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
 import type { RegistrationCopy, RegistrationLocale } from "@/lib/i18n";
@@ -169,6 +171,7 @@ export function registrationFormSchema(msg: ErrorCopy) {
 
 export type RegistrationData = z.infer<ReturnType<typeof registrationFormSchema>> & {
   locale: RegistrationLocale;
+  marketingIntention?: RegistrationMarketingChoice|null;
   legalConsentVersions?: {terms:{id:string;version:number;effectiveAt:string};privacy:{id:string;version:number;effectiveAt:string};locale:RegistrationLocale};
 };
 
@@ -509,6 +512,14 @@ async function persistRegistration(
         });
         await recordAudit({ actor: null, action: "AGENCY_REGISTRATION_SUBMITTED", entity: "agency_registration", entityId: id,
           metadata: { reference, documents: stored.length, locale: data.locale } }, tx);
+        // Separate, optional registration intention. Never create an active consent
+        // event until the agency administrator confirms in an authenticated session.
+        const marketingIntention=parseRegistrationMarketingChoice(data.marketingIntention);
+        const marketingEmailHash=emailFingerprint(canonicalEmail);
+        if(marketingIntention&&marketingEmailHash){
+          await recordAudit({actor:null,action:REGISTRATION_MARKETING_EVENT,entity:MARKETING_ENTITY,entityId:id,
+            metadata:{version:ONBOARDING_VERSION,frequency:marketingIntention,emailHash:marketingEmailHash,source:"public_registration_intention",locale:data.locale}},tx);
+        }
         if (consent) {
           for (const [kind, action] of [["terms", "TERMS_ACCEPTED"], ["privacy", "PRIVACY_NOTICE_ACKNOWLEDGED"]] as const) {
             const legal = consent[kind];
