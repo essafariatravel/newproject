@@ -1,24 +1,17 @@
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { agencies, agencyRegistrations, applications, auditLogs, users } from "@/db/schema";
 import { db } from "@/lib/db";
-import { requirePermission } from "@/lib/rbac";
+import { requireGrowthAccess, requireGrowthWrite } from "@/lib/agency-growth-access";
+import { loadImportedContacts } from "@/lib/agency-growth-campaign-data";
+import { CAMPAIGN_EVENT, campaignMetrics, latestDate, priorityScore, readImportedContact, suspectedTestAccount } from "@/lib/agency-growth-v2";
 import { AppError, type AuthUser } from "@/lib/types";
 import {
-  canAccessGrowth, classifyGrowth, contactLogAllowed, firstWithinDays, GROWTH_ENTITY, GROWTH_EVENTS,
+  classifyGrowth, contactLogAllowed, firstWithinDays, GROWTH_ENTITY, GROWTH_EVENTS,
   nextGrowthAction, toGrowthDate, type GrowthChannel, type GrowthEvent,
 } from "@/lib/agency-growth";
 
 const PENDING = ["PENDING", "UNDER_REVIEW", "MORE_INFORMATION_REQUIRED"];
 
-function requireGrowthAccess(user: AuthUser): void {
-  if (!canAccessGrowth(user) || user.mustChangePassword || user.mfaPending) {
-    throw new AppError("FORBIDDEN", "You are not authorized to access this area.");
-  }
-  requirePermission(user, "admin.access");
-  requirePermission(user, "agencies.manage");
-  requirePermission(user, "registrations.view");
-  requirePermission(user, "reports.view");
-}
 
 /** Read model: aggregate each population independently to avoid Cartesian counts.
  * Only submitted_at, not draft creation or document activity, is a conversion.
@@ -51,7 +44,7 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
     .groupBy(auditLogs.agencyId).as("growth_contact_stats");
 
   const cutoff = new Date(now.getTime() - 30 * 86_400_000);
-  const [rawAgencies, pending, registrationCounts] = await Promise.all([
+  const [rawAgencies, pending, registrationCounts, imported] = await Promise.all([
     db.select({
       id: agencies.id, legalName: agencies.legalName, tradingName: agencies.tradingName,
       city: agencies.city, createdAt: agencies.createdAt,
@@ -73,16 +66,18 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
       status: agencyRegistrations.status, createdAt: agencyRegistrations.createdAt,
     }).from(agencyRegistrations).where(inArray(agencyRegistrations.status, PENDING))
       .orderBy(desc(agencyRegistrations.createdAt)),
-    db.select({
-      received: sql<number>`count(*) filter (where ${agencyRegistrations.createdAt} >= ${cutoff} and ${agencyRegistrations.createdAt} <= ${now})::int`,
-      approved: sql<number>`count(*) filter (where ${agencyRegistrations.status} = 'APPROVED' and ${agencyRegistrations.decidedAt} >= ${cutoff} and ${agencyRegistrations.decidedAt} <= ${now})::int`,
-    }).from(agencyRegistrations),
+    db.select({ legalName: agencyRegistrations.legalName, tradingName: agencyRegistrations.tradingName, status: agencyRegistrations.status, createdAt: agencyRegistrations.createdAt, decidedAt: agencyRegistrations.decidedAt }).from(agencyRegistrations).where(sql`(${agencyRegistrations.createdAt} >= ${cutoff} and ${agencyRegistrations.createdAt} <= ${now}) or (${agencyRegistrations.status} = 'APPROVED' and ${agencyRegistrations.decidedAt} >= ${cutoff} and ${agencyRegistrations.decidedAt} <= ${now})`),
+    loadImportedContacts(user),
   ]);
 
+  const importedByAgency = new Map<string, Date>();
+  for (const c of imported) importedByAgency.set(c.agencyId, latestDate(importedByAgency.get(c.agencyId) ?? null, c.sentAt)!);
   const accounts = rawAgencies.map((row) => {
     const firstSubmitted = toGrowthDate(row.firstSubmitted);
     const lastSubmitted = toGrowthDate(row.lastSubmitted);
-    const lastContact = toGrowthDate(row.lastContact);
+    const lastManualContact = toGrowthDate(row.lastContact);
+    const campaignContact = importedByAgency.get(row.id) ?? null;
+    const lastContact = latestDate(lastManualContact, campaignContact);
     const lastResponse = toGrowthDate(row.lastResponse);
     const lastLogin = toGrowthDate(row.lastLogin);
     const createdAt = toGrowthDate(row.createdAt);
@@ -96,25 +91,35 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
       id: row.id, legalName: row.legalName, name: row.tradingName?.trim() || row.legalName,
       city: row.city, createdAt, submitted, firstSubmitted, lastSubmitted, lastLogin, lastContact, lastResponse,
       activeUsers: Number(row.activeUsers), suppressed: row.suppressed, stage, action,
+      lastManualContact, campaignContact, suspectedTest: suspectedTestAccount(row.legalName, row.tradingName),
+      priority: priorityScore(stage, action, lastLogin, createdAt, now),
       canLogContact: contactLogAllowed(row.suppressed, lastContact, now),
     };
   });
   const registrations = pending.map((row) => ({
     id: row.id, legalName: row.legalName, name: row.tradingName?.trim() || row.legalName,
     city: row.city, status: row.status, createdAt: toGrowthDate(row.createdAt),
+    suspectedTest: suspectedTestAccount(row.legalName, row.tradingName),
+    priority: priorityScore("acquisition", "registration", null, toGrowthDate(row.createdAt), now),
   }));
-  const converted = accounts.filter((a) => a.submitted > 0 && a.stage !== "review");
+  const realAccounts = accounts.filter(a => !a.suspectedTest);
+  const realRegistrations = registrations.filter(r => !r.suspectedTest);
+  const recent = registrationCounts.filter(r => !suspectedTestAccount(r.legalName, r.tradingName));
+  const converted = realAccounts.filter((a) => a.submitted > 0 && a.stage !== "review");
+  const inWindow = (d: Date | null) => !!d && d >= cutoff && d <= now;
   return {
-    accounts, registrations,
+    accounts: realAccounts, registrations: realRegistrations,
+    flaggedAccounts: accounts.filter(a => a.suspectedTest), flaggedRegistrations: registrations.filter(r => r.suspectedTest),
+    campaign: campaignMetrics(imported, realAccounts, now),
     summary: {
-      active: accounts.length, converted: converted.length,
+      active: realAccounts.length, converted: converted.length,
       first30: converted.filter((a) => firstWithinDays(a.firstSubmitted, now, 30)).length,
       repeat: converted.filter((a) => a.submitted >= 2).length,
-      received30: Number(registrationCounts[0]?.received ?? 0),
-      approved30: Number(registrationCounts[0]?.approved ?? 0),
-      suppressed: accounts.filter((a) => a.suppressed).length,
-      loggedContacts: accounts.filter((a) => a.lastContact !== null).length,
-      loggedReplies: accounts.filter((a) => a.lastResponse !== null).length,
+      received30: recent.filter(r => inWindow(toGrowthDate(r.createdAt))).length,
+      approved30: recent.filter(r => r.status === "APPROVED" && inWindow(toGrowthDate(r.decidedAt))).length,
+      suppressed: realAccounts.filter((a) => a.suppressed).length,
+      loggedContacts: realAccounts.filter((a) => a.lastManualContact !== null).length,
+      loggedReplies: realAccounts.filter((a) => a.lastResponse !== null).length,
     },
   };
 }
@@ -126,23 +131,26 @@ export async function loadAgencyGrowth(user: AuthUser, now = new Date()) {
 export async function recordGrowthEvent(user: AuthUser, input: {
   agencyId: string; event: GrowthEvent; channel: GrowthChannel;
 }, messages: { unavailable: string; suppressed: string; cooldown: string; alreadySuppressed: string }) {
-  requireGrowthAccess(user);
+  requireGrowthWrite(user);
   await db.transaction(async (tx) => {
-    const [agency] = await tx.select({ id: agencies.id, status: agencies.status })
+    const [agency] = await tx.select({ id: agencies.id, status: agencies.status, legalName: agencies.legalName, tradingName: agencies.tradingName })
       .from(agencies).where(eq(agencies.id, input.agencyId)).for("update");
-    if (!agency || agency.status !== "ACTIVE") throw new AppError("BAD_STATE", messages.unavailable);
+    if (!agency || agency.status !== "ACTIVE" || suspectedTestAccount(agency.legalName, agency.tradingName)) throw new AppError("BAD_STATE", messages.unavailable);
 
     const [state] = await tx.select({
       lastContact: sql<Date | null>`max(${auditLogs.createdAt}) filter (where ${auditLogs.action} = 'AGENCY_GROWTH_CONTACT')`,
       suppressed: sql<boolean>`coalesce(bool_or(${auditLogs.action} = 'AGENCY_GROWTH_OPT_OUT'), false)`,
     }).from(auditLogs).where(and(eq(auditLogs.entity, GROWTH_ENTITY), eq(auditLogs.agencyId, agency.id)));
+    const campaignRows = await tx.select({ agencyId: auditLogs.agencyId, metadata: auditLogs.metadata }).from(auditLogs)
+      .where(and(eq(auditLogs.entity, GROWTH_ENTITY), eq(auditLogs.agencyId, agency.id), eq(auditLogs.action, CAMPAIGN_EVENT)));
+    const lastCampaign = campaignRows.reduce<Date | null>((last, row) => latestDate(last, readImportedContact(row)?.sentAt ?? null), null);
     const suppressed = state?.suppressed ?? false;
     if (input.event === "AGENCY_GROWTH_OPT_OUT" && suppressed) {
       throw new AppError("BAD_STATE", messages.alreadySuppressed);
     }
     if (input.event === "AGENCY_GROWTH_CONTACT") {
       if (suppressed) throw new AppError("BAD_STATE", messages.suppressed);
-      if (!contactLogAllowed(false, toGrowthDate(state?.lastContact), new Date())) {
+      if (!contactLogAllowed(false, latestDate(toGrowthDate(state?.lastContact), lastCampaign), new Date())) {
         throw new AppError("BAD_STATE", messages.cooldown);
       }
     }

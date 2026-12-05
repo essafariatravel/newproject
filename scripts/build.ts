@@ -77,7 +77,7 @@ function main(): void {
   }
   if((isVercelPreview||process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os"&&process.env.VERCEL_GIT_COMMIT_REF==="codex/phase2c-document-intelligence-20261126")&&[ "codex/phase2c-document-intelligence-20261126", "codex/phase2d-traveller-hub-20261128"].includes(process.env.VERCEL_GIT_COMMIT_REF??"")){if(run("node_modules/tsx/dist/cli.mjs",["scripts/verify-traveller-hub.ts"])!==0)process.exit(1);}
   if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-decision-dialog.ts"]) !== 0) process.exit(1);
-  if (run("node_modules/vitest/vitest.mjs", ["run","tests/client-upload-resilience.test.ts","tests/upload-reliability.test.ts","tests/request-upload-retry.test.ts","tests/upload-validation.test.ts","tests/topup-decision-state.test.ts"]) !== 0) process.exit(1);
+  if (run("node_modules/vitest/vitest.mjs", ["run","tests/agency-growth.test.ts","tests/agency-growth-v2.test.ts","tests/client-upload-resilience.test.ts","tests/upload-reliability.test.ts","tests/request-upload-retry.test.ts","tests/upload-validation.test.ts","tests/topup-decision-state.test.ts"]) !== 0) process.exit(1);
   process.exit(run("node_modules/next/dist/bin/next", ["build"]));
 }
 
