@@ -1,13 +1,15 @@
 "use client";
 
-import { loginAction } from "@/app/actions/auth";
 import type { ActionState } from "@/components/forms";
 import type { UiLocale } from "@/lib/ui-i18n";
 import type { TurnstilePublicConfig } from "@/lib/turnstile-config";
 import { TurnstileField, useProtectedAction } from "@/components/turnstile-field";
-import { PasswordField, SubmitButton } from "@/components/forms";
+import { PasswordField, SubmitButton, initialActionState } from "@/components/forms";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { releaseRecoveryCopy } from "@/lib/release-recovery-copy";
+import { postVersionedForm } from "@/lib/versioned-form-client";
+import { botProtectionCopy } from "@/lib/bot-protection-copy";
 import { loginLockoutCopy } from "@/lib/login-lockout-copy";
 
 /**
@@ -28,7 +30,41 @@ export interface LoginCopy {
 }
 
 export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale: UiLocale; botConfig: TurnstilePublicConfig }) {
-  const { state, formAction, pending, verified, setVerified, challenge } = useProtectedAction<ActionState>(loginAction, {}, botConfig, locale);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [checkSession, setCheckSession] = useState(false);
+  const recovery = releaseRecoveryCopy(locale);
+  const submit = useCallback(async (_previous: ActionState, form: FormData): Promise<ActionState> => {
+    form.set("locale", locale);
+    const clearPassword = () => {
+      const password = formRef.current?.elements.namedItem("password");
+      if (password instanceof HTMLInputElement) password.value = "";
+    };
+    try {
+      const response = await postVersionedForm("/api/auth/password/v1", form);
+      if (response.status === 404 || response.status === 405) {
+        clearPassword();
+        setCheckSession(true);
+        return { error: recovery.updated };
+      }
+      if (response.status !== 200 && response.status !== 503) return { error: botProtectionCopy(locale).unavailable };
+      const result = await response.json();
+      if (["/change-password", "/mfa", "/portal", "/admin"].includes(result.destination)) {
+        window.location.assign(result.destination);
+        return {};
+      }
+      if (typeof result.error === "string") {
+        return { error: result.error, retryAfterSeconds: result.retryAfterSeconds };
+      }
+    } catch {
+      // A lost response can follow a successful session creation. Check the
+      // current cookie with a GET before asking for another credential submission.
+    }
+    clearPassword();
+    setCheckSession(true);
+    return { error: recovery.uncertain };
+  }, [locale, recovery]);
+  const { state, formAction, pending, verified, setVerified, challenge } =
+    useProtectedAction<ActionState>(submit, initialActionState, botConfig, locale);
   const submittedIdentifier = useRef("");
   const [currentIdentifier, setCurrentIdentifier] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -55,7 +91,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
 
   return (
     <>
-      <form action={formAction} aria-busy={pending || undefined} onSubmit={event => { submittedIdentifier.current = String(new FormData(event.currentTarget).get("identifier") ?? "").trim().toLowerCase(); }} onReset={event => event.preventDefault()} className="login-form">
+      <form ref={formRef} action={formAction} aria-busy={pending || undefined} onSubmit={event => { submittedIdentifier.current = String(new FormData(event.currentTarget).get("identifier") ?? "").trim().toLowerCase(); }} onReset={event => event.preventDefault()} className="login-form">
         {state.error ? (
           <div role="alert" className="premium-notice" data-tone="error">
             {lockedResult ? (
@@ -71,6 +107,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
                 ) : <p className="mt-2">{lockedCopy.ready}</p>}
               </>
             ) : state.error}
+            {checkSession && <div><button type="button" className="underline" onClick={() => window.location.reload()}>{recovery.reload}</button></div>}
           </div>
         ) : null}
         <div>
@@ -92,7 +129,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
         <PasswordField className="login-password" id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
         <div className="login-recovery"><Link href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link></div>
         <div className="login-verification"><TurnstileField ref={challenge} config={botConfig} action="password_login" locale={locale} onVerified={setVerified} /></div>
-        <SubmitButton disabled={!verified || stillLocked} className="premium-button" pendingLabel={copy.signingIn}>
+        <SubmitButton disabled={!verified || stillLocked || checkSession} className="premium-button" pendingLabel={copy.signingIn}>
           {copy.signIn}
         </SubmitButton>
       </form>

@@ -128,7 +128,9 @@ describe("legal/privacy readiness regression guards", () => {
     const action = read("src/app/actions/auth.ts");
     const loginPage = read("src/app/(public)/login/page.tsx");
 
-    expect(action).toContain("safeErrorCode(err)");
+    const passwordLogin = read("src/lib/password-login.ts");
+    expect(passwordLogin).toContain('eventName: "auth.password_login"');
+    expect(passwordLogin).not.toMatch(/console\.(?:error|log|warn)\(/);
     expect(loginPage).toContain("safeErrorCode(err)");
     expect(action).not.toMatch(/console\.error\([^\n]*, err\s*\)/);
     expect(loginPage).not.toMatch(/console\.error\([^\n]*, err\s*\)/);

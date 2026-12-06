@@ -12,6 +12,10 @@ import { logErrorOnce, withObservabilityContext } from "@/lib/observability";
  * NEXT_REDIRECT from redirect() propagates (thrown outside try/catch).
  */
 export async function runAction(path: string, fn: () => Promise<string>, options?: { successPath: () => string }): Promise<never> {
+  redirect(await actionResultPath(path, fn, options));
+}
+
+export async function actionResultPath(path: string, fn: () => Promise<string>, options?: { successPath: () => string }): Promise<string> {
   let msg: string;
   let kind: "ok" | "error";
   try {
@@ -35,7 +39,7 @@ export async function runAction(path: string, fn: () => Promise<string>, options
   }
   const locale = await getUiLocale();
   const destination = kind === "ok" && options ? options.successPath() : path;
-  redirect(actionFeedbackPath(destination, kind, kind === "error" ? localizeError(locale, msg) : contentT(locale)(msg)));
+  return actionFeedbackPath(destination, kind, kind === "error" ? localizeError(locale, msg) : contentT(locale)(msg));
 }
 
 /** Read + clean flash feedback from search params. */

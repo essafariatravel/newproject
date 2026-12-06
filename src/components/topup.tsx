@@ -160,7 +160,6 @@ export function TopupProcessForm({
   copy: TopupCopy;
   proofAvailable?: boolean;
 }) {
-  const ct = contentT(locale);
   const [decision, setDecision] = useState<"CREDIT" | "REJECT">("CREDIT");
   const [amount, setAmount] = useState(requestedAmount);
   const numeric = Number(amount);

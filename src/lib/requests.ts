@@ -725,7 +725,7 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
  try{
  for(const m of prepared)for(const d of m.docRows){const key=buildStorageKey(m.applicationId,d.id);await storageProvider().put(key,d.file.data,d.file.type);writtenKeys.push(key);}
  const submitted=await db.select({id:statuses.id}).from(statuses).where(eq(statuses.code,"SUBMITTED")).limit(1);
- const client=await pool.connect();let results:SubmitVisaRequestResult[]=[];
+ const client=await pool.connect();const results:SubmitVisaRequestResult[]=[];
  try{
  await client.query("begin");await client.query(`set local search_path to "${databaseSchema().replaceAll('"','""')}"`);
  const actor=await currentOperationActorPg(client,actorInput);

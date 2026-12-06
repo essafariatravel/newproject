@@ -1,5 +1,3 @@
-"use server";
-
 /**
  * Admin — Agency Registration decision actions.
  * Every action requires staff authentication AND the registrations.manage
@@ -13,7 +11,7 @@ import { z } from "zod";
 import { AppError, type AuthUser } from "@/lib/types";
 import { requireStaff } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac";
-import { runAction } from "@/lib/action-helpers";
+import { actionResultPath } from "@/lib/action-helpers";
 import { createRegistrationFollowup } from "@/lib/registration-followup";
 import { registrationCopy, registrationReviewCopy, resolveLocale } from "@/lib/i18n";
 import { REGISTRATION_DOCUMENT_CATEGORIES } from "@/lib/registration-constants";
@@ -29,18 +27,18 @@ import {
 const idSchema = z.string().uuid("Invalid identifier.");
 
 /** Decision-level guard (approve / reject / start review / request info / notes). */
-async function requireDecisionMaker(): Promise<AuthUser> {
+export async function requireRegistrationDecisionMaker(): Promise<AuthUser> {
   const staff = await requireStaff();
   requirePermission(staff, "registrations.manage");
   return staff;
 }
 
 export interface RegistrationLinkState { link?: string; error?: string }
-export async function issueRegistrationDocumentLinkAction(_previous: RegistrationLinkState, form: FormData): Promise<RegistrationLinkState> {
+export async function issueRegistrationDocumentLink(form: FormData): Promise<RegistrationLinkState> {
   const locale = resolveLocale(form.get("locale"));
   const copy = registrationReviewCopy(locale);
   try {
-    const actor = await requireDecisionMaker();
+    const actor = await requireRegistrationDecisionMaker();
     const registrationId = idSchema.parse(form.get("id"));
     const slots = REGISTRATION_DOCUMENT_CATEGORIES.filter((category) => form.get(`request_${category}`) === "true").map((category) => ({ category, label: String(form.get(`label_${category}`) ?? registrationCopy(locale).docCategories[category]!.label) }));
     const result = await createRegistrationFollowup({ actor, registrationId, note:String(form.get("note") ?? ""), slots });
@@ -66,28 +64,28 @@ function refresh(id: string): void {
   revalidatePath("/admin");
 }
 
-async function reviewAction(id:string, fn:(copy:ReturnType<typeof registrationReviewCopy>)=>Promise<string>):Promise<never> {
+async function reviewAction(id:string, fn:(copy:ReturnType<typeof registrationReviewCopy>)=>Promise<string>):Promise<string> {
   const copy=registrationReviewCopy(await getUiLocale());
-  return runAction(`/admin/registrations/${id}`,async()=>{
+  return actionResultPath(`/admin/registrations/${id}`,async()=>{
     try {return await fn(copy);}
     catch(error) {if(error instanceof AppError) throw new AppError(error.code,copy.actionError);throw error;}
   });
 }
 
-export async function startRegistrationReviewAction(formData: FormData): Promise<void> {
+export async function startRegistrationReviewDecision(formData: FormData): Promise<string> {
   const id = idSchema.parse(formData.get("id"));
-  await reviewAction(id, async (copy) => {
-    const staff = await requireDecisionMaker();
+  return reviewAction(id, async (copy) => {
+    const staff = await requireRegistrationDecisionMaker();
     await startRegistrationReview(id, staff, await ipOf());
     refresh(id);
     return copy.reviewSaved;
   });
 }
 
-export async function requestRegistrationInfoAction(formData: FormData): Promise<void> {
+export async function requestRegistrationInfoDecision(formData: FormData): Promise<string> {
   const id = idSchema.parse(formData.get("id"));
-  await reviewAction(id, async (copy) => {
-    const staff = await requireDecisionMaker();
+  return reviewAction(id, async (copy) => {
+    const staff = await requireRegistrationDecisionMaker();
     const note = String(formData.get("note") ?? "");
     await requestMoreInformation(id, staff, note, await ipOf());
     refresh(id);
@@ -95,10 +93,10 @@ export async function requestRegistrationInfoAction(formData: FormData): Promise
   });
 }
 
-export async function approveRegistrationAction(formData: FormData): Promise<void> {
+export async function approveRegistrationDecision(formData: FormData): Promise<string> {
   const id = idSchema.parse(formData.get("id"));
-  await reviewAction(id, async (copy) => {
-    const staff = await requireDecisionMaker();
+  return reviewAction(id, async (copy) => {
+    const staff = await requireRegistrationDecisionMaker();
     const result = await approveRegistration({ registrationId: id, actor: staff, ipAddress: await ipOf() });
     refresh(id);
     revalidatePath("/admin/agencies");
@@ -109,10 +107,10 @@ export async function approveRegistrationAction(formData: FormData): Promise<voi
   });
 }
 
-export async function rejectRegistrationAction(formData: FormData): Promise<void> {
+export async function rejectRegistrationDecision(formData: FormData): Promise<string> {
   const id = idSchema.parse(formData.get("id"));
-  await reviewAction(id, async (copy) => {
-    const staff = await requireDecisionMaker();
+  return reviewAction(id, async (copy) => {
+    const staff = await requireRegistrationDecisionMaker();
     const reason = String(formData.get("reason") ?? "");
     await rejectRegistration(id, staff, reason, await ipOf());
     refresh(id);
@@ -120,10 +118,10 @@ export async function rejectRegistrationAction(formData: FormData): Promise<void
   });
 }
 
-export async function addRegistrationNoteAction(formData: FormData): Promise<void> {
+export async function addRegistrationNoteDecision(formData: FormData): Promise<string> {
   const id = idSchema.parse(formData.get("id"));
-  await reviewAction(id, async (copy) => {
-    const staff = await requireDecisionMaker();
+  return reviewAction(id, async (copy) => {
+    const staff = await requireRegistrationDecisionMaker();
     const note = String(formData.get("note") ?? "");
     await addInternalNote(id, staff, note, await ipOf());
     refresh(id);

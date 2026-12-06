@@ -1,15 +1,25 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { generateAccessLinkAction } from "@/app/actions/recovery";
+import { generateAccessLinkAction, type RecoveryState } from "@/app/actions/recovery";
+import { postVersionedForm } from "@/lib/versioned-form-client";
 import { SubmitButton } from "@/components/forms";
 import { identityT } from "@/lib/identity-copy";
 import type { UiLocale } from "@/lib/ui-i18n";
 
-export function AccessLinkForm({ userId, requestId, locale = "en", purpose = "PASSWORD_RESET" }: {
-  userId: string; requestId?: string; locale?: UiLocale; purpose?: "ACTIVATION" | "PASSWORD_RESET";
+export function AccessLinkForm({ userId, requestId, locale = "en", purpose = "PASSWORD_RESET", registrationTransport = false }: {
+  registrationTransport?: boolean; userId: string; requestId?: string; locale?: UiLocale; purpose?: "ACTIVATION" | "PASSWORD_RESET";
 }) {
-  const [state, action] = useActionState(generateAccessLinkAction, {});
+  const [state, action] = useActionState<RecoveryState, FormData>(async (previous, form) => {
+    if (!registrationTransport) return generateAccessLinkAction(previous, form);
+    try {
+      const response = await postVersionedForm("/api/admin/registrations/v1/activation", form);
+      if (response.ok) return await response.json() as RecoveryState;
+    } catch {
+      // The Link state is returned only when the operation is confirmed.
+    }
+    return { error: "The access link could not be generated." };
+  }, {});
   const [visible, setVisible] = useState(true);
   const [copied, setCopied] = useState(false);
   const t = identityT(locale);

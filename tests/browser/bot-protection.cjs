@@ -36,8 +36,10 @@ async function main() {
   try {
     await pg.initialise(); await pg.start(); await pg.createDatabase('essafaria_bot_qa');
     pool = new Pool({ connectionString: databaseUrl });
+    pool.on('error', () => { /* An idle fixture connection may close during teardown. */ });
     const target = (await pool.query('select host(inet_server_addr()) ip,inet_server_port() port,current_database() db')).rows[0];
     assert.deepEqual(target, { ip: '127.0.0.1', port: 54439, db: 'essafaria_bot_qa' });
+    await pool.query('create role anon nologin; create role authenticated nologin');
     await applyMigrations(pool, path.join(repo, 'migrations'));
     const agency = (await pool.query("insert into agencies(legal_name,trading_name,email) values('Synthetic QA','Synthetic QA','agency@example.test') returning id")).rows[0].id;
     const user = (await pool.query("insert into users(email,name,role,password_hash,agency_id) values('agent@example.test','Synthetic Agent','AGENCY_USER',$1,$2) returning id", [await hashPassword(password), agency])).rows[0].id;
@@ -114,27 +116,26 @@ async function main() {
       assert.equal(await page.locator('[name="identifier"]').inputValue(), 'agent@example.test');
       assert.notEqual(await page.locator('[name="cf-turnstile-response"]').inputValue(), before);
       await checkLayout(page, 'login-fr-retry');
-      // Direct HTTP replay of the real Next Server Action with no challenge.
-      const manifest = JSON.parse(fs.readFileSync(path.join(repo, '.next/server/server-reference-manifest.json'), 'utf8'));
-      const actions = Object.entries(manifest.node);
-      const login = actions.find(([, value]) => value.exportedName === 'loginAction');
-      assert.ok(login, 'Built login action found');
-      const data = new FormData(); data.set('_1_identifier', 'agent@example.test'); data.set('_1_password', password); data.set('0', '[{},"$K1"]');
-      const direct = await fetch(origin + '/login', { method: 'POST', headers: { 'Next-Action': login[0], Origin: origin, Accept: 'text/x-component' }, body: data, redirect: 'manual' });
-      const body = await direct.text();
-      assert.ok(body.includes('Security verification'), `Direct HTTP action must reject missing token (status ${direct.status}): ${body.slice(0, 900)}`);
+      // The public Route Handler also requires a fresh challenge on direct POST.
+      const direct = await fetch(origin + '/api/auth/password/v1', {
+        method: 'POST', headers: { Origin: origin },
+        body: new URLSearchParams({ identifier: 'agent@example.test', password }),
+      });
+      assert.match((await direct.json()).error, /Security verification/);
       assert.ok(!direct.headers.get('set-cookie'), 'No direct HTTP login cookie');
-      // A network failure also renews the same widget and preserves fields.
-      await page.route('**/login', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+      // A lost response must not replay credentials. Keep the identifier and check the session.
+      await page.route('**/api/auth/password/v1', route => route.abort());
       const networkToken = await page.locator('[name="cf-turnstile-response"]').inputValue();
       await page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]').click();
-      await page.getByRole('alert').filter({ hasText: 'temporairement indisponible' }).waitFor(); await ready(page);
+      await page.getByRole('alert').filter({ hasText: 'Le résultat de la connexion n’a pas pu être confirmé' }).waitFor(); await ready(page);
       await page.waitForFunction(previous => {
         const value = document.querySelector('[name="cf-turnstile-response"]')?.value;
         return Boolean(value && value !== previous);
       }, networkToken);
       assert.notEqual(await page.locator('[name="cf-turnstile-response"]').inputValue(), networkToken);
       assert.equal(await page.locator('[name="identifier"]').inputValue(), 'agent@example.test');
+      assert.equal(await page.locator('[name="password"]').inputValue(), '');
+      assert.ok(await page.getByRole('button', { name: 'Recharger la page' }).isVisible());
       await ctx.close();
     }
     for (const [locale, width] of [['en', 768], ['ar', 375]]) {
@@ -162,9 +163,6 @@ async function main() {
       await pool.query('truncate auth_rate_limits');
       const { ctx, page } = await context('en');
       await page.goto(origin + '/login'); await ready(page);
-      const manifest = JSON.parse(fs.readFileSync(path.join(repo, '.next/server/server-reference-manifest.json'), 'utf8'));
-      const login = Object.entries(manifest.node).find(([, value]) => value.exportedName === 'loginAction');
-      assert.ok(login);
       let canonical;
       for (let round = 0; round < 4; round++) {
         for (const identifier of ['agent@example.test', 'unknown@example.test', 'staff@example.test']) {
@@ -175,12 +173,10 @@ async function main() {
             return Boolean(token && token !== old);
           }, previous);
           const token = await page.locator('[name="cf-turnstile-response"]').inputValue();
-          const data = new FormData();
-          data.set('_1_identifier', identifier); data.set('_1_password', 'Incorrect-Local-Password');
-          data.set('_1_cf-turnstile-response', token); data.set('0', '[{},"$K1"]');
-          const response = await fetch(origin + '/login', { method: 'POST', headers: {
-            'Next-Action': login[0], Origin: origin, Accept: 'text/x-component',
-          }, body: data, redirect: 'manual' });
+          const data = new URLSearchParams({ identifier, password: 'Incorrect-Local-Password', 'cf-turnstile-response': token });
+          const response = await fetch(origin + '/api/auth/password/v1', {
+            method: 'POST', headers: { Origin: origin }, body: data, redirect: 'manual',
+          });
           const body = await response.text();
           assert.equal(response.status, 200);
           assert.ok(body.includes('Invalid email or password.'), 'Valid simulated challenge reaches credential verification');
@@ -188,7 +184,7 @@ async function main() {
           assert.ok(!response.headers.get('set-cookie'), 'No anonymous credential rejection cookie');
           const result = { body, contentType: response.headers.get('content-type'), cacheControl: response.headers.get('cache-control') };
           canonical ??= result;
-          assert.deepEqual(result, canonical, 'Identical HTTP/RSC response for unknown, Staff and locked agency');
+          assert.deepEqual(result, canonical, 'Identical HTTP response for unknown, Staff and locked agency');
         }
       }
       evidence.push('anonymous-http-response-parity-12-probes');

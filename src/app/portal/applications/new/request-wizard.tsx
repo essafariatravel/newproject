@@ -23,7 +23,7 @@ import { assessTravelDeadline,algeriaToday } from "@/lib/travel-deadline";
 import { operationalCopy } from "@/lib/operational-copy";
 import { TravelDeparture,TravelTiming } from "./travel-departure";
 import {hubCopy} from "@/lib/traveller-hub-copy";
-import {passportKey,identityMatches,sameDeclaredIdentity,expiryState,minimumExpiry,validApplicationPassport,type TravellerSource} from "@/lib/traveller-hub-policy";
+import {passportKey,identityMatches,sameDeclaredIdentity,validApplicationPassport,type TravellerSource} from "@/lib/traveller-hub-policy";
 import {fetchTravellerFile,travellerFileReference} from "./traveller-file-fetch";
 import {autoPlan,personalCode} from "@/lib/traveller-hub-policy";
 import {TravellerReuse} from "./traveller-reuse";

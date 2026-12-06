@@ -1,10 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { legacyActionRecovery } from "@/lib/legacy-action-recovery";
+import { releaseIdentity } from "@/lib/release-identity";
+import { logEvent } from "@/lib/observability";
 import { seoIndexablePageForPath } from "@/lib/seo-manifest";
 import { publicQueryLocale } from "@/lib/public-locale";
 import { DEFAULT_UI_LOCALE, UI_LOCALE_COOKIE } from "@/lib/ui-locale-values";
 
 // Canonical marketing URLs and explicit public form languages set the document locale.
 export function proxy(request: NextRequest) {
+  const recovery = legacyActionRecovery(request, releaseIdentity().deployment);
+  if (recovery) {
+    logEvent({
+      eventName: "deployment.action_recovery",
+      severity: "warning",
+      classification: "SAFE_PREVENTION",
+      route: recovery.route,
+      result: recovery.result,
+    });
+    // A Server Action redirect without Flight data is a document GET in Next.
+    // Omit Location so the fetch itself never follows a redirect or resends the POST.
+    return new NextResponse(null, {
+      status: 303,
+      headers: { "Cache-Control": "private, no-store", "x-action-redirect": `${recovery.destination};replace` },
+    });
+  }
+
   const pathname = request.nextUrl.pathname;
   const locale = pathname === "/fr" || pathname.startsWith("/fr/")
     ? "fr"
@@ -38,7 +58,7 @@ export const config = {
   matcher: [
     "/", "/b2b", "/about", "/contact", "/faq", "/resources",
     "/fr/:path*", "/ar/:path*",
-    "/login", "/forgot-password", "/agency/register", "/agency/register/success",
+    "/login", "/admin/registrations/:path*", "/forgot-password", "/agency/register", "/agency/register/success",
     "/privacy", "/terms", "/legal/legal-notice", "/legal/cookies", "/legal/commercial",
     "/activate/:token", "/reset-access/:token", "/agency/verification/:token",
   ],

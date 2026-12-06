@@ -12,6 +12,10 @@ import { identityT } from "@/lib/identity-copy";
 import { safeErrorCode } from "@/lib/safe-error";
 import type { Metadata } from "next";
 import { buildNoIndexMetadata } from "@/lib/seo";
+import { mfaEnforcementEnabled } from "@/lib/mfa-policy";
+import { releaseIdentity } from "@/lib/release-identity";
+import { releaseRecoveryCopy } from "@/lib/release-recovery-copy";
+import { ReleaseUpdate } from "@/components/release-update";
 import { publicTurnstileConfig } from "@/lib/turnstile-config";
 
 export const metadata: Metadata = buildNoIndexMetadata("Sign in", {
@@ -25,13 +29,14 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<R
   // Already signed in → straight to the right workspace. Never 500 if DB is temporarily unavailable.
   let user: Awaited<ReturnType<typeof getSessionUser>> = null;
   try {
-    user = await getSessionUser();
+    user = await getSessionUser({ allowMfaPending: true });
   } catch (err) {
     console.error("[login] getSessionUser failed", safeErrorCode(err) ?? "unknown");
     user = null;
   }
   if (user) {
     if (user.mustChangePassword) redirect("/change-password");
+    if (user.mfaPending && mfaEnforcementEnabled()) redirect("/mfa");
     redirect(isAgencyRole(user.role) ? "/portal" : "/admin");
   }
 
@@ -58,6 +63,8 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<R
     >
       {notices.has("reason") && <p role="status" className="premium-notice">{ct("Your session has expired. Sign in again to continue.")}</p>}
       {notices.has("reset") && <p role="status" className="premium-notice" data-tone="success">{ct("Your password has been updated. Sign in with your new password.")}</p>}
+      {sp.refresh === "deployment" && <p role="status" className="premium-notice">{releaseRecoveryCopy(locale).login}</p>}
+      <ReleaseUpdate deployment={releaseIdentity().deployment} locale={locale} className="premium-notice" />
       <LoginForm
         locale={locale}
         botConfig={publicTurnstileConfig()}

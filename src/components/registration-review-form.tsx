@@ -1,11 +1,26 @@
 "use client";
 import { useActionState, useState } from "react";
-import { issueRegistrationDocumentLinkAction, type RegistrationLinkState } from "@/app/actions/registration-admin";
+import { useRouter } from "next/navigation";
+import type { RegistrationLinkState } from "@/lib/registration-decisions";
+import { postVersionedForm } from "@/lib/versioned-form-client";
 import { registrationCopy, registrationReviewCopy, type RegistrationLocale } from "@/lib/i18n";
 import { REGISTRATION_DOCUMENT_CATEGORIES } from "@/lib/registration-constants";
 export function RegistrationReviewForm({id,locale}: {id:string;locale:RegistrationLocale}) {
   const copy = registrationReviewCopy(locale);
-  const [state,action,pending] = useActionState<RegistrationLinkState,FormData>(issueRegistrationDocumentLinkAction,{});
+  const router = useRouter();
+  const [state,action,pending] = useActionState<RegistrationLinkState, FormData>(async (_previous, form) => {
+    try {
+      const response = await postVersionedForm("/api/admin/registrations/v1/document-link", form);
+      if (response.ok) {
+        const result = await response.json() as RegistrationLinkState;
+        if (result.link) router.refresh();
+        return result;
+      }
+    } catch {
+      // An ambiguous response requires checking the registration before issuing another link.
+    }
+    return { error: copy.error };
+  }, {});
   const [selected,setSelected] = useState<string[]>([]);
   const [visible,setVisible] = useState(true);
   const [copied,setCopied] = useState(false);

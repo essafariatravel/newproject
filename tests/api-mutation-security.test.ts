@@ -24,6 +24,9 @@ describe("mutating API request boundaries", () => {
       const retiredHard404 = source.includes("Retired credential bootstrap") &&
         source.includes("return notFound()") && source.includes("status: 404");
       if (retiredHard404) continue;
+      // Both contracts use the same strict guard before parsing or mutation.
+      if (source.includes('from "@/lib/versioned-form"') &&
+          /if \(!acceptsSameOriginForm\(request\)\) return/.test(source)) continue;
       if (!/headers\.get\(["']origin["']\)/.test(source)) {
         failures.push(path.relative(process.cwd(), file));
       }
