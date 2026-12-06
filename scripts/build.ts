@@ -19,7 +19,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { automaticDatabaseChangesForbidden } from "./lib/build-policy";
-import { isConsolidatedBranch } from "../src/lib/traveller-hub-policy";
+import { consolidatedProductionEnabled, consolidatedPreviewEnabled } from "../src/lib/traveller-hub-policy";
 import { configuredStorageProvider } from "../src/lib/storage-config";
 
 function run(script: string, args: string[]): number {
@@ -67,16 +67,20 @@ function main(): void {
     );
   }
 
-  if ((isVercelPreview||process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os") && isConsolidatedBranch(process.env.VERCEL_GIT_COMMIT_REF)) {
-    // Pure UX regression checks for this protected Preview only.
-    if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-agency-ux.ts"]) !== 0) process.exit(1);
-    if (run("scripts/prepare-local-face.mjs", []) !== 0) process.exit(1);
-    if (run("scripts/prepare-local-pdf.mjs", []) !== 0) process.exit(1);
-    if (run("scripts/prepare-local-analysis.mjs", []) !== 0) process.exit(1);
-    if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-phase2c.ts"]) !== 0) process.exit(1);
-    if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-group.ts"]) !== 0) process.exit(1);
+  // Mandatory pure release contracts, including local builds and new branch names.
+  for (const script of ["verify-agency-ux.ts","verify-phase2c.ts","verify-group.ts","verify-traveller-hub.ts","verify-feature-integrity.ts"]) {
+    if (run("node_modules/tsx/dist/cli.mjs", ["scripts/"+script]) !== 0) process.exit(1);
   }
-  if((isVercelPreview||process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os"&&isConsolidatedBranch(process.env.VERCEL_GIT_COMMIT_REF))&&(isConsolidatedBranch(process.env.VERCEL_GIT_COMMIT_REF)||process.env.VERCEL_GIT_COMMIT_REF==="codex/phase2d-traveller-hub-20261128")){if(run("node_modules/tsx/dist/cli.mjs",["scripts/verify-traveller-hub.ts"])!==0)process.exit(1);}
+  const hostedProduction = process.env.VERCEL === "1" && process.env.VERCEL_ENV === "production";
+  if (hostedProduction && !consolidatedProductionEnabled()) {
+    console.error("[build] Production schema/target mismatch: feature integrity gate failed.");
+    process.exit(1);
+  }
+  if (process.env.VERCEL === "1" && (consolidatedProductionEnabled() || consolidatedPreviewEnabled())) {
+    for (const script of ["prepare-local-face.mjs","prepare-local-pdf.mjs","prepare-local-analysis.mjs"]) {
+      if (run("scripts/"+script, []) !== 0) process.exit(1);
+    }
+  }
   if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-decision-dialog.ts"]) !== 0) process.exit(1);
   if (run("node_modules/vitest/vitest.mjs", ["run","tests/agency-growth.test.ts","tests/agency-growth-v2.test.ts","tests/agency-growth-v3.test.ts","tests/marketing-preferences.test.ts","tests/marketing-onboarding.test.ts","tests/marketing-intelligence.test.ts","tests/marketing-studio.test.ts","tests/client-upload-resilience.test.ts","tests/upload-reliability.test.ts","tests/request-upload-retry.test.ts","tests/upload-validation.test.ts","tests/topup-decision-state.test.ts"]) !== 0) process.exit(1);
   process.exit(run("node_modules/next/dist/bin/next", ["build"]));
