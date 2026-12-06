@@ -13,3 +13,6 @@ Opaque per-agency referral link generated only by authorized agency administrato
 
 ## Final consolidation
 Additive on production d9d02a3. Current branch-specific unrelated feature policy preserved. Target 500 active accounts unified; agency-scoped finance, actor revalidation, localized calendar, referral activation off pending privacy qualification. No automatic reward, price mutation, new sender or migration. End-to-end qualification remains required.
+
+## Excellence 9+ iteration
+Draft-only SaaS V5.1 editorial template using existing logo, channel-specific copies, constrained CTA and downloadable non-send-ready HTML. Studio mutations revalidate identity; audience indexing optimized. Omnichannel control page uses existing email evidence and displays incomplete cross-channel history; no send authorization, no new connector. Partner threshold simulator uses actual eligible 90-day order counts with hypothetical thresholds only. Academy includes local-only self-assessment in FR/EN/AR, not certification or persistent tracking. Full cross-channel delivery, legal referral activation, actual financial loyalty policy and authenticated runtime qualification remain unqualified; no global 9+ score claimed.

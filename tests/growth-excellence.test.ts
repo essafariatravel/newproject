@@ -1,0 +1,24 @@
+import {describe,it,expect} from "vitest";
+import {creativeV51,channelReview,loyaltyDistribution,learningResult,type Draft} from "../src/lib/growth-excellence";
+const d:Draft={locale:"fr",title:"Titre",body:"Message",subject:"Sujet",preheader:"",cta:"portal"};
+const x={channel:"EMAIL" as const,campaign:"c",now:100*86400000,consent:true,globalOptOut:false,historyComplete:true,frequencyDays:7,connectorReady:true,history:[]};
+describe("Growth Excellence",()=>{
+ it("renders branded draft with no live CTA",()=>{const r=creativeV51(d)!;expect(r.html).toContain("essafaria-logo-header.webp");expect(r.html).not.toContain("<a ");expect(r.reviewOnly).toBe(true)});
+ it("escapes unsafe copy",()=>expect(creativeV51({...d,title:"<script>"})!.html).toContain("&lt;script&gt;"));
+ it("supports RTL",()=>expect(creativeV51({...d,locale:"ar"})!.html).toContain('dir="rtl"'));
+ it("rejects blank copy",()=>expect(creativeV51({...d,title:" " })).toBeNull());
+ it("rejects injected subject headers",()=>expect(creativeV51({...d,subject:"abc\nabc"})).toBeNull());
+ it("caps push and in-app copy",()=>{const r=creativeV51({...d,title:"x".repeat(120),body:"x".repeat(1800)})!;expect(r.webPush.title.length).toBe(60);expect(r.inApp.body.length).toBe(240)});
+ it("never authorizes actual send",()=>expect(channelReview(x)).toBe("REVIEW_ONLY"));
+ it("global opt-out wins",()=>expect(channelReview({...x,globalOptOut:true})).toBe("NO_CONSENT"));
+ it("requires channel consent",()=>expect(channelReview({...x,consent:false})).toBe("NO_CONSENT"));
+ it("incomplete evidence blocks",()=>expect(channelReview({...x,historyComplete:false})).toBe("HISTORY_REVIEW"));
+ it("unknown delivery blocks",()=>expect(channelReview({...x,history:[{channel:"EMAIL",campaign:"old",at:0,state:"UNKNOWN"}]})).toBe("HISTORY_REVIEW"));
+ it("cross-channel duplicate blocks",()=>expect(channelReview({...x,history:[{channel:"WHATSAPP",campaign:"c",at:0,state:"SENT"}]})).toBe("DUPLICATE"));
+ it("cross-channel cooldown blocks",()=>expect(channelReview({...x,history:[{channel:"IN_APP",campaign:"other",at:x.now-1,state:"RESERVED"}]})).toBe("COOLDOWN"));
+ it("unavailable connector blocks",()=>expect(channelReview({...x,connectorReady:false})).toBe("CHANNEL_UNAVAILABLE"));
+ it("loyalty distribution exact boundaries",()=>expect(loyaltyDistribution([0,4,5,9,10,20],[0,5,10,20])).toEqual([2,2,1,1]));
+ it("rejects unordered thresholds",()=>expect(loyaltyDistribution([1],[0,5,5,20])).toBeNull());
+ it("rejects invalid volume",()=>expect(loyaltyDistribution([-1],[0,5,10,20])).toBeNull());
+ it("learning progress is not a certificate",()=>expect(learningResult([0,null,1],[0,1,0])).toEqual({answered:2,correct:1,total:3,complete:false}));
+});

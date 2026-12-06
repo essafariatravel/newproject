@@ -17,8 +17,9 @@ export function parsePlan(raw:Record<string,unknown>,now:Date):CampaignPlan{
 }
 export function audienceFor(agencies:Agency[],usage:Usage[],product:Product,segment:Segment,now:Date,dates:Map<string,string|null>){
  const cutoff=now.getTime()-60*86400000;
+ const grouped=new Map<string,Usage[]>();for(const u of usage){const rows=grouped.get(u.agencyId);if(rows)rows.push(u);else grouped.set(u.agencyId,[u])}
  return agencies.flatMap(a=>{
-  const own=usage.filter(u=>u.agencyId===a.id),same=own.find(u=>u.productId===product.id);
+  const own=grouped.get(a.id)??[],same=own.find(u=>u.productId===product.id);
   const kind:Exclude<Segment,"all">=!own.length?"discovery":!same?"crossSell":same.last.getTime()<=cutoff?"reactivation":"loyalty";
   if(segment!=="all"&&segment!==kind)return [];
   const date=dates.get(a.id);

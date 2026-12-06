@@ -3,6 +3,7 @@ import {portalPageUser} from "@/lib/page-auth";
 import {hasPermission} from "@/lib/rbac";
 import {getUiLocale} from "@/lib/ui-i18n";
 import {PageHeader} from "@/components/ui";
+import {AcademyQuiz} from "./quiz";
 export const dynamic="force-dynamic";
 const copy={
 fr:{title:"ESSAFARIA Academy",subtitle:"Guides essentiels pour vos opérations visa.",open:"Ouvrir le module",guides:[
@@ -27,5 +28,5 @@ ar:{title:"أكاديمية ESSAFARIA",subtitle:"أدلة أساسية لعمل�
 export default async function AcademyPage(){
  const u=await portalPageUser(),locale=await getUiLocale(),c=copy[locale];
  const routes=["/portal/applications/new","/portal/applications","/portal/applications","/portal/wallet","/portal/profile/marketing"];
- return <div className="max-w-4xl space-y-6" dir={locale==="ar"?"rtl":"ltr"}><PageHeader title={c.title} subtitle={c.subtitle}/>{c.guides.map(([title,body],i)=><section key={title} className="border-b border-line pb-5"><h2 className="text-lg font-semibold">{title}</h2><p className="mt-2 text-sm leading-relaxed text-slate-700">{body}</p>{(i!==0||hasPermission(u,"applications.create"))&&(i!==3||hasPermission(u,"wallet.view.own"))&&<Link href={routes[i]!} className="mt-3 inline-block text-sm font-medium underline">{c.open}</Link>}</section>)}</div>
+ return <div className="max-w-4xl space-y-6" dir={locale==="ar"?"rtl":"ltr"}><PageHeader title={c.title} subtitle={c.subtitle}/>{c.guides.map(([title,body],i)=><section key={title} className="border-b border-line pb-5"><h2 className="text-lg font-semibold">{title}</h2><p className="mt-2 text-sm leading-relaxed text-slate-700">{body}</p>{(i!==0||hasPermission(u,"applications.create"))&&(i!==3||hasPermission(u,"wallet.view.own"))&&<Link href={routes[i]!} className="mt-3 inline-block text-sm font-medium underline">{c.open}</Link>}</section>)}<AcademyQuiz locale={locale}/></div>
 }
