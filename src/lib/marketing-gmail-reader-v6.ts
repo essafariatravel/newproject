@@ -70,13 +70,13 @@ export function classifyDeliveryStatus(block: string): {kind:"hard_bounce";hash:
   for (const line of block.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const match = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
-    if (!match) return {kind:"review"};
+    if (!match?.[1] || match[2]===undefined) return {kind:"review"};
     const key=match[1].toLowerCase();
     if (fields.has(key)) return {kind:"review"};
     fields.set(key,match[2].trim());
   }
   const recipient = /^rfc822;\s*([^\s;]+)$/i.exec(fields.get("final-recipient")??"");
-  const hash = recipient?emailFingerprint(recipient[1]):null;
+  const hash = recipient?.[1]?emailFingerprint(recipient[1]):null;
   // Only permanent bad-destination mailbox/domain codes; other 5.x failures
   // may be policy/content errors rather than an invalid address.
   if (hash&&fields.get("action")?.toLowerCase()==="failed"&&/^5\.1\.[01236]$/.test(fields.get("status")??"")) return {kind:"hard_bounce",hash};
