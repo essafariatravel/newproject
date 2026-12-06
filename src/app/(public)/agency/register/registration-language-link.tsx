@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import type { ReactNode } from "react";
 import { UI_LOCALE_COOKIE, type UiLocale } from "@/lib/ui-locale-values";
 import { registrationFields, type RegistrationDraft } from "@/lib/registration-draft";
@@ -55,8 +56,10 @@ export function RegistrationLanguageLink({ locale, current, className, children 
   className: string;
   children: ReactNode;
 }) {
+  const ref=useSearchParams().get("ref");
+  const suffix=ref&&/^[a-f0-9]{48}$/.test(ref)?"&ref="+ref:"";
   return (
-    <Link href={`/agency/register?lang=${locale}`} lang={locale} replace scroll={false} prefetch={false}
+    <Link href={`/agency/register?lang=${locale}${suffix}`} lang={locale} replace scroll={false} prefetch={false}
       aria-current={current ? "true" : undefined} className={className}
       onNavigate={event => {
         if (current) { event.preventDefault(); return; }

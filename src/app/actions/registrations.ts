@@ -24,6 +24,7 @@ import { AppError } from "@/lib/types";
 import { readPublishedLegal } from "@/lib/legal";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
 import { safeErrorCode } from "@/lib/safe-error";
+import {validReferralCode} from "@/lib/growth-2027";
 import { assertPublicBotProtection, publicClientIp } from "@/lib/bot-protection";
 import { botProtectionError } from "@/lib/bot-protection-copy";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
@@ -152,6 +153,7 @@ export async function submitRegistrationAction(
       data: {
         ...parsed.data,
         locale,
+        referralCode:formData.get("referralConsent")==="on"&&validReferralCode(formData.get("referralCode"))?String(formData.get("referralCode")):null,
         legalConsentVersions: {
           terms: {
             id: terms.id,

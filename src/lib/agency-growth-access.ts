@@ -3,7 +3,7 @@ import { AppError, type AuthUser } from "@/lib/types";
 import { canAccessGrowth } from "@/lib/agency-growth";
 
 export function requireGrowthAccess(user: AuthUser): void {
-  if (!canAccessGrowth(user) || user.mustChangePassword || user.mfaPending) throw new AppError("FORBIDDEN", "You are not authorized to access this area.");
+  if (!canAccessGrowth(user) || user.userStatus !== "ACTIVE" || user.mustChangePassword || user.mfaPending) throw new AppError("FORBIDDEN", "You are not authorized to access this area.");
   requirePermission(user, "admin.access");
   requirePermission(user, "agencies.manage");
   requirePermission(user, "registrations.view");
