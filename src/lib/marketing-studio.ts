@@ -35,3 +35,12 @@ export function chooseVariant(campaignId:string,agencyId:string,hasB:boolean):"A
 
 /** Optimistic revision token checked under the existing campaign transaction lock. */
 export function revisionAllowed(latest:{id:string;action:string}|undefined,expected:unknown){return !!latest&&latest.action===STUDIO_SAVE&&uuid(expected)&&latest.id===expected}
+
+/** Only validated snapshots are exposed; legacy dates may be in the past. */
+export function readStoredPlan(raw:Record<string,unknown>|null):CampaignPlan|null{
+ if(!raw||typeof raw.reviewDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(raw.reviewDate))return null;
+ const at=new Date(raw.reviewDate+"T00:00:00Z");if(!Number.isFinite(at.getTime()))return null;
+ try{return parsePlan(raw,at)}catch{return null}
+}
+export function samePlan(a:CampaignPlan,b:CampaignPlan){return JSON.stringify(a)===JSON.stringify(b)}
+export function planOffset(value:unknown){return typeof value==="string"&&/^\d{1,5}$/.test(value)?Math.min(10000,Math.floor(Number(value)/25)*25):0}
