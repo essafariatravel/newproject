@@ -59,6 +59,7 @@ import {
 import { storageProvider, storageReferenceCommitted } from "@/lib/storage";
 import { sha256Hex } from "@/lib/file-integrity";
 import { recordAudit } from "@/lib/audit";
+import {attachReferral} from "@/lib/growth-2027-referral-attribution";
 import {emailFingerprint, MARKETING_ENTITY} from "@/lib/marketing-preferences";
 import {ONBOARDING_VERSION,REGISTRATION_MARKETING_EVENT,parseRegistrationMarketingChoice,type RegistrationMarketingChoice} from "@/lib/marketing-onboarding";
 import { notifyUsers, staffUserIds } from "@/lib/notifications";
@@ -172,6 +173,7 @@ export function registrationFormSchema(msg: ErrorCopy) {
 export type RegistrationData = z.infer<ReturnType<typeof registrationFormSchema>> & {
   locale: RegistrationLocale;
   marketingIntention?: RegistrationMarketingChoice|null;
+  referralCode?: string|null;
   legalConsentVersions?: {terms:{id:string;version:number;effectiveAt:string};privacy:{id:string;version:number;effectiveAt:string};locale:RegistrationLocale};
 };
 
@@ -514,6 +516,7 @@ async function persistRegistration(
           metadata: { reference, documents: stored.length, locale: data.locale } }, tx);
         // Separate, optional registration intention. Never create an active consent
         // event until the agency administrator confirms in an authenticated session.
+        await attachReferral(tx,id,data.referralCode,{name:data.legalName,email:canonicalEmail,phone:data.phone??null});
         const marketingIntention=parseRegistrationMarketingChoice(data.marketingIntention);
         const marketingEmailHash=emailFingerprint(canonicalEmail);
         if(marketingIntention&&marketingEmailHash){

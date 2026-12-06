@@ -4,7 +4,7 @@ export const STUDIO_SAVE="MARKETING_CAMPAIGN_DRAFT_SAVED";
 export const STUDIO_CANCEL="MARKETING_CAMPAIGN_DRAFT_CANCELLED";
 export const SEGMENTS=["all","discovery","crossSell","reactivation","loyalty"] as const;
 export type Segment=typeof SEGMENTS[number];
-export type CampaignPlan={name:string;productId:string;segment:Segment;subjectA:string;subjectB:string;preheader:string;title:string;body:string;reviewDate:string;mode:"draft"|"queued"};
+export type CampaignPlan={name:string;productId:string;segment:Segment;subjectA:string;subjectB:string;preheader:string;title:string;body:string;reviewDate:string;mode:"draft"|"queued";cta?:"portal"|"register"|"academy";locale?:"fr"|"en"|"ar"};
 export const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 export function parsePlan(raw:Record<string,unknown>,now:Date):CampaignPlan{
  const field=(key:string,max:number,required=true)=>{const v=raw[key];if(typeof v!=="string"||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v)||required&&!v.trim())throw Error("Invalid "+key);return v.trim()};
@@ -13,12 +13,15 @@ export function parsePlan(raw:Record<string,unknown>,now:Date):CampaignPlan{
  const subjectA=field("subjectA",160),subjectB=field("subjectB",160,false),preheader=field("preheader",180,false),title=field("title",120),body=field("body",1800),reviewDate=field("reviewDate",10);
  if(/[\r\n]/.test(subjectA+subjectB+preheader)||!/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)||!Number.isFinite(Date.parse(reviewDate))||new Date(reviewDate).toISOString().slice(0,10)!==reviewDate||reviewDate<algerDay(now)||reviewDate>algerDay(new Date(now.getTime()+90*86400000)))throw Error("Invalid date or subject");
  if(subjectB&&subjectA===subjectB)throw Error("Variants must differ");
- return {name,productId,segment:segment as Segment,subjectA,subjectB,preheader,title,body,reviewDate,mode};
+ const cta=raw.cta??"portal",locale=raw.locale??"fr";
+ if(cta!=="portal"&&cta!=="register"&&cta!=="academy"||locale!=="fr"&&locale!=="en"&&locale!=="ar")throw Error("Invalid creative settings");
+ return {name,productId,segment:segment as Segment,subjectA,subjectB,preheader,title,body,reviewDate,mode,...(raw.cta!==undefined?{cta}:{}),...(raw.locale!==undefined?{locale}:{})};
 }
 export function audienceFor(agencies:Agency[],usage:Usage[],product:Product,segment:Segment,now:Date,dates:Map<string,string|null>){
  const cutoff=now.getTime()-60*86400000;
+ const grouped=new Map<string,Usage[]>();for(const u of usage){const rows=grouped.get(u.agencyId);if(rows)rows.push(u);else grouped.set(u.agencyId,[u])}
  return agencies.flatMap(a=>{
-  const own=usage.filter(u=>u.agencyId===a.id),same=own.find(u=>u.productId===product.id);
+  const own=grouped.get(a.id)??[],same=own.find(u=>u.productId===product.id);
   const kind:Exclude<Segment,"all">=!own.length?"discovery":!same?"crossSell":same.last.getTime()<=cutoff?"reactivation":"loyalty";
   if(segment!=="all"&&segment!==kind)return [];
   const date=dates.get(a.id);

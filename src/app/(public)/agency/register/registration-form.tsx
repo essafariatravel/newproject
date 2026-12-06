@@ -64,7 +64,8 @@ function fieldSection(name: string) {
   return registrationSections.find(section => fieldsBySection[section].some(field => field === name));
 }
 
-export default function RegistrationForm({ locale, copy, phoneOptions, botConfig, renderedAt, legalVersions }: {
+export default function RegistrationForm({ locale, copy, phoneOptions, botConfig, renderedAt, legalVersions,referralCode }: {
+  referralCode?: string|null;
   locale: RegistrationLocale;
   copy: RegistrationCopy;
   phoneOptions: readonly { country: string; code: string; name: string }[];
@@ -295,6 +296,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           markTouched([name]);
           setDraft(readRegistrationDraft(form));
         }}>
+        {referralCode&&<input type="hidden" name="referralCode" value={referralCode}/>}
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="renderedAt" value={renderedAt} />
         <input type="hidden" name="termsVersionId" value={legalVersions.terms.id} />
@@ -406,6 +408,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
               </div>;
             })}
           </div>
+          {referralCode&&<label className="registration-check mt-4"><input type="checkbox" name="referralConsent"/><span>{locale==="fr"?"Facultatif : j’accepte que cette inscription soit rattachée au lien de parrainage. Le parrain ne recevra que des compteurs agrégés, sans mes coordonnées. Aucun avantage financier automatique.":locale==="ar"?"اختياري: أوافق على ربط التسجيل برابط الإحالة. يحصل المحيل على أعداد إجمالية فقط دون بيانات الاتصال. لا مكافأة مالية تلقائية.":"Optional: I agree to attribute this registration to the referral link. The sponsor receives aggregate counts only, not my contact details. No automatic financial reward."}</span></label>}
           <p className="registration-hint mt-4">
             {locale==="ar"?"قد ترسل السفارية عروضاً ومستجدات مهنية عند توفر أساس قانوني لذلك. يمكنكم الاعتراض مجاناً عبر البريد أو إلغاء الاشتراك في الرسائل.":locale==="en"?"ESSAFARIA may send professional offers and updates where permitted. You can object free of charge by email or unsubscribe in the messages.":"ESSAFARIA peut vous adresser des offres et nouveautés professionnelles lorsque cela est autorisé. Vous pouvez vous y opposer gratuitement par e-mail ou vous désinscrire dans les messages."}{" "}
             <a href="mailto:info@essafariavoyages.com" className="underline">info@essafariavoyages.com</a>

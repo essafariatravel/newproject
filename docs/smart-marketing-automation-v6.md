@@ -26,3 +26,6 @@ Routine development and testing may continue without editorial approval. Escalat
 
 ### Recovery contract
 The pure `marketing-sync-recovery-v6.ts` module preserves historical exclusions, never advances a checkpoint after a failed/partial scan, rejects backwards Gmail history IDs and stale/manual evidence, and distinguishes retry, reconciliation, authorization and review. Tests are required by the build. This is not a persistent provider connection: no live OAuth credential, durable storage, source coverage or delivery authorization has been established. A provider failure makes the current evidence unavailable even if the prior snapshot is still fresh. No automated writes or sends.
+
+
+Updated baseline 2026-12-06: 3378ef99dbe101fecbfb3cd5ce385223e27862d2 (Growth OS 2027). Preserve all Growth tests and Feature Integrity checks; no promotion authorized for V6.

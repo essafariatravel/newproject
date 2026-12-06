@@ -10,7 +10,7 @@ export const GROWTH_ENTITY = "agency_growth";
 export const INACTIVE_DAYS = 60;
 export const FOLLOW_UP_DAYS = 7;
 export const NEW_ACCOUNT_DAYS = 3;
-export const ACQUISITION_TARGET = 100;
+export const ACQUISITION_TARGET = 500;
 const DAY_MS = 86_400_000;
 
 export function canAccessGrowth(user: { role: string; agencyId?: string | null }): boolean {
