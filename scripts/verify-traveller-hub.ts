@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {hubEnabled,HUB_BRANCH,CONSOLIDATED_BRANCH,uuid,passportKey,nameKey,civilDate,minimumExpiry,expiryState,maskPassport,normalizedQuery,pageNumber,identityMatches,reusablePassport,validApplicationPassport,safeLookupTerm,reusableDocument,tripSpecificDocument,sameDeclaredIdentity,renewalStage} from "../src/lib/traveller-hub-policy";
 import {automaticDatabaseChangesForbidden} from "./lib/build-policy";
 assert.equal(hubEnabled({VERCEL_ENV:"production",VERCEL_GIT_COMMIT_REF:HUB_BRANCH}),false);
-assert.equal(hubEnabled({VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:HUB_BRANCH}),true);
+assert.equal(hubEnabled({VERCEL_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview",VERCEL_GIT_COMMIT_REF:HUB_BRANCH}),true);
 assert.equal(hubEnabled({VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"other"}),false);
 assert.equal(automaticDatabaseChangesForbidden(HUB_BRANCH),true);
 assert.equal(uuid("not-an-id"),false);
@@ -61,7 +61,7 @@ assert.equal(renewalStage("2026-11-28","2026-11-28"),"EXPIRED");
 assert.equal(renewalStage(null,"2026-11-28"),null);
 console.log("[traveller-hub] Renewal stages PASS (5 assertions)");
 
-assert.equal(hubEnabled({VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:CONSOLIDATED_BRANCH}),true);
+assert.equal(hubEnabled({VERCEL_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview",VERCEL_GIT_COMMIT_REF:CONSOLIDATED_BRANCH}),true);
 assert.equal(hubEnabled({VERCEL_ENV:"production",VERCEL_GIT_COMMIT_REF:CONSOLIDATED_BRANCH}),false);
 assert.equal(automaticDatabaseChangesForbidden(CONSOLIDATED_BRANCH),true);
 console.log("[consolidation] Combined Preview scope PASS (3 assertions)");
