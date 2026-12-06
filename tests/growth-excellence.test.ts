@@ -29,3 +29,5 @@ it("computes contribution parity without floating-point rounding",()=>expect(pro
 it("does not promise parity when contribution is zero",()=>expect(promotionImpact(100,80,80,10)?.breakEven).toBeNull());
 it("rejects missing or negative supplier cost",()=>expect(promotionImpact(100,0,90,10)).toBeNull());
 it("reports product performance using eligible net amounts and distinct buyers",()=>{const at=new Date("2026-12-06T10:00:00Z"),a={id:"agency",name:"Synthetic",stage:"activation",priority:0,createdAt:at};const o={id:"1",agencyId:a.id,countryId:"c",productId:"p",submittedAt:at,net:"100.25"};expect(growthMetrics([a],[o,{...o,id:"2"}],at).products).toEqual([{productId:"p",orders:2,buyers:1,net:"20050"}])});
+
+it("keeps V5.1 email on native portal palette and breaks long strings",()=>{const r=creativeV51({...d,title:"x".repeat(120)})!;expect(r.html).toContain("#071a33");expect(r.html).toContain("table-layout:fixed");expect(r.html).toContain("overflow-wrap:anywhere");expect(r.html).toContain("#e5e8eb")});

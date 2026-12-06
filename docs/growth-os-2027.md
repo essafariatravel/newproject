@@ -16,3 +16,6 @@ Additive on production d9d02a3. Current branch-specific unrelated feature policy
 
 ## Excellence 9+ iteration
 Draft-only SaaS V5.1 editorial template using existing logo, channel-specific copies, constrained CTA and downloadable non-send-ready HTML. Studio mutations revalidate identity; audience indexing optimized. Omnichannel control page uses existing email evidence and displays incomplete cross-channel history; no send authorization, no new connector. Partner threshold simulator uses actual eligible 90-day order counts with hypothetical thresholds only. Academy includes local-only self-assessment in FR/EN/AR, not certification or persistent tracking. Full cross-channel delivery, legal referral activation, actual financial loyalty policy and authenticated runtime qualification remain unqualified; no global 9+ score claimed.
+
+## Studio V5.1 portal-native visual refinement
+Native PageHeader, inputs, SubmitButton, navigation, palette #071a33/#e5e8eb and responsive editor CSS module, desktop/mobile preview sizes, separate channel tabs, progressive disclosure, unsaved-edit warning, invalid-draft guard, locale-keyed editor. Preview iframe remains sandboxed. Brand asset unchanged. Hosted visual qualification still requires an authorized browser session; local component render must not be confused with authenticated integration tests.
