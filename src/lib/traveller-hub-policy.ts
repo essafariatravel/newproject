@@ -2,7 +2,7 @@
 export const HUB_BRANCH="codex/phase2d-traveller-hub-20261128";
 export const CONSOLIDATED_BRANCH="codex/phase2c-document-intelligence-20261126";
 export const COMMERCIAL_RELEASE_BRANCH="codex/smart-agency-activation-20261205";
-export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH}
+export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH||ref==="codex/growth-os-2027-20261206"}
 export function consolidatedProductionEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="production"&&env.DATABASE_SCHEMA==="visa_os"&&isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF)}
 export function hubEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||env.VERCEL_ENV==="preview"&&(env.VERCEL_GIT_COMMIT_REF===HUB_BRANCH||isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF))}
 export const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
