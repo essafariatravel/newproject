@@ -2,7 +2,7 @@
 export const growthCopy = {
   fr: {
     title: "Développement B2B", subtitle: "Smart Agency Activation · Du partenariat à l'activité récurrente.",
-    active: "Comptes agences actifs", objective: "Objectif : 100 comptes", converted: "Au moins un dossier soumis",
+    active: "Comptes agences actifs", objective: "Objectif : 500 comptes", converted: "Au moins un dossier soumis",
     first30: "Premières demandes · 30 j", repeat: "Agences récurrentes", registrations30: "Inscriptions reçues · 30 j",
     approved30: "Inscriptions approuvées · 30 j", contacts: "Accompagnements journalisés", replies: "Réponses journalisées",
     optOut: "Oppositions enregistrées", all: "Tout le réseau", agency: "Partenaire", stage: "Étape",
@@ -30,7 +30,7 @@ export const growthCopy = {
   },
   en: {
     title: "B2B growth", subtitle: "Smart Agency Activation · From partnership to recurring business.",
-    active: "Active agency accounts", objective: "Target: 100 accounts", converted: "At least one submitted case",
+    active: "Active agency accounts", objective: "Target: 500 accounts", converted: "At least one submitted case",
     first30: "First submissions · 30 days", repeat: "Repeat agencies", registrations30: "Registrations received · 30 days",
     approved30: "Registrations approved · 30 days", contacts: "Logged assistance", replies: "Logged replies", optOut: "Recorded opt-outs",
     all: "All partners", agency: "Partner", stage: "Stage", submitted: "Submitted cases", activity: "Last activity",
@@ -56,7 +56,7 @@ export const growthCopy = {
   },
   ar: {
     title: "تطوير شبكة الوكالات", subtitle: "Smart Agency Activation · من الشراكة إلى النشاط المستمر.",
-    active: "حسابات الوكالات النشطة", objective: "الهدف: 100 حساب", converted: "ملف واحد مرسل على الأقل",
+    active: "حسابات الوكالات النشطة", objective: "الهدف: 500 حساب", converted: "ملف واحد مرسل على الأقل",
     first30: "الطلبات الأولى · 30 يوماً", repeat: "الوكالات المتكررة", registrations30: "التسجيلات الواردة · 30 يوماً",
     approved30: "التسجيلات المقبولة · 30 يوماً", contacts: "عمليات المرافقة المسجلة", replies: "الردود المسجلة", optOut: "طلبات عدم التواصل",
     all: "كل الشركاء", agency: "الشريك", stage: "المرحلة", submitted: "الملفات المرسلة", activity: "آخر نشاط",

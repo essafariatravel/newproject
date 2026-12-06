@@ -37,6 +37,7 @@ export const AUTOMATIC_DATABASE_CHANGE_PROTECTED_BRANCHES = [
   "codex/phase2c-document-intelligence-20261126",
   "codex/smart-agency-activation-20261205",
   "codex/auth-deployment-resilience",
+  "codex/growth-os-ultimate-final-20261206",
 ] as const;
 
 export function automaticDatabaseChangesForbidden(branch: string | null | undefined): boolean {
