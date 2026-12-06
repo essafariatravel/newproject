@@ -5,7 +5,7 @@ import ts from "typescript";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
 import {Worker} from "node:worker_threads";
-const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205"];
+const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/growth-os-2027-20261206"];
 if(process.env.VERCEL!=="1"||!(process.env.VERCEL_ENV==="preview"||process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os")||!branches.includes(process.env.VERCEL_GIT_COMMIT_REF))throw Error("Preview-only worker assets");
 const root=join(process.cwd(),"public","document-guard","analysis-v1");
 await rm(root,{recursive:true,force:true});await mkdir(root,{recursive:true});

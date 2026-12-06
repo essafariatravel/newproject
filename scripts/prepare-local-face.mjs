@@ -4,7 +4,7 @@ import {mkdir,rm,writeFile,readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import assert from "node:assert/strict";
-const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205"];
+const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/growth-os-2027-20261206"];
 if(process.env.VERCEL!=="1"||!(process.env.VERCEL_ENV==="preview"||process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os")||!branches.includes(process.env.VERCEL_GIT_COMMIT_REF))throw Error("Preview-only face assets");
 const root=join(process.cwd(),"public","document-guard","face-v1");
 const rev="189226d63aabb48cb40776fd1c453ebc0fa722f1";
