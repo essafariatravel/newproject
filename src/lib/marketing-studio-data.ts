@@ -33,7 +33,6 @@ export async function saveStudioPlan(user:AuthUser,form:FormData){
   const [latest]=await tx.select({id:auditLogs.id,action:auditLogs.action,metadata:auditLogs.metadata}).from(auditLogs).where(and(eq(auditLogs.entity,STUDIO_ENTITY),eq(auditLogs.entityId,id))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1);
   if(latest?.action===STUDIO_SAVE&&latest.metadata?.requestId===request)return;
   if(edit!==null?!revisionAllowed(latest,expected):!!latest)throw new AppError("BAD_STATE","Campaign changed; reload before saving.");
-  if(!(await activeVisaOptions()).some(p=>p.id===plan.productId))throw invalid();
   await recordAudit({actor,entity:STUDIO_ENTITY,entityId:id,action:STUDIO_SAVE,metadata:{...plan,dispatch:"external_growth_manager_only",version:1,requestId:request,previousRevision:latest?.id??null}},tx);
  });
  return id;

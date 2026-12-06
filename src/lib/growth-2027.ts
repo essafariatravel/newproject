@@ -40,7 +40,7 @@ export function growthMetrics(accounts:NetworkAccount[],orders:EligibleOrder[],n
  });
  const past=new Set(valid.filter(o=>age(o)>=90&&age(o)<120).map(o=>o.agencyId)),buyers=new Set(recent.map(o=>o.agencyId));
  const retained=[...past].filter(id=>buyers.has(id)).length;
- const partners=accounts.map(a=>{const own=(byAgency.get(a.id)??[]).filter(o=>age(o)>=0&&age(o)<90);const destinations=new Set(own.map(o=>o.countryId)).size;return {id:a.id,name:a.name,stage:a.stage,priority:a.priority,orders90:own.length,destinations,net90:sum(own).toString()}}).sort((a,b)=>b.priority-a.priority||b.orders90-a.orders90||a.id.localeCompare(b.id));
+ const partners=accounts.map(a=>{const own=(byAgency.get(a.id)??[]).filter(o=>age(o)>=0&&age(o)<90);const destinations=new Set(own.map(o=>o.countryId)).size;return {id:a.id,name:a.name,stage:a.stage,priority:a.priority,orders90:own.length,destinations,net90:sum(own).toString(),daysSinceOrder:(byAgency.get(a.id)??[]).reduce<number|null>((d,o)=>d===null?age(o):Math.min(d,age(o)),null),daysSinceCreation:a.createdAt?Math.max(0,(now.getTime()-a.createdAt.getTime())/DAY):null}}).sort((a,b)=>b.priority-a.priority||b.orders90-a.orders90||a.id.localeCompare(b.id));
  const productTotals=new Map<string,{productId:string;orders:number;agencies:Set<string>;net:bigint}>();for(const o of recent){const row=productTotals.get(o.productId)??{productId:o.productId,orders:0,agencies:new Set<string>(),net:0n};row.orders++;row.agencies.add(o.agencyId);row.net+=cents(o.net)??0n;productTotals.set(o.productId,row)}
  const products=[...productTotals.values()].sort((a,b)=>b.orders-a.orders||a.productId.localeCompare(b.productId)).map(r=>({productId:r.productId,orders:r.orders,buyers:r.agencies.size,net:r.net.toString()}));
  return {products,accounts:accounts.length,activated:accounts.filter(a=>first.has(a.id)).length,buyers30:buyers.size,orders30:recent.length,net30:current.toString(),priorNet30:previous.toString(),growth:previous>0n?Number(current-previous)/Number(previous):null,cohort,retention:{base:past.size,retained,rate:past.size?retained/past.size:null},partners};
@@ -52,7 +52,7 @@ export function simulateGrowth(accounts:number,bps:number,orders:number,amount:n
  return {buyers:Number(buyers),orders:Number(monthly),gross:Number(gross)};
 }
 export function simulatePromotion(price:number,cost:number|null,discount:number,floor:number){
- if(cost===null||![price,cost,discount,floor].every(validInt)||price===0||discount>10000||floor>10000)return null;
+ if(cost===null||cost<=0||![price,cost,discount,floor].every(validInt)||price===0||discount>10000||floor>10000)return null;
  const next=BigInt(price)*BigInt(10000-discount)/10000n,contribution=next-BigInt(cost);
  return {price:Number(next),contribution:Number(contribution),margin:next>0n?Number(contribution)/Number(next):null,eligible:next>0n&&contribution>=0n&&contribution*10000n>=BigInt(floor)*next};
 }
