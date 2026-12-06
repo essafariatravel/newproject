@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import {campaignPreflight,type Candidate,type CampaignEvidence} from "@/lib/marketing-campaign-preflight-v6";
 import {emailFingerprint,CONSENT_VERSION} from "@/lib/marketing-preferences";
 import type {Source} from "@/lib/marketing-preferences";
+import type {NativeLegacyCoverage} from "@/lib/marketing-native-scope-v62";
 const now=new Date("2026-12-06T13:00:00Z"),email="agency@example.com",h=emailFingerprint(email)!;
 const candidate:Candidate={agencyId:"a",email,createdAt:"2026-12-01T00:00:00Z",active:true,approved:true,legitimate:true,activeAgencyAdmin:true,duplicateAddress:false,legacyOptOut:false,preference:{version:CONSENT_VERSION,consent:true,emailHash:h,frequency:"daily",unsubscribeToken:"a".repeat(64),destinations:["VN"],source:"agency_admin_explicit"}};
 const snapshot=(source:Source)=>({source,mode:"verified_provider" as const,complete:true,observedAt:now.toISOString(),hashes:[]});
@@ -43,4 +44,20 @@ describe("V6 individual campaign preflight",()=>{
   expect(check({}, {pendingBatch:[{...send,state:"uncertain"}]}).reason).toBe("uncertain_send");
   for(const frequency of ["weekly","monthly"])expect(check({preference:{...candidate.preference,frequency}},{history:{...evidence.history,records:[send]}}).reason).toBe("frequency_limit");
  });
+});
+
+describe("V6.2 scoped native campaign",()=>{
+ const proof:NativeLegacyCoverage={agencyId:"a",emailHash:h,observedAt:now.toISOString(),cutoverAt:"2026-12-06T12:00:00Z",scopeComplete:true,historicalExclusionsPreserved:true,nativeOnlyVerified:true,allHistoricalIdentitiesCovered:true,mode:"never_exposed",neverReceivedLegacyLink:true};
+ const native={snapshots:{GMAIL:snapshot("GMAIL")},nativeLegacyCoverage:proof};
+ it("allows native-only delivery for positively qualified scope",()=>expect(check({},native).allowed).toBe(true));
+ it("does not bypass Gmail, historic suppression, opt-out, duplicate or consent",()=>{
+ expect(check({}, {...native,snapshots:{}}).allowed).toBe(false);
+ expect(check({}, {...native,historicalHashes:[h]}).reason).toBe("suppressed");
+ expect(check({legacyOptOut:true},native).reason).toBe("suppressed");
+ expect(check({duplicateAddress:true},native).allowed).toBe(false);
+ expect(check({preference:null},native).allowed).toBe(false);
+ expect(check({}, {...native,historicalHashes:["bad"]}).allowed).toBe(false);
+ });
+ it("never ignores a known Mailsuite suppression even when snapshot is stale",()=>expect(check({}, {...native,snapshots:{...native.snapshots,MAILSUITE:{...snapshot("MAILSUITE"),observedAt:"2026-12-05T00:00:00Z",hashes:[h]}}}).reason).toBe("suppressed"));
+ it("still blocks legacy recipients and unknown scope",()=>expect(check({}, {snapshots:{GMAIL:snapshot("GMAIL")}}).allowed).toBe(false));
 });

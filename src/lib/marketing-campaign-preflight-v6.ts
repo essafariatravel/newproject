@@ -1,6 +1,7 @@
 import {emailFingerprint,preferenceState} from "./marketing-preferences";
 import {suppressionPreflight,SYNC_MAX_AGE_MS,type SyncEvidence} from "./marketing-sync-v6";
 import type {Source} from "./marketing-preferences";
+import {nativeLegacyQualified,type NativeLegacyCoverage} from "./marketing-native-scope-v62";
 
 const CUTOFF="2026-12-05T17:01:48.174065Z";
 const DAY=86400000;
@@ -17,6 +18,7 @@ export type HistoryEvidence={complete:boolean;observedAt:string;coveredFrom:stri
 export type CampaignEvidence={now:Date;officialMailboxVerified:boolean;registryComplete:boolean;
  historicalHashes:readonly string[];snapshots:Partial<Record<Source,SyncEvidence>>;
  history:HistoryEvidence;catalogueVerified:boolean;contentVerified:boolean;
+ nativeLegacyCoverage?:NativeLegacyCoverage;
  destination:string|null; relevant:boolean; pendingBatch:readonly KnownSend[]};
 export type PreflightReason="eligible"|"global_unverified"|"agency_invalid"|"suppressed"|"consent_invalid"|"destination_mismatch"|"history_incomplete"|"frequency_limit"|"uncertain_send"|"irrelevant";
 /** Pure final screening, no I/O, writes, tokens in outputs or sends.
@@ -29,7 +31,14 @@ export function campaignPreflight(c:Candidate,e:CampaignEvidence):{allowed:boole
  if(!c.agencyId||!h||!c.active||!c.approved||!c.legitimate||!c.activeAgencyAdmin||c.duplicateAddress)return deny("agency_invalid");
  if(c.legacyOptOut)return deny("suppressed");
  const suppression=suppressionPreflight({now:e.now,historicalHashes:e.historicalHashes,snapshots:e.snapshots,candidateEmail:c.email});
- if(!suppression.allowed)return deny(suppression.reason==="suppressed"?"suppressed":"global_unverified");
+ if(!suppression.allowed){
+  // Never override known exclusions or malformed historical data. Native mode
+  // replaces ONLY the live Mailsuite requirement for proven non-exposure or
+  // verified continuity. Gmail, portal consent and every other gate remain.
+  if(suppression.reason==="suppressed")return deny("suppressed");
+  if(suppression.reason!=="source_not_ready"||suppression.gmail!=="ready"||
+     !nativeLegacyQualified({agencyId:c.agencyId,email:c.email,now:e.now,coverage:e.nativeLegacyCoverage}))return deny("global_unverified");
+ }
  const m=c.preference,p=preferenceState(m,c.email,false);
  const created=stamp(c.createdAt);
  if(!Number.isFinite(created)||created>now||p.status!=="consented"||!m)return deny("consent_invalid");
