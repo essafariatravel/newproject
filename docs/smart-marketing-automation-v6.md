@@ -1,6 +1,6 @@
 # Smart Marketing Automation V6 — delivery and qualification plan
 
-Baseline: Production d9d02a3e66fd5fbf1e6d17558356b1743bcdf243. Work only on codex/smart-marketing-sync-v6. No production promotion, database migration, paid service or marketing sends as part of this development. Existing V5.1 template and consent/frequency rules remain authoritative.
+Baseline: verified Production d1adf59daba86c15df0358b8ce554d12773c9513 (release/production, Vercel dpl_9F9TXmMjD9oUNJ41CjQt2MybuKUv). Work only on codex/essafaria-autonomous-completion-marketing-v6. Prior V6 branch retained for history; never publish it. Compare to the live alias before any release; no divergence or missing integrity tests accepted. No production promotion, database migration, paid service or marketing sends as part of this development. Existing V5.1 template and consent/frequency rules remain authoritative.
 
 ## Delivery stages
 1. Audit current marketing preferences, suppression audit events, unsubscribe route, source imports and production deployment.
