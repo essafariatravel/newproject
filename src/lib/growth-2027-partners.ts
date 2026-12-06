@@ -9,6 +9,7 @@ import {suspectedTestAccount} from "@/lib/agency-growth-v2";
 import {uuid} from "@/lib/marketing-studio";
 import {codeHash,REFERRAL_ENTITY,REFERRAL_CODE,REFERRAL_ATTRIBUTED,REFERRAL_VERIFIED} from "./growth-2027-referral-attribution";
 import {DAY,validReferralCode,identityConflict,referralStage} from "./growth-2027";
+import {GROWTH_ENTITY} from "./agency-growth";
 import {queryGrowthOrders} from "./growth-2027-data";
 const CHANNEL_ENTITY="growth_2027_channels",CHANNEL_EVENT="GROWTH_IN_APP_PREFERENCE";
 const denied=()=>new AppError("FORBIDDEN","Not authorized for partner programme changes.");
@@ -21,16 +22,16 @@ async function verifyAgencyAdmin(tx:AuditTransaction,u:AuthUser,id:string){
  const [v]=await tx.select({role:users.role,status:users.status,agencyId:users.agencyId,mustChangePassword:users.mustChangePassword}).from(users).where(eq(users.id,u.id)).for("share");
  if(!a||a.status!=="ACTIVE"||suspectedTestAccount(a.name,a.trading)||!v||v.role!=="AGENCY_ADMIN"||v.status!=="ACTIVE"||v.agencyId!==id||v.mustChangePassword)throw denied();
 }
-async function referralRows(sponsorId:string|null){
+async function referralRows(sponsorId:string|null,executor:Pick<typeof db,"select">=db){
  // Sponsoring agency scope is derived from authenticated session; never from request parameters.
- const rows=await db.select({registrationId:agencyRegistrations.id,status:agencyRegistrations.status,referredId:agencyRegistrations.agencyId,approvedAt:agencyRegistrations.decidedAt,name:agencyRegistrations.legalName,email:agencyRegistrations.email,phone:agencyRegistrations.phone,sponsorId:agencies.id,sponsorName:agencies.legalName,sponsorEmail:agencies.email,sponsorPhone:agencies.phone,sponsorStatus:agencies.status,sponsorTrading:agencies.tradingName})
+ const rows=await executor.select({registrationId:agencyRegistrations.id,status:agencyRegistrations.status,referredId:agencyRegistrations.agencyId,approvedAt:agencyRegistrations.decidedAt,name:agencyRegistrations.legalName,email:agencyRegistrations.email,phone:agencyRegistrations.phone,sponsorId:agencies.id,sponsorName:agencies.legalName,sponsorEmail:agencies.email,sponsorPhone:agencies.phone,sponsorStatus:agencies.status,sponsorTrading:agencies.tradingName})
  .from(auditLogs).innerJoin(agencyRegistrations,eq(auditLogs.entityId,sql<string>`${agencyRegistrations.id}::text`)).innerJoin(agencies,eq(auditLogs.agencyId,agencies.id))
  .where(and(eq(auditLogs.entity,REFERRAL_ENTITY),eq(auditLogs.action,REFERRAL_ATTRIBUTED),sponsorId?eq(auditLogs.agencyId,sponsorId):undefined));
  const ids=[...new Set(rows.flatMap(r=>r.referredId?[r.referredId]:[]))];
  const [referred,orders,verified]=await Promise.all([
-  ids.length?db.select({id:agencies.id,status:agencies.status,name:agencies.legalName,email:agencies.email,phone:agencies.phone,trading:agencies.tradingName}).from(agencies).where(inArray(agencies.id,ids)):Promise.resolve([]),
-  queryGrowthOrders(ids,new Date()),
-  db.select({id:auditLogs.entityId}).from(auditLogs).where(and(eq(auditLogs.entity,REFERRAL_ENTITY),eq(auditLogs.action,REFERRAL_VERIFIED),sponsorId?eq(auditLogs.agencyId,sponsorId):undefined)),
+  ids.length?executor.select({id:agencies.id,status:agencies.status,name:agencies.legalName,email:agencies.email,phone:agencies.phone,trading:agencies.tradingName}).from(agencies).where(inArray(agencies.id,ids)):Promise.resolve([]),
+  queryGrowthOrders(ids,new Date(),executor),
+  executor.select({id:auditLogs.entityId}).from(auditLogs).where(and(eq(auditLogs.entity,REFERRAL_ENTITY),eq(auditLogs.action,REFERRAL_VERIFIED),sponsorId?eq(auditLogs.agencyId,sponsorId):undefined)),
  ]);
  const reviewed=new Set(verified.map(v=>v.id)),byId=new Map(referred.map(a=>[a.id,a]));
  return [...new Map(rows.map(r=>[r.registrationId,r])).values()].map(r=>{
@@ -74,7 +75,7 @@ export async function verifyReferral(user:AuthUser,form:FormData){
   await lock(tx,"referral-review:"+id);
   const [actor]=await tx.select({role:users.role,status:users.status,agencyId:users.agencyId,mustChangePassword:users.mustChangePassword}).from(users).where(eq(users.id,user.id)).for("share");
   if(!actor||actor.role!=="SUPER_ADMIN"||actor.status!=="ACTIVE"||actor.agencyId||actor.mustChangePassword)throw denied();
-  const r=(await referralRows(null)).find(x=>x.registrationId===id);
+  const r=(await referralRows(null,tx)).find(x=>x.registrationId===id);
   if(!r?.canReview)throw invalid();
   const previous=await tx.select({id:auditLogs.id}).from(auditLogs).where(and(eq(auditLogs.entity,REFERRAL_ENTITY),eq(auditLogs.action,REFERRAL_VERIFIED),eq(auditLogs.entityId,id))).limit(1);
   if(previous.length)throw invalid();
@@ -84,7 +85,9 @@ export async function verifyReferral(user:AuthUser,form:FormData){
 export async function readInAppPreference(user:AuthUser){
  const id=agencyAccess(user);
  const [r]=await db.select({metadata:auditLogs.metadata}).from(auditLogs).where(and(eq(auditLogs.entity,CHANNEL_ENTITY),eq(auditLogs.action,CHANNEL_EVENT),eq(auditLogs.agencyId,id))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1);
- return r?.metadata?.version===1&&r.metadata.enabled===true;
+ if(r?.metadata?.version!==1||r.metadata.enabled!==true)return false;
+ const [optOut]=await db.select({id:auditLogs.id}).from(auditLogs).where(and(eq(auditLogs.entity,GROWTH_ENTITY),eq(auditLogs.action,"AGENCY_GROWTH_OPT_OUT"),eq(auditLogs.agencyId,id))).limit(1);
+ return !optOut;
 }
 export async function saveInAppPreference(user:AuthUser,form:FormData){
  const id=agencyWrite(user),value=form.get("enabled");

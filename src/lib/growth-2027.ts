@@ -87,7 +87,7 @@ export function identityConflict(a:{name:string;email:string;phone?:string|null}
  const an=name(a.name),bn=name(b.name),ae=email(a.email),be=email(b.email),ap=phone(a.phone),bp=phone(b.phone);
  return Boolean(an&&an===bn||ae&&ae===be||ap.length>=7&&ap===bp);
 }
-export function referralStage(status:string,active:boolean,distinct:boolean,eligible:boolean,reviewed:boolean){
+export function referralStage(status:string,active:boolean,distinct:boolean,eligible:boolean,reviewed:boolean):"REJECTED"|"PENDING"|"REVIEW"|"WAITING_ORDER"|"VERIFIED"{
  if(status==="REJECTED")return "REJECTED";
  if(status!=="APPROVED")return "PENDING";
  if(!active||!distinct)return "REVIEW";
