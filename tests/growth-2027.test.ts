@@ -19,3 +19,15 @@ describe("Growth 2027 financial and proposal contracts",()=>{
  it("referral rejects self and duplicates",()=>expect(referralReview({sponsor:"a",referred:"a",approved:true,duplicate:false,reviewed:true,rewarded:false,eligibleOrders:1})).toBe(false));
  it("referral requires eligible order",()=>expect(referralReview({sponsor:"a",referred:"b",approved:true,duplicate:false,reviewed:true,rewarded:false,eligibleOrders:0})).toBe(false));
 });
+
+import {parseProposal} from "../src/lib/growth-2027";
+const proposal={kind:"destination",requestId:"x",productId:"p",agencyId:"",cost:"6000",discount:"5",floor:"20",volume:"10",minOrders:"1",startsOn:"2026-12-06",endsOn:"2026-12-20"};
+describe("Growth commercial proposal validation",()=>{
+ it("normalizes decimals to cents and basis points",()=>expect(parseProposal(proposal,now).discountBps).toBe(500));
+ it("requires targeted agency",()=>expect(()=>parseProposal({...proposal,kind:"agency"},now)).toThrow());
+ it("does not silently broaden agency scope",()=>expect(()=>parseProposal({...proposal,agencyId:"a"},now)).toThrow());
+ it("rejects missing cost",()=>expect(()=>parseProposal({...proposal,cost:""},now)).toThrow());
+ it("rejects inverted dates",()=>expect(()=>parseProposal({...proposal,endsOn:"2026-12-05"},now)).toThrow());
+ it("requires a positive volume",()=>expect(()=>parseProposal({...proposal,volume:"0"},now)).toThrow());
+ it("restricts tier threshold to volume offers",()=>expect(()=>parseProposal({...proposal,minOrders:"10"},now)).toThrow());
+});

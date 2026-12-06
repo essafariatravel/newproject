@@ -64,3 +64,17 @@ export function loyaltyPreview(orders:number,thresholds:number[]|null){
 export function referralReview(input:{sponsor:string;referred:string;approved:boolean;duplicate:boolean;reviewed:boolean;rewarded:boolean;eligibleOrders:number}){
  return !!input.sponsor&&!!input.referred&&input.sponsor!==input.referred&&input.approved===true&&input.duplicate===false&&input.reviewed===true&&input.rewarded===false&&validInt(input.eligibleOrders)&&input.eligibleOrders>0;
 }
+
+export const PROMOTION_TYPES=["destination","agency","volume","temporary","firstOrder"] as const;
+export const FEEDBACK_CATEGORIES=["price","destination","product","technical","service","other"] as const;
+export function parseProposal(raw:Record<string,unknown>,now:Date){
+ const str=(k:string)=>{const x=raw[k];if(typeof x!=="string")throw Error("Invalid "+k);return x.trim()};
+ const kind=str("kind"),requestId=str("requestId"),productId=str("productId"),agencyId=str("agencyId");
+ if(!PROMOTION_TYPES.some(v=>v===kind)||kind==="agency"&&!agencyId||kind!=="agency"&&agencyId)throw Error("Invalid scope");
+ const cost=cents(str("cost")),discount=cents(str("discount")),floor=cents(str("floor")),volume=Number(str("volume")),minOrders=Number(str("minOrders"));
+ if(cost===null||cost>100000000n||discount===null||discount>10000n||discount===0n||floor===null||floor>10000n||!Number.isSafeInteger(volume)||volume<1||volume>100000||!Number.isSafeInteger(minOrders)||minOrders<1||minOrders>100000||kind!=="volume"&&minOrders!==1)throw Error("Invalid amounts");
+ const startsOn=str("startsOn"),endsOn=str("endsOn"),today=new Date(now.getTime()+3600000).toISOString().slice(0,10);
+ const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ if(!valid(startsOn)||!valid(endsOn)||startsOn<today||endsOn<startsOn||Date.parse(endsOn)-Date.parse(today)>90*DAY)throw Error("Invalid dates");
+ return {kind,requestId,productId,agencyId,costMinor:Number(cost),discountBps:Number(discount),floorBps:Number(floor),volume,minOrders,startsOn,endsOn};
+}
