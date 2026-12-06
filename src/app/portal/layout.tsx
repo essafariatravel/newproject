@@ -70,6 +70,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         { href: "/portal/communications", label: tr("Communications")},
         { href: "/portal/profile", label: tr("Profile")},
         { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale]},
+        { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale]},
       ],
     },
   ];

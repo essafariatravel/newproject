@@ -7,3 +7,6 @@ Base: currently serving production 8f190e5, not historical preview. Existing age
 
 ## Governance and Academy extension
 Owner-only production-guarded proposal creation, advisory approval/rejection with price recheck, owner-attested cost and structured partner feedback append to existing audit log. Preview forms are disabled; no price execution or dispatch path. Five translated operational guides at /portal/academy. Finance and application links respect existing permissions. Loyalty/referral persistence, in-app campaigns, new channel connectors and visual library remain pending. New tests validate proposal boundaries.
+
+## Partner programme
+Opaque per-agency referral link generated only by authorized agency administrator on Production schema; attribution is optional explicit consent in existing public registration transaction, no privilege/approval change. Same normalized legal name, phone or email blocked; linked approved active distinct agencies and eligible reconciled first order checked before owner attestation. Sponsor sees aggregate counts only. No automatic financial reward or level. In-app consent stored separately; other channel connectors inactive. Full integration and concurrent/runtime tests required before deployment. Legal notice/retention review needed before release. Existing registration protections unchanged.

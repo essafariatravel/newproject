@@ -78,3 +78,19 @@ export function parseProposal(raw:Record<string,unknown>,now:Date){
  if(!valid(startsOn)||!valid(endsOn)||startsOn<today||endsOn<startsOn||Date.parse(endsOn)-Date.parse(today)>90*DAY)throw Error("Invalid dates");
  return {kind,requestId,productId,agencyId,costMinor:Number(cost),discountBps:Number(discount),floorBps:Number(floor),volume,minOrders,startsOn,endsOn};
 }
+
+export const validReferralCode=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{48}$/.test(v);
+export function identityConflict(a:{name:string;email:string;phone?:string|null},b:{name:string;email:string;phone?:string|null}){
+ const name=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+ const email=(s:string)=>s.normalize("NFKC").trim().toLowerCase();
+ const phone=(s:string|null|undefined)=>(s??"").replace(/\D/g,"").replace(/^00/,"");
+ const an=name(a.name),bn=name(b.name),ae=email(a.email),be=email(b.email),ap=phone(a.phone),bp=phone(b.phone);
+ return Boolean(an&&an===bn||ae&&ae===be||ap.length>=7&&ap===bp);
+}
+export function referralStage(status:string,active:boolean,distinct:boolean,eligible:boolean,reviewed:boolean){
+ if(status==="REJECTED")return "REJECTED";
+ if(status!=="APPROVED")return "PENDING";
+ if(!active||!distinct)return "REVIEW";
+ if(!eligible)return "WAITING_ORDER";
+ return reviewed?"VERIFIED":"REVIEW";
+}

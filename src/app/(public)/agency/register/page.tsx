@@ -7,6 +7,7 @@ import { readPublishedLegal } from "@/lib/legal";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
 import { publicTurnstileConfig } from "@/lib/turnstile-config";
 import { registrationPhoneCountries } from "@/lib/registration-contact";
+import {validReferralCode} from "@/lib/growth-2027";
 import { DEFAULT_REGISTRATION_PHONE_COUNTRY } from "@/lib/registration-draft";
 import "./registration-premium.css";
 
@@ -21,7 +22,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 }
 
 export default async function AgencyRegisterPage({ searchParams }: PageProps) {
-  const { lang } = await searchParams;
+  const { lang, ref } = await searchParams;
   const locale = resolveLocale(pickUiLocale(lang) ?? await getUiLocale());
   const copy = registrationCopy(locale);
   const [terms, privacy] = await Promise.all([
@@ -48,7 +49,7 @@ export default async function AgencyRegisterPage({ searchParams }: PageProps) {
   });
 
   return (
-    <RegistrationForm locale={locale} copy={copy} phoneOptions={phoneOptions} botConfig={publicTurnstileConfig()}
+    <RegistrationForm referralCode={validReferralCode(ref)?ref:null} locale={locale} copy={copy} phoneOptions={phoneOptions} botConfig={publicTurnstileConfig()}
       renderedAt={Date.now()} legalVersions={{
         terms: { id: terms.id, version: terms.version },
         privacy: { id: privacy.id, version: privacy.version },

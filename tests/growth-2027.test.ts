@@ -31,3 +31,14 @@ describe("Growth commercial proposal validation",()=>{
  it("requires a positive volume",()=>expect(()=>parseProposal({...proposal,volume:"0"},now)).toThrow());
  it("restricts tier threshold to volume offers",()=>expect(()=>parseProposal({...proposal,minOrders:"10"},now)).toThrow());
 });
+
+import {validReferralCode,identityConflict,referralStage} from "../src/lib/growth-2027";
+describe("Referral identity and lifecycle",()=>{
+ it("accepts only opaque hex codes",()=>{expect(validReferralCode("a".repeat(48))).toBe(true);expect(validReferralCode("agency-id")).toBe(false)});
+ it("blocks same normalized business name",()=>expect(identityConflict({name:"Voyage A",email:"x@a.com"},{name:"VOYAGE-A",email:"z@b.com"})).toBe(true));
+ it("blocks shared email",()=>expect(identityConflict({name:"A",email:"X@A.COM"},{name:"B",email:"x@a.com"})).toBe(true));
+ it("does not assume distinct agency means verified",()=>expect(referralStage("APPROVED",true,true,true,false)).toBe("REVIEW"));
+ it("requires first eligible order even after review",()=>expect(referralStage("APPROVED",true,true,false,true)).toBe("WAITING_ORDER"));
+ it("blocks inactive or non-distinct referrals",()=>expect(referralStage("APPROVED",false,true,true,true)).toBe("REVIEW"));
+ it("never verifies rejected registrations",()=>expect(referralStage("REJECTED",true,true,true,true)).toBe("REJECTED"));
+});
