@@ -27,10 +27,15 @@ async function activeAgency(tx:AuditTransaction,id:string){
 async function lock(tx:AuditTransaction,id:string){await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ENTITY+":"+id}))`)}
 export async function governanceRecords(user:AuthUser){
  requireGrowthAccess(user);
- const rows=await db.select({id:auditLogs.entityId,agencyId:auditLogs.agencyId,action:auditLogs.action,metadata:auditLogs.metadata,createdAt:auditLogs.createdAt}).from(auditLogs).where(and(eq(auditLogs.entity,ENTITY),inArray(auditLogs.action,[PROPOSE,REVIEW,FEEDBACK]))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1000);
- const feedback=Object.fromEntries(FEEDBACK_CATEGORIES.map(c=>[c,0])) as Record<typeof FEEDBACK_CATEGORIES[number],number>;
+ const [all,counts]=await Promise.all([
+  db.select({id:auditLogs.entityId,agencyId:auditLogs.agencyId,action:auditLogs.action,metadata:auditLogs.metadata,createdAt:auditLogs.createdAt}).from(auditLogs).where(and(eq(auditLogs.entity,ENTITY),eq(auditLogs.action,PROPOSE))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(101),
+  db.select({category:sql<string>`${auditLogs.metadata}->>'category'`,total:sql<number>`count(*)::int`}).from(auditLogs).where(and(eq(auditLogs.entity,ENTITY),eq(auditLogs.action,FEEDBACK))).groupBy(sql`${auditLogs.metadata}->>'category'`),
+ ]);
+ const rows=all.slice(0,100),ids=rows.flatMap(r=>r.id?[r.id]:[]);
+ const decisions=ids.length?await db.select({id:auditLogs.entityId,metadata:auditLogs.metadata}).from(auditLogs).where(and(eq(auditLogs.entity,ENTITY),eq(auditLogs.action,REVIEW),inArray(auditLogs.entityId,ids))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)):[];
+ const feedback=Object.fromEntries(FEEDBACK_CATEGORIES.map(c=>[c,counts.find(r=>r.category===c)?.total??0])) as Record<typeof FEEDBACK_CATEGORIES[number],number>;
  const reviews=new Map<string,string>();
- for(const r of rows){if(r.id&&r.action===REVIEW&&!reviews.has(r.id))reviews.set(r.id,r.metadata?.decision==="APPROVED"?"APPROVED":"REJECTED")}
+ for(const r of decisions){if(r.id&&!reviews.has(r.id)&&["APPROVED","REJECTED"].includes(String(r.metadata?.decision)))reviews.set(r.id,String(r.metadata?.decision))}
  const proposals=rows.flatMap(r=>{
   if(r.action===FEEDBACK){const c=FEEDBACK_CATEGORIES.find(c=>c===r.metadata?.category);if(c)feedback[c]++;return []}
   if(!r.id||!uuid(r.id))return [];
@@ -40,7 +45,7 @@ export async function governanceRecords(user:AuthUser){
   const sim=simulatePromotion(m.priceMinor,m.costMinor,m.discountBps,m.floorBps);if(!sim)return [];
   return [{id:r.id,productId:m.productId,kind:m.kind,agencyId:r.agencyId,price:m.priceMinor,cost:m.costMinor,discount:m.discountBps,volume:m.volume,simulation:sim,decision:reviews.get(r.id)??"PENDING",createdAt:r.createdAt}];
  });
- return {proposals:proposals.slice(0,100),feedback,limited:rows.length===1000};
+ return {proposals,feedback,limited:all.length>100};
 }
 export async function proposeGrowthPromotion(user:AuthUser,form:FormData){
  owner(user);

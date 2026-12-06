@@ -1,0 +1,5 @@
+import Link from "next/link";
+type Locale="fr"|"en"|"ar";
+const paths=["/2027","","/intelligence","/studio","/2027/governance","/2027/channels","/2027/partners","/marketing"] as const;
+const labels={fr:["Pilotage","Réseau","Intelligence","Studio","Promotions","Canaux","Partenaires","Préférences"],en:["Overview","Network","Intelligence","Studio","Promotions","Channels","Partners","Preferences"],ar:["القيادة","الشبكة","الذكاء","الاستوديو","العروض","القنوات","الشركاء","التفضيلات"]} as const;
+export function GrowthNav({locale,current}:{locale:Locale;current:typeof paths[number]}){return <nav aria-label="Growth OS" className="flex flex-wrap gap-x-5 gap-y-1 border-b border-line text-sm" dir={locale==="ar"?"rtl":"ltr"}>{paths.map((p,i)=><Link key={p} aria-current={current===p?"page":undefined} className={"min-h-11 py-3 border-b-2 "+(current===p?"border-current font-semibold":"border-transparent text-slate-600 hover:text-slate-900")} href={"/admin/agency-growth"+p+"?lang="+locale}>{labels[locale][i]}</Link>)}</nav>}
