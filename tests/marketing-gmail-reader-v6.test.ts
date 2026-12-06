@@ -22,7 +22,7 @@ describe("V6 Gmail reader",()=>{
   const request=vi.fn().mockResolvedValueOnce(profile()).mockResolvedValueOnce(json({historyId:"101",history:[],nextPageToken:"p"})).mockResolvedValueOnce(json({historyId:"102",history:[]}));
   const r=createMarketingGmailReader(async()=>"test",request);
   expect(await r.readHistory("99")).toMatchObject({historyId:"102"});
-  expect(request.mock.calls[2][0].searchParams.get("pageToken")).toBe("p");
+  expect(request.mock.calls[2]?.[0]?.searchParams.get("pageToken")).toBe("p");
  });
  it("fails closed on expired history",async()=>{
   const request=vi.fn().mockResolvedValueOnce(profile()).mockResolvedValueOnce(json({},404));
