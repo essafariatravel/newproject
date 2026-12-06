@@ -29,7 +29,7 @@ describe("V6 Gmail reader",()=>{
   await expect(createMarketingGmailReader(async()=>"test",request).readHistory("99")).rejects.toThrow("GMAIL_HISTORY_GAP");
  });
  it("fails on repeated cursor",async()=>{
-  const request=vi.fn().mockResolvedValueOnce(profile()).mockResolvedValue(json({historyId:"102",nextPageToken:"loop"}));
+  const request=vi.fn().mockResolvedValueOnce(profile()).mockImplementation(async()=>json({historyId:"102",nextPageToken:"loop"}));
   await expect(createMarketingGmailReader(async()=>"test",request).readHistory("99")).rejects.toThrow("GMAIL_INVALID_CURSOR");
  });
  it("does not certify an unstructured or temporary bounce",()=>{
