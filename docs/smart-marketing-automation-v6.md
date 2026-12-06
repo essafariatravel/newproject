@@ -22,3 +22,7 @@ Routine development and testing may continue without editorial approval. Escalat
 - marketing page: read-only multilingual diagnostics for existing manual imports.
 - Unit tests in tests/marketing-sync-v6.test.ts and tests/marketing-gmail-reader-v6.test.ts.
 - Tests/build/deployment status must be verified separately. No new scheduled job or production writes implemented.
+
+
+### Recovery contract
+The pure `marketing-sync-recovery-v6.ts` module preserves historical exclusions, never advances a checkpoint after a failed/partial scan, rejects backwards Gmail history IDs and stale/manual evidence, and distinguishes retry, reconciliation, authorization and review. Tests are required by the build. This is not a persistent provider connection: no live OAuth credential, durable storage, source coverage or delivery authorization has been established. A provider failure makes the current evidence unavailable even if the prior snapshot is still fresh. No automated writes or sends.
