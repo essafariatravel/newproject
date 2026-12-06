@@ -32,3 +32,6 @@ export function audienceFor(agencies:Agency[],usage:Usage[],product:Product,segm
 export function chooseVariant(campaignId:string,agencyId:string,hasB:boolean):"A"|"B"{
  if(!hasB)return "A";let h=2166136261;for(const c of campaignId+":"+agencyId){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return (h>>>0)%2===0?"A":"B";
 }
+
+/** Optimistic revision token checked under the existing campaign transaction lock. */
+export function revisionAllowed(latest:{id:string;action:string}|undefined,expected:unknown){return !!latest&&latest.action===STUDIO_SAVE&&uuid(expected)&&latest.id===expected}

@@ -1,0 +1,3 @@
+import {describe,it,expect} from "vitest";import {revisionAllowed,STUDIO_SAVE,STUDIO_CANCEL} from "../src/lib/marketing-studio";
+const id="12345678-1234-1234-1234-123456789abc";
+describe("Studio revision safeguards",()=>{it("accepts exact latest active revision",()=>expect(revisionAllowed({id,action:STUDIO_SAVE},id)).toBe(true));it("rejects stale revision",()=>expect(revisionAllowed({id,action:STUDIO_SAVE},"22345678-1234-1234-1234-123456789abc")).toBe(false));it("rejects cancelled revision",()=>expect(revisionAllowed({id,action:STUDIO_CANCEL},id)).toBe(false));it("rejects absent revision",()=>expect(revisionAllowed(undefined,id)).toBe(false))});
