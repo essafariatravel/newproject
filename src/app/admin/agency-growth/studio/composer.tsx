@@ -20,7 +20,7 @@ export function Composer({locale,product,segment,today,writable}:{locale:Locale;
  function download(){if(!creative)return;const url=URL.createObjectURL(new Blob([creative.html],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="essafaria-v51-draft.html";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  return <div className="grid gap-6 xl:grid-cols-2">
   <form action={saveStudioAction} className="space-y-4">
-   <input type="hidden" name="productId" value={product.id}/><input type="hidden" name="segment" value={segment}/>
+   <input type="hidden" name="productId" value={product.id}/><input type="hidden" name="segment" value={segment}/><input type="hidden" name="cta" value={cta}/><input type="hidden" name="locale" value={locale}/>
    <div><p className="mb-2 text-sm font-semibold">{c.library}</p><div className="flex flex-wrap gap-2">{(["discovery","crossSell","reactivation","loyalty"] as const).map(k=><button type="button" key={k} onClick={()=>{setTitle(templates[locale][k][0]??"");setBody(templates[locale][k][1]??"")}} className="rounded border border-line px-3 py-2 text-sm">{c[k]}</button>)}</div></div>
    <label className="block text-sm">{c.name}<input required name="name" maxLength={100} defaultValue={product.country+" · "+c[initial]} className="input mt-1 w-full"/></label>
    <label className="block text-sm">{c.subjectA}<input required name="subjectA" maxLength={160} value={a} onChange={e=>setA(e.target.value)} className="input mt-1 w-full"/></label>

@@ -22,3 +22,10 @@ describe("Growth Excellence",()=>{
  it("rejects invalid volume",()=>expect(loyaltyDistribution([-1],[0,5,10,20])).toBeNull());
  it("learning progress is not a certificate",()=>expect(learningResult([0,null,1],[0,1,0])).toEqual({answered:2,correct:1,total:3,complete:false}));
 });
+
+import {promotionImpact} from "../src/lib/growth-excellence";
+import {growthMetrics} from "../src/lib/growth-2027";
+it("computes contribution parity without floating-point rounding",()=>expect(promotionImpact(1000000,600000,900000,10)).toEqual({before:"4000000",after:"3000000",difference:"-1000000",discountCost:"1000000",breakEven:"14"}));
+it("does not promise parity when contribution is zero",()=>expect(promotionImpact(100,80,80,10)?.breakEven).toBeNull());
+it("rejects missing or negative supplier cost",()=>expect(promotionImpact(100,0,90,10)).toBeNull());
+it("reports product performance using eligible net amounts and distinct buyers",()=>{const at=new Date("2026-12-06T10:00:00Z"),a={id:"agency",name:"Synthetic",stage:"activation",priority:0,createdAt:at};const o={id:"1",agencyId:a.id,countryId:"c",productId:"p",submittedAt:at,net:"100.25"};expect(growthMetrics([a],[o,{...o,id:"2"}],at).products).toEqual([{productId:"p",orders:2,buyers:1,net:"20050"}])});

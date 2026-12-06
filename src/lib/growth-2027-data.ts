@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { applications, agencies, statuses, walletTransactions, applicationPriceAdjustments } from "@/db/schema";
 import { db } from "@/lib/db";
 import { requireGrowthAccess } from "@/lib/agency-growth-access";
+import { activeVisaOptions } from "@/lib/queries";
 import { loadAgencyGrowth } from "@/lib/agency-growth-data";
 import { growthMetrics, isEligible, type FinancialCandidate, type EligibleOrder } from "./growth-2027";
 import type { AuthUser } from "@/lib/types";
@@ -32,6 +33,6 @@ export async function queryGrowthOrders(agencyIds:string[],now:Date,executor:Pic
 export async function loadGrowth2027(user:AuthUser,now:Date){
  requireGrowthAccess(user);
  const network=await loadAgencyGrowth(user,now);
- const {orders,excluded}=await queryGrowthOrders(network.accounts.map(a=>a.id),now);
- return {metrics:growthMetrics(network.accounts,orders,now),excluded,pending:network.registrations.length};
+ const [{orders,excluded},options]=await Promise.all([queryGrowthOrders(network.accounts.map(a=>a.id),now),activeVisaOptions()]);
+ return {metrics:growthMetrics(network.accounts,orders,now),products:options.map(p=>({id:p.id,country:p.countryName,name:p.name,fr:p.nameFr,ar:p.nameAr})),excluded,pending:network.registrations.length};
 }

@@ -37,3 +37,11 @@ export function learningResult(answers:(number|null)[],key:number[]){
  if(answers.length!==key.length||key.some(n=>!Number.isInteger(n)||n<0))return null;
  return {answered:answers.filter(n=>n!==null).length,correct:answers.filter((n,i)=>n===key[i]).length,total:key.length,complete:answers.every(n=>n!==null)};
 }
+
+/** Compare identical-volume scenarios and compute the additional orders needed to preserve contribution. Integer minor units. */
+export function promotionImpact(price:number,cost:number,discounted:number,volume:number){
+ if(![price,cost,discounted,volume].every(v=>Number.isSafeInteger(v)&&v>=0)||price<=0||cost<=0||discounted>price||volume<1)return null;
+ const p=BigInt(price),c=BigInt(cost),d=BigInt(discounted),v=BigInt(volume),before=(p-c)*v,after=(d-c)*v;
+ const breakEven=d>c&&before>0n?(before+d-c-1n)/(d-c):null;
+ return {before:before.toString(),after:after.toString(),difference:(after-before).toString(),discountCost:((p-d)*v).toString(),breakEven:breakEven?.toString()??null};
+}
