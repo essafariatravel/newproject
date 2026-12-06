@@ -15,10 +15,10 @@ describe("Growth V3",()=>{
   expect(suspectedTestAccount("gate-1790172439159 Agency A","Real name")).toBe(true);
   expect(matchCampaign([{email:"fixture@example.com",messageId:"id",sentAt:now.toISOString()}],[{id:"a",email:"fixture@example.com",legalName:"gate-1790172439159 Agency A",tradingName:null,status:"ACTIVE"}])[0]?.result).toBe("suspectedTest");
  });
- it("preserves existing consolidated production features on exact commercial release branch",()=>{
+ it("preserves consolidated production features across branch changes while isolating previews",()=>{
   const prod={VERCEL_ENV:"production",DATABASE_SCHEMA:"visa_os",VERCEL_GIT_COMMIT_REF:COMMERCIAL_RELEASE_BRANCH};
   const prev={...prod,VERCEL_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview"};
-  for(const enabled of [hubEnabled,vaultEnabled,groupEnabled]) {expect(enabled(prod)).toBe(true);expect(enabled(prev)).toBe(true);expect(enabled({...prod,DATABASE_SCHEMA:"visa_os_preview"})).toBe(false);expect(enabled({...prod,VERCEL_GIT_COMMIT_REF:"random"})).toBe(false);}
+  for(const enabled of [hubEnabled,vaultEnabled,groupEnabled]) {expect(enabled(prod)).toBe(true);expect(enabled(prev)).toBe(true);expect(enabled({...prod,DATABASE_SCHEMA:"visa_os_preview"})).toBe(false);expect(enabled({...prod,VERCEL_GIT_COMMIT_REF:"random"})).toBe(true);expect(enabled({...prev,VERCEL_GIT_COMMIT_REF:"random"})).toBe(false);}
   expect(consolidatedProductionEnabled(prev)).toBe(false);
  });
  it("parses and preserves safe URL state",()=>{
