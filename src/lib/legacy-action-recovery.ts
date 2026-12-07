@@ -3,14 +3,21 @@ import { pickUiLocale } from "@/lib/ui-locale-values";
 const registrationDetail = /^\/admin\/registrations\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function legacyActionRecovery(request: Request, deployment: string | null) {
-  if (!deployment || request.method !== "POST" || !request.headers.has("next-action")) return null;
+  const action = request.headers.get("next-action");
+  if (request.method !== "POST" || !action) return null;
   const url = new URL(request.url);
   const route = url.pathname === "/login" ? "/login" : "/admin/registrations";
   if (url.pathname !== route && !registrationDetail.test(url.pathname)) return null;
   const clientDeployment = request.headers.get("x-deployment-id");
-  // A missing header is not evidence of version skew. Some clients and
-  // deployment adapters omit it even for a current Server Action.
-  if (!clientDeployment || clientDeployment === deployment) return null;
+  // These exact, retired action identifiers were observed in production.
+  // Recover them even when an older client or adapter omits deployment metadata.
+  // Never replay their body or infer the account from an unauthenticated request.
+  const retiredAction = route === "/login"
+    ? action === "60185488afc3b69aa003f2023dbf4d552d00ffd1d9"
+    : action === "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5";
+  const versionMismatch = !!deployment && !!clientDeployment && clientDeployment !== deployment;
+  // Other actions can still be legitimate (locale switch, sign-out).
+  if (!retiredAction && !versionMismatch) return null;
 
   const query = new URLSearchParams({ refresh: "deployment" });
   if (route === "/login") {
@@ -23,6 +30,6 @@ export function legacyActionRecovery(request: Request, deployment: string | null
   return {
     route,
     destination: `${url.pathname}?${query}`,
-    result: "outdated_client",
+    result: versionMismatch ? "outdated_client" : "retired_action",
   };
 }
