@@ -54,7 +54,7 @@ async function readNotifications(request?: Request) {
     if((expected!==null&&expected!==undefined&&(!scope||expected!==scope))||(probe&&(!scope||expected!==scope)))return NextResponse.json({code:"FORBIDDEN"},{status:403,headers:{"Cache-Control":"private, no-store"}});
     if(probe)return NextResponse.json({scope},{headers:{"Cache-Control":"private, no-store"}});
     await safeTravellerRenewals(user);
-    const [events,unread]=await coreTimed("agency.notifications.read",()=>Promise.all([agencyBellEvents(user.id,user.agencyId!,locale,financial),read("unread.count", () => unreadNotificationCount(user.id))]));
+    const [events,unread]=await coreTimed("agency.notifications.read",()=>Promise.all([agencyBellEvents(user.id,user.agencyId!,locale,financial,read),read("unread.count", () => unreadNotificationCount(user.id))]));
     return NextResponse.json({unread,events},{headers:{"Cache-Control":"private, no-store"}});
   }
   if(expected||probe)return NextResponse.json({code:"FORBIDDEN"},{status:403,headers:{"Cache-Control":"private, no-store"}});
