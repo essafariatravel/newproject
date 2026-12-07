@@ -23,6 +23,31 @@ describe("Deployment compatibility", () => {
     expect(legacyActionRecovery(post("/admin/other", "", { "Next-Action": "unused" }), "new")).toBeNull();
   });
 
+  it("recovers retired login and registration actions regardless of deployment metadata", () => {
+    const loginAction = "60185488afc3b69aa003f2023dbf4d552d00ffd1d9";
+    const registrationAction = "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5";
+    for (const server of ["current", null]) {
+      for (const client of [undefined, "current", "old"]) {
+        const headers: Record<string, string> = { "Next-Action": loginAction };
+        if (client) headers["X-Deployment-ID"] = client;
+        const request = post("/login?lang=ar&reason=session-expired&next=https://external.test", "password=never-replay", headers);
+        expect(legacyActionRecovery(request, server)).toEqual({
+          route: "/login", destination: "/login?refresh=deployment&lang=ar&reason=session-expired",
+          result: server && client && client !== server ? "outdated_client" : "retired_action",
+        });
+        expect(request.bodyUsed).toBe(false);
+        const registrationRequest = post("/admin/registrations/12345678-1234-1234-1234-123456789abc", "", { ...headers, "Next-Action": registrationAction });
+        expect(legacyActionRecovery(registrationRequest, server)?.destination).toBe("/admin/registrations/12345678-1234-1234-1234-123456789abc?refresh=deployment");
+        expect(registrationRequest.bodyUsed).toBe(false);
+      }
+    }
+    expect(legacyActionRecovery(post("/login", "", { "Next-Action": "current-locale-action" }), "current")).toBeNull();
+    expect(legacyActionRecovery(post("/admin/registrations", "", { "Next-Action": "current-logout-action" }), "current")).toBeNull();
+    expect(legacyActionRecovery(post("/admin/other", "", { "Next-Action": registrationAction }), "current")).toBeNull();
+    expect(legacyActionRecovery(post("/api/auth/password/v1", "", { "Next-Action": loginAction }), "current")).toBeNull();
+    expect(legacyActionRecovery(post("/login", "", { "Next-Action": registrationAction }), "current")).toBeNull();
+  });
+
   it("does not intercept ordinary versioned HTTP requests", () => {
     expect(legacyActionRecovery(post("/api/auth/password/v1", new URLSearchParams()), "new")).toBeNull();
     expect(legacyActionRecovery(new Request(origin + "/login", { headers: { "Next-Action": "unused" } }), "new")).toBeNull();
