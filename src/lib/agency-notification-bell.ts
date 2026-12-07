@@ -4,9 +4,9 @@ import {businessLabel} from "./business-labels";
 import {notificationCopy} from "@/app/portal/notifications/notification-copy";
 import {formatAmount} from "./format";
 import {localizedDocTypeName} from "./ui-i18n";
-export async function agencyBellEvents(userId:string,agencyId:string,locale:"fr"|"en"|"ar",financial:boolean){
+export async function agencyBellEvents(userId:string,agencyId:string,locale:"fr"|"en"|"ar",financial:boolean,read:<T>(operation:string,run:()=>PromiseLike<T>)=>Promise<T>=async (_operation,run)=>await run()){
  const options={agencyId,financial,requestContext:true};
- const [recent,attention]=await Promise.all([listAgencyNotifications(userId,20,"all",options),listAgencyNotifications(userId,3,"action",options)]);
+ const [recent,attention]=await Promise.all([read("agency.recent.read",()=>listAgencyNotifications(userId,20,"all",options)),read("agency.attention.read",()=>listAgencyNotifications(userId,3,"action",options))]);
  const unique=new Map([...recent,...attention].map(n=>[n.id,n]));
  return [...unique.values()].sort((a,b)=>b.createdAt.getTime()-a.createdAt.getTime()||b.id.localeCompare(a.id)).map(n=>{
  const wallet=n.type.includes("WALLET")||n.type==="TOPUP_REQUESTED";
