@@ -83,7 +83,7 @@ export async function createSession(
 }
 
 /** Resolve the current authenticated user, or null. Verifies session + user + agency state. */
-export async function getSessionUser(options: { allowMfaPending?: boolean } = {}): Promise<AuthUser | null> {
+export async function getSessionUser(options: { allowMfaPending?: boolean; propagateDatabaseFailure?: boolean } = {}): Promise<AuthUser | null> {
   let token: string | undefined;
   try {
     token = await readSessionToken();
@@ -135,6 +135,7 @@ export async function getSessionUser(options: { allowMfaPending?: boolean } = {}
     };
   } catch (err) {
     // Database temporarily unavailable (e.g. missing migrations on Preview) must not become a 500.
+    if (options.propagateDatabaseFailure) throw err;
     console.error("[auth] getSessionUser failed", safeErrorCode(err) ?? "unknown");
     return null;
   }
