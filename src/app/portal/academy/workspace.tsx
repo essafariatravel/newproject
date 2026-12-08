@@ -1,0 +1,51 @@
+"use client";
+import {useEffect,useState,useRef} from "react";
+import Link from "next/link";
+import {PageHeader} from "@/components/ui";
+import {AcademyQuiz} from "./quiz";
+import {lessons,moduleIds,destinations,normalizeProgress,searchModules,type Locale,type ModuleId} from "./curriculum";
+import "./academy.css";
+const labels={
+fr:{title:"ESSAFARIA Academy",subtitle:"Apprenez à préparer, contrôler et suivre vos opérations visa.",overview:"Formations",resources:"Fiches pratiques",assessment:"Bilan des acquis",search:"Rechercher une formation…",all:"Tous les modules",done:"Terminés",todo:"À découvrir",progress:"Votre progression",local:"Progression sur cet appareil uniquement.",save:"Mémoriser sur cet appareil",clear:"Effacer la sauvegarde",unavailable:"Stockage indisponible sur cet appareil.",start:"Commencer",resume:"Revoir",recommended:"Prochaine formation",step:"Étapes essentielles",exercise:"Cas pratique",correct:"Bonne réponse",wrong:"À revoir",complete:"Terminer le module",completed:"Module terminé",next:"Formation suivante",no:"Aucune formation ne correspond à votre recherche.",back:"Retour aux formations",check:"Auto-évaluation",noCert:"Exercices pédagogiques, sans certification ni transmission de dossiers.",resourcesNote:"Fiches de préparation : vérifiez toujours les exigences de la prestation active.",module:"Module",retry:"Réessayer",open:"Consulter",question:"Vérifiez vos acquis",storage:"Préférences de progression"},
+en:{title:"ESSAFARIA Academy",subtitle:"Learn to prepare, check and track your visa operations.",overview:"Training",resources:"Practical guides",assessment:"Knowledge review",search:"Search training…",all:"All modules",done:"Completed",todo:"To explore",progress:"Your progress",local:"Progress on this device only.",save:"Remember on this device",clear:"Clear saved progress",unavailable:"Storage unavailable on this device.",start:"Start",resume:"Review",recommended:"Next training",step:"Essential steps",exercise:"Practical case",correct:"Correct answer",wrong:"Review this answer",complete:"Complete module",completed:"Module completed",next:"Next training",no:"No training matches your search.",back:"Back to training",check:"Self-assessment",noCert:"Learning exercises only; no certification or application submission.",resourcesNote:"Preparation guides: always check current service requirements.",module:"Module",retry:"Try again",open:"Open",question:"Check your knowledge",storage:"Progress preferences"},
+ar:{title:"أكاديمية ESSAFARIA",subtitle:"تعلم إعداد ومراجعة ومتابعة عمليات التأشيرات.",overview:"التكوين",resources:"أدلة عملية",assessment:"تقييم المعارف",search:"ابحث عن تكوين…",all:"كل الوحدات",done:"مكتملة",todo:"للاستكشاف",progress:"تقدمك",local:"التقدم على هذا الجهاز فقط.",save:"الحفظ على هذا الجهاز",clear:"مسح التقدم المحفوظ",unavailable:"التخزين غير متاح على هذا الجهاز.",start:"ابدأ",resume:"راجع",recommended:"التكوين التالي",step:"الخطوات الأساسية",exercise:"حالة تطبيقية",correct:"إجابة صحيحة",wrong:"راجع الإجابة",complete:"إتمام الوحدة",completed:"تمت الوحدة",next:"التكوين التالي",no:"لا توجد وحدات مطابقة للبحث.",back:"العودة إلى التكوين",check:"تقييم ذاتي",noCert:"تمارين تعليمية دون شهادة أو إرسال ملفات.",resourcesNote:"أدلة التحضير: تحقق دائما من متطلبات الخدمة الحالية.",module:"وحدة",retry:"أعد المحاولة",open:"عرض",question:"اختبر معلوماتك",storage:"تفضيلات التقدم"}
+} as const;
+type View="training"|"resources"|"assessment";
+type Filter="all"|"done"|"todo";
+export function AcademyWorkspace({locale,scope,canCreate,canWallet}:{locale:Locale;scope:string;canCreate:boolean;canWallet:boolean}){
+ const c=labels[locale],bank=lessons[locale],storageKey="essafaria-academy-v2:"+scope;
+ const [view,setView]=useState<View>("training"),[filter,setFilter]=useState<Filter>("all"),[query,setQuery]=useState(""),[selected,setSelected]=useState<ModuleId|null>(null),[answer,setAnswer]=useState<number|null>(null),[completed,setCompleted]=useState<ModuleId[]>([]),[remember,setRemember]=useState(false),[storageError,setStorageError]=useState(false);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{try{const raw=localStorage.getItem(storageKey);if(raw!==null){setCompleted(normalizeProgress(JSON.parse(raw)));setRemember(true)}}catch{setStorageError(true)}},[storageKey]);
+ function persist(ids:ModuleId[]){try{localStorage.setItem(storageKey,JSON.stringify(ids));setStorageError(false);return true}catch{setStorageError(true);return false}}
+ function toggleSave(){if(remember){try{localStorage.removeItem(storageKey);setRemember(false);setStorageError(false)}catch{setStorageError(true)}}else if(persist(completed))setRemember(true)}
+ function finish(id:ModuleId){if(answer!==bank[id].correct)return;const ids=normalizeProgress([...completed,id]);setCompleted(ids);if(remember)persist(ids)}
+ function open(id:ModuleId){setSelected(id);setAnswer(null);setView("training")}
+ function changeView(v:View){setSelected(null);setAnswer(null);setView(v)}
+ useEffect(()=>{if(selected)heading.current?.focus()},[selected]);
+ const next=moduleIds.find(id=>!completed.includes(id));
+ const visible=searchModules(locale,query).filter(id=>filter==="all"||(filter==="done"?completed.includes(id):!completed.includes(id)));
+ const canOpen=(id:ModuleId)=>id==="wallet"?canWallet:["first","travellers","groups"].includes(id)?canCreate:true;
+ return <div className="academy-workspace" dir={locale==="ar"?"rtl":"ltr"}>
+ <PageHeader title={c.title} subtitle={c.subtitle}/>
+ <nav className="academy-nav" aria-label={c.title}>{([["training",c.overview],["resources",c.resources],["assessment",c.assessment]] as const).map(([id,label])=><button type="button" key={id} aria-current={view===id?"page":undefined} onClick={()=>changeView(id)}>{label}</button>)}</nav>
+ <div className="academy-layout">
+ <main className="academy-main" aria-label={c.overview}>
+ {view==="training"&&!selected&&<>
+ <section className="academy-intro"><div><p className="academy-eyebrow">{c.recommended}</p><h2>{next?bank[next].title:c.completed}</h2><p>{next?bank[next].summary:c.noCert}</p></div>{next&&<button className="btn-primary" type="button" onClick={()=>open(next)}>{c.start}</button>}</section>
+ <div className="academy-search"><input className="input" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}/><div className="academy-filters">{(["all","todo","done"] as const).map(f=><button key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{c[f]}</button>)}</div></div>
+ <div className="academy-list">{visible.map(id=><button key={id} className="academy-row" type="button" onClick={()=>open(id)}><span className="academy-index"><bdi>{String(moduleIds.indexOf(id)+1).padStart(2,"0")}</bdi></span><span className="academy-row-copy"><strong>{bank[id].title}</strong><small>{bank[id].summary}</small></span><span className="academy-row-action">{completed.includes(id)?c.resume:c.start}<span aria-hidden="true" className="academy-arrow">›</span></span></button>)}{!visible.length&&<p className="academy-empty" role="status">{c.no}</p>}</div>
+ </>}
+ {view==="training"&&selected&&(()=>{const m=bank[selected],success=answer===m.correct,after=moduleIds.slice(moduleIds.indexOf(selected)+1).find(id=>!completed.includes(id));return <article className="academy-lesson">
+ <button type="button" className="academy-back" onClick={()=>{setSelected(null);setAnswer(null)}}>{c.back}</button>
+ <p className="academy-eyebrow">{c.module} <bdi>{moduleIds.indexOf(selected)+1}/{moduleIds.length}</bdi></p><h2 ref={heading} tabIndex={-1}>{m.title}</h2><p className="academy-muted">{m.summary}</p>
+ <h3>{c.step}</h3><ol className="academy-steps">{m.steps.map((s,i)=><li key={i}><bdi>{i+1}</bdi><span>{s}</span></li>)}</ol>
+ <section className="academy-exercise"><p className="academy-eyebrow">{c.exercise}</p><fieldset><legend>{m.question}</legend>{m.choices.map((choice,i)=><label key={i} className="academy-choice" data-selected={answer===i}><input name={"lesson-"+selected} type="radio" checked={answer===i} onChange={()=>setAnswer(i)}/><span>{choice}</span></label>)}</fieldset>
+ {answer!==null&&<div className="academy-feedback" data-correct={success} role="status"><strong>{success?c.correct:c.wrong}</strong><p>{m.explanation}</p></div>}
+ <div className="academy-actions"><button className="btn-primary" type="button" disabled={!success||completed.includes(selected)} onClick={()=>finish(selected)}>{completed.includes(selected)?c.completed:c.complete}</button>{completed.includes(selected)&&after&&<button type="button" className="btn-secondary" onClick={()=>open(after)}>{c.next}</button>}{canOpen(selected)&&<Link className="academy-link" href={destinations[selected]}>{m.action}</Link>}</div></section></article>})()}
+ {view==="resources"&&<section className="academy-lesson"><h2>{c.resources}</h2><p className="academy-muted">{c.resourcesNote}</p>{moduleIds.map(id=><details key={id} className="academy-resource"><summary>{bank[id].title}</summary><ol>{bank[id].steps.map((s,i)=><li key={i}>{s}</li>)}</ol>{canOpen(id)&&<Link className="academy-link" href={destinations[id]}>{bank[id].action}</Link>}</details>)}</section>}
+ {view==="assessment"&&<section className="academy-lesson"><h2>{c.assessment}</h2><p className="academy-muted">{c.noCert}</p><AcademyQuiz locale={locale} scope={scope}/></section>}
+ </main>
+ <aside className="academy-side" aria-label={c.progress}><h2>{c.progress}</h2><div className="academy-count"><bdi>{completed.length}/{moduleIds.length}</bdi><span>{c.done}</span></div><progress max={moduleIds.length} value={completed.length} aria-label={c.progress}/><p className="academy-muted">{c.local}</p><div className="academy-side-list">{moduleIds.map(id=><button key={id} type="button" onClick={()=>open(id)} aria-current={selected===id?"step":undefined}><span className="academy-status" data-done={completed.includes(id)} aria-hidden="true">{completed.includes(id)?"✓":"○"}</span><span>{bank[id].title}<span className="sr-only"> — {completed.includes(id)?c.done:c.todo}</span></span></button>)}</div><div className="academy-storage"><label><input type="checkbox" checked={remember} onChange={toggleSave}/>{c.save}</label>{storageError&&<p role="status">{c.unavailable}</p>}<p>{c.noCert}</p></div></aside>
+ </div></div>
+}
