@@ -58,3 +58,20 @@
 .academy-empty{padding:24px 0;color:#647182}
 @media(min-width:1024px){.academy-layout{grid-template-columns:minmax(0,1fr) minmax(250px,300px);gap:36px}.academy-side{border-block-start:0;border-inline-start:1px solid #e2e8f0;padding-block-start:0;padding-inline-start:24px}}
 @media(max-width:520px){.academy-workspace{padding:14px}.academy-nav{gap:14px}.academy-intro{padding:16px}.academy-row{gap:10px}.academy-row-action{font-size:.875rem}.academy-row-copy strong{font-size:1rem}.academy-search{gap:8px}.academy-actions .btn-primary{width:100%}}
+
+.academy-destination-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 18px;margin-block:12px}
+.academy-destination-list button{display:flex;align-items:center;gap:12px;text-align:start;padding:14px 4px;min-height:52px;border-block-end:1px solid #e2e8f0}
+.academy-destination-list strong{flex:1;min-width:0;font-weight:600}
+.academy-destination-list button[aria-expanded=true]{background:#f4f6f8}
+.academy-destination-detail{border-block-start:2px solid #0b1c30;margin-block:24px}
+.academy-destination-detail ul{list-style:disc;padding-inline-start:24px}
+.academy-case-count{margin-block:20px 10px}
+.academy-specimen{max-width:360px;padding:20px;border:1px dashed #a6b2bf;background:#f4f6f8;display:grid;gap:16px;color:#647182}
+.academy-specimen span{font-size:.8rem;font-weight:600;letter-spacing:.08em}
+.academy-specimen-lines{display:grid;gap:10px}
+.academy-specimen-lines i{display:block;background:#cbd5e1;height:8px;width:85%}
+.academy-specimen-lines i:nth-child(2){width:58%}.academy-specimen-lines i:nth-child(3){width:72%}
+.academy-sim-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;list-style:none;margin-block:24px}
+.academy-sim-steps li{display:grid;gap:6px;font-size:.9rem;color:#647182;border-block-end:2px solid #e2e8f0;padding-block:8px}
+.academy-sim-steps li[aria-current]{border-color:#0b1c30;color:#0b1c30;font-weight:600}
+.academy-sim-fields{display:grid;gap:16px}.academy-sim-fields label{display:grid;gap:6px}.academy-sim-fields select{max-width:100%}
