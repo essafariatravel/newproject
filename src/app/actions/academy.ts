@@ -1,0 +1,7 @@
+"use server";
+import {requireAgencyUser,requireStaff} from "@/lib/auth";
+import {recordLearning,saveDraft,publishDraft} from "@/lib/academy-lms";
+import {revalidatePath} from "next/cache";
+export async function academyRecord(input:Parameters<typeof recordLearning>[1]){try{return {ok:true as const,state:await recordLearning(await requireAgencyUser(),input)}}catch{return {ok:false as const}}}
+export async function academySaveDraft(id:unknown,base:unknown,expected:unknown,bundle:unknown){try{const draft=await saveDraft(await requireStaff(),id,base,expected,bundle);revalidatePath("/admin/academy");return {ok:true as const,draft}}catch{return {ok:false as const}}}
+export async function academyPublish(id:unknown,draft:unknown,confirmed:unknown){try{const version=await publishDraft(await requireStaff(),id,draft,confirmed);revalidatePath("/admin/academy");revalidatePath("/portal/academy");return {ok:true as const,version}}catch{return {ok:false as const}}}

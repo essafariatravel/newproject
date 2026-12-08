@@ -1,0 +1,43 @@
+-- PROPOSAL ONLY: not discovered by the repository's root migration runner.
+-- Apply only after owner approval, local SQL/role tests and Preview isolation verification.
+CREATE TABLE academy_module_revisions (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ module_id text NOT NULL CHECK(module_id IN ('first','documents','tracking','wallet','marketing','travellers','groups','corrections')),
+ version integer NOT NULL CHECK(version>0),
+ content jsonb NOT NULL CHECK(jsonb_typeof(content)='object' AND content ?& ARRAY['fr','en','ar'] AND octet_length(content::text)<=48000),
+ state text NOT NULL CHECK(state IN ('DRAFT','PUBLISHED','DISCARDED')),
+ author_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ published_at timestamptz,
+ published_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ UNIQUE(module_id,version),
+ CHECK ((state='PUBLISHED')=(published_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX academy_one_draft ON academy_module_revisions(module_id) WHERE state='DRAFT';
+CREATE INDEX academy_published_versions ON academy_module_revisions(module_id,version DESC) WHERE state='PUBLISHED';
+CREATE TABLE academy_learning (
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ module_id text NOT NULL CHECK(module_id IN ('first','documents','tracking','wallet','marketing','travellers','groups','corrections')),
+ version integer NOT NULL CHECK(version>=0),
+ completed boolean NOT NULL DEFAULT false,
+ needs_review boolean NOT NULL DEFAULT false,
+ favourite boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,agency_id,module_id),
+ CHECK(NOT(completed AND needs_review))
+);
+CREATE INDEX academy_learning_agency ON academy_learning(agency_id,module_id,version);
+ALTER TABLE academy_module_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy_learning ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_module_revisions,academy_learning FROM PUBLIC,anon,authenticated;
+-- No Data API policies: all access through the existing trusted application server.
+-- Published content is immutable, including against accidental application UPDATE.
+CREATE FUNCTION academy_immutable_published() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF OLD.state='PUBLISHED' THEN RAISE EXCEPTION 'Published Academy revision is immutable' USING ERRCODE='23514'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION academy_immutable_published() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER academy_immutable_published BEFORE UPDATE OR DELETE ON academy_module_revisions FOR EACH ROW EXECUTE FUNCTION academy_immutable_published();
