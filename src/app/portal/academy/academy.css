@@ -77,3 +77,5 @@
 .academy-sim-fields{display:grid;gap:16px}.academy-sim-fields label{display:grid;gap:6px}.academy-sim-fields select{max-width:100%}
 
 .academy-team{margin-block-start:24px;padding-block-start:16px;border-block-start:1px solid #e2e8f0}.academy-team-row{display:flex;justify-content:space-between;gap:12px;padding-block:10px;border-block-end:1px solid #e2e8f0;font-size:.9rem}.academy-team-row bdi{font-variant-numeric:tabular-nums;flex:none}
+
+.academy-knowledge-list{margin-block:16px}.academy-knowledge-result{padding:16px 0;border-block-end:1px solid #e2e8f0}.academy-knowledge-result p{margin-block:6px}.academy-knowledge-result button{text-align:start}.academy-knowledge-result small{display:block;color:#647182}.academy-knowledge-result strong{font-size:1.05rem}.academy-knowledge-result ul{list-style:disc;padding-inline-start:20px}.academy-workspace :is(button,a,input,select):focus-visible{outline:2px solid #0b1c30;outline-offset:3px}.academy-nav{scrollbar-width:thin}.academy-knowledge-result p{overflow-wrap:anywhere}

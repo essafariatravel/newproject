@@ -56,6 +56,7 @@ CREATE TABLE academy_assessments (
  score integer CHECK(score BETWEEN 0 AND 8),
  passed boolean,
  CHECK(expires_at>created_at),
+ CHECK(submitted_at IS NULL OR (submitted_at>=created_at AND submitted_at<=expires_at)),
  CHECK((submitted_at IS NULL AND score IS NULL AND passed IS NULL) OR (submitted_at IS NOT NULL AND score IS NOT NULL AND passed IS NOT NULL AND passed=(score>=7)))
 );
 CREATE INDEX academy_assessment_user ON academy_assessments(user_id,agency_id,created_at DESC);

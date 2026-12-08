@@ -17,3 +17,9 @@ Candidate SQL is in migrations/proposals/academy_lms_candidate.sql, not auto-run
 
 ## Independent final assessment candidate
 Eight scenarios distinct from the lesson quizzes, translations aligned, randomized question/option order, server-owned bank, server scoring, 7/8 pass mark, 20-minute expiry, three attempts per rolling 24 hours, current module versions required and checked again at submission. A private result reference is issued only upon pass. This is an internal open-book assessment, not an accredited certificate. No public verification or employee-level disclosure. The assessment candidate remains disabled until SQL and authenticated tenant-isolation tests pass.
+
+## Ultimate Final RC — hardening
+- Serialize curriculum publication against progress/assessment operations; verify a live session again inside mutation transactions. Resume an eligible live challenge without consuming another attempt; retry submitted results idempotently. Enforce deadline at UPDATE with clock_timestamp.
+- Private achievement detail and printable internal record (not accreditation). A reference alone never grants access; current owner + tenant required.
+- Aggregate Studio metrics, no employee-level data, no fake counters. Local knowledge retrieval across current lessons and live catalogue; no external AI calls and no invented visa rules.
+- The assessment bank is in repository source: open-book only, not a confidential exam. Release requires live schema/role/tenant tests and authenticated FR/EN/AR visual QA. No DB activation, production promotion or paid service authorized in this revision.
