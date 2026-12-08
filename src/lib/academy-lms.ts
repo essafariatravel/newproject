@@ -77,3 +77,11 @@ export async function academyOverview(u:AuthUser){
  return {...counts,...results,modules:moduleIds.map(id=>{const r=rows.find(x=>x.module_id===id&&x.version===p.versions[id]);return {id,completed:r?.completed??0,review:r?.review??0}})};
  });
 }
+
+export type StudioRevision={version:number;date:string|null;content:LessonBundle};
+export async function academyRevisionHistory(u:AuthUser,id:unknown):Promise<StudioRevision[]>{
+ checkUser(u,true);if(!isModuleId(id))throw invalid();
+ const {rows}=await pool.query<{version:number;content:unknown;published_at:Date}>(`select version,content,published_at from ${qt("academy_module_revisions")} where module_id=$1 and state='PUBLISHED' order by version desc limit 10`,[id]);
+ const history=rows.map(r=>{const content=cleanBundle(r.content);if(!content)throw invalid();return {version:r.version,date:r.published_at.toISOString(),content}});
+ return [...history,{version:0,date:null,content:builtinBundle(id)}];
+}

@@ -912,8 +912,6 @@ export async function activeVisaOptions() {
       minDays: visaTypes.processingMinDays,
       maxDays: visaTypes.processingMaxDays,
       embassyApplicability: visaTypes.embassyApplicability,
-      ruleVersion: visaTypes.ruleVersion,
-      ruleGovernance: visaTypes.ruleGovernance,
       countryId: visaTypes.countryId,
     })
     .from(visaTypes)
