@@ -41,3 +41,23 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION academy_immutable_published() FROM PUBLIC,anon,authenticated;
 CREATE TRIGGER academy_immutable_published BEFORE UPDATE OR DELETE ON academy_module_revisions FOR EACH ROW EXECUTE FUNCTION academy_immutable_published();
+
+CREATE TABLE academy_assessments (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ bank_version integer NOT NULL CHECK(bank_version>0),
+ locale text NOT NULL CHECK(locale IN ('fr','en','ar')),
+ module_versions jsonb NOT NULL CHECK(jsonb_typeof(module_versions)='object'),
+ challenge jsonb NOT NULL CHECK(jsonb_typeof(challenge)='array'),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,
+ submitted_at timestamptz,
+ score integer CHECK(score BETWEEN 0 AND 8),
+ passed boolean,
+ CHECK(expires_at>created_at),
+ CHECK((submitted_at IS NULL AND score IS NULL AND passed IS NULL) OR (submitted_at IS NOT NULL AND score IS NOT NULL AND passed IS NOT NULL AND passed=(score>=7)))
+);
+CREATE INDEX academy_assessment_user ON academy_assessments(user_id,agency_id,created_at DESC);
+ALTER TABLE academy_assessments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_assessments FROM PUBLIC,anon,authenticated;
