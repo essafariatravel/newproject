@@ -7,6 +7,7 @@ describe("local country flags",()=>{
   for(const code of COUNTRY_FLAG_CODES){const url=countryFlagPath(code)!;const path=join(process.cwd(),"public",url.slice(1));expect(existsSync(path),code).toBe(true);expect(readFileSync(path,"utf8")).toMatch(/^\s*<svg\b/)}
  });
  it("normalizes ISO codes and rejects missing or unknown values",()=>{
+  expect(countryFlagPath(" gh ")).toBe("/flags/gh.svg");expect(countryFlagPath("GH")).toBe("/flags/gh.svg");
   expect(countryFlagPath(" eg ")).toBe("/flags/eg.svg");expect(countryFlagPath("qa")).toBe("/flags/qa.svg");expect(countryFlagPath("../eg")).toBeNull();expect(countryFlagPath("ZZ")).toBeNull();expect(countryFlagPath(null)).toBeNull();
  });
 });
