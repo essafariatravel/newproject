@@ -75,6 +75,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       title: tr("Insights"),
       items: [
         { href: "/admin/reports", label: tr("Reports")},
+        ...(!user.agencyId && user.role==="SUPER_ADMIN" && hasPermission(user,"config.manage") ? [{href:"/admin/academy",label:{fr:"Academy Studio",en:"Academy Studio",ar:"استوديو الأكاديمية"}[locale]}]:[]),
         { href: "/admin/audit", label: tr("Audit Logs")},
         ...(["SUPER_ADMIN","ADMIN"].includes(user.role) ? [{href:"/admin/reconciliation",label:{en:"Reconciliation",fr:"Régularisation",ar:"التسوية"}[locale]}] : []),
         { href: "/admin/settings", label: tr("Settings")},

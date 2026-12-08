@@ -18,16 +18,17 @@ export function AcademyWorkspace({locale,scope,canCreate,canWallet,catalogue,ini
  const c=labels[locale],o=operationalCopy[locale],f={fr:{favourites:"Favoris",add:"Ajouter aux favoris",remove:"Retirer des favoris"},en:{favourites:"Favourites",add:"Add to favourites",remove:"Remove from favourites"},ar:{favourites:"المفضلة",add:"إضافة إلى المفضلة",remove:"إزالة من المفضلة"}}[locale],bank=lessons[locale],storageKey="essafaria-academy-v2:"+scope;
  const [view,setView]=useState<View>("training"),[filter,setFilter]=useState<Filter>("all"),[query,setQuery]=useState(""),[selected,setSelected]=useState<ModuleId|null>(initialModule),[answer,setAnswer]=useState<number|null>(null),[completed,setCompleted]=useState<ModuleId[]>([]),[remember,setRemember]=useState(false),[storageError,setStorageError]=useState(false);
  const [favourites,setFavourites]=useState<string[]>([]);
+ const [review,setReview]=useState<ModuleId[]>([]);
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{try{const raw=localStorage.getItem(storageKey);if(raw!==null){setCompleted(normalizeProgress(JSON.parse(raw)));setRemember(true);setFavourites(normalizeFavouriteIds(JSON.parse(localStorage.getItem(storageKey+":favourites")??"[]"),moduleIds))}}catch{setStorageError(true)}},[storageKey]);
  function persist(ids:ModuleId[]){try{localStorage.setItem(storageKey,JSON.stringify(ids));localStorage.setItem(storageKey+":favourites",JSON.stringify(favourites));setStorageError(false);return true}catch{setStorageError(true);return false}}
  function toggleSave(){if(remember){try{localStorage.removeItem(storageKey);localStorage.removeItem(storageKey+":favourites");setRemember(false);setStorageError(false)}catch{setStorageError(true)}}else if(persist(completed))setRemember(true)}
  function toggleFavourite(id:ModuleId){const ids=favourites.includes(id)?favourites.filter(x=>x!==id):[...favourites,id];setFavourites(ids);if(remember){try{localStorage.setItem(storageKey+":favourites",JSON.stringify(ids))}catch{setStorageError(true)}}}
- function finish(id:ModuleId){if(answer!==bank[id].correct)return;const ids=normalizeProgress([...completed,id]);setCompleted(ids);if(remember)persist(ids)}
+ function finish(id:ModuleId){if(answer!==bank[id].correct)return;setReview(old=>old.filter(x=>x!==id));const ids=normalizeProgress([...completed,id]);setCompleted(ids);if(remember)persist(ids)}
  function open(id:ModuleId){setSelected(id);setAnswer(null);setView("training")}
  function changeView(v:View){setSelected(null);setAnswer(null);setView(v)}
  useEffect(()=>{if(selected)heading.current?.focus()},[selected]);
- const next=moduleIds.find(id=>!completed.includes(id));
+ const next=review[0]??moduleIds.find(id=>!completed.includes(id));
  const visible=searchModules(locale,query).filter(id=>filter==="all"||(filter==="favourites"?favourites.includes(id):filter==="done"?completed.includes(id):!completed.includes(id)));
  const canOpen=(id:ModuleId)=>id==="wallet"?canWallet:["first","travellers","groups"].includes(id)?canCreate:true;
  return <div className="academy-workspace" dir={locale==="ar"?"rtl":"ltr"}>
@@ -44,7 +45,7 @@ export function AcademyWorkspace({locale,scope,canCreate,canWallet,catalogue,ini
  <button type="button" className="academy-back" onClick={()=>{setSelected(null);setAnswer(null)}}>{c.back}</button>
  <p className="academy-eyebrow">{c.module} <bdi>{moduleIds.indexOf(selected)+1}/{moduleIds.length}</bdi></p><h2 ref={heading} tabIndex={-1}>{m.title}</h2><p className="academy-muted">{m.summary}</p>
  <button type="button" className="academy-link" aria-pressed={favourites.includes(selected)} onClick={()=>toggleFavourite(selected)}>{favourites.includes(selected)?f.remove:f.add}</button><h3>{c.step}</h3><ol className="academy-steps">{m.steps.map((s,i)=><li key={i}><bdi>{i+1}</bdi><span>{s}</span></li>)}</ol>
- <section className="academy-exercise"><p className="academy-eyebrow">{c.exercise}</p><fieldset><legend>{m.question}</legend>{m.choices.map((choice,i)=><label key={i} className="academy-choice" data-selected={answer===i}><input name={"lesson-"+selected} type="radio" checked={answer===i} onChange={()=>setAnswer(i)}/><span>{choice}</span></label>)}</fieldset>
+ <section className="academy-exercise"><p className="academy-eyebrow">{c.exercise}</p><fieldset><legend>{m.question}</legend>{m.choices.map((choice,i)=><label key={i} className="academy-choice" data-selected={answer===i}><input name={"lesson-"+selected} type="radio" checked={answer===i} onChange={()=>{setAnswer(i);if(i!==m.correct)setReview(old=>old.includes(selected)?old:[...old,selected])}}/><span>{choice}</span></label>)}</fieldset>
  {answer!==null&&<div className="academy-feedback" data-correct={success} role="status"><strong>{success?c.correct:c.wrong}</strong><p>{m.explanation}</p></div>}
  <div className="academy-actions"><button className="btn-primary" type="button" disabled={!success||completed.includes(selected)} onClick={()=>finish(selected)}>{completed.includes(selected)?c.completed:c.complete}</button>{completed.includes(selected)&&after&&<button type="button" className="btn-secondary" onClick={()=>open(after)}>{c.next}</button>}{canOpen(selected)&&<Link className="academy-link" href={destinations[selected]}>{m.action}</Link>}</div></section></article>})()}
  {view==="dest"&&<DestinationAcademy locale={locale} catalogue={catalogue} canCreate={canCreate}/>}

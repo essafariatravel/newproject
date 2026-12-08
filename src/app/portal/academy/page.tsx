@@ -8,5 +8,5 @@ export const dynamic="force-dynamic";
 export default async function AcademyPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const u=await portalPageUser(),locale=await getUiLocale();
  const [catalogue,params]=await Promise.all([loadAcademyCatalogue(locale),searchParams]);
- return <AcademyWorkspace catalogue={catalogue} initialModule={isModuleId(params.module)?params.module:null} key={u.id} locale={locale} scope={u.id} canCreate={hasPermission(u,"applications.create")} canWallet={hasPermission(u,"wallet.view.own")}/>;
+ return <AcademyWorkspace catalogue={catalogue} initialModule={isModuleId(params.module)?params.module:null} key={u.id+":"+String(isModuleId(params.module)?params.module:"home")} locale={locale} scope={u.id} canCreate={hasPermission(u,"applications.create")} canWallet={hasPermission(u,"wallet.view.own")}/>;
 }
