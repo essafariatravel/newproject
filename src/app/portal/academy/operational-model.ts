@@ -1,4 +1,4 @@
-export type AcademyProgram={id:string;name:string;requirements:{id:string;name:string;required:boolean}[]};
+export type AcademyProgram={id:string;name:string;minDays?:number;maxDays?:number;requirements:{id:string;name:string;required:boolean}[]};
 export type AcademyCountry={id:string;name:string;iso:string|null;programs:AcademyProgram[]};
 export type AcademyCatalogue=AcademyCountry[]|null;
 export function trainingChecklistReady(program:AcademyProgram|undefined,checked:readonly string[]):boolean{return !!program&&program.requirements.length>0&&program.requirements.filter(r=>r.required).every(r=>checked.includes(r.id))}
