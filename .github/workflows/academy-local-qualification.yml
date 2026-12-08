@@ -1,0 +1,44 @@
+name: Academy local qualification
+on:
+  push:
+    branches:
+      - codex/smart-academy-ultimate-20261208
+    paths:
+      - .github/workflows/academy-local-qualification.yml
+      - src/app/portal/academy/**
+      - src/app/admin/academy/**
+      - src/lib/academy-*.ts
+      - tests/academy-*.test.ts
+      - migrations/proposals/academy_lms_candidate.sql
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: academy-local-qualification
+  cancel-in-progress: true
+jobs:
+  local-postgres:
+    if: github.ref == 'refs/heads/codex/smart-academy-ultimate-20261208'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL: ''
+      VERCEL_ENV: ''
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5434/essafaria_test
+      DATABASE_SCHEMA: public
+      STORAGE_PROVIDER: db
+      ALLOW_DEMO_SEED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx vitest run tests/academy-database-local.test.ts tests/zz-teardown.test.ts
