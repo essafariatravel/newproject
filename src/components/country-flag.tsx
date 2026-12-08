@@ -5,7 +5,7 @@ const flagStyle: CSSProperties = {
   objectFit: "contain",
   objectPosition: "center",
   flexShrink: 0,
-  borderRadius: 2,
+  borderRadius: 1,
   verticalAlign: "middle",
   filter: "none",
   boxShadow: "none",

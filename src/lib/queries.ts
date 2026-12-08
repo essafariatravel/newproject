@@ -896,6 +896,7 @@ export async function activeVisaOptions() {
   return db
     .select({
       id: visaTypes.id,
+      code: visaTypes.code,
       label: sql<string>`${countries.name} || ' — ' || ${visaTypes.name}`,
       name: visaTypes.name,
       nameFr: visaTypes.nameFr, nameAr: visaTypes.nameAr,

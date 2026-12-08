@@ -57,7 +57,14 @@ export function formatDZD(amount: string | number, locale: string = "en"): strin
 /** Zero denotes an unpublished processing estimate, never an immediate turnaround. */
 export function formatProcessingDays(min: number, max: number, locale: "en" | "fr" | "ar" = "en"): string {
   if (min <= 0 || max <= 0) return { en: "On request", fr: "Sur demande", ar: "عند الطلب" }[locale];
+  if (min === max) return min === 1 ? { en: "1 working day", fr: "1 jour ouvré", ar: "يوم عمل واحد" }[locale] : { en: `${min} working days`, fr: `${min} jours ouvrés`, ar: `${min} أيام عمل` }[locale];
   return { en: `${min}–${max} working days`, fr: `${min}–${max} jours ouvrés`, ar: `${min}–${max} أيام عمل` }[locale];
+}
+
+/** Ghana catalogue offer is explicitly expressed in hours, not working days. */
+export function formatVisaProcessingDays(code:string,min:number,max:number,locale:"en"|"fr"|"ar"="en"):string {
+  if(code==="GHA-VIS-STD" && min===1 && max===1) return {en:"24 hours",fr:"24 h",ar:"24 ساعة"}[locale];
+  return formatProcessingDays(min,max,locale);
 }
 
 export function titleize(code: string): string {
