@@ -30,7 +30,7 @@ export function AcademyWorkspace({locale,scope,canCreate,canWallet}:{locale:Loca
  <PageHeader title={c.title} subtitle={c.subtitle}/>
  <nav className="academy-nav" aria-label={c.title}>{([["training",c.overview],["resources",c.resources],["assessment",c.assessment]] as const).map(([id,label])=><button type="button" key={id} aria-current={view===id?"page":undefined} onClick={()=>changeView(id)}>{label}</button>)}</nav>
  <div className="academy-layout">
- <main className="academy-main" aria-label={c.overview}>
+ <section className="academy-main" aria-label={c.overview}>
  {view==="training"&&!selected&&<>
  <section className="academy-intro"><div><p className="academy-eyebrow">{c.recommended}</p><h2>{next?bank[next].title:c.completed}</h2><p>{next?bank[next].summary:c.noCert}</p></div>{next&&<button className="btn-primary" type="button" onClick={()=>open(next)}>{c.start}</button>}</section>
  <div className="academy-search"><input className="input" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}/><div className="academy-filters">{(["all","todo","done"] as const).map(f=><button key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{c[f]}</button>)}</div></div>
@@ -45,7 +45,7 @@ export function AcademyWorkspace({locale,scope,canCreate,canWallet}:{locale:Loca
  <div className="academy-actions"><button className="btn-primary" type="button" disabled={!success||completed.includes(selected)} onClick={()=>finish(selected)}>{completed.includes(selected)?c.completed:c.complete}</button>{completed.includes(selected)&&after&&<button type="button" className="btn-secondary" onClick={()=>open(after)}>{c.next}</button>}{canOpen(selected)&&<Link className="academy-link" href={destinations[selected]}>{m.action}</Link>}</div></section></article>})()}
  {view==="resources"&&<section className="academy-lesson"><h2>{c.resources}</h2><p className="academy-muted">{c.resourcesNote}</p>{moduleIds.map(id=><details key={id} className="academy-resource"><summary>{bank[id].title}</summary><ol>{bank[id].steps.map((s,i)=><li key={i}>{s}</li>)}</ol>{canOpen(id)&&<Link className="academy-link" href={destinations[id]}>{bank[id].action}</Link>}</details>)}</section>}
  {view==="assessment"&&<section className="academy-lesson"><h2>{c.assessment}</h2><p className="academy-muted">{c.noCert}</p><AcademyQuiz locale={locale} scope={scope}/></section>}
- </main>
+ </section>
  <aside className="academy-side" aria-label={c.progress}><h2>{c.progress}</h2><div className="academy-count"><bdi>{completed.length}/{moduleIds.length}</bdi><span>{c.done}</span></div><progress max={moduleIds.length} value={completed.length} aria-label={c.progress}/><p className="academy-muted">{c.local}</p><div className="academy-side-list">{moduleIds.map(id=><button key={id} type="button" onClick={()=>open(id)} aria-current={selected===id?"step":undefined}><span className="academy-status" data-done={completed.includes(id)} aria-hidden="true">{completed.includes(id)?"✓":"○"}</span><span>{bank[id].title}<span className="sr-only"> — {completed.includes(id)?c.done:c.todo}</span></span></button>)}</div><div className="academy-storage"><label><input type="checkbox" checked={remember} onChange={toggleSave}/>{c.save}</label>{storageError&&<p role="status">{c.unavailable}</p>}<p>{c.noCert}</p></div></aside>
  </div></div>
 }
