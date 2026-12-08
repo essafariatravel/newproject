@@ -35,7 +35,15 @@ REVOKE ALL ON academy_module_revisions,academy_learning FROM PUBLIC,anon,authent
 -- Published content is immutable, including against accidental application UPDATE.
 CREATE FUNCTION academy_immutable_published() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
- IF OLD.state='PUBLISHED' THEN RAISE EXCEPTION 'Published Academy revision is immutable' USING ERRCODE='23514'; END IF;
+ IF OLD.state='PUBLISHED' THEN
+  IF TG_OP='UPDATE' THEN
+   IF (to_jsonb(NEW)-'author_id'-'published_by')=(to_jsonb(OLD)-'author_id'-'published_by')
+    AND (NEW.author_id IS NOT DISTINCT FROM OLD.author_id OR NEW.author_id IS NULL)
+    AND (NEW.published_by IS NOT DISTINCT FROM OLD.published_by OR NEW.published_by IS NULL)
+   THEN RETURN NEW; END IF;
+  END IF;
+  RAISE EXCEPTION 'Published Academy revision is immutable' USING ERRCODE='23514';
+ END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
 END $$;
