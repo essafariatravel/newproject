@@ -10,6 +10,8 @@ on:
       - src/lib/academy-*.ts
       - tests/academy-*.test.ts
       - migrations/proposals/academy_lms_candidate.sql
+      - scripts/academy-local-browser-fixture.ts
+      - scripts/academy-browser-qa.cjs
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,3 +44,72 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npx vitest run tests/academy-database-local.test.ts tests/zz-teardown.test.ts
+
+  local-browser:
+    if: github.ref == 'refs/heads/codex/smart-academy-ultimate-20261208'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL: ''
+      VERCEL_ENV: ''
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5434/essafaria_test
+      DATABASE_SCHEMA: public
+      STORAGE_PROVIDER: db
+      ALLOW_DEMO_SEED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      ESSAFARIA_ACADEMY_LMS: 'true'
+      ESSAFARIA_ACADEMY_LOCAL_DB: 'true'
+      TURNSTILE_MODE: 'off'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Isolated browser dependency (runner only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Authenticated browser matrix on synthetic local PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NODE_ENV=development
+          node_modules/.bin/tsx scripts/academy-local-browser-fixture.ts > /tmp/academy-fixture.log 2>&1 &
+          FIXTURE_PID=$!
+          APP_PID=""
+          cleanup() {
+            if [ -n "$APP_PID" ]; then kill "$APP_PID" 2>/dev/null || true; fi
+            kill "$FIXTURE_PID" 2>/dev/null || true
+            wait "$FIXTURE_PID" 2>/dev/null || true
+            rm -f "$RUNNER_TEMP/academy-local-session.json"
+          }
+          trap cleanup EXIT
+          for i in $(seq 1 60); do
+            if test -s "$RUNNER_TEMP/academy-local-session.json"; then break; fi
+            if ! kill -0 "$FIXTURE_PID" 2>/dev/null; then tail -40 /tmp/academy-fixture.log; exit 1; fi
+            sleep 1
+          done
+          test -s "$RUNNER_TEMP/academy-local-session.json"
+          node_modules/.bin/next dev --hostname 127.0.0.1 --port 3011 > /tmp/academy-next.log 2>&1 &
+          APP_PID=$!
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:3011/login >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3011/login >/dev/null
+          node scripts/academy-browser-qa.cjs
+      - name: Synthetic screenshot evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: academy-browser-qa
+          path: .screenshots/qa/*.png
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
