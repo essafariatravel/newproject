@@ -1,6 +1,6 @@
 "use server";
 import {requireAgencyUser,requireStaff} from "@/lib/auth";
-import {recordLearning,saveDraft,publishDraft,beginAssessment,submitAssessment,academyRevisionHistory} from "@/lib/academy-lms";
+import {recordLearning,saveDraft,publishDraft,beginAssessment,submitAssessment,academyRevisionHistory,saveAcademyContent,publishAcademyContent,cancelAcademySchedule,completeAcademySupplement} from "@/lib/academy-lms";
 import {revalidatePath} from "next/cache";
 export async function academyRecord(input:Parameters<typeof recordLearning>[1]){try{return {ok:true as const,state:await recordLearning(await requireAgencyUser(),input)}}catch{return {ok:false as const}}}
 export async function academySaveDraft(id:unknown,base:unknown,expected:unknown,bundle:unknown){try{const draft=await saveDraft(await requireStaff(),id,base,expected,bundle);revalidatePath("/admin/academy");return {ok:true as const,draft}}catch{return {ok:false as const}}}
@@ -10,3 +10,8 @@ export async function academyBegin(locale:unknown){try{return {ok:true as const,
 export async function academySubmit(id:unknown,answers:unknown){try{const result=await submitAssessment(await requireAgencyUser(),id,answers);revalidatePath("/portal/academy");return {ok:true as const,result}}catch{return {ok:false as const}}}
 
 export async function academyHistory(id:unknown){try{return {ok:true as const,revisions:await academyRevisionHistory(await requireStaff(),id)}}catch{return {ok:false as const}}}
+
+export async function academyContentSave(kind:unknown,key:unknown,expected:unknown,content:unknown){try{const revision=await saveAcademyContent(await requireStaff(),kind,key,expected,content);revalidatePath("/admin/academy/content");return {ok:true as const,revision}}catch{return {ok:false as const}}}
+export async function academyContentPublish(kind:unknown,key:unknown,id:unknown,when:unknown,confirmed:unknown){try{const revision=await publishAcademyContent(await requireStaff(),kind,key,id,when,confirmed);revalidatePath("/admin/academy/content");revalidatePath("/portal/academy");return {ok:true as const,revision}}catch{return {ok:false as const}}}
+export async function academyContentCancel(id:unknown){try{await cancelAcademySchedule(await requireStaff(),id);revalidatePath("/admin/academy/content");return {ok:true as const}}catch{return {ok:false as const}}}
+export async function academySupplementRecord(key:unknown,version:unknown,locale:unknown,answer:unknown){try{return {ok:true as const,...await completeAcademySupplement(await requireAgencyUser(),key,version,locale,answer)}}catch{return {ok:false as const}}}

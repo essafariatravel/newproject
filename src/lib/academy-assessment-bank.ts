@@ -1,10 +1,9 @@
 import {randomInt} from "node:crypto";
 import type {Locale} from "@/app/portal/academy/curriculum";
-type Question={prompt:string;choices:readonly [string,string,string];correct:number};
-type QuestionSet=Record<Locale,readonly Question[]>;
+import type {QuestionSet} from "@/app/portal/academy/content-model";
 export const ASSESSMENT_VERSION=1;
 export const PASS_SCORE=7;
-const bank:QuestionSet={
+export const builtinAssessmentBank:QuestionSet={
 fr:[
 {prompt:"Une agence a préparé un brouillon et le client demande sa référence de dépôt. Que lui répondre ?",choices:["Le brouillon vaut dépôt","Le dépôt est confirmé uniquement après soumission","Le dépôt commence au choix du pays"],correct:1},
 {prompt:"Le passeport comporte une page tronquée sur le scan. Quelle est la priorité ?",choices:["Obtenir une copie complète et lisible","Modifier le document pour inventer la partie absente","Envoyer la pièce telle quelle"],correct:0},
@@ -35,7 +34,7 @@ ar:[
 };
 export type Challenge={question:number;order:number[]};
 function shuffle<T>(items:readonly T[]):T[]{const a=[...items];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j]!,a[i]!]}return a}
-export function createChallenge():Challenge[]{return shuffle(bank.fr.map((_,i)=>i)).map(question=>({question,order:shuffle([0,1,2])}))}
-export function validChallenge(x:unknown):x is Challenge[]{return Array.isArray(x)&&x.length===bank.fr.length&&new Set(x.map(v=>v?.question)).size===bank.fr.length&&Array.from(x).every(v=>v&&Number.isInteger(v.question)&&v.question>=0&&v.question<bank.fr.length&&Array.isArray(v.order)&&v.order.length===3&&new Set(v.order).size===3&&Array.from(v.order).every((n:unknown)=>n===0||n===1||n===2))}
-export function assessmentQuestions(locale:Locale,challenge:Challenge[]){if(!validChallenge(challenge))throw new Error("Invalid challenge");return challenge.map(c=>({prompt:bank[locale][c.question]!.prompt,choices:c.order.map(i=>bank[locale][c.question]!.choices[i]!)}))}
-export function assessmentScore(locale:Locale,challenge:unknown,answers:unknown):number|null{if(!validChallenge(challenge)||!Array.isArray(answers)||answers.length!==challenge.length||!Array.from(answers).every(x=>x===0||x===1||x===2))return null;return challenge.reduce((n,c,i)=>n+Number(c.order[answers[i]]===bank[locale][c.question]!.correct),0)}
+export function createChallenge(bank:QuestionSet=builtinAssessmentBank):Challenge[]{return shuffle(bank.fr.map((_,i)=>i)).slice(0,8).map(question=>({question,order:shuffle([0,1,2])}))}
+export function validChallenge(x:unknown,bank:QuestionSet=builtinAssessmentBank):x is Challenge[]{return Array.isArray(x)&&x.length===8&&new Set(x.map(v=>v?.question)).size===8&&Array.from(x).every(v=>v&&Number.isInteger(v.question)&&v.question>=0&&v.question<bank.fr.length&&Array.isArray(v.order)&&v.order.length===3&&new Set(v.order).size===3&&Array.from(v.order).every((n:unknown)=>n===0||n===1||n===2))}
+export function assessmentQuestions(locale:Locale,challenge:Challenge[],bank:QuestionSet=builtinAssessmentBank){if(!validChallenge(challenge,bank))throw new Error("Invalid challenge");return challenge.map(c=>({prompt:bank[locale][c.question]!.prompt,choices:c.order.map(i=>bank[locale][c.question]!.choices[i]!)}))}
+export function assessmentScore(locale:Locale,challenge:unknown,answers:unknown,bank:QuestionSet=builtinAssessmentBank):number|null{if(!validChallenge(challenge,bank)||!Array.isArray(answers)||answers.length!==challenge.length||!Array.from(answers).every(x=>x===0||x===1||x===2))return null;return challenge.reduce((n,c,i)=>n+Number(c.order[answers[i]]===bank[locale][c.question]!.correct),0)}

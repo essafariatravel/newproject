@@ -38,3 +38,6 @@ Onboarding is offered only when a tenant-scoped count confirms no submitted appl
 
 ### Local qualification workflow
 A dedicated exact-branch, read-only GitHub-hosted runner can execute the disposable Academy PostgreSQL suite without Vercel/Supabase credentials. The test database remains fixed on loopback port 5434 and is torn down at exit. A green unit build is not a substitute for this database test, an authenticated browser review, or migration approval. No production release action is part of the workflow.
+
+## Academy 5.1: managed content candidate
+The eight foundational modules remain required and unchanged. Additional optional lessons are separately versioned, locale-complete, individually scored and tenant-bound. The Super Admin can manage a bank of 8–32 aligned questions; assessments always draw eight, store the bank version, and resume against the original immutable bank. Publication is either immediate or scheduled in Algeria local time; reads enforce the effective timestamp and cancelled schedules are excluded via an append-only record. Approval does not modify any existing published content. No cron, external media upload, third-party service or paid dependency is introduced. New tables are proposal-only and must pass the disposable database qualification before activation. Hosted LMS remains disabled.

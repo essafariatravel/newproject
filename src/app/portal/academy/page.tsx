@@ -3,7 +3,7 @@ import {hasPermission} from "@/lib/rbac";
 import {getUiLocale} from "@/lib/ui-i18n";
 import {loadAcademyCatalogue} from "./catalogue";
 import {isModuleId} from "./curriculum";
-import {learningFor,teamSummary,assessmentHistory} from "@/lib/academy-lms";
+import {learningFor,teamSummary,assessmentHistory,academySupplements} from "@/lib/academy-lms";
 import {academyEnabled} from "./lms-model";
 import {academyOperationalSignals} from "@/lib/academy-operational-signals";
 import {algeriaDay} from "./learning-v5";
@@ -12,6 +12,6 @@ import {AcademyWorkspace} from "./workspace";
 export const dynamic="force-dynamic";
 export default async function AcademyPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const u=await portalPageUser(),locale=await getUiLocale();
- const [catalogue,params,lms,team,history,signals]=await Promise.all([loadAcademyCatalogue(locale),searchParams,learningFor(u).catch(()=>null),u.role==="AGENCY_ADMIN"?teamSummary(u).catch(()=>null):Promise.resolve(null),assessmentHistory(u).catch(()=>[]),academyOperationalSignals(u)]);
- return <AcademyWorkspace day={algeriaDay(new Date())} explicitView={typeof params.view==="string"} signals={signals} initialView={parseAcademyView(params.view)} history={history} lmsUnavailable={academyEnabled(process.env)&&!lms} lms={lms} team={team} catalogue={catalogue} initialModule={isModuleId(params.module)?params.module:null} key={u.id+":"+u.agencyId+":"+parseAcademyView(params.view)+":"+String(isModuleId(params.module)?params.module:"home")+":"+JSON.stringify(lms?.versions??null)} locale={locale} scope={u.id+":"+u.agencyId} canCreate={hasPermission(u,"applications.create")} canWallet={hasPermission(u,"wallet.view.own")}/>;
+ const [catalogue,params,lms,team,history,signals,supplements]=await Promise.all([loadAcademyCatalogue(locale),searchParams,learningFor(u).catch(()=>null),u.role==="AGENCY_ADMIN"?teamSummary(u).catch(()=>null):Promise.resolve(null),assessmentHistory(u).catch(()=>[]),academyOperationalSignals(u),academySupplements(u,locale).catch(()=>null)]);
+ return <AcademyWorkspace supplements={supplements} day={algeriaDay(new Date())} explicitView={typeof params.view==="string"} signals={signals} initialView={parseAcademyView(params.view)} history={history} lmsUnavailable={academyEnabled(process.env)&&!lms} lms={lms} team={team} catalogue={catalogue} initialModule={isModuleId(params.module)?params.module:null} key={u.id+":"+u.agencyId+":"+parseAcademyView(params.view)+":"+String(isModuleId(params.module)?params.module:"home")+":"+JSON.stringify(lms?.versions??null)} locale={locale} scope={u.id+":"+u.agencyId} canCreate={hasPermission(u,"applications.create")} canWallet={hasPermission(u,"wallet.view.own")}/>;
 }
