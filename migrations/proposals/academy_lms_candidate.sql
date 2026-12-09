@@ -76,7 +76,7 @@ REVOKE ALL ON academy_assessments FROM PUBLIC,anon,authenticated;
 CREATE TABLE academy_content_revisions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  kind text NOT NULL CHECK(kind IN ('lesson','bank','resource')),
- content_key text NOT NULL CHECK((kind='bank' AND content_key='assessment') OR (kind='lesson' AND length(content_key)<=64 AND content_key ~ '^extra-[a-z0-9]+(-[a-z0-9]+)*,
+ content_key text NOT NULL CHECK((kind='bank' AND content_key='assessment') OR (kind='lesson' AND length(content_key)<=64 AND content_key ~ '^extra-[a-z0-9]+(-[a-z0-9]+)*$') OR (kind='resource' AND length(content_key)<=64 AND content_key ~ '^resource-[a-z0-9]+(-[a-z0-9]+)*$')),
  version integer NOT NULL CHECK(version>0 AND (kind<>'bank' OR version>1)),
  content jsonb NOT NULL CHECK(jsonb_typeof(content)='object' AND content ?& ARRAY['fr','en','ar'] AND octet_length(content::text)<=260000),
  state text NOT NULL CHECK(state IN ('DRAFT','PUBLISHED','DISCARDED')),
