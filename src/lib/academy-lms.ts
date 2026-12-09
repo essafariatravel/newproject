@@ -118,7 +118,7 @@ export async function cancelAcademySchedule(u:AuthUser,id:unknown){checkUser(u,t
  return tx(async c=>{await lockActor(c,u,true);await lockPublication(c,true);
  const row=(await c.query<ContentRow>(`select * from ${qt("academy_content_revisions")} where id=$1 and state='PUBLISHED' and available_at>clock_timestamp() for update`,[id])).rows[0];if(!row)throw invalid();
  // Cancellation is an append-only record, not a change to approved content.
- await c.query(`insert into ${qt("academy_content_cancellations")}(revision_id,actor_id) values($1,$2)`,[id,u.id]);await recordAuditPg(c,{actor:u,entity:"academy",entityId:id,action:"ACADEMY_SCHEDULE_CANCELLED",metadata:{kind:row.kind,key:row.content_key,version:row.version}});return true});
+ const cancelled=await c.query(`insert into ${qt("academy_content_cancellations")}(revision_id,actor_id) select id,$2 from ${qt("academy_content_revisions")} where id=$1 and state='PUBLISHED' and available_at>clock_timestamp() on conflict do nothing returning revision_id`,[id,u.id]);if(cancelled.rowCount!==1)throw invalid();await recordAuditPg(c,{actor:u,entity:"academy",entityId:id,action:"ACADEMY_SCHEDULE_CANCELLED",metadata:{kind:row.kind,key:row.content_key,version:row.version}});return true});
 }
 export async function academySupplements(u:AgencyUser,locale:Locale):Promise<Supplement[]>{
  if(!enabled())return [];checkUser(u,false);
