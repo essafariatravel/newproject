@@ -75,8 +75,74 @@ REVOKE ALL ON academy_assessments FROM PUBLIC,anon,authenticated;
 -- Approval is immutable; visibility starts at available_at, without a scheduler.
 CREATE TABLE academy_content_revisions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
- kind text NOT NULL CHECK(kind IN ('lesson','bank')),
- content_key text NOT NULL CHECK((kind='bank' AND content_key='assessment') OR (kind='lesson' AND length(content_key)<=64 AND content_key ~ '^extra-[a-z0-9]+(-[a-z0-9]+)*$')),
+ kind text NOT NULL CHECK(kind IN ('lesson','bank','resource')),
+ content_key text NOT NULL CHECK((kind='bank' AND content_key='assessment') OR (kind='lesson' AND length(content_key)<=64 AND content_key ~ '^extra-[a-z0-9]+(-[a-z0-9]+)*,
+ version integer NOT NULL CHECK(version>0 AND (kind<>'bank' OR version>1)),
+ content jsonb NOT NULL CHECK(jsonb_typeof(content)='object' AND content ?& ARRAY['fr','en','ar'] AND octet_length(content::text)<=260000),
+ state text NOT NULL CHECK(state IN ('DRAFT','PUBLISHED','DISCARDED')),
+ author_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ published_at timestamptz,
+ published_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ available_at timestamptz,
+ UNIQUE(kind,content_key,version),
+ CHECK((state='PUBLISHED')=(published_at IS NOT NULL AND available_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX academy_content_one_draft ON academy_content_revisions(kind,content_key) WHERE state='DRAFT';
+CREATE INDEX academy_content_published ON academy_content_revisions(kind,content_key,version DESC) WHERE state='PUBLISHED';
+CREATE TRIGGER academy_content_immutable BEFORE UPDATE OR DELETE ON academy_content_revisions FOR EACH ROW EXECUTE FUNCTION academy_immutable_published();
+CREATE TABLE academy_content_cancellations(
+ revision_id uuid PRIMARY KEY REFERENCES academy_content_revisions(id),
+ actor_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ cancelled_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE academy_supplement_learning(
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ content_key text NOT NULL,
+ version integer NOT NULL CHECK(version>0),
+ completed boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,agency_id,content_key,version)
+);
+ALTER TABLE academy_content_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy_content_cancellations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy_supplement_learning ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_content_revisions,academy_content_cancellations,academy_supplement_learning FROM PUBLIC,anon,authenticated;
+) OR (kind='resource' AND length(content_key)<=64 AND content_key ~ '^resource-[a-z0-9]+(-[a-z0-9]+)*,
+ version integer NOT NULL CHECK(version>0 AND (kind<>'bank' OR version>1)),
+ content jsonb NOT NULL CHECK(jsonb_typeof(content)='object' AND content ?& ARRAY['fr','en','ar'] AND octet_length(content::text)<=260000),
+ state text NOT NULL CHECK(state IN ('DRAFT','PUBLISHED','DISCARDED')),
+ author_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ published_at timestamptz,
+ published_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ available_at timestamptz,
+ UNIQUE(kind,content_key,version),
+ CHECK((state='PUBLISHED')=(published_at IS NOT NULL AND available_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX academy_content_one_draft ON academy_content_revisions(kind,content_key) WHERE state='DRAFT';
+CREATE INDEX academy_content_published ON academy_content_revisions(kind,content_key,version DESC) WHERE state='PUBLISHED';
+CREATE TRIGGER academy_content_immutable BEFORE UPDATE OR DELETE ON academy_content_revisions FOR EACH ROW EXECUTE FUNCTION academy_immutable_published();
+CREATE TABLE academy_content_cancellations(
+ revision_id uuid PRIMARY KEY REFERENCES academy_content_revisions(id),
+ actor_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ cancelled_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE academy_supplement_learning(
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ content_key text NOT NULL,
+ version integer NOT NULL CHECK(version>0),
+ completed boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,agency_id,content_key,version)
+);
+ALTER TABLE academy_content_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy_content_cancellations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academy_supplement_learning ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_content_revisions,academy_content_cancellations,academy_supplement_learning FROM PUBLIC,anon,authenticated;
+)),
  version integer NOT NULL CHECK(version>0 AND (kind<>'bank' OR version>1)),
  content jsonb NOT NULL CHECK(jsonb_typeof(content)='object' AND content ?& ARRAY['fr','en','ar'] AND octet_length(content::text)<=260000),
  state text NOT NULL CHECK(state IN ('DRAFT','PUBLISHED','DISCARDED')),

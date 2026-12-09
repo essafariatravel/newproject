@@ -1,0 +1,10 @@
+import {describe,it,expect} from "vitest";
+import {cleanResource,safeResourceUrl,resourceFreshness,ratio} from "../src/app/portal/academy/resource-model";
+import {validContentKey,cleanContent} from "../src/app/portal/academy/content-model";
+import {academyEnabled} from "../src/app/portal/academy/lms-model";
+describe("Academy resource governance",()=>{const t={title:"Guide",summary:"Summary",body:"Text"},r={fr:t,en:t,ar:t,kind:"guide",url:null,reviewedOn:null};
+it("validates trilingual resources and separates namespaces",()=>{expect(cleanResource(r)).toEqual(r);expect(cleanContent("resource",r)).toEqual(r);expect(cleanResource({...r,ar:null})).toBeNull();expect(validContentKey("resource","resource-passport")).toBe(true);expect(validContentKey("resource","extra-passport")).toBe(false);expect(cleanResource({...r,kind:"video"})).toBeNull()});
+it("only accepts credential-free HTTPS public links without tracking parameters",()=>{expect(safeResourceUrl("https://example.org/guide")).toBe("https://example.org/guide");for(const x of ["javascript:alert(1)","http://example.org","https://127.0.0.1/a","https://local.internal/a","https://u:p@example.org","https://example.org?a=secret","https://example.org/#x"])expect(safeResourceUrl(x)).toBeNull()});
+it("uses an explicit 90-day review rule without inventing dates",()=>{expect(resourceFreshness(null,"2026-12-09")).toBe("unverified");expect(resourceFreshness("2026-12-10","2026-12-09")).toBe("unverified");expect(resourceFreshness("2026-09-01","2026-12-09")).toBe("due");expect(resourceFreshness("2026-12-01","2026-12-09")).toBe("reviewed");expect(ratio(0,0)).toBeNull();expect(ratio(2,3)).toBe(66.7)});
+it("prevents local feature flag pointing at remote database",()=>{const e={NODE_ENV:"development",ESSAFARIA_ACADEMY_LMS:"true",ESSAFARIA_ACADEMY_LOCAL_DB:"true",DATABASE_SCHEMA:"public"};expect(academyEnabled({...e,DATABASE_URL:"postgresql://u:p@remote.example:5434/essafaria_test"})).toBe(false);expect(academyEnabled({...e,DATABASE_URL:"postgresql://postgres:postgres@localhost:5434/essafaria_test"})).toBe(true)});
+});

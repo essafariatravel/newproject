@@ -21,7 +21,7 @@ export function cleanBundle(x:unknown):LessonBundle|null{
 export function builtinBundle(id:ModuleId):LessonBundle{return {fr:lessons.fr[id],en:lessons.en[id],ar:lessons.ar[id]}}
 export function defaultVersions():Versions{return Object.fromEntries(moduleIds.map(id=>[id,0])) as Versions}
 export function validVersion(x:unknown):x is number{return typeof x==="number"&&Number.isSafeInteger(x)&&x>=0&&x<=2147483646}
-export function academyEnabled(env:Record<string,string|undefined>):boolean{return env.ESSAFARIA_ACADEMY_LMS==="true"&&((env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview")||(!env.VERCEL_ENV&&env.NODE_ENV==="development"&&env.ESSAFARIA_ACADEMY_LOCAL_DB==="true"))}
+export function academyEnabled(env:Record<string,string|undefined>):boolean{return env.ESSAFARIA_ACADEMY_LMS==="true"&&((env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview")||(!env.VERCEL_ENV&&env.NODE_ENV==="development"&&env.ESSAFARIA_ACADEMY_LOCAL_DB==="true"&&env.DATABASE_SCHEMA==="public"&&/^postgres(?:ql)?:\/\/[^@/]+@(?:localhost|127\.0\.0\.1):5434\/essafaria_test$/.test(env.DATABASE_URL??"")))}
 export function scoreLesson(id:unknown,locale:unknown,answer:unknown,bundle:LessonBundle):boolean{return isModuleId(id)&&isLocale(locale)&&typeof answer==="number"&&Number.isInteger(answer)&&answer>=0&&answer<=2&&bundle[locale].correct===answer}
 export function resolveState(rows:readonly {module_id:string;version:number;completed:boolean;needs_review:boolean;favourite:boolean}[],versions:Versions):LearningState{
  const result:LearningState={completed:[],favourites:[],review:[],versions};
