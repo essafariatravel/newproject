@@ -8,7 +8,7 @@ async function main(){
  if(process.env.GITHUB_ACTIONS!=="true"||process.env.VERCEL||process.env.VERCEL_ENV||process.env.DATABASE_URL!=="postgresql://postgres:postgres@127.0.0.1:5434/essafaria_test")throw Error("LOCAL_BROWSER_ONLY");
  const sessions=JSON.parse(readFileSync(join(process.env.RUNNER_TEMP,"academy-local-session.json"),"utf8")),dir=join(".screenshots","qa");mkdirSync(dir,{recursive:true});const browser=await chromium.launch({headless:true});let count=0;const stamp=new Date().toISOString().replace(/[:.]/g,"-");
  try{
- for(const [role,routes,selector] of [["agency",["/portal/academy","/portal/academy?view=library","/portal/academy?view=compare","/portal/academy?view=supplements","/portal/academy?view=assessment","/portal/academy/profile"],".academy-workspace"],["owner",["/admin/academy","/admin/academy/content","/admin/academy/resources","/admin/academy/analytics"],".academy-studio"]]){
+ for(const [role,routes,selector] of [["agency",["/portal/academy","/portal/academy?view=library","/portal/academy?view=compare","/portal/academy?view=supplements","/portal/academy?view=assessment","/portal/academy/profile"],".academy-workspace"],["owner",["/admin/academy","/admin/academy/content","/admin/academy/resources","/admin/academy/analytics","/admin/academy/dependencies"],".academy-studio"]]){
  const context=await browser.newContext({viewport:{width:1440,height:1000}});await context.addCookies([{name:"evos_session",value:sessions[role],url:base,httpOnly:true,sameSite:"Lax"}]);const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message.slice(0,200)));
  for(const locale of ["fr","en","ar"]){
  await context.addCookies([{name:"evos_ui_locale",value:locale,url:base}]);

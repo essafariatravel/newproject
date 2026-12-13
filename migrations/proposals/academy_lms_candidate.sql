@@ -126,3 +126,17 @@ REVOKE ALL ON academy_training_assignments FROM PUBLIC,anon,authenticated;
 
 -- Answer drafts are private, versioned, and expire with their assessment.
 ALTER TABLE academy_assessments ADD COLUMN draft_answers jsonb NOT NULL DEFAULT '[null,null,null,null,null,null,null,null]'::jsonb CHECK(jsonb_typeof(draft_answers)='array' AND jsonb_array_length(draft_answers)=8), ADD COLUMN draft_revision integer NOT NULL DEFAULT 0 CHECK(draft_revision>=0);
+
+-- Explicit editorial links: keep a missing catalogue identifier visible for review.
+-- No FK to visa_types, so the Academy never blocks catalogue changes.
+CREATE TABLE academy_rule_dependencies(
+ module_id text NOT NULL CHECK(module_id IN ('first','documents','tracking','wallet','marketing','travellers','groups','corrections')),
+ visa_type_id uuid NOT NULL,
+ module_version integer NOT NULL CHECK(module_version>=0),
+ rule_version integer NOT NULL CHECK(rule_version>=0),
+ reviewed_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ reviewed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(module_id,visa_type_id)
+);
+ALTER TABLE academy_rule_dependencies ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_rule_dependencies FROM PUBLIC,anon,authenticated;
