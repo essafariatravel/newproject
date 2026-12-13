@@ -19,7 +19,7 @@ async function main(){
  assert.equal(m.dir,locale==="ar"?"rtl":"ltr","Content direction");assert.equal(m.root,locale==="ar"?"rtl":"ltr","Shell direction");assert(m.scroll<=m.width+2,role+" "+route+" "+locale+" "+width+" overflow "+m.scroll+"/"+m.width);assert(m.mainWidth>0&&m.mainWidth<=m.width+2,"Invalid workspace width");
  if(route.includes("view=library"))await page.getByText(({fr:"Guide de démonstration",en:"Demonstration guide",ar:"دليل تجريبي"})[locale],{exact:true}).waitFor({state:"visible"});
  if(route.endsWith("/profile"))assert(await page.locator(".academy-profile").count()===1,"Missing learning profile");
- if(route.includes("view=supplements"))assert(await page.locator(".academy-supplement-list .academy-row").count()===1,"Missing optional module");
+ if(route.includes("view=supplements"))assert(await page.locator(".academy-supplement-list .academy-row").count()===10,"Missing V1 profession courses");
  if(width===390||width===1440){await page.screenshot({path:join(dir,stamp+"-"+role+"-"+locale+"-"+i+"-"+width+".png"),fullPage:true,animations:"disabled"})}
  count++;console.log("PASS "+role+" "+locale+" "+width+" "+route);
  }}}

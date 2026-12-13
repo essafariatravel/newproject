@@ -10,6 +10,7 @@ on:
       - src/lib/academy-*.ts
       - tests/academy-*.test.ts
       - migrations/proposals/academy_lms_candidate.sql
+      - migrations/proposals/academy_v1_professional_content.sql
       - scripts/academy-local-browser-fixture.ts
       - scripts/academy-browser-qa.cjs
   workflow_dispatch:
