@@ -1,6 +1,6 @@
 "use server";
 import {requireAgencyUser,requireStaff} from "@/lib/auth";
-import {recordLearning,saveDraft,publishDraft,beginAssessment,submitAssessment,academyRevisionHistory,saveAcademyContent,publishAcademyContent,cancelAcademySchedule,completeAcademySupplement,setTrainingAssignment,verifyTeamAchievement} from "@/lib/academy-lms";
+import {recordLearning,saveDraft,publishDraft,beginAssessment,submitAssessment,academyRevisionHistory,saveAcademyContent,publishAcademyContent,cancelAcademySchedule,completeAcademySupplement,setTrainingAssignment,verifyTeamAchievement,saveAssessmentDraft} from "@/lib/academy-lms";
 import {revalidatePath} from "next/cache";
 export async function academyRecord(input:Parameters<typeof recordLearning>[1]){try{return {ok:true as const,state:await recordLearning(await requireAgencyUser(),input)}}catch{return {ok:false as const}}}
 export async function academySaveDraft(id:unknown,base:unknown,expected:unknown,bundle:unknown){try{const draft=await saveDraft(await requireStaff(),id,base,expected,bundle);revalidatePath("/admin/academy");return {ok:true as const,draft}}catch{return {ok:false as const}}}
@@ -18,3 +18,5 @@ export async function academySupplementRecord(key:unknown,version:unknown,locale
 
 export async function academyAssign(target:unknown,module:unknown,due:unknown,remove:unknown){try{await setTrainingAssignment(await requireAgencyUser(),target,module,due,remove);revalidatePath("/portal/academy/profile");revalidatePath("/portal/academy");return {ok:true as const}}catch{return {ok:false as const}}}
 export async function academyVerifyTeam(reference:unknown){try{return {ok:true as const,result:await verifyTeamAchievement(await requireAgencyUser(),reference)}}catch{return {ok:false as const}}}
+
+export async function academySaveAssessmentDraft(id:unknown,expected:unknown,answers:unknown){try{return {ok:true as const,revision:await saveAssessmentDraft(await requireAgencyUser(),id,expected,answers)}}catch{return {ok:false as const}}}

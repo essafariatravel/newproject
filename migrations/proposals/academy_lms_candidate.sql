@@ -123,3 +123,6 @@ CREATE TABLE academy_training_assignments(
 );
 ALTER TABLE academy_training_assignments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON academy_training_assignments FROM PUBLIC,anon,authenticated;
+
+-- Answer drafts are private, versioned, and expire with their assessment.
+ALTER TABLE academy_assessments ADD COLUMN draft_answers jsonb NOT NULL DEFAULT '[null,null,null,null,null,null,null,null]'::jsonb CHECK(jsonb_typeof(draft_answers)='array' AND jsonb_array_length(draft_answers)=8), ADD COLUMN draft_revision integer NOT NULL DEFAULT 0 CHECK(draft_revision>=0);
