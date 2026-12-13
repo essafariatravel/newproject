@@ -6,7 +6,8 @@ export function legacyActionRecovery(request: Request, deployment: string | null
   const action = request.headers.get("next-action");
   if (request.method !== "POST" || !action) return null;
   const url = new URL(request.url);
-  const route = url.pathname === "/login" ? "/login" : "/admin/registrations";
+  const partnerRoute = url.pathname === "/portal/partners" || url.pathname === "/admin/agency-growth/2027/partners";
+  const route = partnerRoute ? url.pathname : url.pathname === "/login" ? "/login" : "/admin/registrations";
   if (url.pathname !== route && !registrationDetail.test(url.pathname)) return null;
   const clientDeployment = request.headers.get("x-deployment-id");
   // These exact, retired action identifiers were observed in production.
@@ -14,7 +15,9 @@ export function legacyActionRecovery(request: Request, deployment: string | null
   // Never replay their body or infer the account from an unauthenticated request.
   const retiredAction = route === "/login"
     ? action === "60185488afc3b69aa003f2023dbf4d552d00ffd1d9"
-    : action === "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5";
+    : route === "/portal/partners"
+      ? action === "008b84728daa2a3e50024c4aa1a0152f14695dc310"
+      : route === "/admin/registrations" && action === "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5";
   const versionMismatch = !!deployment && !!clientDeployment && clientDeployment !== deployment;
   // Other actions can still be legitimate (locale switch, sign-out).
   if (!retiredAction && !versionMismatch) return null;
