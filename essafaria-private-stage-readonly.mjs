@@ -103,6 +103,21 @@ try {
  console.log("PRODUCTION_LIVE_CATALOGUE_PARITY_PASS (passport/photo available; personal and collective types separated)");
 
  }
+ if(process.env.ESSAFARIA_ACADEMY_LMS==="true"){
+ gateStage="ACADEMY_V1_SCHEMA_AND_FLAG";
+ const {academyEnabled}=await import("./src/app/portal/academy/lms-model.ts");
+ assert.equal(academyEnabled(process.env),true);
+ const tables=["academy_module_revisions","academy_learning","academy_assessments","academy_content_revisions","academy_content_cancellations","academy_supplement_learning","academy_training_assignments","academy_rule_dependencies"];
+ const checks=(await client.query(`select c.relname,c.relrowsecurity rls,has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') anon_access,has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') authenticated_access,has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') service_access,has_table_privilege(current_user,c.oid,'SELECT') app_read,has_table_privilege(current_user,c.oid,'INSERT') app_insert,has_table_privilege(current_user,c.oid,'UPDATE') app_update,has_table_privilege(current_user,c.oid,'DELETE') app_delete from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='visa_os' and c.relkind='r' and c.relname=any($1::text[])`,[tables])).rows;
+ assert.equal(checks.length,tables.length);for(const row of checks){assert.equal(row.rls,true);assert.equal(row.anon_access,false);assert.equal(row.authenticated_access,false);assert.equal(row.service_access,false);assert.equal(row.app_read,true);assert.equal(row.app_insert,true);assert.equal(row.app_update,true);assert.equal(row.app_delete,true)}
+ gateStage="ACADEMY_V1_IMMUTABLE_REVISIONS";
+ const guards=(await client.query(`select count(*)::int n from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='visa_os' and ((c.relname='academy_module_revisions' and t.tgname='academy_immutable_published') or (c.relname='academy_content_revisions' and t.tgname='academy_content_immutable')) and t.tgenabled='O'`)).rows[0];assert.equal(guards.n,2);
+ gateStage="ACADEMY_V1_PROFESSIONAL_SEED";
+ const {professionalCourses}=await import("./src/app/portal/academy/professional-curriculum.ts");
+ const seed=(await client.query("select content_key,content from visa_os.academy_content_revisions where kind='lesson' and version=1 and state='PUBLISHED' and available_at<=clock_timestamp() and content_key=any($1::text[])",[professionalCourses.map(c=>c.key)])).rows;
+ assert.equal(seed.length,professionalCourses.length);for(const course of professionalCourses){assert.deepEqual(seed.find(row=>row.content_key===course.key)?.content,course.bundle)}
+ console.log("ACADEMY_V1_PRODUCTION_PRIVATE_SCHEMA_SEED_PASS (8 tables, RLS, API denial, 9 professional lessons)");
+ }
  await client.query("rollback");
  console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER39_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
 }catch {

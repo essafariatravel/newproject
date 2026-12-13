@@ -1,3 +1,4 @@
+import {AcademyHelp} from "@/components/academy-help";
 import {GroupWizard} from "./group-wizard";
 import {canAccessGroups} from "@/lib/group-access";
 import {groupCopy} from "@/lib/group-copy";
@@ -177,11 +178,12 @@ export default async function NewApplicationPage({
     }else rosterUnavailable=true;
   }
   const modes=group?<nav className="group-mode-selector" aria-label={ct("New visa request")}><Link href="/portal/applications/new" aria-current={!groupedMode?"page":undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>{groupCopy[uiLocale].single}</Link><Link href="/portal/applications/new?mode=group" aria-current={groupedMode?"page":undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2"/></svg>{groupCopy[uiLocale].group}</Link></nav>:null;
-  if(groupedMode)return <><PageHeader title={ct("New visa request")}/>{modes}<GroupWizard key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></>;
+  if(groupedMode)return <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/>{modes}<GroupWizard key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></>;
   return (
     <>
       <PageHeader
         title={ct("New visa request")}
+        actions={<AcademyHelp locale={uiLocale} module="first"/>}
         subtitle={ct("Three steps: choose the destination and visa, upload the documents, preview and submit. Nothing is saved before the final confirmation.")}
       />
       {modes}

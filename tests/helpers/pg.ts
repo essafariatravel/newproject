@@ -15,11 +15,12 @@ const PORT = 5434;
 /** Mirror Supabase's built-in API roles only in the disposable local test cluster. */
 async function ensureLocalSupabaseRoles(pool: Pool): Promise<void> {
   const rows = await pool.query<{rolname: string}>(
-    "select rolname from pg_roles where rolname in ('anon', 'authenticated')",
+    "select rolname from pg_roles where rolname in ('anon', 'authenticated','service_role')",
   );
   const existing = new Set(rows.rows.map(row => row.rolname));
   if (!existing.has("anon")) await pool.query("create role anon nologin");
   if (!existing.has("authenticated")) await pool.query("create role authenticated nologin");
+  if (!existing.has("service_role")) await pool.query("create role service_role nologin");
 }
 // Module resets must not create a second owner of the same running cluster.
 type ClusterState = { pg: EmbeddedPostgres | null; ready: Promise<void> | null; directory: string | null };

@@ -1,3 +1,4 @@
+import {AcademyHelp} from "@/components/academy-help";
 import { businessReason } from "@/lib/business-labels";
 import Link from "next/link";
 import { portalPageUser } from "@/lib/page-auth";
@@ -42,7 +43,7 @@ export default async function PortalWalletPage({
 
   if (!hasPermission(user,"transactions.view.own")) {
     const [balance, bankAccounts] = await Promise.all([getBalance(user.agencyId), listBankAccounts(user)]);
-    return <section className="essafaria-wallet" dir={uiLocale==="ar"?"rtl":"ltr"}><style>{walletCss+rechargeFilterCss}</style><h1>{copy.title}</h1><div className="wallet-balance"><div><p>{ct("Available balance")}</p><strong><bdi>{formatAmount(balance.balance,"DZD",uiLocale)}</bdi></strong></div></div><p>{ct("Your Agency Admin manages wallet funding and transactions.")}</p><BankAccountDirectory accounts={bankAccounts} locale={uiLocale} smart/></section>;
+    return <section className="essafaria-wallet" dir={uiLocale==="ar"?"rtl":"ltr"}><style>{walletCss+rechargeFilterCss}</style><h1>{copy.title}</h1><AcademyHelp locale={uiLocale} module="wallet"/><div className="wallet-balance"><div><p>{ct("Available balance")}</p><strong><bdi>{formatAmount(balance.balance,"DZD",uiLocale)}</bdi></strong></div></div><p>{ct("Your Agency Admin manages wallet funding and transactions.")}</p><BankAccountDirectory accounts={bankAccounts} locale={uiLocale} smart/></section>;
   }
   const flash = flashFrom(sp);
   const page = Math.min(100000, Math.max(1, Math.floor(Number(sp.page) || 1)));
@@ -129,7 +130,7 @@ export default async function PortalWalletPage({
   const pager=<div className="wallet-ledger-pagination"><small><bdi>{firstResult}–{lastResult}</bdi> {smart.of} <bdi>{ledger.total}</bdi></small>{ledger.pageCount>1?<nav aria-label={ct("page")}><span>{ledger.page}/{ledger.pageCount}</span>{ledger.page>1?<Link href={pageLink(ledger.page-1)} scroll={false} aria-label={ct("Previous")} className="wallet-page-button"><span className="directional">‹</span></Link>:<span className="wallet-page-button" aria-disabled="true">‹</span>}{ledger.page<ledger.pageCount?<Link href={pageLink(ledger.page+1)} scroll={false} aria-label={ct("Next")} className="wallet-page-button"><span className="directional">›</span></Link>:<span className="wallet-page-button" aria-disabled="true">›</span>}</nav>:null}</div>;
   return <section id="wallet" className="essafaria-wallet" dir={uiLocale==="ar"?"rtl":"ltr"}>
     <style>{walletCss+rechargeFilterCss}</style>
-    <div className="wallet-title-line"><h1>{copy.title}</h1><WalletDrawer id="wallet-help" title={finish.help} trigger={<span aria-label={finish.help}>ⓘ</span>} close={copy.close} className="wallet-help-button"><p>{ct("Your wallet is prepaid and denominated in Algerian dinars (DZD) only. Every movement is written to an immutable ledger with a numbered reference, a before/after balance and a reason — nothing can be edited or deleted, corrections are made with compensating entries.")}</p><p className="wallet-muted">{finish.local} · {finish.utc}</p></WalletDrawer></div>
+    <div className="wallet-title-line"><h1>{copy.title}</h1><AcademyHelp locale={uiLocale} module="wallet"/><WalletDrawer id="wallet-help" title={finish.help} trigger={<span aria-label={finish.help}>ⓘ</span>} close={copy.close} className="wallet-help-button"><p>{ct("Your wallet is prepaid and denominated in Algerian dinars (DZD) only. Every movement is written to an immutable ledger with a numbered reference, a before/after balance and a reason — nothing can be edited or deleted, corrections are made with compensating entries.")}</p><p className="wallet-muted">{finish.local} · {finish.utc}</p></WalletDrawer></div>
     <Flash {...flash}/>
     <div className="wallet-overview" data-pending={Boolean(pendingTopup)}><div className="wallet-balance"><div><p>{ct("Available balance")}</p><strong><bdi>{formatAmount(balance.balance,"DZD",uiLocale)}</bdi></strong>{bookingCapacity&&bookingCapacity.shortfall>0&&!freeProgramme?<small className="wallet-warning">{fundingCopy.shortfall} : <bdi>{formatAmount(String(bookingCapacity.shortfall),"DZD",uiLocale)}</bdi></small>:null}</div>
       {pendingTopup?null:user.role==="AGENCY_ADMIN"?<WalletDrawer id="topup" title={copy.fund} trigger={copy.fund} close={copy.close} openFromHash>

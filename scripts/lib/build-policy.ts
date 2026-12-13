@@ -38,6 +38,7 @@ export const AUTOMATIC_DATABASE_CHANGE_PROTECTED_BRANCHES = [
   "codex/smart-agency-activation-20261205",
   "codex/auth-deployment-resilience",
   "codex/growth-os-ultimate-final-20261206",
+  "codex/smart-academy-ultimate-20261208",
 ] as const;
 
 export function automaticDatabaseChangesForbidden(branch: string | null | undefined): boolean {

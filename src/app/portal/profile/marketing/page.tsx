@@ -1,3 +1,4 @@
+import {AcademyHelp} from "@/components/academy-help";
 import Link from "next/link";
 import {onboardingCopy} from "@/lib/marketing-onboarding-copy";
 import {portalPageUser} from "@/lib/page-auth";
@@ -14,7 +15,7 @@ export default async function MarketingPage({searchParams}:{searchParams:Promise
  const editable=p.canEdit&&p.status!=="suppressed";
  const params=await searchParams,onboarding=onboardingCopy[locale],fromDashboard=params.from==="onboarding";
  const selected=p.status==="unknown"&&p.pending?p.pending:p.frequency;
- return <div className="max-w-3xl"><Link href={fromDashboard?"/portal":"/portal/profile?tab=preferences"} className="mb-4 inline-block text-sm underline">{fromDashboard?onboarding.back:c.back}</Link><PageHeader title={c.title} subtitle={c.intro}/><Flash {...flashFrom(params)}/>
+ return <div className="max-w-3xl"><Link href={fromDashboard?"/portal":"/portal/profile?tab=preferences"} className="mb-4 inline-block text-sm underline">{fromDashboard?onboarding.back:c.back}</Link><PageHeader title={c.title} subtitle={c.intro} actions={<AcademyHelp locale={locale} module="marketing"/>}/><Flash {...flashFrom(params)}/>
   <section className="border-y border-line py-5"><p className="text-xs text-slate-600">{c.email}</p><p className="mt-1 font-medium"><bdi>{p.email}</bdi></p><p className="mt-2 text-sm text-slate-600">{c[p.status]}</p>{p.updatedAt&&<time className="text-xs text-slate-500" dateTime={p.updatedAt.toISOString()}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"Africa/Algiers"}).format(p.updatedAt)}</time>}</section>
   {p.status==="suppressed"?<p className="mt-5 text-sm">{c.blocked}</p>:null}
   {!p.canEdit?<p className="mt-5 text-sm text-slate-600">{c.readOnly}</p>:null}
