@@ -140,3 +140,6 @@ CREATE TABLE academy_rule_dependencies(
 );
 ALTER TABLE academy_rule_dependencies ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON academy_rule_dependencies FROM PUBLIC,anon,authenticated;
+
+-- Bounded maintenance of expired drafts, without deleting assessment history.
+CREATE INDEX academy_expired_drafts ON academy_assessments(expires_at) WHERE submitted_at IS NULL AND draft_answers <> '[null,null,null,null,null,null,null,null]'::jsonb;
