@@ -109,3 +109,17 @@ ALTER TABLE academy_content_revisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE academy_content_cancellations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE academy_supplement_learning ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON academy_content_revisions,academy_content_cancellations,academy_supplement_learning FROM PUBLIC,anon,authenticated;
+
+-- Learning Engine 1.0: account-scoped review scheduling and optional team assignments.
+ALTER TABLE academy_learning ADD COLUMN review_stage integer NOT NULL DEFAULT 0 CHECK(review_stage BETWEEN 0 AND 5), ADD COLUMN review_due_at timestamptz, ADD COLUMN review_version integer CHECK(review_version>=0);
+CREATE TABLE academy_training_assignments(
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ module_id text NOT NULL CHECK(module_id IN ('first','documents','tracking','wallet','marketing','travellers','groups','corrections')),
+ due_on date,
+ assigned_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ assigned_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(agency_id,user_id,module_id)
+);
+ALTER TABLE academy_training_assignments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON academy_training_assignments FROM PUBLIC,anon,authenticated;

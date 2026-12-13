@@ -10,7 +10,7 @@ function plain(x:unknown,max:number):x is string{return typeof x==="string"&&x.t
 export function cleanLesson(x:unknown):Lesson|null{
  if(!x||typeof x!=="object"||Array.isArray(x))return null;
  const r=x as Record<string,unknown>;
- if(!plain(r.title,150)||!plain(r.summary,500)||!plain(r.question,500)||!plain(r.explanation,1000)||!plain(r.action,120)||!Array.isArray(r.steps)||r.steps.length!==3||!r.steps.every(v=>plain(v,1000))||!Array.isArray(r.choices)||r.choices.length!==3||!r.choices.every(v=>plain(v,500))||new Set(r.choices.map(v=>v.trim())).size!==3||typeof r.correct!=="number"||!Number.isInteger(r.correct)||r.correct<0||r.correct>2)return null;
+ if(!plain(r.title,150)||!plain(r.summary,500)||!plain(r.question,500)||!plain(r.explanation,1000)||!plain(r.action,120)||!Array.isArray(r.steps)||r.steps.length!==3||!Array.from(r.steps).every(v=>plain(v,1000))||!Array.isArray(r.choices)||r.choices.length!==3||!Array.from(r.choices).every(v=>plain(v,500))||new Set(r.choices.map(v=>v.trim())).size!==3||typeof r.correct!=="number"||!Number.isInteger(r.correct)||r.correct<0||r.correct>2)return null;
  return {title:r.title.trim(),summary:r.summary.trim(),question:r.question.trim(),explanation:r.explanation.trim(),action:r.action.trim(),steps:r.steps.map(v=>v.trim()),choices:r.choices.map(v=>v.trim()),correct:r.correct};
 }
 export function cleanBundle(x:unknown):LessonBundle|null{
