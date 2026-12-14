@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEGAL_PUBLIC_DESCRIPTIONS } from "@/lib/legal-public-seo";
+import { PUBLIC_RESOURCE_COPY } from "@/lib/public-resources";
 import {
   SEO_PRODUCTION_ORIGIN,
   buildNoIndexMetadata,
@@ -136,7 +137,7 @@ describe("sitemap and robots", () => {
     for (const locale of SEO_PUBLIC_LOCALES) {
       for (const page of ["faq", "resources"] as const) {
         const url = publicCanonicalUrl(page, locale);
-        expect(map.find((entry) => entry.url === url)?.lastModified).toBe("2026-11-24");
+        expect(map.find((entry) => entry.url === url)?.lastModified).toBe(page === "resources" ? "2026-12-14" : "2026-11-24");
       }
     }
     // Do not invent dates for content without verified significant updates.
@@ -234,5 +235,32 @@ describe("safe public structured data", () => {
     );
     expect(seoLocalizedPublicPath("home", "ar")).toBe("/ar");
     expect(seoLocalizedPublicPath("faq", "en")).toBe("/faq");
+  });
+});
+
+describe("SEO V2 professional resource quality", () => {
+  it("preserves the four guide anchors across all public languages", () => {
+    const expected = ["resource-document-check", "resource-case-followup", "resource-partner-selection", "resource-evisa-workflow"];
+    for (const locale of SEO_PUBLIC_LOCALES) {
+      const copy = PUBLIC_RESOURCE_COPY[locale];
+      expect(copy.guides.map(guide => guide.id)).toEqual(expected);
+      for (const guide of copy.guides) {
+        expect(guide.title.trim().length).toBeGreaterThan(10);
+        expect(guide.intro.trim().length).toBeGreaterThan(50);
+        expect(guide.steps).toHaveLength(4);
+        expect(guide.steps.every(step => step.trim().length > 45)).toBe(true);
+      }
+      const metadata = buildPublicMetadata("resources", locale, production);
+      expect(String(metadata.title)).toMatch(locale === "ar" ? /التأشيرات الإلكترونية/ : /eVisa/i);
+    }
+  });
+  it("keeps public titles and descriptions unique across the 18 pages", () => {
+    const metadata = SEO_INDEXABLE_PUBLIC_ENTRIES.flatMap(entry => SEO_PUBLIC_LOCALES.map(locale => buildPublicMetadata(entry.key, locale, production)));
+    expect(new Set(metadata.map(item => item.title)).size).toBe(18);
+    expect(new Set(metadata.map(item => item.description)).size).toBe(18);
+    for (const item of metadata) {
+      expect(String(item.title).trim().length).toBeGreaterThan(10);
+      expect(String(item.description).trim().length).toBeGreaterThan(60);
+    }
   });
 });
