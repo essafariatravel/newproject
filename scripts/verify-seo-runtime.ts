@@ -41,7 +41,7 @@ async function request(path: string, redirect: RequestRedirect = "follow") {
   const response = await fetch(url, {
     redirect,
     signal: AbortSignal.timeout(20_000),
-    headers: { "user-agent": "ESSAFARIA-SEO-Gate/1.0" },
+    headers: { "user-agent": "ESSAFARIA-SEO-Gate/2.0 (metadata verification)" },
   });
   const body = await response.text();
   return { response, body, url };
@@ -157,9 +157,10 @@ async function verifyPublicPages() {
     const title = titleTags[0]?.[1]?.trim() ?? "";
     const description = metaValues(body, "description");
     assert(titleTags.length === 1 && title.length > 0 && !titles.has(title), path + " missing or duplicate title");
-    assert(description.length === 1 && !descriptions.has(description[0]), path + " missing or duplicate description");
+    const descriptionText = description[0] ?? "";
+    assert(description.length === 1 && descriptionText.length > 0 && !descriptions.has(descriptionText), path + " missing or duplicate description");
     titles.add(title);
-    descriptions.add(description[0]);
+    descriptions.add(descriptionText);
     assert((body.match(/<h1\b/gi) ?? []).length === 1, path + " must have one H1");
     assert(htmlAttribute(body, "lang") === locale, `${path} served the wrong html language`);
     assert(htmlAttribute(body, "dir") === (locale === "ar" ? "rtl" : "ltr"), `${path} has the wrong text direction`);
@@ -191,10 +192,7 @@ async function verifyPublicPages() {
         ]),
         ["x-default", new URL(seoLocalizedPublicPath(entry.key, "en"), SEO_PRODUCTION_ORIGIN).toString()],
       ]);
-      const actualHreflang = Object.fromEntries(
-        Object.entries(hreflangLinks(body)).map(([language, url]) => [language, normalizedUrl(url)]),
-      );
-      assertAlternates(actualHreflang, expectedHreflang, path);
+      assertAlternates(hreflangLinks(body), expectedHreflang, path);
     }
 
     console.log(`PASS public ${path}`);
@@ -224,7 +222,8 @@ async function verifySitemapAndRobots() {
     const blocks = [...sitemap.body.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)];
     assert(blocks.length === 18, "sitemap must have exactly 18 URL blocks");
     for (const [, block] of blocks) {
-      const loc = sitemapLocs(block)[0];
+      const loc = sitemapLocs(block)[0] ?? "";
+      assert(loc && sitemapLocs(block).length === 1, "sitemap block missing a unique loc");
       const entry = SEO_INDEXABLE_PUBLIC_ENTRIES.find(item => SEO_PUBLIC_LOCALES.some(locale =>
         new URL(seoLocalizedPublicPath(item.key, locale), SEO_PRODUCTION_ORIGIN).toString() === loc));
       assert(entry, "unexpected sitemap URL " + loc);
