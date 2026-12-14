@@ -181,7 +181,7 @@ async function verifyPublicPages() {
       assert(Object.keys(hreflangLinks(body)).length === 0, `${path} Preview must not emit hreflang`);
     } else {
       const expectedCanonical = new URL(path, SEO_PRODUCTION_ORIGIN).toString();
-      assert(!xRobots(response).includes("noindex"), `${path} Production-sim public response is noindex`);
+      assert(!/\b(?:noindex|none)\b/i.test(xRobots(response)), `${path} Production-sim public response is noindex`);
       assert(!htmlHasNoindex(body), `${path} Production-sim public HTML is noindex`);
       assert(normalizedUrl(canonicalFromHtml(body)) === expectedCanonical, `${path} canonical mismatch`);
       assert(normalizedUrl(ogUrlFromHtml(body)) === expectedCanonical, `${path} og:url mismatch`);
@@ -221,7 +221,9 @@ async function verifySitemapAndRobots() {
       expected.every(url => locs.includes(url)), "Production-sim sitemap mismatch");
     const blocks = [...sitemap.body.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)];
     assert(blocks.length === 18, "sitemap must have exactly 18 URL blocks");
-    for (const [, block] of blocks) {
+    for (const match of blocks) {
+      const block = match[1];
+      assert(typeof block === "string" && block.length > 0, "empty sitemap URL block");
       const loc = sitemapLocs(block)[0] ?? "";
       assert(loc && sitemapLocs(block).length === 1, "sitemap block missing a unique loc");
       const entry = SEO_INDEXABLE_PUBLIC_ENTRIES.find(item => SEO_PUBLIC_LOCALES.some(locale =>
