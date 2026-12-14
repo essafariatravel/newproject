@@ -119,3 +119,11 @@ describe("SEO release recovery build guard", () => {
 
 describe("Document Intelligence preview guard",()=>{it("forbids automatic database changes",()=>expect(automaticDatabaseChangesForbidden("codex/phase2c-document-intelligence-20261126")).toBe(true))});
 
+
+describe("SEO V2 isolation", () => {
+  it("prevents migrations and seeding on all SEO engineering branches", () => {
+    expect(automaticDatabaseChangesForbidden("codex/seo-v2-ultimate-20261214")).toBe(true);
+    expect(automaticDatabaseChangesForbidden("codex/seo-future")).toBe(true);
+    expect(automaticDatabaseChangesForbidden("seo/future")).toBe(true);
+  });
+});

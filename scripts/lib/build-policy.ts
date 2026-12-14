@@ -49,6 +49,8 @@ export function automaticDatabaseChangesForbidden(branch: string | null | undefi
   const ref = branch ?? "";
   if(ref.startsWith('codex/staff-administration-'))return true;
   if(ref.startsWith('codex/f030-'))return true;
+  // Editorial and SEO releases never own schema or demo data changes.
+  if (ref.startsWith("codex/seo-") || ref.startsWith("seo/")) return true;
   return ref.startsWith("codex/world-class-final-consolidation-") ||
     ref.startsWith("codex/urgent-hotfix-") ||
     ref.startsWith("codex/preview-mfa-enforcement-") ||

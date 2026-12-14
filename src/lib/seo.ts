@@ -22,7 +22,7 @@ export const SEO_DEFAULT_OG_IMAGE =
 export const SEO_DEFAULT_OG_IMAGE_WIDTH = 1916;
 export const SEO_DEFAULT_OG_IMAGE_HEIGHT = 821;
 
-// Dates correspond to substantive public content first published on 2026-11-14.
+// Dates correspond to verified substantive content updates; the resources guide was revised on 2026-12-14.
 // Omit lastmod where a reliable content-update date is not established.
 // Update this allowlist ONLY after verified significant page changes.
 const VERIFIED_PUBLIC_LASTMOD: Partial<Record<IndexablePublicSeoPage, string>> = {
@@ -81,7 +81,7 @@ const PUBLIC_COPY: Record<
         "ESSAFARIA accompagne les agences de voyages en Algérie avec une plateforme visa et eVisa B2B sécurisée : dossiers, documents et suivi des demandes.",
     },
     b2b: {
-      title: "Sous-traitance visa B2B pour agences de voyages en Algérie",
+      title: "Sous-traitance visa B2B en Algérie",
       description:
         "Partenariat visa et eVisa B2B en Algérie : ESSAFARIA accompagne les agences dans la préparation des dossiers, le contrôle documentaire et le suivi sécurisé.",
     },
@@ -96,7 +96,7 @@ const PUBLIC_COPY: Record<
         "Contactez ESSAFARIA à Alger pour un partenariat agence, l'accès au portail professionnel ou des informations sur les services visa B2B.",
     },
     resources: {
-      title: "Guides visa et eVisa pour agences de voyages en Algérie",
+      title: "Guides visa et eVisa pour agences en Algérie",
       description: "Guides pratiques pour agences de voyages en Algérie : contrôler les dossiers visa, traiter les demandes eVisa, suivre les demandes et choisir un partenaire B2B.",
     },
     faq: {
