@@ -11,7 +11,7 @@
 .visa-tour {
   --tour-pad: clamp(1.0625rem, 3vw, 2rem);
   color: var(--public-ink);
-  scroll-margin-block-start: 1rem;
+  scroll-margin-block-start: calc(var(--public-header-height) + 1rem);
 }
 
 .visa-tour-rail {

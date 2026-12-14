@@ -170,6 +170,9 @@ export function DatePicker(props: DatePickerProps) {
 
   const allowed = (v: string) =>
     (!props.min || cmp(props.min, v) <= 0) && (!props.max || cmp(v, props.max) <= 0);
+  // A range can be entirely inside a month or year, excluding both endpoints.
+  const outsideRange = (first: string, last: string) =>
+    Boolean((props.min && last < props.min) || (props.max && first > props.max));
 
   function closePicker() {
     focusRequested.current = false;
@@ -196,13 +199,16 @@ export function DatePicker(props: DatePickerProps) {
     let m = viewMonth + delta, y = viewYear;
     while (m < 0) { m += 12; y -= 1; }
     while (m > 11) { m -= 12; y += 1; }
-    const bounded = clampYearMonth(y, m, props.min, props.max);
-    y = bounded.year; m = bounded.month;
-    let day = Math.min(focusedDay, new Date(y, m + 1, 0).getDate());
-    if (props.min && iso(y, m, day) < props.min) day = Number(props.min.slice(8, 10));
-    if (props.max && iso(y, m, day) > props.max) day = Number(props.max.slice(8, 10));
+    focusInMonth(y, m, keyboard);
+  }
+  function focusInMonth(year: number, month: number, keyboard: boolean) {
+    const candidate = iso(year, month, Math.min(focusedDay, new Date(year, month + 1, 0).getDate()));
+    const valid = props.min && candidate < props.min ? props.min : props.max && candidate > props.max ? props.max : candidate;
+    const bounded = parseIso(valid);
+    if (!bounded) return;
     if (keyboard) focusRequested.current = true;
-    setViewMonth(m); setViewYear(y); setFocusedDay(day);
+    setViewMonth(bounded.m); setViewYear(bounded.y); setFocusedDay(bounded.d);
+    setPivotYear(bounded.y);
   }
   function moveDay(deltaDays: number) {
     const cur = new Date(viewYear, viewMonth, focusedDay);
@@ -264,7 +270,7 @@ export function DatePicker(props: DatePickerProps) {
           ref={triggerRef}
           type="button"
           disabled={props.disabled}
-          onClick={() => { if (open) closePicker(); else { focusRequested.current = true; setOpen(true); } }}
+          onClick={() => { if (open) closePicker(); else { moveMonth(0, true); setOpen(true); } }}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={`${props.ariaLabel??""} ${display || props.placeholder || (locale==="ar"?"اختيار التاريخ":locale==="fr"?"Choisir une date":"Choose date")}`.trim()}
@@ -370,7 +376,7 @@ export function DatePicker(props: DatePickerProps) {
             <div role="group" ref={gridRef} aria-label={navigationLabels.month} className="grid grid-cols-3 gap-1 pb-2">
               {Array.from({ length: 12 }).map((_, m) => {
                 const monthLabel = new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(viewYear, m, 1));
-                const disabledCandidate = !allowed(iso(viewYear, m, 1)) && !allowed(iso(viewYear, m, new Date(viewYear, m + 1, 0).getDate()));
+                const disabledCandidate = outsideRange(iso(viewYear, m, 1), iso(viewYear, m, new Date(viewYear, m + 1, 0).getDate()));
                 const isCurrent = m === viewMonth;
                 return (
                   <button
@@ -379,11 +385,7 @@ export function DatePicker(props: DatePickerProps) {
                     type="button"
                     disabled={disabledCandidate}
                     onClick={() => {
-                      focusRequested.current = true;
-                      const clamped = clampYearMonth(viewYear, m, props.min, props.max);
-                      setViewYear(clamped.year);
-                      setViewMonth(clamped.month);
-                      setFocusedDay((d) => Math.min(d, new Date(clamped.year, clamped.month + 1, 0).getDate()));
+                      focusInMonth(viewYear, m, true);
                       setView("days");
                     }}
                     aria-pressed={isCurrent}
@@ -401,7 +403,7 @@ export function DatePicker(props: DatePickerProps) {
             <div role="group" ref={gridRef} aria-label={navigationLabels.year} className="grid grid-cols-3 gap-1 pb-2">
               {Array.from({ length: 12 }).map((_, i) => {
                 const y = yearRangeWindow(pivotYear).start + i;
-                const disabledCandidate = !allowed(`${y}-01-01`) && !allowed(`${y}-12-31`);
+                const disabledCandidate = outsideRange(`${y}-01-01`, `${y}-12-31`);
                 const isCurrent = y === viewYear;
                 return (
                   <button

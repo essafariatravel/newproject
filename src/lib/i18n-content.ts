@@ -204,6 +204,7 @@ const CONTENT: Record<string, Entry> = {
   "Internal note (not visible to the agency)": { fr: "Note interne (non visible par l’agence)", ar: "ملاحظة داخلية (غير مرئية للوكالة)" },
   "Translations": { fr: "Traductions", ar: "الترجمات" },
   "Messages": { fr: "Messages", ar: "الرسائل" },
+  "Message posted.": { fr: "Message envoyé.", ar: "تم إرسال الرسالة." },
   "Request submitted": { fr: "Demande soumise", ar: "تم إرسال الطلب" },
   "Document uploaded.": { fr: "Document téléversé.", ar: "تم رفع المستند." },
   "Audit Logs": { fr: "Journaux d’audit", ar: "سجلات التدقيق" },

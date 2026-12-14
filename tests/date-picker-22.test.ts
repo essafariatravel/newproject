@@ -12,7 +12,9 @@ const DP = readFileSync(path.join(__dirname, "..", "src/components/date-picker.t
 describe("reusable DatePicker (Phase 2.2 §8)", () => {
   it("is a single shared client component with no new dependencies", () => {
     expect(DP).toContain('"use client"');
-    expect(DP).not.toMatch(/from "(?!react)/); // no non-react imports
+    const modules = [...DP.matchAll(/\b(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["']([^"']+)["']/g)].map(match => match[1]);
+    expect(modules.sort()).toEqual(["@/components/agency-popover-controller", "react"]);
+    expect(DP).toMatch(/useAgencyPopover\(rootRef,\s*open,\s*setOpen,\s*triggerRef\)/);
     expect(DP).toContain("Intl.DateTimeFormat"); // localized via Intl
   });
 
@@ -52,11 +54,21 @@ describe("reusable DatePicker (Phase 2.2 §8)", () => {
     expect(form.match(/<DatePicker/g)?.length).toBe(2);
   });
 
-  it("FilterBar forwards the page-provided interface locale", () => {
-    for (const r of ["src/app/portal/applications/page.tsx", "src/app/admin/applications/page.tsx", "src/app/portal/wallet/page.tsx"]) {
-      const src = readFileSync(path.join(__dirname, "..", r), "utf8");
-      expect(src, r).toContain("locale={uiLocale}");
-    }
+  it("forwards the resolved interface locale through each page's active date controls", () => {
+    const source = (file: string) => readFileSync(path.join(__dirname, "..", "src", file), "utf8");
+    const cases = source("app/portal/applications/page.tsx");
+    expect(cases).toMatch(/\blocale\s*=\s*await getUiLocale\(raw\)/);
+    expect(cases).toMatch(/<CaseFilters\b[^>]*\blocale=\{locale\}/);
+    expect(source("app/portal/applications/case-filters.tsx")).toMatch(/<CaseRangeCalendar\b[^>]*\blocale=\{locale\}/);
+    const staff = source("app/admin/applications/page.tsx");
+    expect(staff).toMatch(/\buiLocale\s*=\s*await getUiLocale\(\)/);
+    expect(staff).toMatch(/<FilterBar\b[^>]*\blocale=\{uiLocale\}/);
+    expect(source("components/app-widgets.tsx")).toMatch(/<DatePicker\b[^>]*\blocale=\{props.locale \?\? "en"\}/);
+    const wallet = source("app/portal/wallet/page.tsx");
+    expect(wallet).toMatch(/\buiLocale\s*=\s*await getUiLocale\(raw\)/);
+    expect(wallet).toMatch(/<WalletFilters\b[^>]*\blocale=\{uiLocale\}/);
+    expect(wallet).toMatch(/<WalletStatementForm\b[^>]*\blocale=\{uiLocale\}/);
+    expect(source("components/wallet-statement-form.tsx").match(/<DatePicker\b[^>]*\blocale=\{locale\}/g)).toHaveLength(2);
   });
 });
 

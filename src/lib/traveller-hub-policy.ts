@@ -3,10 +3,14 @@ export const HUB_BRANCH="codex/phase2d-traveller-hub-20261128";
 export const CONSOLIDATED_BRANCH="codex/phase2c-document-intelligence-20261126";
 export const COMMERCIAL_RELEASE_BRANCH="codex/smart-agency-activation-20261205";
 export const FEATURE_INTEGRITY_BRANCH="codex/urgent-hotfix-feature-integrity-20261206";
+export const V2_PREVIEW_BRANCH="codex/essafaria-v2-worldclass";
 /** Preview qualification only; never use a branch name as a production feature switch. */
-export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH||ref===FEATURE_INTEGRITY_BRANCH}
+export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH||ref===FEATURE_INTEGRITY_BRANCH||ref===V2_PREVIEW_BRANCH}
 export function consolidatedProductionEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="production"&&env.DATABASE_SCHEMA==="visa_os"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="production")}
-export function consolidatedPreviewEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF)}
+export function consolidatedPreviewEnabled(env:Record<string,string|undefined>=process.env){
+ return env.VERCEL_ENV==="preview" && (!env.VERCEL_TARGET_ENV || env.VERCEL_TARGET_ENV==="preview")
+   && env.DATABASE_SCHEMA==="visa_os_preview" && isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF);
+}
 export function hubEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)||env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&env.VERCEL_GIT_COMMIT_REF===HUB_BRANCH}
 export function documentIntelligenceEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}
 export const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

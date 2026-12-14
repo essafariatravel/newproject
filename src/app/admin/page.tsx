@@ -7,10 +7,13 @@ import { hasPermission } from "@/lib/rbac";
 import { adminDashboard } from "@/lib/queries";
 import { formatAmount, formatDateTime } from "@/lib/format";
 import { Card, CardHeader, EmptyState, PageHeader, TableWrap } from "@/components/ui";
-import { StatusBadge } from "@/components/badges";
+import { PriorityBadge, StatusBadge } from "@/components/badges";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
-import { elapsedLabel } from "@/lib/time-in-status";
+import { applicationElapsedMs } from "@/lib/time-in-status";
+import { operationsCopy } from "./operations-copy";
+import { Duration, NextStep, Officer } from "./queue-cells";
+import styles from "./operations.module.css";
 import { countryName } from "@/lib/country-names";
 
 export const dynamic = "force-dynamic";
@@ -25,78 +28,112 @@ export default async function AdminDashboardPage() {
   const recent = data.recentApplications;
   const canSeeBilling = hasPermission(user, "wallet.view.all");
 
+  const t = operationsCopy(uiLocale);
+  const canReport = hasPermission(user, "reports.view");
+  const superAdmin = user.role === "SUPER_ADMIN" && !user.agencyId;
+  const now = new Date();
+
   return (
     <>
-      <PageHeader title={ct("Work queue")} subtitle={ct("Operational overview of the ESSAFARIA visa desk — work queue.")} />
+      <PageHeader title={ct("Work queue")} actions={
+        <>
+          {canReport && <Link className="btn-secondary btn-sm" href="/admin/reports#workload">{t("workload")}</Link>}
+          <Link className="btn-primary btn-sm" href="/admin/applications?assigned=me">{ct("My applications")}</Link>
+        </>
+      } />
 
-      <section aria-label={ct("Work queue")} className="staff-queue-summary">
-        <div className="staff-queue-counters">
-          {[
-            [ct("New applications"), totals.newApps, ct("Submitted, awaiting intake"), "/admin/applications?status=SUBMITTED"],
-            [ct("Documents to verify"), totals.docsChecking, ct("Documents checking"), "/admin/applications?status=DOCUMENTS_CHECKING"],
-            [ct("Action required"), totals.docsRequested, ct("Agency action / documents requested"), "/admin/applications?documents=requested"],
-            [ct("In process"), totals.inProcess, ct("Actively processing"), "/admin/applications?status=IN_PROCESS"],
-            [ct("Unassigned"), totals.unassigned, ct("No case officer"), "/admin/applications?assigned=unassigned"],
-            [ct("Urgent"), totals.urgent, ct("Priority urgent"), "/admin/applications?priority=URGENT"],
-          ].map(([label, value, hint, href]) => (
-            <Link key={String(href)} href={String(href)} className="staff-queue-counter">
-              <span className="block text-base font-semibold text-navy-900">{label}</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums text-navy-900">{value}</strong>
-              <span className="mt-1 block text-xs text-slate-500">{hint}</span>
-            </Link>
-          ))}
-        </div>
+      {superAdmin && (
+        <section className={styles.overview} aria-labelledby="operations-overview" data-testid="operations-overview">
+          <div className={styles.toolbar}>
+            <h2 id="operations-overview">{t("overview")}</h2>
+            {canReport && <Link className={styles.action} href="/admin/reports">{ct("Reports")}</Link>}
+          </div>
+          <dl className={styles.overviewItems}>
+            <div><dt>{t("lastMonth")}</dt><dd>{totals.last30}</dd></div>
+            {hasPermission(user, "agencies.view") && (
+              <div><dt><Link href="/admin/agencies">{ct("Active agencies")}</Link></dt><dd>{data.agencyAgg.active} / {data.agencyAgg.total}</dd></div>
+            )}
+            {hasPermission(user, "registrations.view") && (
+              <>
+                <div><dt><Link href="/admin/registrations?status=PENDING">{t("pending")}</Link></dt><dd>{data.pendingRegistrations}</dd></div>
+                <div><dt><Link href="/admin/registrations">{t("inReview")}</Link></dt><dd>{data.registrationsInReview}</dd></div>
+              </>
+            )}
+            {hasPermission(user, "documents.view.all") && (
+              <div><dt>{t("documents")}</dt><dd>{data.documentsInReview}</dd></div>
+            )}
+          </dl>
+        </section>
+      )}
+
+      <section aria-label={ct("Work queue")} className={styles.counters}>
+        {[
+          [ct("New applications"), totals.newApps, "status=SUBMITTED"],
+          [t("reviewFiles"), totals.docsChecking, "status=DOCUMENTS_CHECKING"],
+          [ct("Action required"), totals.docsRequested, "documents=requested"],
+          [ct("In process"), totals.inProcess, "status=IN_PROCESS"],
+          [t("noOwner"), totals.unassigned, "assigned=unassigned"],
+          [ct("Urgent"), totals.urgent, "priority=URGENT"],
+        ].map(([label, value, query]) => (
+          <Link key={query} href={`/admin/applications?${query}`}>
+            <span>{label}</span><strong>{value}</strong>
+          </Link>
+        ))}
       </section>
+      <p className={styles.note}>{t("allStates")}</p>
 
-      <section className="staff-priority-queue" aria-labelledby="staff-work-queue">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="staff-work-queue" className="text-2xl font-semibold text-navy-900">{ct("Priority and oldest open files first")}</h2>
+      <section aria-labelledby="staff-work-queue" data-testid="priority-queue">
+        <div className={styles.toolbar}>
+          <h2 id="staff-work-queue">{t("worklist")}</h2>
+          <div className="flex flex-wrap items-center gap-x-5">
+            <Link className={styles.action} href="/admin/applications?aging=7">{t("age")}</Link>
+            <Link href="/admin/applications" className={styles.action}>{ct("View all")}</Link>
           </div>
-          <Link href="/admin/applications" className="btn-secondary btn-sm">{ct("View all")}</Link>
         </div>
+        <p className={styles.note}>{t("ranking")}</p>
         {data.workQueue.length === 0 ? (
-          <div className="border-y border-line">
-            <EmptyState title={ct("No applications yet")} body={ct("Applications submitted by partner agencies will appear here.")} />
-          </div>
+          <EmptyState title={t("noPriority")} />
         ) : (
-          <TableWrap>
-            <thead className="border-b border-line bg-ivory-50">
-              <tr>
-                <th className="th">{ct("Destination")}</th>
-                <th className="th">{ct("Applicant")}</th>
-                <th className="th">{ct("Agency")}</th>
-                <th className="th">{ct("Status")}</th>
-                <th className="th">{ct("Time in status")}</th>
-                <th className="th">{ct("Priority")}</th>
-                <th className="th">{ct("Next action")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {data.workQueue.map((r) => (
-                <NavigableTableRow key={r.app.id} href={`/admin/applications/${r.app.id}`} className="tr-hover">
-                  <td className="td">
-                    <span className="font-semibold text-navy-900">{countryName({ name: r.app.countryName, iso2: r.countryIso2 }, uiLocale)}</span>
-                    <span className="block text-xs text-slate-500">{configName({ name: r.app.visaTypeName, nameFr: r.visaNameFr, nameAr: r.visaNameAr }, uiLocale)}</span>
-                  </td>
-                  <td className="td">
-                    <Link href={`/admin/applications/${r.app.id}`} className="font-semibold text-navy-900 hover:underline">{r.applicantSummary}</Link>
-                    <span className="block text-xs text-slate-500"><bdi>{r.app.reference}</bdi></span>
-                  </td>
-                  <td className="td">{r.agencyName}</td>
-                  <td className="td"><StatusBadge code={r.statusCode} name={r.statusName} /></td>
-                  <td className="td whitespace-nowrap">{elapsedLabel(new Date(r.statusSince), uiLocale)}</td>
-                  <td className="td">{r.priorityName}</td>
-                  <td className="td">
-                    <Link href={`/admin/applications/${r.app.id}`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-navy-900 hover:underline">
-                      {ct("Open dossier")}
-                    </Link>
-                  </td>
-                </NavigableTableRow>
-              ))}
-            </tbody>
-          </TableWrap>
+          <div className={styles.records}>
+            <TableWrap>
+              <thead>
+                <tr>
+                  <th className="th">{ct("Destination")}</th>
+                  <th className="th">{ct("Applicant")} / {ct("Agency")}</th>
+                  <th className="th">{ct("Status")}</th>
+                  <th className="th">{ct("Time in status")}</th>
+                  <th className="th">{ct("Priority")} / {ct("Owner")}</th>
+                  <th className="th">{ct("Next action")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {data.workQueue.map((r) => (
+                  <NavigableTableRow key={r.app.id} href={`/admin/applications/${r.app.id}`} className="tr-hover">
+                    <td className="td">
+                      <strong>{countryName({ name: r.app.countryName, iso2: r.countryIso2 }, uiLocale)}</strong>
+                      <span className={styles.note}>{configName({ name: r.app.visaTypeName, nameFr: r.visaNameFr, nameAr: r.visaNameAr }, uiLocale)}</span>
+                    </td>
+                    <td className="td">
+                      <Link href={`/admin/applications/${r.app.id}`} className="font-semibold text-navy-900 hover:underline"><bdi>{r.applicantSummary || r.app.reference}</bdi></Link>
+                      {r.applicantSummary && <bdi className={styles.note}>{r.app.reference}</bdi>}
+                      <bdi className={styles.note}>{r.agencyName}</bdi>
+                    </td>
+                    <td className="td"><StatusBadge code={r.statusCode} name={r.statusName} /></td>
+                    <td className="td" data-label={ct("Time in status")}>
+                      <Duration locale={uiLocale} terminal={r.isTerminal} ms={applicationElapsedMs({ isTerminal: r.isTerminal, statusSince: r.statusSince, submittedAt: r.app.submittedAt, decisionAt: r.app.decisionAt, completedAt: r.app.completedAt }, now)} />
+                    </td>
+                    <td className="td">
+                      <PriorityBadge name={r.priorityName} weight={r.priorityWeight} />
+                      <span className={styles.note}><Officer row={r} locale={uiLocale} /></span>
+                    </td>
+                    <td className="td"><NextStep row={r} locale={uiLocale} /></td>
+                  </NavigableTableRow>
+                ))}
+              </tbody>
+            </TableWrap>
+          </div>
         )}
+        {data.workQueue.length > 0 && <p className={styles.note}>{t("ageRule")}</p>}
       </section>
 
       <div className="staff-secondary-workspace mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">

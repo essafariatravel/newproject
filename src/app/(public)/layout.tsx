@@ -27,6 +27,7 @@ export const dynamic = "force-dynamic";
 const NAV = [
   { href: "/", label: "Platform" },
   { href: "/b2b", label: "For Agencies" },
+  { href: "/resources", label: "Guides" },
   { href: "/about", label: "About" },
   { href: "/faq", label: "FAQ" },
   { href: "/contact", label: "Contact" },
@@ -79,7 +80,8 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             (SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.path === item.href)?.key ?? "home"),
             locale,
           ),
-          label: item.label === "FAQ" ? ct("FAQ") : tr(item.label),
+          label: item.label === "Guides" ? (locale === "ar" ? "الأدلة" : "Guides")
+            : item.label === "FAQ" ? ct("FAQ") : tr(item.label),
         }))}
         labels={{
           register: tr("Register your agency"),

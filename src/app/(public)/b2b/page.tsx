@@ -52,6 +52,7 @@ export default async function B2BPage() {
             <div className="info-actions">
               <Link href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
               <Link href={`/login?lang=${locale}`} className="info-link">{copy.signIn}</Link>
+              <Link prefetch={false} href={`${seoLocalizedPublicPath("home", locale)}#visa-services`} className="info-link">{copy.demo}</Link>
             </div>
           </div>
           <PartnerRoles locale={locale} title={desk.desk} alt={PUBLIC_OPERATIONAL_EVIDENCE[locale].screenshotAlt}

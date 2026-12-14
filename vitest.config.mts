@@ -19,9 +19,14 @@ class DatabaseSequencer extends BaseSequencer {
 }
 
 export default defineConfig({
+  // Server-render tests inspect the markup. Next's plugin list is not Vite
+  // PostCSS syntax. The application build and browser tests compile the CSS.
+  css: { postcss: { plugins: [] } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
+      // Vitest runs these modules in Node. Match Next's server condition only here.
+      "server-only": path.resolve(import.meta.dirname, "./node_modules/next/dist/compiled/server-only/empty.js"),
     },
   },
   test: {

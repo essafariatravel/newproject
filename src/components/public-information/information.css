@@ -120,6 +120,8 @@
 .info-page .info-question summary::after { flex: none; content: "+"; color: var(--public-focus); font: 400 1.55rem/1 var(--font-sans); }
 .info-page .info-question[open] summary::after { content: "−"; }
 .info-page .info-question p { padding-block-end: 1.25rem; padding-inline-end: 2rem; color: var(--public-muted); }
+.info-page .info-question p:has(+ .info-link) { padding-block-end: .3rem; }
+.info-page .info-question > .info-link { margin-block-end: .9rem; }
 .info-page .info-help, .info-page .info-no-results { margin-block-start: 1.3rem; }
 .info-page .info-contact-intro { max-width: 54rem; padding-block-start: clamp(2rem,4.6vw,4.25rem); }
 .info-page .info-contact-intro .info-lead { max-width: 61ch; }

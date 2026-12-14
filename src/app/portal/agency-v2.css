@@ -1,4 +1,7 @@
 /* ESSAFARIA 2.0 — scoped exclusively to agency workspace. */
+.workspace-agency .agency-shortcuts{display:flex;flex-wrap:wrap;gap:0 24px}
+.workspace-agency .agency-shortcuts .ops-catalogue-entry{min-height:44px;font-weight:600;flex:1 1 17rem}
+.workspace-agency .agency-shortcuts a:focus-visible{outline:3px solid #175483;outline-offset:3px}
 .workspace-agency.workspace-agency {
  --agency-paper:#f3f5f7;--agency-ink:#071a33;--agency-muted:#4c5d70;--agency-rule:#dce2e8;--agency-hover:#eaf0f5;
  background:var(--agency-paper);color:var(--agency-ink);font-size:16px;line-height:1.5;

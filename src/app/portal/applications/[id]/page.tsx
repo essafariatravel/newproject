@@ -210,7 +210,9 @@ export default async function PortalApplicationDetailPage({
     const match=checklist.find(item=>item.id===requestItem(r)),prior=match?latestFor(match):undefined;
     const title=docLabel(r.docTypeCode,r.docTypeName);
     return {key:"request-"+r.req.id,group:"action",title,filename:r.req.type==="REPLACEMENT"?ct("Replacement requested"):ct("Additional document requested"),statusCode:"RESUBMISSION_REQUIRED",status:ct("Action required"),priority:true,required:Boolean(match?.active&&match.required),uploadable:canUpload,file:prior?fileMeta(prior):undefined,
-      content:<div id={`request-${r.req.id}`} className="r09-request"><strong id={`request-document-label-${r.req.id}`}>{ct("Reason")}</strong><p>{r.req.reason}</p>
+      content:<div id={`request-${r.req.id}`} className="r09-request">
+      {canUpload && <p><strong>{ct("Awaiting your upload")}</strong></p>}
+      <strong id={`request-document-label-${r.req.id}`}>{ct("Reason")}</strong><p>{r.req.reason}</p>
       {canUpload?<form action={uploadDocumentAction} encType="multipart/form-data" className="r08-upload">
                       <input type="hidden" name="applicationId" value={id} />
                       {r.req.checklistItemId ? <input type="hidden" name="checklistItemId" value={r.req.checklistItemId} /> : null}

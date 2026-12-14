@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { formatAmount, formatDateTime } from "@/lib/format";
 
@@ -29,8 +30,19 @@ const SHARED_COMPONENTS: Record<string, string> = {
   applicationDetail: "src/components/application-detail.tsx",
 };
 
-/** Raw multi-word (or capitalized) English text nodes between >…< */
-const TEXT_NODE = />([^<>{}\n]*[A-Za-z][a-z]+[^<>{}\n]*)</g;
+/** Parse JSX text so comparisons, arrow functions and ternaries cannot become UI copy. */
+function jsxText(source: string) {
+  const result: string[] = [];
+  const file = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  function read(node: ts.Node) {
+    if (ts.isJsxText(node)) result.push(node.text.trim());
+    if (ts.isJsxExpression(node) && node.expression && ts.isStringLiteralLike(node.expression)
+      && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) result.push(node.expression.text.trim());
+    ts.forEachChild(node, read);
+  }
+  read(file);
+  return result.filter(text => /[A-Za-z][a-z]+/.test(text));
+}
 /** Raw human strings in common props */
 const PROP_STRING = /(?:title|subtitle|placeholder|pendingLabel|aria-label|label)="((?:[^"\\]|\\.){4,})"/g;
 
@@ -45,8 +57,7 @@ function findRaw(file: string, allow: Set<string>): string[] {
   });
   const body = kept.join("\n");
   const hits: string[] = [];
-  for (const m of body.matchAll(TEXT_NODE)) {
-    const txt = m[1]!.trim();
+  for (const txt of jsxText(body)) {
     if (txt.length < 3) continue;
     if (/^[A-Z0-9_ /·|—\-:.,()+%→←*$€£]+$/.test(txt)) continue; // acronyms/symbols
     if (allow.has(txt)) continue;
@@ -64,6 +75,10 @@ function findRaw(file: string, allow: Set<string>): string[] {
 }
 
 describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
+  it("distinguishes visible literals from expressions between JSX elements", () => {
+    expect(jsxText('const page = <p>{n>0 ? <b>Missing translation</b> : <i>{"Try again"}</i>}</p>'))
+      .toEqual(["Missing translation","Try again"]);
+  });
   it("public homepage has no raw English copy outside the dictionary", () => {
     expect(findRaw(SURFACES.homepage!, new Set())).toEqual([]);
   });
@@ -72,9 +87,9 @@ describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
     expect(findRaw(SURFACES.portalApplications!, new Set())).toEqual([]);
     const src = readFileSync(path.join(ROOT, SURFACES.portalApplications!), "utf8");
     expect(src).toContain("localizedStatusName"); // status options localized by code
-    expect(src).toContain('label: ct("Search")');
-    expect(src).toContain('label: ct("Status")');
-    expect(src).toContain("locale={uiLocale}");
+    expect(src).toMatch(/search:\s*ct\("Search"\)/);
+    expect(src).toMatch(/status:\s*ct\("Status"\)/);
+    expect(src).toMatch(/<CaseFilters [^>]*locale=\{locale\} labels=\{labels\}/);
   });
 
   it("portal application detail: applicant form + panels localized", () => {
@@ -86,10 +101,12 @@ describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
     expect(src.match(/locale=\{uiLocale\}/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
   });
 
-  it("portal wallet: About-your-wallet paragraph localized", () => {
+  it("portal wallet: localizes the balance, tabs and wallet help", () => {
     expect(findRaw(SURFACES.portalWallet!, new Set())).toEqual([]);
     const src = readFileSync(path.join(ROOT, SURFACES.portalWallet!), "utf8");
-    expect(src).toContain('ct("About your wallet")');
+    expect(src).toContain('ct("Available balance")');
+    expect(src).toContain('copy.transactions');
+    expect(src).toContain('<AcademyHelp locale={uiLocale} module="wallet"');
     expect(src).not.toContain('>About your wallet<');
   });
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { contentT } from "@/lib/i18n-content";
 import type { PublishedLegal } from "@/lib/legal";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
+import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 import type { UiLocale } from "@/lib/ui-locale-values";
 import "./documents.css";
 
@@ -37,7 +38,7 @@ export function LegalReader({ locale, documentKey, legal, effectiveDate }: {
   const navigation = (
     <nav aria-label={copy.documents} className="document-index-links">
       {documents.map(({ key, title, path }) => (
-        <Link key={key} href={`${path}?lang=${locale}`} aria-current={key === documentKey ? "page" : undefined}>
+        <Link key={key} prefetch={false} href={`${path}?lang=${locale}`} aria-current={key === documentKey ? "page" : undefined}>
           {title}
         </Link>
       ))}
@@ -68,7 +69,11 @@ export function LegalReader({ locale, documentKey, legal, effectiveDate }: {
               <div className="document-body">{legal.body}</div>
             </>
           ) : (
-            <p role="status" className="document-unpublished">{publicBrandCopy(locale).legalMissing}</p>
+            <>
+              <p role="status" className="document-unpublished">{publicBrandCopy(locale).legalMissing}</p>
+              <Link prefetch={false} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+                href={seoLocalizedPublicPath("contact", locale)}>{ct("Contact ESSAFARIA")}</Link>
+            </>
           )}
         </article>
       </div>

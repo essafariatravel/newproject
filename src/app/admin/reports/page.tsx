@@ -14,6 +14,8 @@ import { Card, CardHeader, EmptyState, PageHeader, StatCard, TableWrap } from "@
 import { StatusBadge } from "@/components/badges";
 import { getUiLocale, localizedStatusName, localizedPriority, localizedDocStatus } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
+import { operationsCopy } from "../operations-copy";
+import { workloadSummary } from "../operations";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +49,8 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
   const [data, agencyOptions, countryOptions, visaOptions, statusOptions, priorityOptions, officerOptions] = await Promise.all([reportData(filters), listAgencies(), listCountries(), listVisaTypesWithRelations(), listStatuses(), listPriorities(), listUsers(undefined, undefined, "staff")]);
   const exportQuery = new URLSearchParams({ lang: uiLocale });
   for (const [key, value] of Object.entries(query)) if (value) exportQuery.set(key, value);
+  const workload = workloadSummary(data.workload);
+  const t = operationsCopy(uiLocale);
   const walletFlow = data.walletFlow!;
   const processing = data.processing;
   const maxCountry = Math.max(1, ...data.byCountry.map((r) => Number(r.total)));
@@ -201,23 +205,31 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
           </div>
         </Card>
 
-        <Card>
+        <section id="workload" aria-label={t("workload")} className="card scroll-mt-24" tabIndex={-1}>
           <CardHeader title={ct("Processing workload (assigned files)")} subtitle={ct("Current assignments; independent of the selected event period")} />
-          <TableWrap>
+          {workload.officers > 0 && (
+            <dl className="flex flex-wrap gap-x-8 gap-y-2 px-4 py-3 text-sm text-slate-600" data-testid="team-workload">
+              <div><dt>{t("assigned")}</dt><dd className="text-lg font-semibold tabular-nums text-navy-900">{workload.total}</dd></div>
+              <div><dt>{t("handling")}</dt><dd className="text-lg font-semibold tabular-nums text-navy-900"><bdi>{workload.staffed} / {workload.officers}</bdi></dd></div>
+            </dl>
+          )}
+          <div className="table-scroll overflow-x-auto" tabIndex={0}>
+            <table className="w-full border-collapse">
             <thead className="border-b border-slate-100 bg-ivory-50/60">
               <tr><th className="th">{ct("Case officer")}</th><th className="th">{ct("Assigned applications")}</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.workload.map((r) => (
-                <tr key={r.officer} className="tr-hover">
-                  <td className="td">{r.officer}</td>
+              {data.workload.map((r, index) => (
+                <tr key={index} className="tr-hover">
+                  <td className="td [overflow-wrap:anywhere]"><bdi>{r.officer}</bdi></td>
                   <td className="td tabular-nums">{Number(r.assigned)}</td>
                 </tr>
               ))}
               {data.workload.length === 0 ? <tr><td colSpan={2} className="td py-6 text-center text-slate-500">{ct("No data.")}</td></tr> : null}
             </tbody>
-          </TableWrap>
-        </Card>
+            </table>
+          </div>
+        </section>
 
         <Card>
           <CardHeader title={ct("By priority")} />

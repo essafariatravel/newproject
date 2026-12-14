@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { partnerForm } from "@/lib/partner-form-transport";
 
 function routeFiles(dir: string): string[] {
   const out: string[] = [];
@@ -13,6 +14,22 @@ function routeFiles(dir: string): string[] {
 }
 
 describe("mutating API request boundaries", () => {
+  it("rejects missing and foreign origins before consuming any partner form", async () => {
+    for (const operation of ["verify", "create-code", "preference"] as const) {
+      for (const origin of [null, "https://other.example.test"]) {
+        const request = new Request("https://portal.example.test/api", {
+          method: "POST",
+          body: new URLSearchParams(),
+          headers: origin ? { origin } : {},
+        });
+        const result = await partnerForm(request, operation);
+        expect(result).toBeInstanceOf(Response);
+        expect((result as Response).status).toBe(403);
+        expect(request.bodyUsed).toBe(false);
+      }
+    }
+  });
+
   it("declares an explicit Origin policy on every mutating API route", () => {
     const root = path.join(process.cwd(), "src", "app", "api");
     const failures: string[] = [];
@@ -27,6 +44,10 @@ describe("mutating API request boundaries", () => {
       // Both contracts use the same strict guard before parsing or mutation.
       if (source.includes('from "@/lib/versioned-form"') &&
           /if \(!acceptsSameOriginForm\(request\)\) return/.test(source)) continue;
+      // partnerForm enforces the same policy. Both handlers must return the
+      // rejection immediately, before entering the authenticated operation.
+      if (source.includes('from "@/lib/partner-form-transport"') &&
+          /const form = await partnerForm\(request, (?:operation|"verify")\);\s*if \(form instanceof Response\) return form;\s*return withObservabilityContext\(/.test(source)) continue;
       if (!/headers\.get\(["']origin["']\)/.test(source)) {
         failures.push(path.relative(process.cwd(), file));
       }

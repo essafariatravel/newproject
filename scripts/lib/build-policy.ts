@@ -6,6 +6,7 @@
  * Database changes for these branches are handled explicitly outside build.
  */
 export const AUTOMATIC_DATABASE_CHANGE_PROTECTED_BRANCHES = [
+  "codex/essafaria-v2-worldclass",
   "release/essafaria-auth-security-20261112",
   "preprod/essafaria-final-hardening",
   "release/final-rc-consolidation",

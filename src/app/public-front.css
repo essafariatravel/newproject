@@ -18,6 +18,39 @@
   scroll-margin-block-start: calc(var(--public-header-height) + 1rem);
 }
 .public-footer-extra { display: none; }
+.premium-public-header .public-menu-panel {
+  max-block-size: calc(100dvh - var(--public-header-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The language switcher is the first control on this row in both directions.
+   Expand into the menu so all three choices remain reachable in landscape. */
+.public-menu-panel .ui-locale-menu-panel { inset-inline: 0 auto; top: auto; bottom: calc(100% + .5rem); }
+@media (max-height: 380px) {
+  .public-menu-panel .ui-locale-menu[open] { flex-basis: 100%; }
+  .public-menu-panel .ui-locale-menu-panel { position: static; margin-block-start: .5rem; }
+}
+.public-guide-index { display: grid; align-content: start; }
+.public-guide-index a {
+  display: flex; align-items: center; justify-content: space-between; gap: .875rem;
+  min-block-size: 48px; padding-block: .875rem; border-block-end: 1px solid var(--public-divider);
+  color: var(--public-ink); font-weight: 600; font-size: 1.0625rem; line-height: 1.45;
+  text-decoration: none; overflow-wrap: anywhere;
+}
+.public-guide-index a:first-child { border-block-start: 1px solid var(--public-divider); }
+.public-guide-index a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.public-guide-index a:focus-visible { outline: 2px solid var(--public-focus); outline-offset: 3px; }
+.public-guide-index svg { flex: none; }
+[dir="rtl"] .platform-home .public-guide-index svg { transform: scaleX(-1); }
+.partner-guide .public-guide-index { margin-block-start: 1.25rem; }
+.partner-guide .academy-preview h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+.partner-guide .academy-preview p { margin-block-start: .7rem; color: var(--public-muted); line-height: 1.65; }
+.partner-guide .academy-preview details { margin-block-start: .875rem; border-block-start: 1px solid var(--public-divider); }
+.partner-guide .academy-preview summary { cursor: pointer; font-weight: 600; padding-block: .8rem; }
+.partner-guide .academy-preview summary::marker { color: var(--public-focus); }
+.partner-guide .academy-preview details p { margin: 0 0 .5rem; }
+.partner-guide .academy-preview .interior-actions { margin-block-start: 1rem; }
+[lang="ar"] .partner-guide :is(h1,h2,h3) { line-height: 1.45; letter-spacing: 0; }
 .public-footer-legal { margin-block-start: .5rem; }
 .public-site:has(.public-front-page) .public-footer-extra { display: block; }
 .public-site:has(.public-front-page) .public-footer-legal { margin-block-start: 1rem; }
@@ -42,6 +75,13 @@
     --home-width: calc(100% - 1.5rem);
     --public-logo-width: 3.15rem;
     --public-logo-gap: .35rem;
+  }
+  .public-site > .home-header .platform-access .public-partner-action {
+    max-inline-size: calc(100vw - 12rem);
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 }
 @media (max-width: 479px) {

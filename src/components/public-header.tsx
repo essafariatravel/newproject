@@ -61,6 +61,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       receiptReference={receiptReference} />
   ) : localeSwitcher;
   const toggle = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
 
   // The menu never survives a route change/resize race: close it when the
   // viewport grows into the desktop layout.
@@ -70,6 +71,9 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       if (window.innerWidth >= 1280) setOpen(false);
     };
     window.addEventListener("resize", onResize);
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
@@ -77,17 +81,30 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       }
     };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
     };
   }, [open]);
 
   return (
-    <header className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
+    <header ref={header}
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        const languageMenu = event.currentTarget.querySelector<HTMLDetailsElement>(".ui-locale-menu[open]");
+        if (!languageMenu) return;
+        event.stopPropagation();
+        languageMenu.open = false;
+        languageMenu.querySelector("summary")?.focus();
+      }}
+      className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
       <div className="ess-container flex h-16 items-center justify-between gap-2">
         {/* Brand — logo artwork when uploaded, otherwise monogram + wordmark */}
-        <Link prefetch={false} href={homeHref} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={brandName}>
+        <Link prefetch={false} href={homeHref} onClick={() => setOpen(false)} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={brandName}>
           {publicLockup ? (
             <>
               {logoUrl ? (
@@ -140,7 +157,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
           {/* Language switcher: desktop only — mobile gets it inside the menu */}
           <span className="public-desktop-controls hidden xl:inline-flex">{languages}</span>
           {registration ? (
-            <Link prefetch={false} href={`/login?lang=${locale}`} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
+            <Link prefetch={false} href={`/login?lang=${locale}`} onClick={() => setOpen(false)} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
               <PublicActionLabel locale={locale}>{labels.signIn}</PublicActionLabel>
             </Link>
           ) : (
@@ -153,6 +170,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               <Link prefetch={false}
                 href={`/agency/register?lang=${locale}`}
                 data-testid="public-register-cta"
+                onClick={() => setOpen(false)}
                 className="btn-gold btn-sm public-partner-action whitespace-nowrap px-4 text-base"
               >
                 {publicLockup ? <PublicActionLabel locale={locale}>{labels.register}</PublicActionLabel> : labels.register}

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { detailLink } from "@/app/portal/applications/case-workspace";
 import { describe, expect, it } from "vitest";
 import {
   ROW_NAVIGATION_INTERACTIVE_SELECTOR,
@@ -16,8 +17,11 @@ describe("shared entity-row navigation contract", () => {
 
   it("agency applications keep a semantic detail link and matching double-click destination", () => {
     const page = read("src/app/portal/applications/page.tsx");
-    expect(page).toContain('href={`/portal/applications/${r.app.id}`}');
-    expect(page).toContain('<NavigableTableRow key={r.app.id} href={`/portal/applications/${r.app.id}`}');
+    expect(page).toContain('base=detailLink(r.app.id,caseLink(');
+    expect(page).toContain('<Link className="case-name" href={r.base}');
+    expect(page).toContain('<NavigableTableRow key={r.id} href={r.base}');
+    expect(detailLink("test", "/portal/applications?page=2")).toBe("/portal/applications/test?returnTo=%2Fportal%2Fapplications%3Fpage%3D2");
+    expect(detailLink("test", "https://example.org")).toBe("/portal/applications/test");
   });
 
   it("registration and visa-type rows use their existing detail/edit routes", () => {
@@ -30,9 +34,14 @@ describe("shared entity-row navigation contract", () => {
     expect(visaTypes).toContain('href={`/admin/config/visa-types/${vt.id}`}');
   });
 
-  it("applicant rows navigate to the existing parent application detail, never an invented applicant route", () => {
+  it("staff and legacy applicant rows open the parent case while the directory opens the existing profile", () => {
     const staff = read("src/app/admin/applicants/page.tsx");
-    const agency = read("src/app/portal/applicants/page.tsx");
+    const agency = read("src/app/portal/applicants/legacy-applicants.tsx");
+    const hub = read("src/app/portal/applicants/page.tsx");
+    expect(hub).toContain("if(!hubEnabled())return <LegacyApplicantsPage");
+    expect(hub).toContain('profile="/portal/applicants/"+r.id');
+    expect(hub).toContain('className="td-person-link" href={profile}');
+    expect(read("src/app/portal/applicants/[id]/page.tsx")).toContain("portalPageUser");
     expect(staff).toContain('href={`/admin/applications/${applicationId}`}');
     expect(staff).toContain('<NavigableTableRow key={applicant.id} href={`/admin/applications/${applicationId}`}');
     expect(staff).not.toContain("/admin/applicants/");

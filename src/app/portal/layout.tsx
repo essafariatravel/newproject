@@ -2,6 +2,7 @@ import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import {hubEnabled} from "@/lib/traveller-hub-policy";
 import "./agency-v2.css";
 import { AgencyCommand } from "./applications/agency-command";
+import { canAccessGroups } from "@/lib/group-access";
 import { hasPermission } from "@/lib/rbac";
 import { AgencyPopoverController } from "@/components/agency-popover-controller";
 import { LiveNotifications } from "@/components/live-notifications";
@@ -38,6 +39,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const financial=hasPermission(user,"wallet.view.own")&&hasPermission(user,"transactions.view.own");
   const scope=process.env.VERCEL_ENV==="preview"&&process.env.ESSAFARIA_NOTIFICATION_SHARING!=="false"?agencyNotificationScope(user,locale,financial):null;
   const tr=chromeT(locale);
+  const travellers = hubEnabled() && hasPermission(user, "applicants.view.all");
+  const canWallet = hasPermission(user, "wallet.view.own");
   await safeTravellerRenewals(user);
   const [unread,initialEvents,agencyRows,platformBranding]=await coreTimed("agency.shell.read",()=>Promise.all([
     unreadNotificationCount(user.id),
@@ -55,13 +58,13 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       items: [
         { href: "/portal", label: tr("Dashboard")},
         { href: "/portal/applications", label: tr("Applications")},
-        ...(hubEnabled()&&hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:tr("Applicants")}]:[]),
-        { href: "/portal/applications/new", label: tr("New Application")},
+        ...(travellers?[{href:"/portal/applicants",label:tr("Applicants")}]:[]),
+        ...(hasPermission(user, "applications.create") ? [{ href: "/portal/applications/new", label: tr("New Application")}] : []),
       ],
     },
     {
       title: tr("Finance"),
-      items: [{ href: "/portal/wallet", label: tr("Wallet & Transactions")}],
+      items: canWallet ? [{ href: "/portal/wallet", label: tr("Wallet & Transactions")}] : [],
     },
     {
       title: tr("Workspace"),
@@ -70,6 +73,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         { href: "/portal/communications", label: tr("Communications")},
         { href: "/portal/profile", label: tr("Profile")},
         { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale]},
+        { href:"/portal/tools",label:({fr:"Devis",en:"Quotes",ar:"عروض الأسعار"})[locale]},
         { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale]},
       ],
     },
@@ -87,7 +91,11 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       agencyLogoUrl={agencyLogo}
       platformLogoUrl={platformBranding ? brandLogoUrl(platformBranding) : null}
       brandName={platformBranding?.name}
-      headerExtras={<><AgencyCommand locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
+      headerExtras={<>
+        <AgencyCommand locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={canWallet} travellers={travellers} groups={canAccessGroups(user)} />
+        <LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} />
+        <UiLanguageSwitcher locale={locale} compact />
+      </>}
     >
       <AgencyPopoverController />
       {children}

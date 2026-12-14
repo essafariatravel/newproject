@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { findDeskActions } from "@/lib/travel-desk";
 
 type Locale = "fr" | "en" | "ar";
 type Item = { id: string; title: string; detail?: string; href: string };
@@ -12,6 +13,10 @@ const strings = {
 };
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const paths: Record<string, string> = {
+  tools: "M5 3h14v18H5zM8 7h8M9 11h.1M15 11h.1M9 16h.1M15 16h.1",
+  academy: "m2 9 10-5 10 5-10 5ZM6 11v6l6 3 6-3v-6M22 9v7",
+  groups: "M9 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8ZM2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 7m2 4q4 1 4 6",
+  travellers: "M12 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9ZM4 21a8 6 0 0 1 16 0",
   new: "M12 5v14M5 12h14",
   wallet: "M3 6h17v14H3V6Zm0 0V4h14v2m0 5h4v5h-4Z",
   messages: "M4 4h16v12H9l-5 4V4Z",
@@ -34,7 +39,9 @@ function safePortalHref(href: string) {
   return href === "/portal" || href.startsWith("/portal/") || href.startsWith("/portal?");
 }
 
-export function AgencyCommand({ locale, canCreate, canUpload, canWallet }: { locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean }) {
+export function AgencyCommand({ locale, canCreate, canUpload, canWallet, groups, travellers }: {
+  locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean; groups: boolean; travellers: boolean;
+}) {
   const t = strings[locale], router = useRouter(), path = usePathname(), uid = useId();
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), previous = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [active, setActive] = useState(0);
@@ -89,13 +96,13 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet }: { loc
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, term]);
 
-  const local = commands.filter(c => fold(c.title).includes(fold(term)));
+  const local: Item[] = [...commands.filter(c => fold(c.title).includes(fold(term))), ...findDeskActions(term, locale, {groups,travellers})];
   const cases = remote?.q === term ? remote.items : [];
   const all: Item[] = term && term.length <= 80 ? [{ id: "all-results", title: t.all + " · " + term, href: "/portal/applications?q=" + encodeURIComponent(term) }] : [];
   const items = [...local, ...cases, ...all];
   const selected = Math.min(active, Math.max(0, items.length - 1));
   const pending = open && term.length >= 3 && term.length <= 80 && remote?.q !== term;
-  const hint = !term ? t.commands : term.length < 3 ? t.short : term.length > 80 ? t.long : pending ? t.loading : remote?.error ? t.error : !cases.length ? t.none : "";
+  const hint = !term ? t.commands : term.length > 80 ? t.long : local.length ? (cases.length ? t.results : t.commands) : term.length < 3 ? t.short : pending ? t.loading : remote?.error ? t.error : !cases.length ? t.none : t.results;
   function choose(item: Item) {
     if (!safePortalHref(item.href)) return;
     dialog.current?.close(); router.push(item.href);

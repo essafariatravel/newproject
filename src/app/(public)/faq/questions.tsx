@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import type { UiLocale } from "@/lib/ui-locale-values";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
+import { matchQuestions, type PublicQuestion } from "./search";
 
 const messages = {
   fr: { find: "Rechercher une question", clear: "Effacer la recherche", shown: "Questions affichées", none: "Aucune question correspondante.", all: "Afficher toutes les questions", help: "Besoin de précisions ?", contact: "Contacter le service visas" },
@@ -11,22 +12,14 @@ const messages = {
   ar: { find: "البحث عن سؤال", clear: "مسح البحث", shown: "الأسئلة المعروضة", none: "لا توجد أسئلة مطابقة.", all: "عرض جميع الأسئلة", help: "هل تحتاجون إلى توضيح؟", contact: "الاتصال بمكتب التأشيرات" },
 } as const;
 
-function searchable(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[\p{M}ـ]/gu, "").replace(/ى/g, "ي").replace(/ة/g, "ه");
-}
-
 export function Questions({ locale, title, intro, items, resources }: {
-  locale: UiLocale; title: string; intro: string; items: Array<{ question: string; answer: string }>;
+  locale: UiLocale; title: string; intro: string; items: PublicQuestion[];
   resources: { href: string; label: string };
 }) {
   const copy = messages[locale];
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const words = searchable(query.trim()).split(/\s+/u).filter(Boolean);
-  const matches = items.filter(item => {
-    const index = searchable(`${item.question} ${item.answer}`);
-    return words.every(word => index.includes(word));
-  });
+  const matches = matchQuestions(items, query);
   function clear() {
     setQuery("");
     input.current?.focus();
@@ -52,9 +45,10 @@ export function Questions({ locale, title, intro, items, resources }: {
     </header>
     <div>
       <div id="faq-answers">
-        {matches.map(item => <details className="info-question" key={item.question} open={item === items[0]}>
+        {matches.map(item => <details className="info-question" key={item.question} open={matches.length === 1 || item === items[0]}>
           <summary><h2>{item.question}</h2></summary>
           <p>{item.answer}</p>
+          {item.action && <Link className="info-link" prefetch={false} href={item.action.href}>{item.action.label}</Link>}
         </details>)}
         {!matches.length && <div className="info-no-results"><p>{copy.none}</p><button type="button" className="info-link" onClick={clear}>{copy.all}</button></div>}
       </div>

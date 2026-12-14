@@ -1,0 +1,84 @@
+.desk {
+  min-inline-size: 0;
+  max-inline-size: 76ch;
+  overflow-wrap: anywhere;
+  color: var(--one-body, #344457);
+}
+
+.desk :is(h2, h3, strong, legend) {
+  color: var(--one-ink, #0b1c30);
+  scroll-margin-block-start: 6rem;
+}
+
+.desk :is(h2, h3):focus-visible {
+  outline: 2px solid var(--one-focus, #285582);
+  outline-offset: 4px;
+}
+
+.desk h2 {
+  margin-block-end: 8px;
+}
+
+.desk h3[data-correct=true] {
+  color: var(--one-positive, #23685c);
+}
+
+.rows {
+  list-style: none;
+  margin-block-start: 16px;
+  padding: 0;
+  border-block-start: 1px solid var(--one-rule, #e2e5e9);
+}
+
+.rows > li {
+  padding-block: 12px;
+  border-block-end: 1px solid var(--one-rule, #e2e5e9);
+}
+
+.rows > button {
+  flex-wrap: wrap;
+}
+
+.rows > button > span:first-child {
+  flex: 1 1 16rem;
+}
+
+.rows .note {
+  margin-block-start: 4px;
+  font-size: var(--one-secondary, .9375rem);
+}
+
+.decision {
+  margin-block-start: 20px;
+}
+
+.decision fieldset {
+  min-inline-size: 0;
+}
+
+.decision legend {
+  max-inline-size: 100%;
+  font-weight: 600;
+  padding-block-end: 8px;
+}
+
+.decision small {
+  display: block;
+  font-size: var(--one-secondary, .9375rem);
+  font-weight: 400;
+  color: var(--one-body, #344457);
+}
+
+.decision label:hover {
+  background: var(--one-hover, #f5f7fa);
+}
+
+.desk button {
+  min-block-size: 44px;
+  white-space: normal;
+  max-inline-size: 100%;
+}
+
+.desk :is(input, button, summary) {
+  scroll-margin-block: 6rem;
+}
