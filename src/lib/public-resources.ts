@@ -41,6 +41,14 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
           "Demander comment les documents sont contrôlés, comment les anomalies sont remontées et qui assure les échanges avec votre équipe.",
           "Examiner les conditions professionnelles et les modalités de suivi dans un canal réservé. Ne pas publier les tarifs partenaires ou les documents clients.",
           "Définir les responsabilités de votre équipe et du prestataire avant de transmettre un dossier ; garder un interlocuteur désigné pour les demandes de clarification."
+        ] },
+      { id: "resource-evisa-workflow", title: "Traiter une demande de visa électronique (eVisa) en agence",
+        intro: "Avant de proposer un eVisa à un voyageur, identifiez les conditions applicables à son passeport, à son motif de séjour et à ses dates de voyage. Le format électronique ne signifie pas que tous les voyageurs sont éligibles.",
+        steps: [
+          "Vérifier les conditions sur une source officielle datée : nationalité, catégorie de visa, validité du passeport, nombre d’entrées et durée de séjour. Ne pas confondre la validité du visa avec la durée de séjour autorisée.",
+          "Préparer les pièces selon le format demandé et contrôler les informations avant transmission. En cas de doute sur une condition, demander une clarification avant d’engager le dossier.",
+          "Suivre la demande via le canal professionnel convenu, consigner les demandes complémentaires et vérifier le document délivré avant sa remise au voyageur.",
+          "Informer le client des conditions d’entrée et des limites du service : la décision et l’admission relèvent des autorités compétentes. Ne pas annoncer d’approbation ni de délai garanti."
         ] }
     ],
   },
@@ -77,6 +85,14 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
           "Ask how documents are reviewed, how exceptions are communicated and who handles coordination with your team.",
           "Review professional terms and tracking arrangements in an appropriate private channel. Do not publish partner prices or client documents.",
           "Define the responsibilities of the agency and partner before sending a case; designate a contact for clarification requests."
+        ] },
+      { id: "resource-evisa-workflow", title: "Handle electronic visa (eVisa) applications at a travel agency",
+        intro: "Before offering an eVisa, identify the requirements that apply to the traveller’s passport, purpose and travel dates. An electronic format does not mean every traveller is eligible.",
+        steps: [
+          "Check a dated official source for nationality, visa category, passport validity, permitted entries and length of stay. Do not confuse visa validity with permitted stay.",
+          "Prepare files in the required format and review information before transmission. Resolve uncertainty about eligibility before proceeding with the application.",
+          "Track the application through the agreed professional channel, record requests for additional documents and check the issued document before handing it to the traveller.",
+          "Explain entry conditions and service limitations: the competent authorities decide approval and admission. Do not promise approval or a guaranteed turnaround."
         ] }
     ],
   },
@@ -113,6 +129,14 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
           "استفسروا عن كيفية مراجعة الوثائق والإبلاغ عن النواقص والمسؤول عن التنسيق مع فريقكم.",
           "راجعوا الشروط المهنية وآليات المتابعة عبر قناة خاصة مناسبة. لا تنشروا أسعار الشركاء أو وثائق العملاء.",
           "حددوا مسؤوليات الوكالة والشريك قبل إرسال الملف، وعيّنوا جهة اتصال لطلبات التوضيح."
+        ] },
+      { id: "resource-evisa-workflow", title: "معالجة طلبات التأشيرة الإلكترونية في وكالات السفر",
+        intro: "قبل اقتراح تأشيرة إلكترونية على المسافر، تحققوا من الشروط المتعلقة بجواز سفره وغرض الزيارة وتواريخ السفر. لا يعني الشكل الإلكتروني للتأشيرة أن جميع المسافرين مؤهلون لها.",
+        steps: [
+          "راجعوا مصدراً رسمياً مؤرخاً للتحقق من الجنسية وفئة التأشيرة وصلاحية جواز السفر وعدد مرات الدخول ومدة الإقامة. ميّزوا بين صلاحية التأشيرة ومدة الإقامة المسموح بها.",
+          "جهزوا المستندات بالشكل المطلوب وراجعوا البيانات قبل الإرسال. استوضحوا أي شرط غير مؤكد قبل متابعة الطلب.",
+          "تابعوا الطلب عبر القناة المهنية المتفق عليها، وسجلوا طلبات الوثائق الإضافية وتحققوا من الوثيقة الصادرة قبل تسليمها للمسافر.",
+          "وضحوا للمسافر شروط الدخول وحدود الخدمة: الموافقة والسماح بالدخول من اختصاص السلطات المعنية. لا تعدوا بالموافقة أو بمدة معالجة مضمونة."
         ] }
     ],
   },
