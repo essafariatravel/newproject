@@ -30,7 +30,7 @@ const VERIFIED_PUBLIC_LASTMOD: Partial<Record<IndexablePublicSeoPage, string>> =
   b2b: "2026-11-18",
   about: "2026-11-14",
   faq: "2026-11-24",
-  resources: "2026-11-24",
+  resources: "2026-12-14",
 };
 
 const OG_LOCALE: Record<UiLocale, string> = {
@@ -65,8 +65,8 @@ const PUBLIC_COPY: Record<
         "Contact ESSAFARIA in Algiers about travel agency partnerships, professional visa services and access to the secure B2B portal.",
     },
     resources: {
-      title: "Visa File Management Guide for Travel Agencies",
-      description: "Practical B2B guidance for Algerian travel agencies: organize visa files, check documents, manage requests and communicate with travellers.",
+      title: "Visa and eVisa File Management Guide for Travel Agencies",
+      description: "Practical guides for Algerian travel agencies: review visa files, handle eVisa requests, track cases and select a B2B outsourcing partner.",
     },
     faq: {
       title: "B2B Visa Services FAQ for Travel Agencies",
@@ -81,7 +81,7 @@ const PUBLIC_COPY: Record<
         "ESSAFARIA accompagne les agences de voyages en Algérie avec une plateforme visa et eVisa B2B sécurisée : dossiers, documents et suivi des demandes.",
     },
     b2b: {
-      title: "Sous-traitance visa B2B pour agences en Algérie",
+      title: "Sous-traitance visa B2B pour agences de voyages en Algérie",
       description:
         "Partenariat visa et eVisa B2B en Algérie : ESSAFARIA accompagne les agences dans la préparation des dossiers, le contrôle documentaire et le suivi sécurisé.",
     },
@@ -96,8 +96,8 @@ const PUBLIC_COPY: Record<
         "Contactez ESSAFARIA à Alger pour un partenariat agence, l'accès au portail professionnel ou des informations sur les services visa B2B.",
     },
     resources: {
-      title: "Guide de gestion des dossiers visa pour agences",
-      description: "Ressources pratiques pour agences de voyages en Algérie : organiser les dossiers visa, vérifier les pièces et gérer le suivi des demandes.",
+      title: "Guides visa et eVisa pour agences de voyages en Algérie",
+      description: "Guides pratiques pour agences de voyages en Algérie : contrôler les dossiers visa, traiter les demandes eVisa, suivre les demandes et choisir un partenaire B2B.",
     },
     faq: {
       title: "FAQ visas B2B pour agences de voyages en Algérie",
@@ -127,8 +127,8 @@ const PUBLIC_COPY: Record<
         "تواصل مع ESSAFARIA في الجزائر العاصمة للاستفسار عن شراكات الوكالات وخدمات التأشيرات المهنية والوصول إلى البوابة.",
     },
     resources: {
-      title: "دليل إدارة ملفات التأشيرات لوكالات السفر",
-      description: "دليل عملي لوكالات السفر في الجزائر لتنظيم ملفات التأشيرات ومراجعة الوثائق ومتابعة الطلبات والتواصل مع المسافرين.",
+      title: "دليل التأشيرات والتأشيرات الإلكترونية لوكالات السفر في الجزائر",
+      description: "أدلة عملية لوكالات السفر في الجزائر لمراجعة ملفات التأشيرات ومعالجة طلبات التأشيرة الإلكترونية ومتابعة الملفات واختيار الشريك المهني.",
     },
     faq: {
       title: "أسئلة شائعة عن خدمات التأشيرات B2B في الجزائر",
