@@ -40,6 +40,7 @@ async function request(path: string, redirect: RequestRedirect = "follow") {
   const url = new URL(path, base);
   const response = await fetch(url, {
     redirect,
+    signal: AbortSignal.timeout(20_000),
     headers: { "user-agent": "ESSAFARIA-SEO-Gate/1.0" },
   });
   const body = await response.text();
@@ -50,8 +51,39 @@ function xRobots(response: Response): string {
   return response.headers.get("x-robots-tag")?.toLowerCase() ?? "";
 }
 
+function attribute(tag: string, key: string): string | null {
+  return tag.match(new RegExp("(?:^|\\s)" + key + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"))?.[1] ?? null;
+}
+
+function metaValues(html: string, name: string): string[] {
+  return (html.match(/<meta\b[^>]*>/gi) ?? [])
+    .filter(tag => attribute(tag, "name")?.toLowerCase() === name)
+    .flatMap(tag => {
+      const content = attribute(tag, "content")?.trim();
+      return content ? [content] : [];
+    });
+}
+
+function assertAlternates(actual: Record<string, string>, expected: Record<string, string>, label: string) {
+  assert(Object.keys(actual).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([key, value]) => normalizedUrl(actual[key] ?? null) === normalizedUrl(value)),
+    label + " hreflang mismatch");
+}
+
+// Independent contract: a deleted manifest entry must not make the gate pass.
+const requiredPublicPaths = ["", "/fr", "/ar"].flatMap(prefix =>
+  ["", "/b2b", "/about", "/contact", "/faq", "/resources"].map(suffix => prefix + suffix || "/"));
+function verifyManifest() {
+  const declared = SEO_INDEXABLE_PUBLIC_ENTRIES.flatMap(entry =>
+    SEO_PUBLIC_LOCALES.map(locale => seoLocalizedPublicPath(entry.key, locale)));
+  assert(declared.length === 18 && new Set(declared).size === 18 &&
+    requiredPublicPaths.every(path => declared.includes(path)), "18-route public manifest regression");
+}
+
 function htmlHasNoindex(html: string): boolean {
   return /<meta[^>]+name=["']robots["'][^>]+content=["'][^"']*noindex/i.test(html) ||
+    metaValues(html, "googlebot").some(value => /(?:noindex|none)/i.test(value)) ||
+    metaValues(html, "robots").some(value => /(?:noindex|none)/i.test(value)) ||
     /<meta[^>]+content=["'][^"']*noindex[^"']*["'][^>]+name=["']robots["']/i.test(html);
 }
 
@@ -83,7 +115,10 @@ function hreflangLinks(html: string): Record<string, string> {
     if (!/\brel=["']alternate["']/i.test(tag)) continue;
     const locale = tag.match(/\bhreflang=["']([^"']+)["']/i)?.[1];
     const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1];
-    if (locale && href) result[locale] = href;
+    if (locale && href) {
+      assert(!(locale in result), `duplicate hreflang ${locale}`);
+      result[locale] = href;
+    }
   }
   return result;
 }
@@ -111,11 +146,21 @@ function forbiddenMetadataHost(html: string): string | null {
 }
 
 async function verifyPublicPages() {
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
   for (const entry of SEO_INDEXABLE_PUBLIC_ENTRIES) {
     for (const locale of SEO_PUBLIC_LOCALES) {
     const path = seoLocalizedPublicPath(entry.key, locale);
-    const { response, body } = await request(path);
+    const { response, body } = await request(path, "manual");
     assert(response.status === 200, `${path} returned ${response.status}, expected 200`);
+    const titleTags = [...body.matchAll(/<title\b[^>]*>([^<]*)<\/title>/gi)];
+    const title = titleTags[0]?.[1]?.trim() ?? "";
+    const description = metaValues(body, "description");
+    assert(titleTags.length === 1 && title.length > 0 && !titles.has(title), path + " missing or duplicate title");
+    assert(description.length === 1 && !descriptions.has(description[0]), path + " missing or duplicate description");
+    titles.add(title);
+    descriptions.add(description[0]);
+    assert((body.match(/<h1\b/gi) ?? []).length === 1, path + " must have one H1");
     assert(htmlAttribute(body, "lang") === locale, `${path} served the wrong html language`);
     assert(htmlAttribute(body, "dir") === (locale === "ar" ? "rtl" : "ltr"), `${path} has the wrong text direction`);
     const localizedB2b = seoLocalizedPublicPath("b2b", locale);
@@ -149,7 +194,7 @@ async function verifyPublicPages() {
       const actualHreflang = Object.fromEntries(
         Object.entries(hreflangLinks(body)).map(([language, url]) => [language, normalizedUrl(url)]),
       );
-      assert(JSON.stringify(actualHreflang) === JSON.stringify(expectedHreflang), `${path} hreflang mismatch`);
+      assertAlternates(actualHreflang, expectedHreflang, path);
     }
 
     console.log(`PASS public ${path}`);
@@ -174,19 +219,47 @@ async function verifySitemapAndRobots() {
         new URL(seoLocalizedPublicPath(entry.key, locale), SEO_PRODUCTION_ORIGIN).toString(),
       ),
     );
-    assert(JSON.stringify(locs) === JSON.stringify(expected), `Production-sim sitemap mismatch: ${JSON.stringify(locs)}`);
+    assert(locs.length === 18 && new Set(locs).size === 18 &&
+      expected.every(url => locs.includes(url)), "Production-sim sitemap mismatch");
+    const blocks = [...sitemap.body.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)];
+    assert(blocks.length === 18, "sitemap must have exactly 18 URL blocks");
+    for (const [, block] of blocks) {
+      const loc = sitemapLocs(block)[0];
+      const entry = SEO_INDEXABLE_PUBLIC_ENTRIES.find(item => SEO_PUBLIC_LOCALES.some(locale =>
+        new URL(seoLocalizedPublicPath(item.key, locale), SEO_PRODUCTION_ORIGIN).toString() === loc));
+      assert(entry, "unexpected sitemap URL " + loc);
+      const expectedAlternates = Object.fromEntries([
+        ...SEO_PUBLIC_LOCALES.map(locale => [locale, new URL(seoLocalizedPublicPath(entry.key, locale), SEO_PRODUCTION_ORIGIN).toString()]),
+        ["x-default", new URL(seoLocalizedPublicPath(entry.key, "en"), SEO_PRODUCTION_ORIGIN).toString()],
+      ]);
+      const actual: Record<string, string> = {};
+      for (const tag of block.match(/<xhtml:link\b[^>]*>/gi) ?? []) {
+        const lang = attribute(tag, "hreflang");
+        const href = attribute(tag, "href");
+        assert(lang && href && attribute(tag, "rel") === "alternate" && !(lang in actual), "invalid sitemap alternate " + loc);
+        actual[lang] = href;
+      }
+      assertAlternates(actual, expectedAlternates, loc);
+      const lastmod = block.match(/<lastmod>([^<]+)<\/lastmod>/i)?.[1];
+      if (lastmod) {
+        const date = Date.parse(lastmod);
+        assert(Number.isFinite(date) && date <= Date.now(), "invalid or future sitemap lastmod " + loc);
+      }
+    }
     assert(
       robots.body.includes(`Sitemap: ${SEO_PRODUCTION_ORIGIN}/sitemap.xml`),
       "Production-sim robots.txt does not advertise the Production sitemap",
     );
   }
 
+  assert(!/^\s*Disallow:\s*\/\s*$/im.test(robots.body), "robots.txt blocks crawling of all paths");
   console.log("PASS sitemap + robots");
 }
 
 async function verifyNoIndexSurfaces() {
   const representative = [
     "/login",
+    "/agency/register",
     "/countries",
     "/visas",
     "/admin",
@@ -200,6 +273,9 @@ async function verifyNoIndexSurfaces() {
       xRobots(response).includes("noindex") || htmlHasNoindex(body),
       `${path} lacks noindex defense`,
     );
+    if (["/login", "/agency/register", "/admin", "/portal", "/api/session"].includes(path)) {
+      assert(/\bno-store\b/i.test(response.headers.get("cache-control") ?? ""), path + " lacks no-store defense");
+    }
     console.log(`PASS noindex ${path} (${response.status})`);
   }
 
@@ -222,6 +298,7 @@ async function verify404() {
 
 async function main() {
   console.log(`SEO runtime gate: mode=${mode} base=${base.origin}`);
+  verifyManifest();
   await verifyPublicPages();
   await verifySitemapAndRobots();
   await verifyNoIndexSurfaces();
