@@ -1,3 +1,5 @@
+import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
+import {CHINA_FIRST_VISA_CODE} from "@/lib/china-minor-policy";
 import {canAccessGroups} from "@/lib/group-access";
 import {groupWithinBudget,distinctGroupIdentities,groupDocumentConflict} from "@/lib/group-policy";
 import {uuid} from "@/lib/traveller-hub-policy";
@@ -388,6 +390,7 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
     )
     .limit(1);
   const cfg = cfgRows[0];
+  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled())throw new AppError("VISA_TYPE_INVALID","Use the conditional China draft workflow.");
   if (cfg && input.expectedFee !== undefined && (!Number.isFinite(Number(input.expectedFee)) || Number(input.expectedFee) !== Number(cfg.fee))) {
     throw new AppError("VISA_TYPE_INVALID", "The displayed price has changed. Reopen the request preview before confirming.");
   }
@@ -703,6 +706,7 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
     )
     .limit(1);
   const cfg = cfgRows[0];
+  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled())throw new AppError("VISA_TYPE_INVALID","Use the conditional China draft workflow.");
   if (cfg && input.expectedFee !== undefined && (!Number.isFinite(Number(input.expectedFee)) || Number(input.expectedFee) !== Number(cfg.fee))) {
     throw new AppError("VISA_TYPE_INVALID", "The displayed price has changed. Reopen the request preview before confirming.");
   }

@@ -1,3 +1,4 @@
+import {smartStaffCase} from "@/lib/smart-rule-staff";
 import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
 import { configName } from "@/lib/config-localization";
@@ -135,6 +136,7 @@ export default async function AdminApplicationDetailPage({
   const ct = contentT(uiLocale);
   const visaDisplayName = configName({ name: app.visaTypeName, nameFr: detail.visaNameFr, nameAr: detail.visaNameAr }, uiLocale);
   const applicant = applicants[0];
+  const smartCase=await smartStaffCase(user,app.id,app.agencyId);
   const openRequests = docRequests.filter((r) => r.req.status === "OPEN");
 
   return (
@@ -152,6 +154,7 @@ export default async function AdminApplicationDetailPage({
         }
       />
       {groupRef?<Link href={"/admin/applications/groups?group="+encodeURIComponent(groupRef)} className="btn-secondary btn-sm">{({fr:"Voir le groupe",en:"View group",ar:"عرض المجموعة"}[uiLocale])} →</Link>:null}
+      <>{smartCase?<div className="dossier-next-action" role="status"><strong>{smartCase.isMinor?({fr:"Voyageur mineur",en:"Minor traveller",ar:"مسافر قاصر"})[uiLocale]:({fr:"Voyageur adulte",en:"Adult traveller",ar:"مسافر بالغ"})[uiLocale]} · {smartCase.age}</strong><p>{({fr:"Pièces requises reçues",en:"Required documents received",ar:"الوثائق الإلزامية المستلمة"})[uiLocale]} : {smartCase.received}/{smartCase.required}</p></div>:null}</>
       <ReconciliationWarning applicationId={id} user={user} locale={uiLocale}/>
       <Flash {...flash} />
       <CancellationPanel rows={cancellations} staff={true} locale={uiLocale}/>

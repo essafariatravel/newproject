@@ -7,7 +7,7 @@ export const draftFactsSchema=z.object({
  fullName:z.string().trim().max(200).optional(),
  nationality:z.string().trim().max(3).optional(),
  passportNumber:z.string().trim().max(20).optional(),
- passportExpiry:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().optional(),
+ passportExpiry:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
  dateOfBirth:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
  guardian:z.enum(["father","mother","tutor"]).optional(),
  schooling:z.enum(["yes","no"]).optional(),

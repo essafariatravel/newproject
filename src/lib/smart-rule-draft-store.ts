@@ -1,3 +1,5 @@
+import {familySlotReusable} from "@/lib/smart-rule-family-policy";
+import {recordAuditPg} from "@/lib/audit";
 import {commitVerifiedSmartDraft,type SmartReceipt} from "@/lib/smart-rule-atomic-commit";
 import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
 import {validateSubmissionRoster} from "@/lib/smart-rule-submission-policy";
@@ -173,3 +175,21 @@ export async function submitSmartDraft(actor:AuthUser,id:string,revision:number,
  }catch{/* Financial outcome is authoritative even if notifications fail. */}
  return outcome;
 }
+
+/** Explicit, same-draft family reuse; never passport/photo, authorization,
+ * criminal record or bank data. No cross-draft or inferred identity sharing. */
+export async function reuseSmartFamilyFile(actor:AuthUser,input:{id:string;revision:number;sourceMemberId:string;memberId:string;code:string;sourceSlot:number;slot:number;confirmed:true}){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,input.id,input.revision),p=await readPlan(c,row);assertPlanCurrent(p);
+ const source=p.draft.members.find(x=>x.id===input.sourceMemberId),target=p.draft.members.find(x=>x.id===input.memberId);
+ const sp=p.plan.members.find(x=>x.id===input.sourceMemberId),tp=p.plan.members.find(x=>x.id===input.memberId);
+ const sr=sp?.resolution.requirements.find(x=>x.code===input.code),tr=tp?.resolution.requirements.find(x=>x.code===input.code);
+ const f=p.files.find(x=>x.member_id===input.sourceMemberId&&x.code===input.code&&x.slot===input.sourceSlot);
+ if(!source||!target||source.id===target.id||!sp?.resolution.minor||!tp?.resolution.minor||sp.resolution.blockers.length||tp.resolution.blockers.length||!sr||!tr||!f||!familySlotReusable(sr,tr,input.confirmed)||f.member_revision!==source.revision||f.owner!==sr.owner||!Number.isInteger(input.slot)||input.slot<0||input.slot>2)throw forbidden();
+ if(p.files.some(x=>x.member_id===target.id&&x.code===input.code&&(x.slot===input.slot||x.sha256===f.sha256)))throw new AppError("VALIDATION","Choose an empty slot.");
+ if(!draftBudget(p.files.length+1,p.files.reduce((n,x)=>n+x.bytes,0)+f.bytes))throw new AppError("RULE_DRAFT_LIMIT","Draft document limit exceeded.");
+ const inserted=await c.query(`insert into ${qt("smart_rule_files")}(draft_id,member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data)
+ select draft_id,$2,code,$3,$4,owner,null,filename,mime,bytes,sha256,data from ${qt("smart_rule_files")} where draft_id=$1 and member_id=$5 and code=$6 and slot=$7 and member_revision=$8`,[row.id,target.id,input.slot,target.revision,source.id,input.code,input.sourceSlot,source.revision]);
+ if(inserted.rowCount!==1)throw conflict();
+ await recordAuditPg(c,{actor:a,agencyId:a.agencyId,action:"SMART_FAMILY_DOCUMENT_REUSED",entity:"smart_rule_draft",entityId:row.id,metadata:{sourceMemberId:source.id,targetMemberId:target.id,code:input.code,confirmedFamilyRelationAndValidity:true}});
+ return readPlan(c,await changed(c,row));
+})}

@@ -1,3 +1,4 @@
+import {smartStaffAllowed} from "@/lib/smart-rule-staff";
 import { configName } from "@/lib/config-localization";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
@@ -115,7 +116,7 @@ export default async function AdminApplicationsPage({
 
   return (
     <>
-      <PageHeader title={ct("Applications")} subtitle={ct("All visa applications across partner agencies.")} />
+      <PageHeader title={ct("Applications")} subtitle={ct("All visa applications across partner agencies.")} actions={smartStaffAllowed(user)?<Link className="btn-secondary" href="/admin/applications/smart-rules">{({fr:"Dossiers conditionnels",en:"Conditional applications",ar:"الطلبات المشروطة"})[uiLocale]}</Link>:undefined} />
       <Flash {...flash} />
 
       {/* §27 — saved views */}
