@@ -98,3 +98,20 @@ CREATE TABLE smart_rule_receipts (
 ALTER TABLE smart_application_rule_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE smart_rule_receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON smart_application_rule_snapshots,smart_rule_receipts FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE TABLE smart_rule_waivers (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ draft_id uuid NOT NULL,
+ member_id uuid NOT NULL,
+ code text NOT NULL CHECK(code ~ '^[A-Z0-9_-]{1,120}$'),
+ member_revision integer NOT NULL CHECK(member_revision>=0),
+ granted_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ reason text NOT NULL CHECK(length(trim(reason)) BETWEEN 10 AND 500),
+ granted_at timestamptz NOT NULL DEFAULT now(),
+ revoked_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ revoked_at timestamptz,
+ FOREIGN KEY(draft_id,member_id) REFERENCES smart_rule_members(draft_id,id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX smart_rule_active_waiver ON smart_rule_waivers(draft_id,member_id,code,member_revision) WHERE revoked_at IS NULL;
+ALTER TABLE smart_rule_waivers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON smart_rule_waivers FROM PUBLIC,anon,authenticated,service_role;

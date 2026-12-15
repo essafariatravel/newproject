@@ -1,3 +1,4 @@
+import {waiverAllowed,type RuleWaiver} from "@/lib/smart-rule-waiver-policy";
 import {familySlotReusable} from "@/lib/smart-rule-family-policy";
 import {recordAuditPg} from "@/lib/audit";
 import {commitVerifiedSmartDraft,type SmartReceipt} from "@/lib/smart-rule-atomic-commit";
@@ -34,7 +35,7 @@ async function transaction<T>(actor:AuthUser,fn:(c:PoolClient,a:AuthUser)=>Promi
   const a=await currentOperationActorPg(c,actor,"read");assertPermission(a);
   const session=await c.query(`select 1 from ${qt("sessions")} where id=$1 and user_id=$2 and credential_version=$3 and expires_at>now() and last_activity_at>now()-interval '2 hours' for share`,[a.sessionId,a.id,a.credentialVersion]);
   if(!session.rowCount)throw new AppError("UNAUTHENTICATED","Please sign in again.");
-  const tables=await c.query<{ready:boolean}>("select to_regclass($1) is not null and to_regclass($2) is not null and to_regclass($3) is not null as ready",[qt("smart_rule_drafts"),qt("smart_rule_members"),qt("smart_rule_files")]);
+  const tables=await c.query<{ready:boolean}>("select to_regclass($1) is not null and to_regclass($2) is not null and to_regclass($3) is not null and to_regclass($4) is not null as ready",[qt("smart_rule_drafts"),qt("smart_rule_members"),qt("smart_rule_files"),qt("smart_rule_waivers")]);
   if(!tables.rows[0]?.ready)throw new AppError("RULE_DRAFT_UNAVAILABLE","Draft storage is not enabled.");
   const result=await fn(c,a);await c.query("commit");return result;
  }catch(e){await c.query("rollback").catch(()=>{});throw e}finally{c.release()}
@@ -54,9 +55,10 @@ async function readPlan(c:PoolClient,row:DraftRow){
  const members=(await c.query<MemberRow>(`select id,revision,facts from ${qt("smart_rule_members")} where draft_id=$1 order by position`,[row.id])).rows;
  const files=(await c.query<FileRow>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256 from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[row.id])).rows;
  const draft:RuleDraft={id:row.id,agencyId:row.agency_id,createdOn:row.created_on,productCode:CHINA_FIRST_VISA_CODE,revision:row.revision,members:members.map(m=>({id:m.id,revision:m.revision,facts:validateDraftFacts(m.facts,row.created_on)}))};
- const plan=planRuleDraft(draft,cat.requirements,files.map(f=>({memberId:f.member_id,code:f.code,owner:f.owner,guardian:f.guardian??undefined,identityRevision:f.member_revision})));
+ const waivers=(await c.query<RuleWaiver>(`select id,member_id as "memberId",code,member_revision as "memberRevision" from ${qt("smart_rule_waivers")} where draft_id=$1 and revoked_at is null`,[row.id])).rows;
+ const plan=planRuleDraft(draft,cat.requirements,files.map(f=>({memberId:f.member_id,code:f.code,owner:f.owner,guardian:f.guardian??undefined,identityRevision:f.member_revision})),waivers);
  const needsReview=row.catalogue_fingerprint!==cat.fingerprint||!pinnedPolicyAvailable(row.policy_version);
- return {draft,files,plan:{...plan,ready:plan.ready&&!needsReview},needsReview,expiresAt:row.expires_at,requirements:cat.requirements,fee:cat.v.fee,identityReady:Boolean(validateSubmissionRoster(draft.members)),submissionEnabled:smartSubmissionEnabled()};
+ return {draft,files,waivers,plan:{...plan,ready:plan.ready&&!needsReview},needsReview,expiresAt:row.expires_at,requirements:cat.requirements,fee:cat.v.fee,identityReady:Boolean(validateSubmissionRoster(draft.members)),submissionEnabled:smartSubmissionEnabled()};
 }
 export async function createSmartDraft(actor:AuthUser,visaTypeId:string){return transaction(actor,async(c,a)=>{
  await c.query("select pg_advisory_xact_lock(hashtext($1))",["smart-drafts:"+a.agencyId+":"+a.id]);
@@ -139,7 +141,7 @@ export async function verifySmartDraft(actor:AuthUser,id:string,revision:number)
  const registry=(await c.query<RegistryEntry>(`select id,code,name,name_fr as "nameFr",name_ar as "nameAr",active,agency_uploadable as "agencyUploadable" from ${qt("document_types")} where code=any($1::text[]) for share`,[codes])).rows;
  const files=(await c.query<StoredDraftFile>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[id])).rows;
  try{
-  const verified=verifyDraftSubmission(p.draft,p.plan,registry,files);
+  const verified=verifyDraftSubmission(p.draft,p.plan,registry,files,p.waivers);
   // No identity details, file bytes or snapshot returned by this verification endpoint.
   return {verified:true,revision:row.revision,members:verified.members.map(m=>({id:m.id,required:m.requirements.filter(r=>r.required).length,files:m.documents.length})),submissionEnabled:false};
  }catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
@@ -158,7 +160,7 @@ export async function submitSmartDraft(actor:AuthUser,id:string,revision:number,
   const codes=[...new Set(p.plan.members.flatMap(m=>m.resolution.requirements.map(r=>r.code)))];
   const registry=(await c.query<RegistryEntry>(`select id,code,name,name_fr as "nameFr",name_ar as "nameAr",active,agency_uploadable as "agencyUploadable" from ${qt("document_types")} where code=any($1::text[]) for share`,[codes])).rows;
   const files=(await c.query<StoredDraftFile>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[id])).rows;
-  let verified;try{verified=verifyDraftSubmission(p.draft,p.plan,registry,files)}catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
+  let verified;try{verified=verifyDraftSubmission(p.draft,p.plan,registry,files,p.waivers)}catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
   const receiptRows=await commitVerifiedSmartDraft(c,a,p.draft,{...cat.v,visaTypeId:cat.v.id},verified);
   await c.query(`insert into ${qt("smart_rule_receipts")}(draft_id,agency_id,created_by,revision,fee,receipt) values($1,$2,$3,$4,$5::numeric,$6::jsonb)`,[id,a.agencyId,a.id,revision,cat.v.fee,JSON.stringify(receiptRows)]);
   await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);
@@ -192,4 +194,36 @@ export async function reuseSmartFamilyFile(actor:AuthUser,input:{id:string;revis
  if(inserted.rowCount!==1)throw conflict();
  await recordAuditPg(c,{actor:a,agencyId:a.agencyId,action:"SMART_FAMILY_DOCUMENT_REUSED",entity:"smart_rule_draft",entityId:row.id,metadata:{sourceMemberId:source.id,targetMemberId:target.id,code:input.code,confirmedFamilyRelationAndValidity:true}});
  return readPlan(c,await changed(c,row));
+})}
+
+function staffWaiverAllowed(a:AuthUser){return !a.agencyId&&!a.mustChangePassword&&!a.mfaPending&&["SUPER_ADMIN","ADMIN","VISA_AGENT"].includes(a.role)&&hasPermission(a,"applications.submit.override")&&hasPermission(a,"applications.view.all")&&hasPermission(a,"applicants.view.all")&&hasPermission(a,"documents.review")&&Boolean(a.sessionId)&&Number.isSafeInteger(a.credentialVersion)}
+async function staffDraftTransaction<T>(actor:AuthUser,id:string,fn:(c:PoolClient,a:AuthUser,row:DraftRow)=>Promise<T>):Promise<T>{
+ if(!smartDraftsEnabled()||!staffWaiverAllowed(actor))throw forbidden();
+ const c=await pool.connect();try{await c.query("begin");
+ const a=await currentOperationActorPg(c,actor,"read");if(!staffWaiverAllowed(a))throw forbidden();
+ const session=await c.query(`select 1 from ${qt("sessions")} where id=$1 and user_id=$2 and credential_version=$3 and expires_at>now() and last_activity_at>now()-interval '2 hours' for share`,[a.sessionId,a.id,a.credentialVersion]);if(!session.rowCount)throw forbidden();
+ const row=(await c.query<DraftRow>(`select id,agency_id,visa_type_id,policy_version,catalogue_fingerprint,created_on::text,revision,expires_at from ${qt("smart_rule_drafts")} where id=$1 and expires_at>now() for update`,[id])).rows[0];if(!row)throw forbidden();
+ const result=await fn(c,a,row);await c.query("commit");return result;
+ }catch(e){await c.query("rollback").catch(()=>{});throw e}finally{c.release()}
+}
+export async function readStaffSmartDraft(actor:AuthUser,id:string){return staffDraftTransaction(actor,id,async(c,a,row)=>{
+ const p=await readPlan(c,row);
+ // Do not disclose names, DOB, passport numbers, filenames, or actual document bytes.
+ return {id,revision:row.revision,needsReview:p.needsReview,members:p.plan.members.map((m,i)=>({id:m.id,position:i+1,minor:m.resolution.minor,blocked:m.resolution.blockers.length>0,requirements:m.resolution.requirements.filter(r=>waiverAllowed(m.resolution,r)).map(r=>({code:r.code,missing:m.missing.includes(r.code),waived:m.waived?.includes(r.code)??false}))}))};
+})}
+export async function setSmartWaiver(actor:AuthUser,input:{id:string;revision:number;memberId:string;code:string;reason:string;revoke:boolean}){return staffDraftTransaction(actor,input.id,async(c,a,row)=>{
+ if(row.revision!==input.revision)throw conflict();
+ const reason=input.reason.trim();if(reason.length<10||reason.length>500)throw new AppError("VALIDATION","A reason of 10 to 500 characters is required.");
+ const p=await readPlan(c,row);assertPlanCurrent(p);
+ const m=p.draft.members.find(x=>x.id===input.memberId),r=p.plan.members.find(x=>x.id===input.memberId),req=r?.resolution.requirements.find(x=>x.code===input.code);
+ if(!m||!r||!req||!waiverAllowed(r.resolution,req))throw forbidden();
+ let waiverId:string;
+ if(input.revoke){
+ const x=(await c.query<{id:string}>(`update ${qt("smart_rule_waivers")} set revoked_at=now(),revoked_by=$5 where draft_id=$1 and member_id=$2 and code=$3 and member_revision=$4 and revoked_at is null returning id`,[row.id,m.id,req.code,m.revision,a.id])).rows[0];if(!x)throw conflict();waiverId=x.id;
+ }else{
+ if(!r.missing.includes(req.code))throw conflict();
+ const x=(await c.query<{id:string}>(`insert into ${qt("smart_rule_waivers")}(draft_id,member_id,code,member_revision,granted_by,reason) values($1,$2,$3,$4,$5,$6) returning id`,[row.id,m.id,req.code,m.revision,a.id,reason])).rows[0];waiverId=x!.id;
+ }
+ await recordAuditPg(c,{actor:a,agencyId:row.agency_id,action:input.revoke?"SMART_RULE_WAIVER_REVOKED":"SMART_RULE_WAIVER_GRANTED",entity:"smart_rule_draft",entityId:row.id,metadata:{waiverId,memberId:m.id,memberRevision:m.revision,documentCode:req.code,reason}});
+ await changed(c,row);return {ok:true};
 })}

@@ -48,8 +48,8 @@ export async function commitVerifiedSmartDraft(c:PoolClient,actor:AuthUser,draft
   if(!inserted)throw new AppError("INTERNAL","Reference unavailable.");
   const itemIds=new Map<string,string>();
   for(const [position,r] of member.requirements.entries()){
-   const note=[r.owner!=="traveller"?"Owner: "+r.owner:null,r.legalization?"Legalization: "+r.legalization:null].filter(Boolean).join(" · ")||null;
-   const x=await c.query<{id:string}>(`insert into ${qt("checklist_items")}(application_id,document_type_id,document_type_name,document_type_code,required,sort_order,notes) values($1,$2,$3,$4,$5,$6,$7) returning id`,[appId,r.documentTypeId,r.name,r.code,r.required,position,note]);
+   const note=[r.owner!=="traveller"?"Owner: "+r.owner:null,r.legalization?"Legalization: "+r.legalization:null,r.waiverId?"Staff waiver: "+r.waiverId:null].filter(Boolean).join(" · ")||null;
+   const x=await c.query<{id:string}>(`insert into ${qt("checklist_items")}(application_id,document_type_id,document_type_name,document_type_code,required,sort_order,notes) values($1,$2,$3,$4,$5,$6,$7) returning id`,[appId,r.documentTypeId,r.name,r.code,r.required&&!r.waiverId,position,note]);
    itemIds.set(r.documentTypeId,x.rows[0]!.id);
   }
   const applicant=(await c.query<{id:string}>(`insert into ${qt("applicants")}(application_id,first_name,last_name,full_name,date_of_birth,nationality,passport_number,passport_expiry_date) values($1,$2,'',$2,$3::date,$4,$5,$6::date) returning id`,[appId,person.fullName,person.dateOfBirth,person.nationality,person.passportNumber,person.passportExpiry])).rows[0]!;

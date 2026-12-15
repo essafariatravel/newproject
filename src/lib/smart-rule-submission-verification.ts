@@ -1,3 +1,4 @@
+import {applicableWaivers,type RuleWaiver} from "@/lib/smart-rule-waiver-policy";
 import {assertStoredFileIntegrity} from "@/lib/file-integrity";
 import {validateDocumentFormat} from "@/lib/upload-validation";
 import {fileNameProblem} from "@/lib/filename";
@@ -8,7 +9,7 @@ export type StoredDraftFile={member_id:string;code:string;slot:number;member_rev
 /** Internal submission preparation only. Call with server-read data in a locked transaction.
  * Not an authorization, waiver, authenticity, or wallet operation. Never return bytes to the browser.
  */
-export function verifyDraftSubmission(draft:RuleDraft,plan:RuleDraftPlan,registry:readonly RegistryEntry[],files:readonly StoredDraftFile[]){
+export function verifyDraftSubmission(draft:RuleDraft,plan:RuleDraftPlan,registry:readonly RegistryEntry[],files:readonly StoredDraftFile[],waivers:readonly RuleWaiver[]=[]){
  if(!plan.ready)throw Error("RULE_PLAN_NOT_READY");
  if(!draftBudget(files.length,files.reduce((n,f)=>n+f.bytes,0)))throw Error("RULE_DRAFT_LIMIT");
  const snapshot=rulePlanSnapshot(draft,plan),mapped=new Map<string,RegistryEntry>(),ids=new Set<string>();
@@ -20,7 +21,9 @@ export function verifyDraftSubmission(draft:RuleDraft,plan:RuleDraftPlan,registr
  }
  const members=plan.members.map(m=>{
   const member=draft.members.find(x=>x.id===m.id)!;
-  const requirements=m.resolution.requirements.map(r=>({...r,documentTypeId:mapped.get(r.code)!.id,name:mapped.get(r.code)!.name,nameFr:mapped.get(r.code)!.nameFr,nameAr:mapped.get(r.code)!.nameAr}));
+  const authorized=applicableWaivers(m.id,member.revision,m.resolution,waivers);
+  if(m.resolution.blockers.length||new Set(m.waived??[]).size!==new Set(authorized.map(w=>w.code)).size||authorized.some(w=>!m.waived?.includes(w.code)))throw Error("RULE_WAIVER_INVALID");
+  const requirements=m.resolution.requirements.map(r=>({...r,waiverId:authorized.find(w=>w.code===r.code)?.id??null,documentTypeId:mapped.get(r.code)!.id,name:mapped.get(r.code)!.name,nameFr:mapped.get(r.code)!.nameFr,nameAr:mapped.get(r.code)!.nameAr}));
   const usable=files.filter(f=>f.member_id===m.id&&f.member_revision===member.revision&&requirements.some(r=>r.code===f.code&&mayReconfirmSelection(f,r,member.facts)));
   const slots=new Set<string>();
   for(const f of usable){
@@ -30,7 +33,7 @@ export function verifyDraftSubmission(draft:RuleDraft,plan:RuleDraftPlan,registr
    assertStoredFileIntegrity({data:f.data,expectedSizeBytes:f.bytes,expectedSha256:f.sha256});
    validateDocumentFormat({name:f.filename,type:f.mime,data:f.data});
   }
-  if(requirements.some(r=>r.required&&!usable.some(f=>f.code===r.code)))throw Error("REQUIRED_DOCUMENT_MISSING");
+  if(requirements.some(r=>r.required&&!r.waiverId&&!usable.some(f=>f.code===r.code)))throw Error("REQUIRED_DOCUMENT_MISSING");
   return {id:m.id,requirements,documents:usable.map(f=>({documentTypeId:mapped.get(f.code)!.id,code:f.code,sha256:f.sha256,file:{name:f.filename,type:f.mime,size:f.bytes,data:f.data}}))};
  });
  return {snapshot,members};

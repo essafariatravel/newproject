@@ -1,0 +1,18 @@
+import Link from "next/link";
+import {notFound} from "next/navigation";
+import {adminPageUser} from "@/lib/page-auth";
+import {hasPermission} from "@/lib/rbac";
+import {getUiLocale} from "@/lib/ui-i18n";
+import {smartStaffAllowed} from "@/lib/smart-rule-staff";
+import {readStaffSmartDraft} from "@/lib/smart-rule-draft-store";
+import {smartWaiverAction} from "./actions";
+import {PageHeader} from "@/components/ui";
+import {z} from "zod";
+export const dynamic="force-dynamic";
+export default async function WaiversPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
+ const a=await adminPageUser();if(!smartStaffAllowed(a)||!hasPermission(a,"applications.submit.override")||!hasPermission(a,"documents.review")||a.role==="ACCOUNTING")notFound();
+ const sp=await searchParams,locale=await getUiLocale(),id=z.string().uuid().safeParse(sp.draft);
+ const t={fr:{title:"Dispenses documentaires",back:"Retour",draft:"Référence du brouillon",load:"Ouvrir",member:"Voyageur",reason:"Motif obligatoire (10–500 caractères)",grant:"Accorder une dispense",revoke:"Révoquer la dispense",none:"Aucune pièce complémentaire éligible.",warning:"Les situations familiales particulières et les pièces principales ne peuvent pas être dispensées ici.",ok:"Modification enregistrée.",failed:"Opération non disponible ou données modifiées. Rechargez le brouillon."},en:{title:"Document waivers",back:"Back",draft:"Draft reference",load:"Open",member:"Traveller",reason:"Mandatory reason (10–500 characters)",grant:"Grant waiver",revoke:"Revoke waiver",none:"No eligible supporting documents.",warning:"Family exception blocks and core documents cannot be waived here.",ok:"Change saved.",failed:"Operation unavailable or data changed. Reload the draft."},ar:{title:"الإعفاءات من الوثائق",back:"عودة",draft:"مرجع المسودة",load:"فتح",member:"المسافر",reason:"السبب إلزامي (10–500 حرف)",grant:"منح إعفاء",revoke:"إلغاء الإعفاء",none:"لا توجد وثائق إضافية مؤهلة.",warning:"لا يمكن تجاوز الحالات العائلية الخاصة أو إعفاء الوثائق الأساسية هنا.",ok:"تم حفظ التغيير.",failed:"العملية غير متاحة أو تغيرت البيانات. أعيدوا تحميل المسودة."}}[locale];
+ const data=id.success?await readStaffSmartDraft(a,id.data).catch(()=>null):null;
+ return <><PageHeader title={t.title} actions={<Link className="btn-secondary" href="/admin/applications/smart-rules">{t.back}</Link>}/><p>{t.warning}</p><form method="get" className="my-4 flex flex-wrap gap-2"><label className="label">{t.draft}<input name="draft" required maxLength={36} defaultValue={id.success?id.data:""} className="input"/></label><button className="btn-primary">{t.load}</button></form>{sp.result?<p role="status">{sp.result==="ok"?t.ok:t.failed}</p>:null}{id.success&&!data?<p role="alert">{t.failed}</p>:null}{data&&!data.needsReview?data.members.map(m=><section key={m.id} className="border-t py-4"><h2 className="font-semibold">{t.member} {m.position}</h2>{m.requirements.filter(r=>r.missing||r.waived).length?m.requirements.filter(r=>r.missing||r.waived).map(r=><form key={r.code} action={smartWaiverAction} className="flex flex-wrap gap-3 items-end py-3"><input type="hidden" name="id" value={data.id}/><input type="hidden" name="revision" value={data.revision}/><input type="hidden" name="memberId" value={m.id}/><input type="hidden" name="code" value={r.code}/><input type="hidden" name="mode" value={r.waived?"revoke":"grant"}/><strong>{r.code}</strong><label>{t.reason}<input className="input" name="reason" required minLength={10} maxLength={500}/></label><button className="btn-secondary">{r.waived?t.revoke:t.grant}</button></form>):<p>{t.none}</p>}</section>):null}</>
+}
