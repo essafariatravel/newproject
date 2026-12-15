@@ -195,6 +195,7 @@ export async function submitSmartDraft(actor:AuthUser,id:string,revision:number,
   // accounts exist. In-app receipt notifications are transactional and idempotent.
   for(const r of receiptRows){
    await c.query(`insert into ${qt("notifications")}(user_id,agency_id,application_id,type,title,body,link) values($1,$2,$3,'APPLICATION_SUBMITTED',$4,$5,$6)`,[a.id,a.agencyId,r.applicationId,(process.env.VERCEL_ENV==="preview"?"[TEST] ":"")+"Demande "+r.reference,"Demande de visa Chine transmise.", "/portal/applications/"+r.applicationId]);
+   if(process.env.VERCEL_ENV==="production")await c.query(`insert into ${qt("notifications")}(user_id,agency_id,application_id,type,title,body,link) select id,$1,$2,'APPLICATION_SUBMITTED',$3,$4,$5 from ${qt("users")} where agency_id is null and status='ACTIVE' and role in ('SUPER_ADMIN','ADMIN','VISA_AGENT')`,[a.agencyId,r.applicationId,"Nouvelle demande "+r.reference,"Visa Chine · Dossier conditionnel","/admin/applications/"+r.applicationId]);
   }
   await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);
   return {receipt:receiptRows,reused:false};
