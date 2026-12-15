@@ -1,3 +1,4 @@
+import {getUiLocale} from "@/lib/ui-i18n";
 import {NextResponse} from "next/server";
 import {z} from "zod";
 import {requireAgencyUser} from "@/lib/auth";
@@ -44,7 +45,7 @@ export async function POST(req:Request){
    case "create":return reply(await createSmartDraft(actor,x.visaTypeId),201);
    case "list":return reply({drafts:await listSmartDrafts(actor)});
    case "receipts":return reply({receipts:await listSmartReceipts(actor)});
-   case "get":return reply(await getSmartDraft(actor,x.id));
+   case "get":return reply(await getSmartDraft(actor,x.id,await getUiLocale()));
    case "editMember":return reply(await editSmartMember(actor,x.id,x.revision,x.memberId,x.facts));
    case "addMember":return reply(await addSmartMember(actor,x.id,x.revision));
    case "removeMember":return reply(await removeSmartMember(actor,x.id,x.revision,x.memberId));

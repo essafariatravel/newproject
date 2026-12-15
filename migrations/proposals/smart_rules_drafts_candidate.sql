@@ -14,6 +14,7 @@ CREATE TABLE smart_rule_drafts (
  created_at timestamptz NOT NULL DEFAULT now(),
  created_on date NOT NULL DEFAULT ((now() AT TIME ZONE 'Africa/Algiers')::date),
  updated_at timestamptz NOT NULL DEFAULT now(),
+ last_reminder_on date,
  expires_at timestamptz NOT NULL DEFAULT (now()+interval '7 days'),
  revision integer NOT NULL DEFAULT 0 CHECK(revision>=0),
  CHECK(expires_at>created_at AND expires_at<=created_at+interval '7 days')

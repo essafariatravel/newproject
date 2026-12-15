@@ -1,3 +1,4 @@
+import {missingMinorComplements,minorReminderCopy} from "@/lib/smart-rule-reminder-policy";
 import {sessionPolicy} from "@/lib/identity-policy";
 import {draftSubjectFingerprint,hasDraftSubject,canReconfirmDraftSubject,validChargeFee} from "@/lib/smart-rule-file-subject";
 import {canAccessGroups} from "@/lib/group-access";
@@ -76,8 +77,25 @@ export async function createSmartDraft(actor:AuthUser,visaTypeId:string){return 
  await c.query(`insert into ${qt("smart_rule_members")}(draft_id,position) values($1,0)`,[id]);
  return readPlan(c,await owned(c,a,id));
 })}
-export async function listSmartDrafts(actor:AuthUser){return transaction(actor,async(c,a)=>(await c.query<{id:string;createdOn:string;revision:number;expiresAt:Date;updatedAt:Date}>(`select id,created_on::text "createdOn",revision,expires_at "expiresAt",updated_at "updatedAt" from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2 and expires_at>now() order by updated_at desc limit $3`,[a.agencyId,a.id,SMART_DRAFT_LIMITS.activePerOwner])).rows)}
-export async function getSmartDraft(actor:AuthUser,id:string){return transaction(actor,async(c,a)=>readPlan(c,await owned(c,a,id)))}
+export async function listSmartDrafts(actor:AuthUser){return transaction(actor,async(c,a)=>{
+ // Expired records belonging only to this authenticated author. The cascade
+ // removes draft bytes and draft waivers; never touches submitted applications.
+ await c.query(`delete from ${qt("smart_rule_drafts")} where id in (select id from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2 and expires_at<=now() order by expires_at limit 5 for update skip locked)`,[a.agencyId,a.id]);
+ return (await c.query<{id:string;createdOn:string;revision:number;expiresAt:Date;updatedAt:Date}>(`select id,created_on::text "createdOn",revision,expires_at "expiresAt",updated_at "updatedAt" from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2 and expires_at>now() order by updated_at desc limit $3`,[a.agencyId,a.id,SMART_DRAFT_LIMITS.activePerOwner])).rows
+})}
+export async function getSmartDraft(actor:AuthUser,id:string,locale:"fr"|"en"|"ar"="fr"){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id),p=await readPlan(c,row),count=missingMinorComplements(p.plan,p.needsReview);
+ if(count>0){
+  // One notification per draft per Algeria civil day, only after 24 hours.
+  // Triggered by resume, not by a background scheduler. No external email/push.
+  const claimed=await c.query(`update ${qt("smart_rule_drafts")} set last_reminder_on=(now() AT TIME ZONE 'Africa/Algiers')::date where id=$1 and agency_id=$2 and created_by=$3 and created_at<=now()-interval '24 hours' and (last_reminder_on is null or last_reminder_on<(now() AT TIME ZONE 'Africa/Algiers')::date) returning id`,[id,a.agencyId,a.id]);
+  if(claimed.rowCount===1){
+   const message=minorReminderCopy(locale,count);
+   await c.query(`insert into ${qt("notifications")}(user_id,agency_id,type,title,body,link) values($1,$2,'DOCUMENTS_REQUIRED',$3,$4,'/portal/applications/smart-drafts')`,[a.id,a.agencyId,message.title,message.body]);
+  }
+ }
+ return p;
+})}
 async function changed(c:PoolClient,row:DraftRow){await c.query(`update ${qt("smart_rule_drafts")} set revision=revision+1,updated_at=now() where id=$1`,[row.id]);return {...row,revision:row.revision+1}}
 export async function editSmartMember(actor:AuthUser,id:string,revision:number,memberId:string,input:unknown){return transaction(actor,async(c,a)=>{
  const row=await owned(c,a,id,revision);
@@ -171,18 +189,14 @@ export async function submitSmartDraft(actor:AuthUser,id:string,revision:number,
   let verified;try{verified=verifyDraftSubmission(p.draft,p.plan,registry,files,p.waivers)}catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
   const receiptRows=await commitVerifiedSmartDraft(c,a,p.draft,{...cat.v,visaTypeId:cat.v.id},verified);
   await c.query(`insert into ${qt("smart_rule_receipts")}(draft_id,agency_id,created_by,revision,fee,receipt) values($1,$2,$3,$4,$5::numeric,$6::jsonb)`,[id,a.agencyId,a.id,revision,cat.v.fee,JSON.stringify(receiptRows)]);
+  // Preview must never send real external mail or push, even if copied
+  // accounts exist. In-app receipt notifications are transactional and idempotent.
+  for(const r of receiptRows){
+   await c.query(`insert into ${qt("notifications")}(user_id,agency_id,application_id,type,title,body,link) values($1,$2,$3,'APPLICATION_SUBMITTED',$4,$5,$6)`,[a.id,a.agencyId,r.applicationId,"[TEST] Demande "+r.reference,"Soumission de qualification Chine.", "/portal/applications/"+r.applicationId]);
+  }
   await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);
   return {receipt:receiptRows,reused:false};
  });
- // Existing notification system: best-effort, after successful commit only.
- if(!outcome.reused)try{
-  const {staffUserIds,agencyUserIds,notifyUsers}=await import("@/lib/notifications");
-  const [staff,agency]=await Promise.all([staffUserIds(),agencyUserIds(actor.agencyId!)]);
-  for(const r of outcome.receipt){
-   await notifyUsers(staff,{type:"APPLICATION_SUBMITTED",title:"Application "+r.reference+" submitted",body:"China first application",link:"/admin/applications/"+r.applicationId,agencyId:actor.agencyId!,applicationId:r.applicationId});
-   await notifyUsers(agency,{type:"APPLICATION_SUBMITTED",title:"Application "+r.reference+" submitted",body:"Your application has been submitted.",link:"/portal/applications/"+r.applicationId,agencyId:actor.agencyId!,applicationId:r.applicationId});
-  }
- }catch{/* Financial outcome is authoritative even if notifications fail. */}
  return outcome;
 }
 
