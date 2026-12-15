@@ -9,8 +9,9 @@ import {algeriaToday} from "@/lib/travel-deadline";
 import type {AuthUser} from "@/lib/types";
 vi.mock("server-only",()=>({}));
 const isolated=process.env.VERCEL_ENV==="preview"&&process.env.DATABASE_SCHEMA==="visa_os_preview"&&process.env.VERCEL_GIT_COMMIT_REF==="codex/essafaria-autonomous-completion-smart-rules-v1-20261215"&&process.env.SMART_RULES_DB_QA==="true";
-describe.skipIf(!isolated)("Smart rules live PostgreSQL rollback qualification",()=>{
+describe.skipIf(process.env.SMART_RULES_QA_RUNNER!=="true")("Smart rules live PostgreSQL rollback qualification",()=>{
  it("executes actual atomic commit, verifies document/ledger/snapshot, rejects insufficient funds and rolls back all changes",async()=>{
+  expect(isolated,"Explicit Preview branch/schema/QA flag required").toBe(true);
   const {pool}=await import("@/lib/db");
   const {qualifiedTable:qt}=await import("@/lib/database-schema");
   const {commitVerifiedSmartDraft}=await import("@/lib/smart-rule-atomic-commit");
