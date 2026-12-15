@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import {parsePhoneConsentAddresses,phoneConsentDecision,phoneConsentMetadata} from "@/lib/marketing-phone-consent-v7";
 import { agencies, agencyRegistrations, auditLogs, countries, users, visaTypes } from "@/db/schema";
 import {REGISTRATION_MARKETING_EVENT,readPendingChoice,shouldInviteMarketing} from "@/lib/marketing-onboarding";
 import { db } from "@/lib/db";
@@ -93,6 +94,31 @@ export async function unsubscribeMarketing(token:unknown):Promise<boolean>{
   if(!r||typeof hash!=="string"||!/^[a-f0-9]{64}$/.test(hash))return false;
   if(!(await suppressionSet(tx)).has(hash))await recordAudit({actor:null,agencyId:r.agencyId,entity:MARKETING_ENTITY,entityId:hash,action:SUPPRESSION_EVENT,metadata:{source:"unsubscribe_link"}},tx);
   return true;
+ });
+}
+/** Records a Super Admin's actual telephone attestation. Never creates consent from registration alone. */
+export async function recordPhoneMarketingConsents(user:AuthUser,form:FormData){
+ requireGrowthWrite(user);if(user.role!=="SUPER_ADMIN"||form.get("confirmed")!=="on")throw deny();
+ let addresses:string[];try{addresses=parsePhoneConsentAddresses(form.get("addresses"))}catch{throw invalid()}
+ return db.transaction(async tx=>{
+  await lock(tx);
+  const [actor]=await tx.select({id:users.id,role:users.role,status:users.status}).from(users).where(eq(users.id,user.id)).for("update");
+  if(!actor||actor.role!=="SUPER_ADMIN"||actor.status!=="ACTIVE")throw deny();
+  const suppressed=await suppressionSet(tx);
+  let inserted=0,skipped=0;
+  for(const email of addresses){
+   const accounts=await tx.select({id:agencies.id,email:agencies.email,status:agencies.status,legalName:agencies.legalName,tradingName:agencies.tradingName}).from(agencies).where(sql`lower(trim(${agencies.email}))=${email}`).for("update");
+   const a=accounts[0],hash=emailFingerprint(email);
+   if(accounts.length!==1||!a||!hash||a.status!=="ACTIVE"||suspectedTestAccount(a.legalName,a.tradingName)||suppressed.has(hash)||await legacyBlocked(tx,a.id)||await latestPreference(tx,a.id)){skipped++;continue}
+   const [approved]=await tx.select({id:agencyRegistrations.id}).from(agencyRegistrations).where(and(eq(agencyRegistrations.agencyId,a.id),eq(agencyRegistrations.status,"APPROVED"),sql`lower(trim(${agencyRegistrations.email}))=${email}`)).limit(1);
+   const [admin]=await tx.select({id:users.id}).from(users).where(and(eq(users.agencyId,a.id),eq(users.role,"AGENCY_ADMIN"),eq(users.status,"ACTIVE"))).limit(1);
+   const choices=await tx.select({metadata:auditLogs.metadata}).from(agencyRegistrations).innerJoin(auditLogs,and(eq(auditLogs.entityId,sql<string>`${agencyRegistrations.id}::text`),eq(auditLogs.entity,MARKETING_ENTITY),eq(auditLogs.action,REGISTRATION_MARKETING_EVENT))).where(and(eq(agencyRegistrations.agencyId,a.id),eq(agencyRegistrations.status,"APPROVED"))).orderBy(desc(auditLogs.createdAt),desc(auditLogs.id)).limit(1);
+   const pending=choices.length?readPendingChoice(choices[0]?.metadata,hash):null;
+   if(!phoneConsentDecision({confirmed:true,active:true,approvedAddress:!!approved,activeAdmin:!!admin,legitimate:true,uniqueAddress:true,previousPreference:false,suppressed:false,registrationChoice:pending,registrationChoiceInvalid:choices.length>0&&pending===null})){skipped++;continue}
+   await recordAudit({actor:user,agencyId:a.id,entity:MARKETING_ENTITY,entityId:a.id,action:PREFERENCE_EVENT,metadata:phoneConsentMetadata(a.email,newUnsubscribeToken(),new Date())},tx);
+   inserted++;
+  }
+  return {inserted,skipped};
  });
 }
 export async function importMarketingSuppressions(user:AuthUser,form:FormData){
