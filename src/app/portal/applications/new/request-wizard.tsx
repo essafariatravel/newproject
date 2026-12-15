@@ -1,4 +1,6 @@
 "use client";
+import {RulesPreview} from "../rules-preview/rules-preview";
+import type {CatalogueRequirement} from "@/lib/application-rule-draft";
 import {BookingStepRail} from "./booking-step-rail";
 import { CountryFlag } from "@/components/country-flag";
 import { useAgencyPopover } from "@/components/agency-popover-controller";
@@ -52,6 +54,7 @@ export interface WizardVisaOption {
   maxDays: number;
   description?: string | null;
   conditionalDraft?: boolean;
+  qualificationCatalogue?: CatalogueRequirement[];
 }
 
 export interface WizardCountry {
@@ -678,6 +681,11 @@ export function RequestWizard(props: Props) {
     }
   }
 
+  if(visa?.qualificationCatalogue&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
+    <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss}</style>
+    <header className="rules-preview-header"><div className="rules-native-title"><span><CountryFlag iso={country?.iso}/>{" "}{visa.name}</span><bdi>{formatDZD(visa.fee)}</bdi></div><p>{formatProcessingDays(visa.minDays,visa.maxDays,props.locale)}</p></header>
+    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} onExit={()=>{if(!clearForProgrammeChange())return;setCountryId("");setVisaTypeId("");setStep(1);setDirty(false)}}/>
+  </section>;
   return (
     <form ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
