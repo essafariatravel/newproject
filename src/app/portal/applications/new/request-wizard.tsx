@@ -1,4 +1,6 @@
 "use client";
+import {MinorEntry} from "./minor-entry";
+import {minorEntryAvailable} from "@/lib/smart-rule-minor-entry";
 import {RulesPreview} from "../rules-preview/rules-preview";
 import type {CatalogueRequirement} from "@/lib/application-rule-draft";
 import {BookingStepRail} from "./booking-step-rail";
@@ -177,6 +179,7 @@ function normalize(value: string): string {
 export function RequestWizard(props: Props) {
   const { labels: t } = props;
   const [step, setStep] = useState(1);
+  const [minorProgramme,setMinorProgramme]=useState<string|null>(null);
   const [wizardDirection, setWizardDirection] = useState<"forward" | "back">("forward");
   const [countryId, setCountryId] = useState(() => {
     const initial = props.initialCountryId;
@@ -681,10 +684,10 @@ export function RequestWizard(props: Props) {
     }
   }
 
-  if(visa?.qualificationCatalogue&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
+  if(visa?.qualificationCatalogue&&minorProgramme===visa.id&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
     <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss}</style>
     <header className="rules-preview-header"><div className="rules-native-title"><span><CountryFlag iso={country?.iso}/>{" "}{visa.name}</span><bdi>{formatDZD(visa.fee)}</bdi></div><p>{formatProcessingDays(visa.minDays,visa.maxDays,props.locale)}</p></header>
-    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} onExit={()=>{if(!clearForProgrammeChange())return;setCountryId("");setVisaTypeId("");setStep(1);setDirty(false)}}/>
+    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} declaredMinorIndex={0} initialNames={[nameDraft]} onExit={()=>{setMinorProgramme(null);setStep(1)}}/>
   </section>;
   return (
     <form ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
@@ -921,6 +924,7 @@ export function RequestWizard(props: Props) {
           {props.documentIntelligence?<PassportValidity key={pickerRevision} locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry} onChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}} disabled={pending||step!==1}/>:null}
           <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
           </div>
+          {minorEntryAvailable(Boolean(visa?.qualificationCatalogue),step,pending)?<MinorEntry locale={props.locale} onClick={()=>{setNationalityOpen(false);setMinorProgramme(visa!.id);setDirty(true)}}/>:null}
           <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
         </div>
         </div>
