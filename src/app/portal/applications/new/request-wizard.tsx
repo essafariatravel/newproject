@@ -255,7 +255,6 @@ export function RequestWizard(props: Props) {
   const ops=operationalCopy[props.locale];
   const [nationalityDraft,setNationalityDraft]=useState(()=>props.travellerSource&&props.nationalities.some(n=>n.code===props.travellerSource!.nationality)?props.travellerSource.nationality:props.travellerSource?"":props.defaultNationality);
   // Controlled state is the single source of truth for the gate and the submitted payload.
-  const adultBirthOK=!visa?.conditionalDraft||adultRouteAgeAccepted(birthDraft,props.today??algeriaToday());
   const applicantReady = Boolean(nameDraft.trim() && props.nationalities.some(n => n.code === nationalityDraft));
   const checkout = {
     fr:{heading:"Récapitulatif de votre demande",subtitle:"",selected:"pièces requises sélectionnées",selectedShort:"Sélectionné",check:"À vérifier",replace:"Remplacer",add:"Ajouter",previous:"Précédent",next:"Suivant",tourist:"Tourisme",destination:"Destination",missing:"Non sélectionné",attention:"Documents à vérifier",replaceAll:"Remplacer les fichiers",loading:"Chargement de l’aperçu…",portrait:"Cette image a des proportions proches d’une photo d’identité. Vérifiez qu’il s’agit bien du relevé bancaire.",format:"Le format déclaré et l’extension du fichier semblent différents. Vérifiez le fichier."},
@@ -359,6 +358,7 @@ export function RequestWizard(props: Props) {
   const country = useMemo(() => props.countries.find((c) => c.id === countryId) ?? null, [props.countries, countryId]);
   useEffect(()=>{if(countryId&&keyboardSelectionRef.current){keyboardSelectionRef.current=false;destinationChangeRef.current?.focus();}},[countryId]);
   const visa = useMemo(() => country?.visaTypes.find((v) => v.id === visaTypeId) ?? null, [country, visaTypeId]);
+  const adultBirthOK=!visa?.conditionalDraft||adultRouteAgeAccepted(birthDraft,props.today??algeriaToday());
   const categories=useMemo(()=>Array.from(new Set((country?.visaTypes??[]).map(v=>v.categoryName).filter(Boolean))),[country]);
   const visibleProgrammes=useMemo(()=>{
     const q=normalize(programmeSearch);
