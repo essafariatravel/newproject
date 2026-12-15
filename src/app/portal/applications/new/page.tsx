@@ -1,3 +1,5 @@
+import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
+import {CHINA_FIRST_VISA_CODE} from "@/lib/china-minor-policy";
 import {AcademyHelp} from "@/components/academy-help";
 import {GroupWizard} from "./group-wizard";
 import {canAccessGroups} from "@/lib/group-access";
@@ -76,6 +78,7 @@ export default async function NewApplicationPage({
       minDays: v.minDays,
       maxDays: v.maxDays,
       description: configDescription(v, locale) || null,
+      conditionalDraft:smartSubmissionEnabled()&&v.code===CHINA_FIRST_VISA_CODE,
     });
   }
 

@@ -51,6 +51,7 @@ export interface WizardVisaOption {
   minDays: number;
   maxDays: number;
   description?: string | null;
+  conditionalDraft?: boolean;
 }
 
 export interface WizardCountry {
@@ -514,6 +515,7 @@ export function RequestWizard(props: Props) {
   }, [clientError,pending]);
 
   function goNext() {
+    if(visa?.conditionalDraft)return;
     if (submittingRef.current || !validateStep(step)) return;
     setDirty(true);
     setWizardDirection("forward");
@@ -614,7 +616,7 @@ export function RequestWizard(props: Props) {
 
 
   async function submit(form: HTMLFormElement) {
-    if (step !== 3 || submittingRef.current) return;
+    if (step !== 3 || submittingRef.current || visa?.conditionalDraft) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
     if (!reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
     if(props.documentIntelligence&&(guard.checking||technicalError||(requiresRisk&&!accepted))){setClientError(guard.checking?guardText.checking:technicalError?guardText.technical:guardText.ack);return;}
@@ -1025,7 +1027,7 @@ export function RequestWizard(props: Props) {
           <span className="directional" aria-hidden>←</span> {t.back}
         </button>
         <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance" data-ready={!nextBlock}>{step<3?(nextBlock||guidance.readyNext):""}</small>
-        {step < 3 ? (
+        {step===1&&visa?.conditionalDraft?<a href="/portal/applications/smart-drafts" className="btn-primary">{({fr:"Ouvrir le parcours Chine adapté",en:"Open tailored China application",ar:"فتح مسار طلب الصين المخصص"})[props.locale]} →</a>:step < 3 ? (
           <button type="button" onClick={goNext} disabled={pending||autoBusy||Boolean(nextBlock)} aria-describedby="wizard-step-guidance" className="btn-primary">
             {step===1?ui.continue:ui.review} <span className="directional" aria-hidden>→</span>
           </button>

@@ -1,3 +1,4 @@
+import {canAccessGroups} from "@/lib/group-access";
 import {waiverAllowed,type RuleWaiver} from "@/lib/smart-rule-waiver-policy";
 import {familySlotReusable} from "@/lib/smart-rule-family-policy";
 import {recordAuditPg} from "@/lib/audit";
@@ -82,6 +83,7 @@ export async function editSmartMember(actor:AuthUser,id:string,revision:number,m
  return readPlan(c,await changed(c,row));
 })}
 export async function addSmartMember(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{
+ if(!canAccessGroups(a))throw forbidden();
  const row=await owned(c,a,id,revision);
  const rows=(await c.query<{position:number}>(`select position from ${qt("smart_rule_members")} where draft_id=$1`,[id])).rows;
  const position=Array.from({length:SMART_DRAFT_LIMITS.members},(_,i)=>i).find(i=>!rows.some(r=>r.position===i));
