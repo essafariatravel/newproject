@@ -1,4 +1,5 @@
-import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
+import {adultRouteAgeAccepted} from "@/lib/smart-rule-minor-entry";
+import {smartAgencyAllowed,smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
 import {CHINA_FIRST_VISA_CODE} from "@/lib/china-minor-policy";
 import {canAccessGroups} from "@/lib/group-access";
 import {groupWithinBudget,distinctGroupIdentities,groupDocumentConflict} from "@/lib/group-policy";
@@ -390,7 +391,7 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
     )
     .limit(1);
   const cfg = cfgRows[0];
-  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled())throw new AppError("VISA_TYPE_INVALID","Use the conditional China draft workflow.");
+  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()&&smartAgencyAllowed(input.actor)&&!input.travellers.every(t=>adultRouteAgeAccepted(t.dateOfBirth,algeriaToday())))throw new AppError("VALIDATION","Use the minor application or enter the adult date of birth.");
   if (cfg && input.expectedFee !== undefined && (!Number.isFinite(Number(input.expectedFee)) || Number(input.expectedFee) !== Number(cfg.fee))) {
     throw new AppError("VISA_TYPE_INVALID", "The displayed price has changed. Reopen the request preview before confirming.");
   }
@@ -557,11 +558,11 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
         `insert into ${qualifiedTable("applicants")}
            (application_id, first_name, last_name, full_name, date_of_birth, nationality,
             passport_number, passport_issue_date, passport_expiry_date, email, phone)
-         values ($1,$2,'',$3,null,$4,$5,null,$6::date,null,null) returning id`,
-        [applicationId, fullName, fullName, t.nationality.trim().toUpperCase(),hubEnabled()?passportKey(t.passportNumber)||null:null,hubEnabled()?civilDate(t.passportExpiryDate):null],
+         values ($1,$2,'',$3,$7::date,$4,$5,null,$6::date,null,null) returning id`,
+        [applicationId, fullName, fullName, t.nationality.trim().toUpperCase(),hubEnabled()?passportKey(t.passportNumber)||null:null,hubEnabled()?civilDate(t.passportExpiryDate):null,cfg.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()?civilDate(t.dateOfBirth):null],
       );
 
-      if(hubEnabled())await linkTravellerInSubmission(client,actor,insertedApplicant.rows[0]!.id,{name:fullName,nationality:t.nationality,passport:t.passportNumber??"",expiry:t.passportExpiryDate??""},t.travellerProfileId);
+      if(hubEnabled())await linkTravellerInSubmission(client,actor,insertedApplicant.rows[0]!.id,{name:fullName,nationality:t.nationality,passport:t.passportNumber??"",expiry:t.passportExpiryDate??"",dob:cfg.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()?t.dateOfBirth??undefined:undefined},t.travellerProfileId);
       // Document records (blobs are already in storage).
       for (const d of docRows) {
         await client.query(
@@ -706,7 +707,7 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
     )
     .limit(1);
   const cfg = cfgRows[0];
-  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled())throw new AppError("VISA_TYPE_INVALID","Use the conditional China draft workflow.");
+  if(cfg?.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()&&smartAgencyAllowed(actorInput)&&!inputs.every(x=>x.travellers.every(t=>adultRouteAgeAccepted(t.dateOfBirth,algeriaToday()))))throw new AppError("VALIDATION","Use the minor application or enter the adult date of birth.");
   if (cfg && input.expectedFee !== undefined && (!Number.isFinite(Number(input.expectedFee)) || Number(input.expectedFee) !== Number(cfg.fee))) {
     throw new AppError("VISA_TYPE_INVALID", "The displayed price has changed. Reopen the request preview before confirming.");
   }
@@ -817,11 +818,11 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
         `insert into ${qualifiedTable("applicants")}
            (application_id, first_name, last_name, full_name, date_of_birth, nationality,
             passport_number, passport_issue_date, passport_expiry_date, email, phone)
-         values ($1,$2,'',$3,null,$4,$5,null,$6::date,null,null) returning id`,
-        [applicationId, fullName, fullName, t.nationality.trim().toUpperCase(),hubEnabled()?passportKey(t.passportNumber)||null:null,hubEnabled()?civilDate(t.passportExpiryDate):null],
+         values ($1,$2,'',$3,$7::date,$4,$5,null,$6::date,null,null) returning id`,
+        [applicationId, fullName, fullName, t.nationality.trim().toUpperCase(),hubEnabled()?passportKey(t.passportNumber)||null:null,hubEnabled()?civilDate(t.passportExpiryDate):null,cfg.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()?civilDate(t.dateOfBirth):null],
       );
 
-      if(hubEnabled())await linkTravellerInSubmission(client,actor,insertedApplicant.rows[0]!.id,{name:fullName,nationality:t.nationality,passport:t.passportNumber??"",expiry:t.passportExpiryDate??""},t.travellerProfileId);
+      if(hubEnabled())await linkTravellerInSubmission(client,actor,insertedApplicant.rows[0]!.id,{name:fullName,nationality:t.nationality,passport:t.passportNumber??"",expiry:t.passportExpiryDate??"",dob:cfg.visaTypeCode===CHINA_FIRST_VISA_CODE&&smartSubmissionEnabled()?t.dateOfBirth??undefined:undefined},t.travellerProfileId);
       // Document records (blobs are already in storage).
       for (const d of docRows) {
         await client.query(

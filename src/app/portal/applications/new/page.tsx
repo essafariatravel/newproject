@@ -1,6 +1,6 @@
 import {qualificationCatalogue} from "@/lib/smart-rule-preview-catalogue";
 import "../rules-preview/rules-preview.css";
-import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
+import {smartAgencyAllowed,smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
 import {CHINA_FIRST_VISA_CODE} from "@/lib/china-minor-policy";
 import {AcademyHelp} from "@/components/academy-help";
 import {GroupWizard} from "./group-wizard";
@@ -80,7 +80,8 @@ export default async function NewApplicationPage({
       minDays: v.minDays,
       maxDays: v.maxDays,
       description: configDescription(v, locale) || null,
-      conditionalDraft:smartSubmissionEnabled()&&v.code===CHINA_FIRST_VISA_CODE,
+      conditionalDraft:smartSubmissionEnabled()&&smartAgencyAllowed(user)&&v.code===CHINA_FIRST_VISA_CODE,
+      previewEnvironment:process.env.VERCEL_ENV==="preview",
     });
   }
 

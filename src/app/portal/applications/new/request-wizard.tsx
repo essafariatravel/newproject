@@ -1,6 +1,8 @@
 "use client";
 import {MinorEntry} from "./minor-entry";
-import {minorEntryAvailable} from "@/lib/smart-rule-minor-entry";
+import {PersistentRuleDrafts} from "../smart-drafts/persistent-rule-drafts";
+import {DatePicker} from "@/components/date-picker";
+import {adultRouteAgeAccepted,minorEntryAvailable} from "@/lib/smart-rule-minor-entry";
 import {RulesPreview} from "../rules-preview/rules-preview";
 import type {CatalogueRequirement} from "@/lib/application-rule-draft";
 import {BookingStepRail} from "./booking-step-rail";
@@ -56,6 +58,7 @@ export interface WizardVisaOption {
   maxDays: number;
   description?: string | null;
   conditionalDraft?: boolean;
+  previewEnvironment?: boolean;
   qualificationCatalogue?: CatalogueRequirement[];
 }
 
@@ -180,6 +183,8 @@ export function RequestWizard(props: Props) {
   const { labels: t } = props;
   const [step, setStep] = useState(1);
   const [minorProgramme,setMinorProgramme]=useState<string|null>(null);
+  const [birthDraft,setBirthDraft]=useState("");
+  const birthCopy={fr:{label:"Date de naissance",invalid:"Renseignez la date de naissance d’un adulte ou utilisez le parcours mineur."},en:{label:"Date of birth",invalid:"Enter an adult’s date of birth or use the minor application."},ar:{label:"تاريخ الميلاد",invalid:"أدخلوا تاريخ ميلاد شخص بالغ أو استخدموا مسار القاصر."}}[props.locale];
   const [wizardDirection, setWizardDirection] = useState<"forward" | "back">("forward");
   const [countryId, setCountryId] = useState(() => {
     const initial = props.initialCountryId;
@@ -250,6 +255,7 @@ export function RequestWizard(props: Props) {
   const ops=operationalCopy[props.locale];
   const [nationalityDraft,setNationalityDraft]=useState(()=>props.travellerSource&&props.nationalities.some(n=>n.code===props.travellerSource!.nationality)?props.travellerSource.nationality:props.travellerSource?"":props.defaultNationality);
   // Controlled state is the single source of truth for the gate and the submitted payload.
+  const adultBirthOK=!visa?.conditionalDraft||adultRouteAgeAccepted(birthDraft,props.today??algeriaToday());
   const applicantReady = Boolean(nameDraft.trim() && props.nationalities.some(n => n.code === nationalityDraft));
   const checkout = {
     fr:{heading:"Récapitulatif de votre demande",subtitle:"",selected:"pièces requises sélectionnées",selectedShort:"Sélectionné",check:"À vérifier",replace:"Remplacer",add:"Ajouter",previous:"Précédent",next:"Suivant",tourist:"Tourisme",destination:"Destination",missing:"Non sélectionné",attention:"Documents à vérifier",replaceAll:"Remplacer les fichiers",loading:"Chargement de l’aperçu…",portrait:"Cette image a des proportions proches d’une photo d’identité. Vérifiez qu’il s’agit bien du relevé bancaire.",format:"Le format déclaré et l’extension du fichier semblent différents. Vérifiez le fichier."},
@@ -521,7 +527,7 @@ export function RequestWizard(props: Props) {
   }, [clientError,pending]);
 
   function goNext() {
-    if(visa?.conditionalDraft)return;
+    if(!adultBirthOK){setClientError(birthCopy.invalid);return;}
     if (submittingRef.current || !validateStep(step)) return;
     setDirty(true);
     setWizardDirection("forward");
@@ -608,7 +614,7 @@ export function RequestWizard(props: Props) {
     en:{choose:"Choose a destination and programme.",identity:"Enter the traveller’s name and nationality.",reuse:"Retrieving traveller documents…",ready:"You can confirm your application.",readyNext:"You can continue to the next step.",balance:"Top up your wallet in the new tab, then refresh your balance here.",session:"Sign in again to start a new application.",progress:"Checks before confirmation",fix:"Correct",refresh:"Refresh",remaining:"To complete",keep:"Information and files stay on this page while it remains open.",editFiles:"Review documents",review:"Local checks complete; final review remains with ESSAFARIA and the relevant authorities."},
     ar:{choose:"اختاروا وجهة وبرنامجاً.",identity:"أدخلوا اسم المسافر وجنسيته.",reuse:"جارٍ استرجاع وثائق المسافر…",ready:"يمكنكم تأكيد الطلب.",readyNext:"يمكنكم الانتقال إلى الخطوة التالية.",balance:"اشحنوا المحفظة في علامة التبويب الجديدة، ثم حدّثوا الرصيد هنا.",session:"سجلوا الدخول مجدداً لبدء طلب جديد.",progress:"التحقق قبل التأكيد",fix:"تصحيح",refresh:"تحديث",remaining:"مطلوب استكماله",keep:"تبقى المعلومات والملفات في هذه الصفحة ما دامت مفتوحة.",editFiles:"مراجعة الوثائق",review:"اكتملت الفحوص المحلية؛ تبقى المراجعة النهائية لدى ESSAFARIA والجهات المختصة."}
   }[props.locale];
-  const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubText.badPassport : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
+  const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : !adultBirthOK ? birthCopy.invalid : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubText.badPassport : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
   const missingRequirement = requiredDocs.find(r=>!(files[r.documentTypeId]??[]).length);
   const documentsBlock = autoBusy ? guidance.reuse : batch.length ? assist.batchHint : props.documentIntelligence&&guard.checking ? guardText.checking : props.documentIntelligence&&technicalError ? guardText.technical : missingRequirement ? t.missingPrefix+": "+missingRequirement.name : "";
   const paymentBlock = sessionRecovery ? guidance.session : catalogueRecovery||quoteChanged ? preflightText.changed : !reviewCheck||reviewCheck.status==="checking" ? preflightText.checking : reviewCheck.status==="unavailable" ? preflightText.unavailable : !canAfford ? guidance.balance : "";
@@ -622,7 +628,7 @@ export function RequestWizard(props: Props) {
 
 
   async function submit(form: HTMLFormElement) {
-    if (step !== 3 || submittingRef.current || visa?.conditionalDraft) return;
+    if (step !== 3 || submittingRef.current || !adultBirthOK) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
     if (!reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
     if(props.documentIntelligence&&(guard.checking||technicalError||(requiresRisk&&!accepted))){setClientError(guard.checking?guardText.checking:technicalError?guardText.technical:guardText.ack);return;}
@@ -665,7 +671,7 @@ export function RequestWizard(props: Props) {
       finalAttemptStarted=true;
       const response = await fetch("/api/agency/requests", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ locale:props.locale, attempt: idempotencyKey, countryId, visaTypeId, expectedFee: visa?.fee, expectedCatalogue, tokens,
-          fullName: nameDraft.trim(), nationality: nationalityDraft, notes: String(fields.get("agencyNotes") ?? ""), ...(props.travellerHub?{passportNumber:passportKey(passportDraft),passportExpiry,travellerProfileId:travellerSource?.id}:props.documentIntelligence?{passportExpiry}:{}) }) });
+          fullName: nameDraft.trim(), nationality: nationalityDraft, ...(visa?.conditionalDraft?{dateOfBirth:birthDraft}:{}), notes: String(fields.get("agencyNotes") ?? ""), ...(props.travellerHub?{passportNumber:passportKey(passportDraft),passportExpiry,travellerProfileId:travellerSource?.id}:props.documentIntelligence?{passportExpiry}:{}) }) });
       const data = await readRequestResponse<{applicationId:string}>(response,props.locale);
       leavingAfterSuccess.current = true;
       window.location.assign(`/portal/applications/${data.applicationId}?submitted=1`);
@@ -684,10 +690,10 @@ export function RequestWizard(props: Props) {
     }
   }
 
-  if(visa?.qualificationCatalogue&&minorProgramme===visa.id&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
+  if(visa&&(visa.qualificationCatalogue||visa.conditionalDraft)&&minorProgramme===visa.id&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
     <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss}</style>
     <header className="rules-preview-header"><div className="rules-native-title"><span><CountryFlag iso={country?.iso}/>{" "}{visa.name}</span><bdi>{formatDZD(visa.fee)}</bdi></div><p>{formatProcessingDays(visa.minDays,visa.maxDays,props.locale)}</p></header>
-    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} declaredMinorIndex={0} initialNames={[nameDraft]} initialNationalities={[nationalityDraft]} nationalities={props.nationalities} fee={visa.fee} onExit={()=>{setMinorProgramme(null);setStep(1)}}/>
+    {visa.conditionalDraft?<PersistentRuleDrafts locale={props.locale} visaTypeId={visa.id} initialMembers={[{fullName:nameDraft,nationality:nationalityDraft,passportNumber:passportDraft,passportExpiry:passportExpiry||null,dateOfBirth:birthDraft||null}]} onExit={()=>{setMinorProgramme(null);setStep(1)}} preview={visa.previewEnvironment??false}/>:<RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue!} createdOn={props.today??algeriaToday()} maxMembers={1} declaredMinorIndex={0} initialNames={[nameDraft]} initialNationalities={[nationalityDraft]} nationalities={props.nationalities} fee={visa.fee} onExit={()=>{setMinorProgramme(null);setStep(1)}}/>}
   </section>;
   return (
     <form ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
@@ -924,7 +930,8 @@ export function RequestWizard(props: Props) {
           {props.documentIntelligence?<PassportValidity key={pickerRevision} locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry} onChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}} disabled={pending||step!==1}/>:null}
           <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
           </div>
-          {minorEntryAvailable(Boolean(visa?.qualificationCatalogue),step,pending)?<MinorEntry locale={props.locale} onClick={()=>{setNationalityOpen(false);setMinorProgramme(visa!.id);setDirty(true)}}/>:null}
+          {visa?.conditionalDraft?<div className="rules-field"><label htmlFor="china-adult-dob">{birthCopy.label} *</label><DatePicker id="china-adult-dob" name="chinaAdultDob" locale={props.locale} defaultValue={birthDraft} todayValue={props.today??algeriaToday()} min="1900-01-01" max={props.today??algeriaToday()} displayDayFirst disabled={pending||step!==1} onValueChange={value=>{setBirthDraft(value);setDirty(true)}}/></div>:null}
+          {minorEntryAvailable(Boolean(visa?.qualificationCatalogue||visa?.conditionalDraft),step,pending)?<MinorEntry locale={props.locale} onClick={()=>{setNationalityOpen(false);setMinorProgramme(visa!.id);setDirty(true)}}/>:null}
           <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
         </div>
         </div>
@@ -1039,7 +1046,7 @@ export function RequestWizard(props: Props) {
           <span className="directional" aria-hidden>←</span> {t.back}
         </button>
         <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance" data-ready={!nextBlock}>{step<3?(nextBlock||guidance.readyNext):""}</small>
-        {step===1&&visa?.conditionalDraft?<a href="/portal/applications/smart-drafts" className="btn-primary">{({fr:"Ouvrir le parcours Chine adapté",en:"Open tailored China application",ar:"فتح مسار طلب الصين المخصص"})[props.locale]} →</a>:step < 3 ? (
+        {step < 3 ? (
           <button type="button" onClick={goNext} disabled={pending||autoBusy||Boolean(nextBlock)} aria-describedby="wizard-step-guidance" className="btn-primary">
             {step===1?ui.continue:ui.review} <span className="directional" aria-hidden>→</span>
           </button>

@@ -17,7 +17,7 @@ import {revalidatePath} from "next/cache";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=z.string().uuid(),hash=z.string().regex(/^[a-f0-9]{64}$/);
-const schema=z.object({id:uuid,visaTypeId:uuid,countryId:uuid,expectedFee:z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/),expectedCatalogue:hash,members:z.array(z.object({attempt:uuid,profileId:uuid.optional(),name:z.string().trim().min(1).max(200),nationality:z.string().max(80),passport:z.string().max(20),expiry:z.string().max(10),files:z.array(z.object({token:z.string().regex(/^[0-9a-f-]{36}\/[012]$/i),sha256:hash})).max(30)})).min(2).max(GROUP_MAX)});
+const schema=z.object({id:uuid,visaTypeId:uuid,countryId:uuid,expectedFee:z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/),expectedCatalogue:hash,members:z.array(z.object({attempt:uuid,profileId:uuid.optional(),name:z.string().trim().min(1).max(200),nationality:z.string().max(80),passport:z.string().max(20),expiry:z.string().max(10),dateOfBirth:z.string().max(10).optional(),files:z.array(z.object({token:z.string().regex(/^[0-9a-f-]{36}\/[012]$/i),sha256:hash})).max(30)})).min(2).max(GROUP_MAX)});
 async function receipt(agency:string,id:string,manifest?:string){
  const g=await pool.query<{manifest:string;member_count:number}>(`select manifest,member_count from ${qt("visa_request_groups")} where agency_id=$1 and id=$2`,[agency,id]);
  if(!g.rows[0])return null;if(manifest&&manifest!==g.rows[0].manifest)throw new AppError("VALIDATION","Attempt already used");
@@ -35,7 +35,7 @@ export async function POST(request:Request){
  const old=await receipt(actor.agencyId,input.id,manifest);if(old)return reply({applications:old});
  const inputs:SubmitVisaRequestInput[]=[];let bytes=0;
  for(const m of input.members){const docs=await resolveRequestUploads(actor,m.attempt,input.visaTypeId,m.files.map(f=>f.token));for(const [i,d] of docs.entries()){if(sha256Hex(d.file.data)!==m.files[i]?.sha256)throw new AppError("VALIDATION","Document changed");bytes+=d.file.data.length;if(!groupWithinBudget(input.members.length,input.members.reduce((n,x)=>n+x.files.length,0),bytes))throw new AppError("VALIDATION","Group limit");}
- inputs.push({actor,idempotencyKey:m.attempt,visaTypeId:input.visaTypeId,countryId:input.countryId,expectedFee:input.expectedFee,expectedCatalogue:input.expectedCatalogue,travellers:[{fullName:m.name,nationality:m.nationality,passportNumber:m.passport,passportExpiryDate:m.expiry,travellerProfileId:m.profileId}],documents:docs});}
+ inputs.push({actor,idempotencyKey:m.attempt,visaTypeId:input.visaTypeId,countryId:input.countryId,expectedFee:input.expectedFee,expectedCatalogue:input.expectedCatalogue,travellers:[{fullName:m.name,nationality:m.nationality,passportNumber:m.passport,passportExpiryDate:m.expiry,dateOfBirth:m.dateOfBirth,travellerProfileId:m.profileId}],documents:docs});}
  const results=await submitVisaGroup(actor,input.id,manifest,inputs);await Promise.allSettled(input.members.map(m=>clearRequestUploads(actor,m.attempt)));revalidatePath("/portal","layout");revalidatePath("/admin","layout");return reply({applications:results.map(r=>({applicationId:r.applicationId,reference:r.reference}))});
  }catch(e){const code=e instanceof AppError?e.code:e instanceof z.ZodError?"VALIDATION":"INTERNAL";return reply({code,error:requestErrorMessage(code,await getUiLocale())},code==="FORBIDDEN"?403:code==="INTERNAL"?500:400)}
 }
