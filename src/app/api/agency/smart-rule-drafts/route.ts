@@ -5,7 +5,7 @@ import {readRequestBodyLimited} from "@/lib/http-body";
 import {compatibleMime} from "@/lib/upload-reliability";
 import {AppError} from "@/lib/types";
 import {smartDraftsEnabled,draftFactsSchema} from "@/lib/smart-rule-draft-policy";
-import {createSmartDraft,listSmartDrafts,getSmartDraft,editSmartMember,addSmartMember,removeSmartMember,uploadSmartFile,reconfirmSmartFile,deleteSmartFile,deleteSmartDraft,verifySmartDraft,acknowledgeSmartCatalogue,submitSmartDraft,reuseSmartFamilyFile} from "@/lib/smart-rule-draft-store";
+import {createSmartDraft,listSmartDrafts,getSmartDraft,editSmartMember,addSmartMember,removeSmartMember,uploadSmartFile,reconfirmSmartFile,deleteSmartFile,deleteSmartDraft,verifySmartDraft,acknowledgeSmartCatalogue,submitSmartDraft,reuseSmartFamilyFile,listSmartReceipts} from "@/lib/smart-rule-draft-store";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const id=z.string().uuid(),revision=z.number().int().min(0).max(2147483646),code=z.string().regex(/^[A-Z0-9_-]{1,120}$/),slot=z.number().int().min(0).max(2);
@@ -13,6 +13,7 @@ const draft={id,revision},member={...draft,memberId:id},file={...member,code,slo
 const actions=z.discriminatedUnion("action",[
  z.object({action:z.literal("create"),visaTypeId:id}).strict(),
  z.object({action:z.literal("list")}).strict(),
+ z.object({action:z.literal("receipts")}).strict(),
  z.object({action:z.literal("get"),id}).strict(),
  z.object({action:z.literal("editMember"),...member,facts:draftFactsSchema}).strict(),
  z.object({action:z.literal("addMember"),...draft}).strict(),
@@ -42,6 +43,7 @@ export async function POST(req:Request){
   switch(x.action){
    case "create":return reply(await createSmartDraft(actor,x.visaTypeId),201);
    case "list":return reply({drafts:await listSmartDrafts(actor)});
+   case "receipts":return reply({receipts:await listSmartReceipts(actor)});
    case "get":return reply(await getSmartDraft(actor,x.id));
    case "editMember":return reply(await editSmartMember(actor,x.id,x.revision,x.memberId,x.facts));
    case "addMember":return reply(await addSmartMember(actor,x.id,x.revision));

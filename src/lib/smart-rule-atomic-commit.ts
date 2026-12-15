@@ -1,3 +1,4 @@
+import {validChargeFee} from "@/lib/smart-rule-file-subject";
 import "server-only";
 import {randomUUID,randomBytes} from "node:crypto";
 import type {PoolClient} from "pg";
@@ -19,15 +20,15 @@ export type SmartReceipt={applicationId:string;reference:string}[];
  * current catalogue. All storage writes use the already configured DB provider
  * and the SAME transaction; no external object-store writes or early debit. */
 export async function commitVerifiedSmartDraft(c:PoolClient,actor:AuthUser,draft:RuleDraft,cfg:Config,verified:Verified):Promise<SmartReceipt>{
- const agency=actor.agencyId;if(!agency||agency!==draft.agencyId||!draft.members.length||draft.members.length!==verified.members.length||cfg.code!==draft.productCode)throw new AppError("FORBIDDEN","Invalid draft.");
+ const agency=actor.agencyId;if(!agency||agency!==draft.agencyId||!draft.members.length||draft.members.length!==verified.members.length||cfg.code!==draft.productCode||!validChargeFee(cfg.fee))throw new AppError("FORBIDDEN","Invalid draft.");
  if(draft.members.length>1&&!canAccessGroups(actor))throw new AppError("FORBIDDEN","Group unavailable.");
  const roster=validateSubmissionRoster(draft.members.map(m=>({id:m.id,facts:m.facts as DraftFacts})));
  if(!roster||verified.members.some((m,i)=>m.id!==roster[i]?.id))throw new AppError("VALIDATION","Complete traveller identity.");
- const active=(await c.query<{id:string}>(`select id from ${qt("agencies")} where id=$1 and status='ACTIVE' for update`,[agency])).rows[0];
+ const active=(await c.query<{id:string}>(`select id from ${qt("agencies")} where id=$1 and status='ACTIVE' and currency='DZD' for update`,[agency])).rows[0];
  if(!active)throw new AppError("FORBIDDEN","Agency unavailable.");
  const [priority,status]=await Promise.all([
  c.query<{id:string}>(`select id from ${qt("priorities")} where code='STANDARD' and active for share`),
- c.query<{id:string}>(`select id from ${qt("statuses")} where code='SUBMITTED' for share`)
+ c.query<{id:string}>(`select id from ${qt("statuses")} where code='SUBMITTED' and active and not is_terminal and not is_draft for share`)
  ]);
  if(!priority.rows[0]||!status.rows[0])throw new AppError("CONFIG_ERROR","Workflow unavailable.");
  const funds=(await c.query<{ok:boolean}>(`select balance >= $2::numeric*$3::int as ok from ${qt("agencies")} where id=$1`,[agency,cfg.fee,roster.length])).rows[0];
@@ -62,7 +63,7 @@ export async function commitVerifiedSmartDraft(c:PoolClient,actor:AuthUser,draft
    const docId=randomUUID(),key=buildStorageKey(appId,docId),item=itemIds.get(d.documentTypeId);
    if(!item)throw new AppError("INTERNAL","Document mapping unavailable.");
    await c.query(`insert into ${qt("document_blobs")}(key,mime_type,size_bytes,data) values($1,$2,$3,$4)`,[key,d.file.type,d.file.data.length,d.file.data]);
-   await c.query(`insert into ${qt("documents")}(id,application_id,checklist_item_id,document_type_id,original_filename,mime_type,size_bytes,sha256,storage_key,status,uploaded_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,'UPLOADED',$10)`,[docId,appId,item,d.documentTypeId,d.file.name,d.file.type,d.file.data.length,d.sha256,key,actor.id]);
+   await c.query(`insert into ${qt("documents")}(id,application_id,checklist_item_id,document_type_id,original_filename,mime_type,size_bytes,sha256,storage_key,status,uploaded_by,applicant_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,'UPLOADED',$10,$11)`,[docId,appId,item,d.documentTypeId,d.file.name,d.file.type,d.file.data.length,d.sha256,key,actor.id,applicant.id]);
   }
   // Existing immutable visa_rule_snapshot stays untouched. This companion is
   // inserted once, with the resolved individual requirements, in the same tx.

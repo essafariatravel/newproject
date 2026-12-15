@@ -1,3 +1,5 @@
+import {canReconfirmDraftSubject} from "@/lib/smart-rule-file-subject";
+import type {DraftFacts} from "@/lib/smart-rule-draft-policy";
 import {applicableWaivers,type RuleWaiver} from "@/lib/smart-rule-waiver-policy";
 import {assertStoredFileIntegrity} from "@/lib/file-integrity";
 import {validateDocumentFormat} from "@/lib/upload-validation";
@@ -5,7 +7,7 @@ import {fileNameProblem} from "@/lib/filename";
 import {draftBudget,draftMimeAllowed,mayReconfirmSelection} from "@/lib/smart-rule-draft-policy";
 import {rulePlanSnapshot,type RuleDraft,type RuleDraftPlan,type DocumentSelection} from "@/lib/application-rule-draft";
 export type RegistryEntry={id:string;code:string;name:string;nameFr:string|null;nameAr:string|null;active:boolean;agencyUploadable:boolean};
-export type StoredDraftFile={member_id:string;code:string;slot:number;member_revision:number;owner:DocumentSelection["owner"];guardian:DocumentSelection["guardian"]|null;filename:string;mime:string;bytes:number;sha256:string;data:Buffer};
+export type StoredDraftFile={subject_fingerprint?:string;member_id:string;code:string;slot:number;member_revision:number;owner:DocumentSelection["owner"];guardian:DocumentSelection["guardian"]|null;filename:string;mime:string;bytes:number;sha256:string;data:Buffer};
 /** Internal submission preparation only. Call with server-read data in a locked transaction.
  * Not an authorization, waiver, authenticity, or wallet operation. Never return bytes to the browser.
  */
@@ -24,7 +26,7 @@ export function verifyDraftSubmission(draft:RuleDraft,plan:RuleDraftPlan,registr
   const authorized=applicableWaivers(m.id,member.revision,m.resolution,waivers);
   if(m.resolution.blockers.length||new Set(m.waived??[]).size!==new Set(authorized.map(w=>w.code)).size||authorized.some(w=>!m.waived?.includes(w.code)))throw Error("RULE_WAIVER_INVALID");
   const requirements=m.resolution.requirements.map(r=>({...r,waiverId:authorized.find(w=>w.code===r.code)?.id??null,documentTypeId:mapped.get(r.code)!.id,name:mapped.get(r.code)!.name,nameFr:mapped.get(r.code)!.nameFr,nameAr:mapped.get(r.code)!.nameAr}));
-  const usable=files.filter(f=>f.member_id===m.id&&f.member_revision===member.revision&&requirements.some(r=>r.code===f.code&&mayReconfirmSelection(f,r,member.facts)));
+  const usable=files.filter(f=>f.member_id===m.id&&f.member_revision===member.revision&&(!((member.facts as DraftFacts).fullName)||Boolean(f.subject_fingerprint&&canReconfirmDraftSubject(f.subject_fingerprint,member.facts as DraftFacts)))&&requirements.some(r=>r.code===f.code&&mayReconfirmSelection(f,r,member.facts)));
   const slots=new Set<string>();
   for(const f of usable){
    const req=requirements.find(r=>r.code===f.code)!;
