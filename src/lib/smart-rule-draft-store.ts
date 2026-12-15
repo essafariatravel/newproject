@@ -1,3 +1,6 @@
+import {commitVerifiedSmartDraft,type SmartReceipt} from "@/lib/smart-rule-atomic-commit";
+import {smartSubmissionEnabled} from "@/lib/smart-rule-draft-policy";
+import {validateSubmissionRoster} from "@/lib/smart-rule-submission-policy";
 import {verifyDraftSubmission,type RegistryEntry,type StoredDraftFile} from "@/lib/smart-rule-submission-verification";
 import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
@@ -35,7 +38,7 @@ async function transaction<T>(actor:AuthUser,fn:(c:PoolClient,a:AuthUser)=>Promi
  }catch(e){await c.query("rollback").catch(()=>{});throw e}finally{c.release()}
 }
 async function catalogue(c:PoolClient,id:string){
- const v=(await c.query<{id:string;fee:string;minDays:number;maxDays:number}>(`select v.id,v.fee,v.processing_min_days as "minDays",v.processing_max_days as "maxDays" from ${qt("visa_types")} v join ${qt("countries")} country on country.id=v.country_id join ${qt("visa_categories")} cat on cat.id=v.category_id where v.id=$1 and v.code=$2 and v.active and country.active and cat.active and v.currency='DZD' for share of v,country,cat`,[id,CHINA_FIRST_VISA_CODE])).rows[0];
+ const v=(await c.query<{id:string;fee:string;minDays:number;maxDays:number;countryId:string;countryName:string;categoryName:string;visaName:string;code:string}>(`select v.id,v.fee,v.code,v.name as "visaName",country.id as "countryId",country.name as "countryName",cat.name as "categoryName",v.processing_min_days as "minDays",v.processing_max_days as "maxDays" from ${qt("visa_types")} v join ${qt("countries")} country on country.id=v.country_id join ${qt("visa_categories")} cat on cat.id=v.category_id where v.id=$1 and v.code=$2 and v.active and country.active and cat.active and v.currency='DZD' for share of v,country,cat`,[id,CHINA_FIRST_VISA_CODE])).rows[0];
  if(!v)throw new AppError("VISA_TYPE_INVALID","Programme unavailable.");
  const requirements=(await c.query<{documentTypeId:string;name:string;nameFr:string|null;nameAr:string|null;code:string;required:boolean;sortOrder:number;notes:string|null}>(`select d.id as "documentTypeId",d.name,d.name_fr as "nameFr",d.name_ar as "nameAr",d.code,r.required,r.sort_order as "sortOrder",r.notes from ${qt("visa_requirements")} r join ${qt("document_types")} d on d.id=r.document_type_id where r.visa_type_id=$1 and r.active and d.active and d.agency_uploadable order by r.sort_order,d.id for share of r,d`,[id])).rows;
  return {v,requirements,fingerprint:bookingCatalogueFingerprint(v,requirements)};
@@ -51,7 +54,7 @@ async function readPlan(c:PoolClient,row:DraftRow){
  const draft:RuleDraft={id:row.id,agencyId:row.agency_id,createdOn:row.created_on,productCode:CHINA_FIRST_VISA_CODE,revision:row.revision,members:members.map(m=>({id:m.id,revision:m.revision,facts:validateDraftFacts(m.facts,row.created_on)}))};
  const plan=planRuleDraft(draft,cat.requirements,files.map(f=>({memberId:f.member_id,code:f.code,owner:f.owner,guardian:f.guardian??undefined,identityRevision:f.member_revision})));
  const needsReview=row.catalogue_fingerprint!==cat.fingerprint||!pinnedPolicyAvailable(row.policy_version);
- return {draft,files,plan:{...plan,ready:plan.ready&&!needsReview},needsReview,expiresAt:row.expires_at,requirements:cat.requirements};
+ return {draft,files,plan:{...plan,ready:plan.ready&&!needsReview},needsReview,expiresAt:row.expires_at,requirements:cat.requirements,fee:cat.v.fee,identityReady:Boolean(validateSubmissionRoster(draft.members)),submissionEnabled:smartSubmissionEnabled()};
 }
 export async function createSmartDraft(actor:AuthUser,visaTypeId:string){return transaction(actor,async(c,a)=>{
  await c.query("select pg_advisory_xact_lock(hashtext($1))",["smart-drafts:"+a.agencyId+":"+a.id]);
@@ -139,3 +142,34 @@ export async function verifySmartDraft(actor:AuthUser,id:string,revision:number)
   return {verified:true,revision:row.revision,members:verified.members.map(m=>({id:m.id,required:m.requirements.filter(r=>r.required).length,files:m.documents.length})),submissionEnabled:false};
  }catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
 })}
+
+export async function submitSmartDraft(actor:AuthUser,id:string,revision:number,expectedFee:string){
+ if(!smartSubmissionEnabled())throw forbidden();
+ const outcome=await transaction(actor,async(c,a)=>{
+  // Serialize identical retries even if the draft row was removed at commit.
+  await c.query("select pg_advisory_xact_lock(hashtextextended($1,0))",["smart-submit:"+a.agencyId+":"+id]);
+  const receipt=(await c.query<{revision:number;fee:string;receipt:SmartReceipt}>(`select revision,fee::text,receipt from ${qt("smart_rule_receipts")} where draft_id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id])).rows[0];
+  if(receipt){if(receipt.revision!==revision||Number(receipt.fee)!==Number(expectedFee))throw conflict();return {receipt:receipt.receipt,reused:true}}
+  const row=await owned(c,a,id,revision),p=await readPlan(c,row);assertPlanCurrent(p);
+  const cat=await catalogue(c,row.visa_type_id);
+  if(!p.plan.ready||!p.identityReady||Number(expectedFee)!==Number(cat.v.fee))throw new AppError("RULE_DRAFT_REVIEW","Review identity, documents and price.");
+  const codes=[...new Set(p.plan.members.flatMap(m=>m.resolution.requirements.map(r=>r.code)))];
+  const registry=(await c.query<RegistryEntry>(`select id,code,name,name_fr as "nameFr",name_ar as "nameAr",active,agency_uploadable as "agencyUploadable" from ${qt("document_types")} where code=any($1::text[]) for share`,[codes])).rows;
+  const files=(await c.query<StoredDraftFile>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[id])).rows;
+  let verified;try{verified=verifyDraftSubmission(p.draft,p.plan,registry,files)}catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
+  const receiptRows=await commitVerifiedSmartDraft(c,a,p.draft,{...cat.v,visaTypeId:cat.v.id},verified);
+  await c.query(`insert into ${qt("smart_rule_receipts")}(draft_id,agency_id,created_by,revision,fee,receipt) values($1,$2,$3,$4,$5::numeric,$6::jsonb)`,[id,a.agencyId,a.id,revision,cat.v.fee,JSON.stringify(receiptRows)]);
+  await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);
+  return {receipt:receiptRows,reused:false};
+ });
+ // Existing notification system: best-effort, after successful commit only.
+ if(!outcome.reused)try{
+  const {staffUserIds,agencyUserIds,notifyUsers}=await import("@/lib/notifications");
+  const [staff,agency]=await Promise.all([staffUserIds(),agencyUserIds(actor.agencyId!)]);
+  for(const r of outcome.receipt){
+   await notifyUsers(staff,{type:"APPLICATION_SUBMITTED",title:"Application "+r.reference+" submitted",body:"China first application",link:"/admin/applications/"+r.applicationId,agencyId:actor.agencyId!,applicationId:r.applicationId});
+   await notifyUsers(agency,{type:"APPLICATION_SUBMITTED",title:"Application "+r.reference+" submitted",body:"Your application has been submitted.",link:"/portal/applications/"+r.applicationId,agencyId:actor.agencyId!,applicationId:r.applicationId});
+  }
+ }catch{/* Financial outcome is authoritative even if notifications fail. */}
+ return outcome;
+}

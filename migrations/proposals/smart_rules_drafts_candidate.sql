@@ -67,3 +67,34 @@ DO $$ BEGIN
   RAISE EXCEPTION 'Smart Rules document registry incomplete';
  END IF;
 END $$;
+
+-- Companion immutable conditional snapshot. Existing application trigger unchanged.
+CREATE TABLE smart_application_rule_snapshots (
+ application_id uuid PRIMARY KEY REFERENCES applications(id) ON DELETE CASCADE,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ policy_version text NOT NULL CHECK(length(policy_version) BETWEEN 1 AND 100),
+ created_on date NOT NULL,
+ is_minor boolean NOT NULL,
+ age_at_creation integer NOT NULL CHECK(age_at_creation>=0),
+ requirements jsonb NOT NULL CHECK(jsonb_typeof(requirements)='array' AND octet_length(requirements::text)<=48000),
+ guardian_relation text CHECK(guardian_relation IN ('father','mother','tutor')),
+ CHECK(is_minor=(age_at_creation<18))
+);
+CREATE INDEX smart_application_rule_minors ON smart_application_rule_snapshots(agency_id,is_minor);
+CREATE FUNCTION smart_rule_snapshot_no_update() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$ BEGIN
+ RAISE EXCEPTION 'Conditional rule snapshot is immutable';
+END $$;
+CREATE TRIGGER smart_rule_snapshot_immutable BEFORE UPDATE ON smart_application_rule_snapshots FOR EACH ROW EXECUTE FUNCTION smart_rule_snapshot_no_update();
+REVOKE ALL ON FUNCTION smart_rule_snapshot_no_update() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TABLE smart_rule_receipts (
+ draft_id uuid PRIMARY KEY,
+ agency_id uuid NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+ created_by uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ revision integer NOT NULL CHECK(revision>=0),
+ fee numeric NOT NULL CHECK(fee>=0),
+ receipt jsonb NOT NULL CHECK(jsonb_typeof(receipt)='array' AND jsonb_array_length(receipt) BETWEEN 1 AND 5),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE smart_application_rule_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE smart_rule_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON smart_application_rule_snapshots,smart_rule_receipts FROM PUBLIC,anon,authenticated,service_role;

@@ -5,7 +5,7 @@ import {readRequestBodyLimited} from "@/lib/http-body";
 import {compatibleMime} from "@/lib/upload-reliability";
 import {AppError} from "@/lib/types";
 import {smartDraftsEnabled,draftFactsSchema} from "@/lib/smart-rule-draft-policy";
-import {createSmartDraft,listSmartDrafts,getSmartDraft,editSmartMember,addSmartMember,removeSmartMember,uploadSmartFile,reconfirmSmartFile,deleteSmartFile,deleteSmartDraft,verifySmartDraft,acknowledgeSmartCatalogue} from "@/lib/smart-rule-draft-store";
+import {createSmartDraft,listSmartDrafts,getSmartDraft,editSmartMember,addSmartMember,removeSmartMember,uploadSmartFile,reconfirmSmartFile,deleteSmartFile,deleteSmartDraft,verifySmartDraft,acknowledgeSmartCatalogue,submitSmartDraft} from "@/lib/smart-rule-draft-store";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const id=z.string().uuid(),revision=z.number().int().min(0).max(2147483646),code=z.string().regex(/^[A-Z0-9_-]{1,120}$/),slot=z.number().int().min(0).max(2);
@@ -21,7 +21,8 @@ const actions=z.discriminatedUnion("action",[
  z.object({action:z.literal("deleteFile"),...file}).strict(),
  z.object({action:z.literal("delete"),...draft}).strict(),
  z.object({action:z.literal("verify"),...draft}).strict(),
- z.object({action:z.literal("ackCatalogue"),...draft}).strict()
+ z.object({action:z.literal("ackCatalogue"),...draft}).strict(),
+ z.object({action:z.literal("submit"),...draft,expectedFee:z.string().regex(/^\\d{1,12}(?:\\.\\d{1,2})?$/)}).strict()
 ]);
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 export async function POST(req:Request){
@@ -49,6 +50,7 @@ export async function POST(req:Request){
    case "delete":return reply(await deleteSmartDraft(actor,x.id,x.revision));
    case "verify":return reply(await verifySmartDraft(actor,x.id,x.revision));
    case "ackCatalogue":return reply(await acknowledgeSmartCatalogue(actor,x.id,x.revision));
+   case "submit":return reply(await submitSmartDraft(actor,x.id,x.revision,x.expectedFee));
   }
  }catch(e){
   const code=e instanceof AppError?e.code:e instanceof z.ZodError||e instanceof SyntaxError?"VALIDATION":"INTERNAL";
