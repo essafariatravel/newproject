@@ -70,7 +70,6 @@ export function NavList({ sections }: { sections: NavSection[] }) {
 
 export function NavIcon({ href }: { href: string }) {
   const path = href.endsWith("/portal") || href.endsWith("/admin") ? "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"
-    : href.endsWith("/tools") ? "M5 3h14v18H5zM8 7h8M9 11h.1M15 11h.1M9 16h.1M15 16h.1"
     : href.endsWith("/academy") ? "m2 9 10-5 10 5-10 5ZM6 11v6l6 3 6-3v-6M22 9v7"
     : href.includes("wallet") || href.includes("billing") ? "M3 6h17v14H3V6Zm0 0V4h14v2m0 5h4v5h-4Z"
     : href.includes("users") || href.includes("profile") || href.includes("agencies") ? "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2"

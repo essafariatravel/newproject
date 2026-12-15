@@ -1,4 +1,5 @@
 import {emailFingerprint,preferenceState} from "./marketing-preferences";
+import {validPhoneConsentProvenance} from "./marketing-phone-consent-v7";
 import {suppressionPreflight,SYNC_MAX_AGE_MS,type SyncEvidence} from "./marketing-sync-v6";
 import type {Source} from "./marketing-preferences";
 import {nativeLegacyQualified,type NativeLegacyCoverage} from "./marketing-native-scope-v62";
@@ -42,7 +43,7 @@ export function campaignPreflight(c:Candidate,e:CampaignEvidence):{allowed:boole
  const m=c.preference,p=preferenceState(m,c.email,false);
  const created=stamp(c.createdAt);
  if(!Number.isFinite(created)||created>now||p.status!=="consented"||!m)return deny("consent_invalid");
- if(m.source!=="agency_admin_explicit"&&!(m.source==="owner_attested_existing_cohort"&&m.attestationDate==="2026-12-05"&&m.cohortCutoff===CUTOFF&&created<=Date.parse(CUTOFF)))return deny("consent_invalid");
+ if(m.source!=="agency_admin_explicit"&&!(m.source==="owner_attested_existing_cohort"&&m.attestationDate==="2026-12-05"&&m.cohortCutoff===CUTOFF&&created<=Date.parse(CUTOFF))&&!validPhoneConsentProvenance(m,created,now))return deny("consent_invalid");
  if(!Array.isArray(m.destinations)||m.destinations.some(d=>typeof d!=="string"||!/^[A-Z]{2}$/.test(d)))return deny("consent_invalid");
  if(e.destination!==null&&(!/^[A-Z]{2}$/.test(e.destination)||(p.destinations.length>0&&!p.destinations.includes(e.destination))))return deny("destination_mismatch");
  if(!e.relevant)return deny("irrelevant");

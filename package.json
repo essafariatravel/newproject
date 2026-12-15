@@ -57,6 +57,7 @@
     "dr:restore-verify": "tsx scripts/dr-verify-restore.ts"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
     "drizzle-orm": "^0.45.2",
     "libphonenumber-js": "1.13.17",
     "next": "16.4.6",

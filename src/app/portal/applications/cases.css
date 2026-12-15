@@ -268,7 +268,11 @@ html[lang="ar"] .workspace-agency.workspace-agency:has(.essafaria-cases){font-fa
 .fluid-cases .case-row td{height:70px}
 .fluid-cases .case-queues a{position:relative;border-bottom-color:transparent!important;transition:color var(--fluid-fast)}
 .fluid-cases .case-queues a::after{content:"";position:absolute;inset-inline:0;bottom:0;height:2px;background:var(--dash-ink);transform:scaleX(0);transform-origin:center;transition:transform var(--fluid-normal) var(--fluid-ease)}
-.fluid-cases .case-queues a[aria-current]::after{transform:scaleX(1)}
+.fluid-cases .case-queues a[aria-current]::after{transform:scaleX(1);background:#bc7d13}
+.fluid-case-list .case-queues a[aria-current] .case-count{color:#082541;font-weight:600}
+.fluid-case-list .case-table thead th{background-color:#f4f7fa;color:#344457}
+.fluid-case-list .smart-workflow-shortcuts svg{flex:none}
+.fluid-case-list .smart-workflow-shortcuts [aria-current] svg{color:#966510}
 .fluid-cases .case-preview-trigger{border-radius:8px;transition:background-color var(--fluid-fast),color var(--fluid-fast)}
 .fluid-cases .case-preview-trigger:hover{background:var(--dash-hover);text-decoration:none}
 .fluid-cases .case-quick-dialog{width:min(560px,100vw);padding:28px 32px}

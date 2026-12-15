@@ -1,6 +1,7 @@
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import {hubEnabled} from "@/lib/traveller-hub-policy";
 import "./agency-v2.css";
+import "./agency-motion.css";
 import { AgencyCommand } from "./applications/agency-command";
 import { canAccessGroups } from "@/lib/group-access";
 import { hasPermission } from "@/lib/rbac";
@@ -73,7 +74,6 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         { href: "/portal/communications", label: tr("Communications")},
         { href: "/portal/profile", label: tr("Profile")},
         { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale]},
-        { href:"/portal/tools",label:({fr:"Devis",en:"Quotes",ar:"عروض الأسعار"})[locale]},
         { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale]},
       ],
     },

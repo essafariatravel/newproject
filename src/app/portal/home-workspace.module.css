@@ -1,0 +1,461 @@
+/* Local overrides for /portal. The destination picker and case previews keep their shared UI. */
+.workspace {
+  grid-template-columns: minmax(0, 1fr);
+  --link: var(--one-focus, #285582);
+  --gutter: clamp(16px, 2.1vw, 32px);
+  --accent: #edb949;
+  --forward: 4px;
+}
+
+.workspace[dir="rtl"] { --forward: -4px; }
+
+.departures {
+  min-inline-size: 0;
+  background-color: white;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px #0926430c, 0 8px 28px #0926430a, 0 0 0 1px #0b264317;
+}
+
+.workspace .welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-block-size: clamp(158px, 12.5vw, 186px);
+  display: flex;
+  align-items: center;
+  padding: 18px var(--gutter) 12px;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background-color: #082541;
+  color: white;
+}
+
+.panorama {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 82%;
+  background: url("/images/portal-algiers.webp") right 3% / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #0003 33%, #000 69%);
+  transform-origin: 76% 35%;
+}
+
+.workspace[dir="rtl"] .panorama {
+  inline-size: 50%;
+  background-size: max(220%, 620px) auto;
+  background-position: right 3%;
+  mask-image: linear-gradient(to left, transparent, #000b 26%, #000 46%);
+  transform-origin: 44% 35%;
+}
+
+.welcome > div {
+  inline-size: 54%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace .today {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-block-end: 6px;
+  font-weight: 500;
+  font-size: .9375rem;
+  color: #dae8f2;
+}
+
+.today::before {
+  content: "";
+  inline-size: 24px;
+  block-size: 2px;
+  background-color: var(--accent);
+}
+
+:global(#workspace-main) .workspace .welcome h1 {
+  color: white;
+  font-weight: 400;
+  font-size: clamp(1.625rem, 2.8vw, 2.5rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.welcome h1 bdi { font-weight: 600; }
+
+.workspace .welcome :global(.home-active) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block-start: 4px;
+  padding-inline: 0 8px;
+  color: #f2f7fe;
+}
+
+.workspace .welcome :global(.home-active) strong,
+.workspace .welcome p { color: white; }
+.workspace .welcome p { margin-block-start: 8px; }
+.workspace .welcome :global(.home-active):hover { background-color: #fff2; }
+.workspace .welcome :global(.home-active) :global(.dash-arrow) { color: var(--accent); }
+:global(#workspace-main) .workspace .welcome :global(.home-active):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.workspace .departures :global(.home-operational) {
+  border: 0;
+  padding: 18px var(--gutter);
+}
+
+.workspace .departures :global(.home-operational)[data-wallet="false"]:has(:global(.home-actions):empty) {
+  display: none;
+}
+
+.workspace .departures:has(:global(.home-operational)[data-wallet="false"] :global(.home-actions):empty) .welcome {
+  border-radius: inherit;
+}
+
+.workspace :global(.dash-recent) {
+  margin-block-start: 4px;
+}
+
+.workspace :global(.dash-record-head) {
+  background-color: #f5f8fb;
+}
+
+.workspace .departures :global(.home-action-row) {
+  padding-inline: 10px;
+  background-color: #f4f7fa;
+  border-radius: 8px;
+}
+
+.workspace .departures :global(.home-action-row):hover {
+  background-color: #e8f0f7;
+}
+
+.workspace :global(.home-action-row) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding-inline: 0 8px;
+}
+
+.workspace :global(.home-action-cta) {
+  flex: none;
+}
+
+.workspace :global(.dash-destination-shortcuts) {
+  gap: 0 8px;
+}
+
+.workspace :global(.dash-destination-shortcuts) button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.workspace :global(.dash-destination-shortcuts):empty,
+.workspace :global(.home-actions):empty {
+  display: none;
+}
+
+.workspace :global(.home-operational):has(:global(.home-actions):empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.balance,
+.draft,
+.links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.draft > :first-child {
+  flex: 1 1 18rem;
+}
+
+.draft > :last-child:not(:first-child),
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  color: var(--link);
+  font-weight: 500;
+  font-size: var(--one-secondary);
+}
+
+.balance {
+  justify-content: space-between;
+}
+
+.balance > strong {
+  min-inline-size: 0;
+  font-size: 1.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.balance :global(.dash-wallet-actions) a,
+.workspace :global(.dash-capacity) summary {
+  min-block-size: 44px;
+}
+
+.workspace :global(.dash-capacity) summary {
+  padding-block: 10px;
+}
+
+.workspace :global(.dash-section-heading) {
+  border-block-end: 0;
+  padding-block-end: 0;
+  gap: 0 16px;
+}
+
+.workspace :global(.dash-recent-actions) > a,
+.workspace :global(.home-section-heading) > a {
+  gap: 8px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  border-block-end: 1px solid var(--dash-rule);
+}
+
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 46px;
+  padding-block: 8px;
+  border-block-end: 2px solid transparent;
+  color: var(--dash-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.tabs button[aria-selected="true"] {
+  border-color: #bc7d13;
+  color: var(--dash-ink);
+  font-weight: 600;
+}
+
+.tabs button:hover,
+.tabs button:active {
+  background-color: var(--dash-hover);
+}
+
+.tabs bdi {
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs bdi[data-pending="true"],
+.context[data-request="true"] {
+  color: #80500e;
+  font-weight: 600;
+}
+
+.workspace .table [role="row"] {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1fr);
+  padding-inline: 8px;
+  gap: 16px;
+}
+
+.table [role="cell"] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace .table :global(.dash-record-row) {
+  min-block-size: 72px;
+  padding-block: 10px;
+}
+
+.table [role="columnheader"]:last-child {
+  text-align: end;
+}
+
+.context,
+.action,
+.clear {
+  font-size: var(--one-secondary);
+  color: var(--dash-muted);
+}
+
+.context {
+  font-variant-numeric: tabular-nums;
+}
+
+.context > span {
+  display: none;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  text-align: end;
+  color: var(--link);
+  font-weight: 500;
+}
+
+.table [role="row"]:hover .action > span,
+.links a:hover,
+.draft > :last-child:not(:first-child):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.links {
+  justify-content: flex-end;
+  padding-block-start: 4px;
+}
+
+.clear {
+  padding-block: 20px;
+  color: var(--one-positive);
+}
+
+@media (max-width: 900px) {
+  .workspace .table :global(.dash-record-head) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+  }
+
+  .workspace .table :global(.dash-record-row) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 16px 0 8px;
+    align-items: start;
+  }
+
+  .table :global(.dash-state) {
+    grid-column: 1 / -1;
+  }
+
+  .context {
+    display: grid;
+    gap: 2px;
+  }
+
+  .context > span {
+    display: block;
+    color: var(--dash-secondary);
+    font-weight: 400;
+  }
+
+  .action {
+    min-block-size: 44px;
+    align-self: center;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 767px) {
+  .workspace .welcome {
+    min-block-size: 148px;
+    padding-block: 16px 8px;
+  }
+
+  .welcome > div {
+    inline-size: 92%;
+  }
+
+  .workspace .today { font-size: .875rem; }
+  .workspace .today::before { inline-size: 14px; }
+  :global(#workspace-main) .workspace .welcome h1 { font-size: 1.5rem; }
+
+  .workspace .panorama,
+  .workspace[dir="rtl"] .panorama {
+    inline-size: 100%;
+    background-size: cover;
+    background-position: right top;
+    mask-image: linear-gradient(to right, transparent, #0003 52%, #0006 84%, #0008);
+  }
+
+  .workspace[dir="rtl"] .panorama {
+    inline-size: 58%;
+    background-size: max(280%, 550px) auto;
+    mask-image: linear-gradient(to left, transparent, #0004 48%, #0008);
+  }
+
+  .workspace .departures :global(.home-operational) { padding-block: 14px; }
+
+  .workspace .balance > strong {
+    font-size: 1.5rem;
+  }
+
+  .workspace :global(.home-wallet) {
+    padding-block-start: 4px;
+  }
+
+  .workspace :global(.home-wallet-estimate) {
+    margin-block-start: 4px;
+  }
+
+  .workspace :global(.dash-destination-shortcuts) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workspace :global(.dash-destination-shortcuts) button {
+    padding-inline: 0;
+  }
+
+  .tabs {
+    gap: 0 16px;
+  }
+
+  .tabs button {
+    font-size: var(--one-secondary);
+    gap: 4px;
+  }
+
+  .workspace :global(.dash-recent-actions) {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 370px) {
+  .tabs {
+    gap: 0 12px;
+  }
+
+  .table :global(.dash-destination) {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panorama { animation: arrive 920ms cubic-bezier(.18,.76,.24,1); }
+  .today, .welcome h1, .welcome :global(.home-active) {
+    animation: reveal 320ms ease-out backwards;
+  }
+  .welcome h1 { animation-delay: 55ms; }
+  .welcome :global(.home-active) { animation-delay: 100ms; }
+  .tabs button {
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .workspace [role="tabpanel"]:not([hidden]) { animation: reveal 190ms ease-out; }
+  .workspace :global(.dash-arrow) { transition: translate 180ms ease-out; }
+  .workspace a:is(:hover, :focus-visible) :global(.dash-arrow) { translate: var(--forward); }
+  .workspace :global(.dash-capacity)[open] :global(.dash-capacity-panel),
+  .workspace :global(.dash-more)[open] :global(.dash-more-panel) { animation: reveal 160ms ease-out; }
+}
+
+@keyframes arrive {
+  from { transform: scale(1.055); opacity: .62; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes reveal {
+  from { opacity: .3; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}

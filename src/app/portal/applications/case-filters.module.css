@@ -1,0 +1,146 @@
+.form {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Keep the input's writing direction independent of the clear button and hint. */
+.form :global(.fluid-search-shell .case-search-input) > svg,
+.form :global(.fluid-search-shell .case-search-input) > kbd {
+  position: static;
+  flex: none;
+  margin-inline: 0.5rem;
+}
+
+:global(#workspace-main) .form :global(.case-search-input) input[type="search"][name="q"] {
+  padding-inline: 0.5rem;
+  flex: 1;
+}
+
+.form input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+.form :global(.fluid-search-shell) {
+  position: relative;
+}
+
+.form :global(.fluid-search-shell .case-search) {
+  position: static;
+}
+
+.form :global(.case-search-popup) {
+  overflow-wrap: anywhere;
+}
+
+.clearSearch {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: var(--one-hit, 44px);
+  min-block-size: var(--one-hit, 44px);
+  border-radius: var(--one-radius, 6px);
+  color: var(--dash-muted);
+  cursor: pointer;
+}
+
+.form :global(.case-advanced) label.missing {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: var(--one-field, 48px);
+  margin-block: 0;
+  cursor: pointer;
+}
+
+.missing input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  accent-color: var(--dash-ink);
+}
+
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.applied a {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-block-size: var(--one-hit, 44px);
+  max-inline-size: 100%;
+  padding-inline: 0.75rem;
+  font-size: var(--one-secondary, 0.9375rem);
+  color: var(--dash-muted);
+  overflow-wrap: anywhere;
+}
+
+.applied a:not(:global(.case-reset)) {
+  border: 1px solid var(--dash-rule);
+  border-radius: var(--one-radius, 6px);
+  color: var(--dash-ink);
+}
+
+.applied svg {
+  flex: none;
+}
+
+.clearSearch:is(:hover, :active),
+.applied a:is(:hover, :active) {
+  color: var(--dash-ink);
+  background: var(--dash-hover);
+  border-color: var(--dash-secondary);
+}
+
+@media (max-width: 56rem) {
+  .form :global(.case-search-line.fluid-search-line) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .form :global(.fluid-search-shell) {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  .form :global(.fluid-search-line .case-sort-line) {
+    padding-inline: 0;
+    min-inline-size: 0;
+  }
+
+  .form :global(.case-sort-line .case-select-compact),
+  .form :global(.case-sort-line .case-select-compact .case-select-trigger) {
+    inline-size: 100%;
+  }
+}
+
+@media (max-width: 48rem) {
+  .form :global(.fluid-search-line .fluid-search-submit) {
+    min-inline-size: var(--one-hit, 44px);
+  }
+
+  .form :global(.fluid-search-line .fluid-search-submit) > svg {
+    display: block;
+  }
+
+  .form :global(.case-search-input) > svg,
+  .form :global(.case-search-input) > kbd,
+  .form :global(.case-sort-line) > label,
+  .searchAction {
+    display: none;
+  }
+
+  .form :global(.case-sort-line .case-select-trigger) > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 21rem) {
+  .form :global(.case-search-line.fluid-search-line) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

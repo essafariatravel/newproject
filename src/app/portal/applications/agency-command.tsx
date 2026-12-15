@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { findDeskActions } from "@/lib/travel-desk";
+import { findPortalActions } from "@/lib/portal-actions";
 
 type Locale = "fr" | "en" | "ar";
 type Item = { id: string; title: string; detail?: string; href: string };
@@ -13,7 +13,7 @@ const strings = {
 };
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const paths: Record<string, string> = {
-  tools: "M5 3h14v18H5zM8 7h8M9 11h.1M15 11h.1M9 16h.1M15 16h.1",
+  assessment: "M5 4h14v14H5zM8 8h8M8 12h4M15 15l2 2 4-5",
   academy: "m2 9 10-5 10 5-10 5ZM6 11v6l6 3 6-3v-6M22 9v7",
   groups: "M9 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8ZM2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 7m2 4q4 1 4 6",
   travellers: "M12 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9ZM4 21a8 6 0 0 1 16 0",
@@ -96,7 +96,7 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet, groups,
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, term]);
 
-  const local: Item[] = [...commands.filter(c => fold(c.title).includes(fold(term))), ...findDeskActions(term, locale, {groups,travellers})];
+  const local: Item[] = [...commands.filter(c => fold(c.title).includes(fold(term))), ...findPortalActions(term, locale, {groups,travellers})];
   const cases = remote?.q === term ? remote.items : [];
   const all: Item[] = term && term.length <= 80 ? [{ id: "all-results", title: t.all + " · " + term, href: "/portal/applications?q=" + encodeURIComponent(term) }] : [];
   const items = [...local, ...cases, ...all];

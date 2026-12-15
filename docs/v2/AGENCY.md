@@ -1,14 +1,16 @@
-# Agence · Devis et durée de séjour
+# Agence · Reprendre le travail
 
-Depuis l’accueil agence ou la navigation, choisir **Devis**. La recherche rapide accepte aussi « devis », « marge », « nuits » et leurs équivalents anglais et arabes. Les liens vers les groupes et les voyageurs apparaissent uniquement lorsque l’utilisateur dispose de l’accès correspondant. La page `/portal/tools` exige une session agence.
+L’accueil affiche la date à Alger, l’agence et un accès aux dossiers actifs. Le choix d’une destination donne accès aux programmes, aux pièces demandées et aux tarifs autorisés. Les raccourcis tiennent compte des favoris et de l’usage. Le brouillon indique le voyageur et sa destination. Les messages non lus et le dernier dossier connu gardent leurs liens directs.
 
-## Préparer un prix client
+## Choisir la prochaine action
 
-1. Choisir éventuellement les deux dates. Une arrivée le 28 février 2028 et un départ le 1er mars 2028 représentent 3 jours et 2 nuits. Ce calcul calendaire ne fixe aucune durée de séjour autorisée.
-2. Saisir une prestation, sa quantité et son prix unitaire en DZD. Les chiffres arabes et persans et les fractions à deux décimales sont acceptés. Les quantités vont de 1 à 999, avec 20 prestations au maximum. Les montants sont calculés en centimes entiers.
-3. Indiquer le coût interne unitaire de chaque prestation pour voir la marge brute. Un coût manquant suspend ce calcul. Une marge négative donne lieu à un avertissement. Les champs incomplets ou les dates incohérentes suspendent la sortie client.
-4. Contrôler les libellés puis choisir **Copier le devis** ou **Imprimer / PDF**. Si le navigateur refuse l’accès au presse-papiers, le texte client est sélectionné pour copie manuelle. Les dates, libellés, quantités et prix de vente sortent avec le total et la réserve de disponibilité. Les coûts et la marge restent dans la partie interne.
+- **À traiter** met en avant les actions nécessaires. Pour une pièce réclamée, son lien mène au bon dossier et à la demande correspondante. Le lien de traitement continu dépend du droit de dépôt.
+- **Récents** permet de retrouver un voyageur, sa destination, le dernier changement et l’action possible. La vue s’ouvre par défaut lorsque rien ne requiert d’intervention.
+- **Décisions** apparaît quand des décisions récentes sont disponibles. Les touches fléchées suivent la langue. Début et Fin donnent accès aux extrémités.
+- La consultation du portefeuille, les recharges, les groupes et les voyageurs dépendent des droits et de la configuration. La capacité affichée repose sur les prix disponibles, sans engagement financier.
 
-Exemple de vérification sur données fictives. Deux nuits à 12 500,50 DZD et un transfert à 3 000 DZD donnent un total de 28 001 DZD. Modifier le coût interne doit laisser la copie et le document client identiques.
+## Retrouver un dossier
 
-Le calcul ne réserve aucune prestation. Il ne crée ni écriture financière ni dossier. L’outil ne mémorise pas les lignes après rechargement. Éviter tout numéro de passeport, donnée de voyageur ou commentaire interne dans le libellé visible par le client. Une copie ou un PDF enregistré reste sous le contrôle de l’agence.
+Dans la liste, utiliser Ctrl K ou ⌘ K pour atteindre la recherche. Les suggestions portent sur la vue courante. Filtrer les messages, les annulations, les dossiers inactifs ou les décisions. Combiner avec les pièces manquantes, les dates ou le statut. Le panneau prépare les critères et les applique à la validation. Chaque filtre actif peut être retiré séparément.
+
+Les liens de la palette générale donnent aussi accès à la formation et à l’évaluation. La rubrique de chiffrage et le calcul de durée ont été retirés le 15 décembre. L’ancienne route renvoie une page introuvable. Les historiques du portefeuille et des dossiers restent intacts.

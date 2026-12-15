@@ -1,5 +1,9 @@
 # Site public V2 · Découverte et aide aux agences
 
+## Scènes de voyage du 15 décembre
+
+La première vue est une illustration de survol au coucher du soleil. Les flèches donnent accès à deux photographies du catalogue, Washington-Dulles et Alger. La vue reste affichée pendant le chargement de la suivante. Le visiteur conserve la main, sans défilement automatique. Les nouveaux fichiers WebP de bureau et de mobile pèsent respectivement 96 et 79 ko. Le lien de démonstration mène directement aux trois étapes du parcours. Le texte et les liens principaux restent accessibles sans JavaScript.
+
 ## Audit et décisions
 
 La vitrine présente déjà un exemple de demande en trois étapes, les responsabilités des agences, les conditions d’accès et trois guides éditoriaux. L’audit du code a mis en évidence trois obstacles. Le menu principal ignorait les guides, la FAQ donnait des réponses sans action associée et une agence ne pouvait pas essayer l’Academy depuis le site.

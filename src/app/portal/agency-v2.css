@@ -37,8 +37,9 @@
 @media(min-width:1280px){
  .workspace-agency.workspace-agency .agency-desktop-navigation{justify-content:flex-start;gap:4px;background:white;padding:8px max(32px,calc((100vw - 1376px)/2));border-bottom:1px solid var(--agency-rule)}
  .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link{padding:8px 12px;min-height:46px;border:0;border-radius:9px;color:var(--agency-muted);font-size:.9375rem}
- .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[aria-current]{color:var(--agency-ink);background:#e8eef4}
- .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[href="/portal/applications/new"]{background:var(--agency-ink);color:white}
+ .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[aria-current]{color:#082541;background:#eaf1f6}
+ .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[href="/portal/applications/new"]{background:#f7c663;color:#071c32}
+ .workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[href="/portal/applications/new"]:hover{background:#f4b943;color:#071c32}
 }
 @media(max-width:1279px){
  .workspace-agency.workspace-agency .agency-bottom-navigation{inset-inline:12px;bottom:max(8px,env(safe-area-inset-bottom));padding:4px;border:1px solid var(--agency-rule);border-radius:22px;background:white;box-shadow:0 8px 28px #071a331a}
@@ -260,7 +261,7 @@ html[lang="ar"] .workspace-agency.workspace-agency.workspace-agency :is(.workspa
  .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation{top:0;z-index:31;align-self:center;width:calc(100% - 480px);min-height:68px;height:68px;margin-block-start:-68px;padding:0;gap:8px;justify-content:center;border:0;background:transparent}
  .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link{padding:8px 12px;min-height:44px;white-space:nowrap;border-radius:6px}
  .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link:not([href="/portal/applications/new"]) .workspace-nav-icon{display:none}
- .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[aria-current]:not([href="/portal/applications/new"]){background:transparent;box-shadow:inset 0 -2px #0b1c30;border-radius:0;color:#0b1c30;font-weight:600}
+ .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link[aria-current]:not([href="/portal/applications/new"]){background:transparent;box-shadow:inset 0 -2px #bc7d13;border-radius:0;color:#0b1c30;font-weight:600}
  .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation .workspace-nav-link:hover:not([href="/portal/applications/new"]){background:#f5f7fa}
  .workspace-agency.workspace-agency.workspace-agency .agency-desktop-navigation a[href="/portal/applications/new"]{margin-inline:6px}
 }
@@ -466,7 +467,7 @@ html[lang="ar"] .workspace-agency.workspace-agency.workspace-agency.workspace-ag
 }
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.essafaria-dashboard,.essafaria-cases,.dossier-workspace,.booking-experience,.th-hub) {gap:var(--one-space-6);}
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.agency-profile-r01,.ops-catalogue) {margin-inline:0;max-width:100%;}
-.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.page-header-title,.dash-title h1,.case-title h1,.wallet-title-line h1,.essafaria-wallet > h1,.sn-header h1,.comm-title h1,.agency-profile-r01 h1,.th-header h1,.ops-catalogue-header h1) {
+.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.page-header-title,.case-title h1,.wallet-title-line h1,.essafaria-wallet > h1,.sn-header h1,.comm-title h1,.agency-profile-r01 h1,.th-header h1,.ops-catalogue-header h1) {
   font-size:var(--one-title);
   font-weight:var(--one-weight);
   line-height:1.2;
@@ -502,8 +503,8 @@ html[lang="ar"] .workspace-agency.workspace-agency.workspace-agency.workspace-ag
   min-width:0;
 }
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.btn,.btn-primary,.btn-secondary,.btn-danger,.btn-gold,.case-select-trigger) {min-height:var(--one-hit);font-weight:500;}
-.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled="true"]) {background:var(--one-ink);border-color:var(--one-ink);color:white;}
-.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled="true"]):hover {background:#1c3a56;border-color:#1c3a56;}
+.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled="true"]) {background:var(--agency-action-bg,var(--one-ink));border-color:var(--agency-action-bg,var(--one-ink));color:var(--agency-action-fg,white);}
+.workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled="true"]):hover {background:var(--agency-action-hover,#1c3a56);border-color:var(--agency-action-hover,#1c3a56);}
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main .btn-secondary:not(:disabled,[aria-disabled="true"]) {color:var(--one-ink);border-color:var(--one-control);background:white;}
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main .btn-secondary:not(:disabled,[aria-disabled="true"]):hover {background:var(--one-hover);}
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main :is(input.input,select.input,.case-select-trigger) {min-height:var(--one-field);border-color:var(--one-control);max-width:100%;}
@@ -688,7 +689,7 @@ html[lang="ar"] .workspace-agency.workspace-agency.workspace-agency.workspace-ag
   min-width:0;
 }
 .workspace-agency.workspace-agency.workspace-agency.workspace-agency #workspace-main .smart-workflow-shortcuts>a {
-  display:inline-flex;align-items:center;min-height:44px;
+  display:inline-flex;align-items:center;min-height:44px;gap:8px;
   color:var(--one-muted);font-size:var(--one-secondary);font-weight:500;
   border-block-end:2px solid transparent;white-space:normal;line-height:1.4;
 }

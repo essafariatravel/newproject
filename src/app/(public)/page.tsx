@@ -7,6 +7,7 @@ import { buildPublicMetadata } from "@/lib/seo";
 import { PublicVisaChapters } from "@/components/public-visa-chapters";
 import { HomeGuides } from "@/components/public-guide-index";
 import { PublicActionLabel } from "@/components/public-action-label";
+import { PublicFlightCover } from "@/components/public-flight-cover";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +29,7 @@ export default async function HomePage() {
   const registration = registrationCopy(locale);
   return (
     <div className="platform-home">
-      <section className="platform-hero" aria-labelledby="public-hero-title">
-        <div className="hero-airport" aria-hidden="true">
-          <img data-hero-image src="/images/travel/dulles-terminal.webp"
-            srcSet="/images/travel/dulles-terminal-small.webp 720w, /images/travel/dulles-terminal.webp 1680w"
-            sizes="(max-width: 680px) 100vw, 78vw" alt="" width="1680" height="998" fetchPriority="high" />
-        </div>
+      <PublicFlightCover locale={locale} demo={copy.demo}>
         <div className="platform-width hero-content">
           <h1 id="public-hero-title">{copy.hero}</h1>
           <p>{copy.intro}</p>
@@ -42,15 +38,9 @@ export default async function HomePage() {
               <svg aria-hidden="true" className="directional-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>
             </Link>
             <Link href={`/login?lang=${locale}`} className="platform-secondary"><PublicActionLabel locale={locale}>{copy.signIn}</PublicActionLabel></Link>
-            <a href="#visa-services" className="hero-demo-link">
-              {copy.demo}
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M10 3v13m-5-5 5 5 5-5" />
-              </svg>
-            </a>
           </div>
         </div>
-      </section>
+      </PublicFlightCover>
       <PublicVisaChapters locale={locale} />
       <section id="agency-access" className="partner-access" aria-labelledby="partner-title">
         <div className="platform-width access-layout">

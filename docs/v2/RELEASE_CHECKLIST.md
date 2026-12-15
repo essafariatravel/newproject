@@ -4,6 +4,8 @@
 
 ## Construire la Preview
 
+Partager uniquement l’adresse stable de la branche V2. Vérifier son SHA après chaque livraison et maintenir l’authentification Vercel. Une adresse de déploiement unique reste liée à son ancien contenu.
+
 - [x] Identifier le déploiement portant le domaine, intégrer son correctif partenaires et vérifier le parent Git.
 - [x] Vérifier la protection explicite de la branche, le rejet du schéma Production dans une cible Preview et les contrôles du build. Vérifier la protection d’accès de la Preview.
 - [x] Compiler depuis le verrou avec le build du dépôt, sur une machine sans variable d’accès à une base distante.
@@ -29,4 +31,4 @@
 | Ancienne version incompatible ou affectée par un avis de sécurité | Préparer un correctif qui retire les changements fonctionnels concernés en gardant le correctif partenaires et les versions de dépendances validées. Requalifier cet artefact avant diffusion. | Comparer le schéma et les variables. Un SHA historique seul ne démontre aucune compatibilité. |
 | Doute sur une opération financière, une pièce ou une autorisation | Suspendre l’opération concernée avec les procédures existantes. Préserver les traces et faire examiner le journal par les responsables habilités. | Rapprocher les écritures et les références d’idempotence avant toute reprise. Aucun rejeu, ajustement ou effacement automatique. |
 
-La V2 ne crée pas de données métier propres au devis ou aux ateliers. Le retour de code ne demande donc ni suppression de données, ni restauration de base. Une priorité modifiée dans la file est une opération métier réelle. Son historique doit rester intact.
+Les PDF sont produits à la demande et les ateliers restent en mémoire. Le retour de code ne demande donc ni suppression de données, ni restauration de base. Une priorité modifiée dans la file est une opération métier réelle. Son historique doit rester intact.

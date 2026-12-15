@@ -1,24 +1,264 @@
 "use client";
-import {useEffect,useState} from "react";
-import Link from "next/link";
-import {academyBegin,academySubmit,academySaveAssessmentDraft} from "@/app/actions/academy";
-import type {Locale} from "./curriculum";
-export type AssessmentHistory={reference:string|null;score:number;passed:boolean;date:string}[];
-type Challenge={id:string;expiresAt:string;questions:{prompt:string;choices:string[]}[];draftAnswers:(number|null)[];draftRevision:number};
-type Result={score:number;total:number;passed:boolean;reference:string|null};
-export function Assessment({locale,eligible,history}:{locale:Locale;eligible:boolean;history:AssessmentHistory}){
-const c={fr:{title:"Évaluation finale",intro:"8 situations professionnelles. Seuil : 7/8. Trois tentatives sur 24 heures, 20 minutes par tentative.",disclaimer:"Évaluation interne ESSAFARIA, à livre ouvert. Ne constitue ni une certification réglementaire ni une accréditation consulaire.",locked:"Terminez les 8 modules synchronisés pour accéder à l’évaluation.",begin:"Commencer l’évaluation",submit:"Valider mes réponses",error:"Évaluation indisponible, expirée ou limite de tentatives atteinte. Vérifiez votre progression et actualisez.",pass:"Évaluation interne réussie",fail:"Évaluation à revoir",ref:"Référence interne du résultat",history:"Historique de vos résultats",retry:"Nouvelle tentative",expiry:"Heure limite",busy:"Traitement…"},en:{title:"Final assessment",intro:"8 professional scenarios. Pass mark: 7/8. Three attempts per 24 hours, 20 minutes each.",disclaimer:"Internal ESSAFARIA open-book assessment. Not a regulatory qualification or consular accreditation.",locked:"Complete all 8 synced modules to unlock the assessment.",begin:"Start assessment",submit:"Submit answers",error:"Assessment unavailable, expired or attempt limit reached. Check progress and refresh.",pass:"Internal assessment passed",fail:"Assessment needs review",ref:"Internal result reference",history:"Your result history",retry:"New attempt",expiry:"Deadline",busy:"Processing…"},ar:{title:"التقييم النهائي",intro:"8 حالات مهنية. النجاح 7/8. ثلاث محاولات خلال 24 ساعة، 20 دقيقة لكل محاولة.",disclaimer:"تقييم داخلي مفتوح المراجع لدى ESSAFARIA، وليس شهادة تنظيمية أو اعتمادا قنصليا.",locked:"أكمل الوحدات الثماني المتزامنة لفتح التقييم.",begin:"ابدأ التقييم",submit:"تأكيد الإجابات",error:"التقييم غير متاح أو انتهى أو بلغ حد المحاولات. تحقق من تقدمك وحدّث الصفحة.",pass:"نجحت في التقييم الداخلي",fail:"راجع التقييم",ref:"مرجع النتيجة الداخلي",history:"سجل نتائجك",retry:"محاولة جديدة",expiry:"الموعد النهائي",busy:"جار المعالجة…"}}[locale];
-const printLabel=({fr:"Consulter l’attestation interne",en:"View internal achievement record",ar:"عرض إثبات النجاح الداخلي"})[locale],restartLabel=({fr:"Reprendre ou recommencer",en:"Resume or restart",ar:"استئناف أو إعادة المحاولة"})[locale];
-const recovery=({fr:{saved:"Réponses synchronisées",save:"Réessayer l’enregistrement",error:"Réponses non synchronisées. Réessayez ou reprenez l’évaluation."},en:{saved:"Answers synced",save:"Retry saving",error:"Answers not synced. Retry or resume the assessment."},ar:{saved:"تمت مزامنة الإجابات",save:"إعادة محاولة الحفظ",error:"لم تتم مزامنة الإجابات. حاول مجددا أو استأنف التقييم."}})[locale];
-const [draftRevision,setDraftRevision]=useState(0),[draftError,setDraftError]=useState(false);
-const [now,setNow]=useState(0);
-const [questionIndex,setQuestionIndex]=useState(0);
-const nav={fr:{previous:"Précédente",next:"Suivante",question:"Question",answered:"Réponses",review:"Vérifier mes réponses"},en:{previous:"Previous",next:"Next",question:"Question",answered:"Answered",review:"Review answers"},ar:{previous:"السابق",next:"التالي",question:"سؤال",answered:"الإجابات",review:"مراجعة الإجابات"}}[locale];
-const [challenge,setChallenge]=useState<Challenge|null>(null),[answers,setAnswers]=useState<(number|null)[]>([]),[result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
-useEffect(()=>{if(!challenge)return;const tick=()=>setNow(Date.now());tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer)},[challenge]);
-const remaining=challenge&&now?Math.max(0,Math.ceil((Date.parse(challenge.expiresAt)-now)/1000)):null;
-async function begin(){if(busy||!eligible)return;setBusy(true);setError(false);try{const r=await academyBegin(locale);if(!r.ok){setError(true);return}setNow(Date.now());setChallenge(r.challenge);setAnswers(r.challenge.draftAnswers);setDraftRevision(r.challenge.draftRevision);setDraftError(false);const next=r.challenge.draftAnswers.findIndex(v=>v===null);setQuestionIndex(next<0?7:next);setResult(null)}catch{setError(true)}finally{setBusy(false)}}
-async function saveDraft(next:(number|null)[]){if(!challenge||busy||remaining===0)return;setAnswers(next);setBusy(true);setDraftError(false);try{const r=await academySaveAssessmentDraft(challenge.id,draftRevision,next);if(r.ok)setDraftRevision(r.revision);else setDraftError(true)}catch{setDraftError(true)}finally{setBusy(false)}}
-async function submit(){if(!challenge||busy||draftError||answers.some(a=>a===null))return;setBusy(true);setError(false);try{const r=await academySubmit(challenge.id,answers,draftRevision);if(!r.ok){setError(true);return}setResult(r.result);setChallenge(null)}catch{setError(true)}finally{setBusy(false)}}
-return <section className="academy-lesson"><h2>{c.title}</h2><p>{c.intro}</p><p className="academy-muted">{c.disclaimer}</p>{!eligible&&!challenge&&!result&&<p className="academy-empty">{c.locked}</p>}{eligible&&!challenge&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>void begin()}>{result?c.retry:c.begin}</button>}{challenge&&<><p className="academy-muted">{c.expiry}: <bdi>{new Date(challenge.expiresAt).toLocaleString(locale)}</bdi>{remaining!==null&&<> · <bdi>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")}</bdi></>}</p><progress max={answers.length} value={answers.filter(x=>x!==null).length} aria-label={c.title}/>{challenge.questions.map((q,i)=>i!==questionIndex?null:<fieldset key={i} className="academy-exercise"><legend><bdi>{i+1}.</bdi> {q.prompt}</legend>{q.choices.map((choice,j)=><label key={j} className="academy-choice" data-selected={answers[i]===j}><input type="radio" name={"assessment-"+i} checked={answers[i]===j} disabled={busy||remaining===0} onChange={()=>void saveDraft(answers.map((v,k)=>k===i?j:v))}/>{choice}</label>)}</fieldset>)}<div className="academy-actions"><button type="button" className="btn-secondary" disabled={busy||questionIndex===0} onClick={()=>setQuestionIndex(i=>i-1)}>{nav.previous}</button>{questionIndex<challenge.questions.length-1?<button className="btn-primary" type="button" disabled={busy||remaining===0} onClick={()=>setQuestionIndex(i=>i+1)}>{nav.next}</button>:<button type="button" className="btn-primary" disabled={busy||draftError||remaining===0||answers.some(a=>a===null)} onClick={()=>void submit()}>{c.submit}</button>}<span className="academy-muted"><bdi>{answers.filter(x=>x!==null).length}/{answers.length}</bdi> {nav.answered}</span></div><div className="academy-filters" aria-label={nav.review}>{answers.map((v,i)=><button type="button" key={i} aria-pressed={i===questionIndex} aria-label={nav.question+" "+(i+1)+(v!==null?" ✓":"")} onClick={()=>setQuestionIndex(i)}><bdi>{i+1}</bdi>{v!==null?" ✓":""}</button>)}</div>{draftError?<div role="alert" className="academy-feedback"><p>{recovery.error}</p><button className="btn-secondary" type="button" disabled={busy||remaining===0} onClick={()=>void saveDraft(answers)}>{recovery.save}</button></div>:!busy&&draftRevision>0&&<p role="status" className="academy-muted">{recovery.saved}</p>}{(error||draftError||remaining===0)&&<button className="btn-secondary" type="button" disabled={busy} onClick={()=>void begin()}>{restartLabel}</button>}</>}{result&&<div className="academy-feedback" data-correct={result.passed} role="status"><strong>{result.passed?c.pass:c.fail} · <bdi>{result.score}/{result.total}</bdi></strong>{result.reference&&<p><Link className="academy-link" href={"/portal/academy/achievement/"+result.reference}>{printLabel}</Link></p>}</div>}{busy&&<p role="status">{c.busy}</p>}{error&&<p role="alert">{c.error}</p>}{history.length>0&&<section className="academy-exercise"><h3>{c.history}</h3>{history.map((r,i)=><div key={r.date+i} className="academy-team-row"><span>{new Date(r.date).toLocaleDateString(locale)} · {r.passed?c.pass:c.fail}{r.reference&&<Link className="academy-link" href={"/portal/academy/achievement/"+r.reference}>{printLabel}</Link>}</span><bdi>{r.score}/8</bdi></div>)}</section>}</section>
+import { useEffect, useRef, useState } from "react";
+import { academyBegin, academySubmit, academySaveAssessmentDraft } from "@/app/actions/academy";
+import { moduleIds } from "./curriculum";
+import {
+  AchievementLink, AssessmentGuide, AssessmentRecords, ReviewNotes,
+  type AssessmentHistory, type Preparation,
+} from "./assessment-guide";
+
+type Challenge = {
+  id: string;
+  expiresAt: string;
+  questions: { prompt: string; choices: string[] }[];
+  draftAnswers: (number | null)[];
+  draftRevision: number;
+};
+type Result = { score: number; total: number; passed: boolean; reference: string | null };
+
+const labels = {
+  fr: {
+    title: "Évaluation finale", begin: "Commencer ou reprendre", retry: "Nouvelle tentative", submit: "Envoyer mes réponses",
+    resume: "Une tentative encore valide dans cette langue reprend avec vos réponses enregistrées. Sinon, une nouvelle tentative démarre.",
+    question: "Question", answered: "Réponses", missing: "Sans réponse", previous: "Précédente", next: "Suivante",
+    check: "Relire mes réponses", review: "Relecture avant envoi", edit: "Modifier", complete: "Répondre",
+    time: "Temps restant", expired: "Le délai est écoulé. Cette tentative ne peut plus être envoyée.", back: "Revenir à la préparation",
+    pass: "Évaluation réussie", fail: "Seuil non atteint", advice: "Il faut 7 bonnes réponses sur 8. Revoyez les situations métier avant votre prochaine tentative.",
+    saved: "Réponses synchronisées", save: "Réessayer l’enregistrement", busy: "Enregistrement en cours…", opening: "Ouverture de l’évaluation…",
+    syncError: "Réponses non synchronisées. Réessayez avant d’envoyer.", error: "Évaluation indisponible. Vérifiez vos modules et la limite de trois tentatives sur 24 h, puis actualisez la page.",
+    changed: "Vos 8 modules doivent rester validés pour envoyer vos réponses. Le temps continue de s’écouler.",
+  },
+  en: {
+    title: "Final assessment", begin: "Start or resume", retry: "New attempt", submit: "Submit answers",
+    resume: "If you have a valid attempt in this language, you’ll resume with your saved answers. Otherwise a new attempt will start.",
+    question: "Question", answered: "Answered", missing: "Unanswered", previous: "Previous", next: "Next",
+    check: "Review answers", review: "Review before submitting", edit: "Change", complete: "Answer",
+    time: "Time remaining", expired: "Time is up. This attempt can no longer be submitted.", back: "Back to preparation",
+    pass: "Assessment passed", fail: "Below pass mark", advice: "You need 7 correct answers out of 8. Review the work scenarios before trying again.",
+    saved: "Answers synced", save: "Retry saving", busy: "Saving…", opening: "Opening assessment…",
+    syncError: "Answers not synced. Retry before submitting.", error: "Assessment unavailable. Check your modules and the limit of three attempts per 24 hours, then refresh.",
+    changed: "All 8 modules must remain complete to submit your answers. The timer is still running.",
+  },
+  ar: {
+    title: "التقييم النهائي", begin: "ابدأ أو استأنف", retry: "محاولة جديدة", submit: "أرسل الإجابات",
+    resume: "إذا كانت لديك محاولة سارية بهذه اللغة، فستستأنفها بإجاباتك المحفوظة. وإلا فستبدأ محاولة جديدة.",
+    question: "السؤال", answered: "الإجابات", missing: "دون إجابة", previous: "السابق", next: "التالي",
+    check: "راجع إجاباتك", review: "المراجعة قبل الإرسال", edit: "تعديل", complete: "أجب",
+    time: "الوقت المتبقي", expired: "انتهى الوقت. لم يعد إرسال هذه المحاولة ممكنًا.", back: "العودة إلى التحضير",
+    pass: "نجحت في التقييم", fail: "لم تبلغ درجة النجاح", advice: "تحتاج إلى 7 إجابات صحيحة من أصل 8. راجع المواقف المهنية قبل المحاولة التالية.",
+    saved: "تمت مزامنة الإجابات", save: "أعد محاولة الحفظ", busy: "جارٍ الحفظ…", opening: "جارٍ فتح التقييم…",
+    syncError: "لم تتم مزامنة الإجابات. أعد محاولة الحفظ قبل الإرسال.", error: "التقييم غير متاح. تحقق من وحداتك ومن حدّ ثلاث محاولات خلال 24 ساعة، ثم حدّث الصفحة.",
+    changed: "يجب أن تظل الوحدات الثماني مكتملة لإرسال إجاباتك. يستمر العد التنازلي.",
+  },
+};
+
+type Props = Preparation & { history: AssessmentHistory | null; visible: boolean };
+export function Assessment({ history, visible, ...prep }: Props) {
+  const { locale, bank, due, completed } = prep;
+  const c = labels[locale];
+  const eligible = moduleIds.every(id => completed.includes(id));
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [result, setResult] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [draftError, setDraftError] = useState(false);
+  const [now, setNow] = useState(0);
+  const [index, setIndex] = useState(0);
+  const focusTarget = useRef<HTMLElement>(null);
+  const moveFocus = useRef(false);
+
+  useEffect(() => {
+    if (!challenge) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [challenge]);
+  useEffect(() => {
+    if (!moveFocus.current || !visible) return;
+    moveFocus.current = false;
+    focusTarget.current?.focus();
+  }, [index, challenge, result, visible]);
+
+  const remaining = challenge ? Math.max(0, Math.ceil((Date.parse(challenge.expiresAt) - now) / 1000)) : 0;
+  const answered = answers.filter(a => a !== null).length;
+  const question = challenge?.questions[index];
+  const locked = !eligible || remaining === 0;
+
+  function goTo(i: number) {
+    if (i === index) return focusTarget.current?.focus();
+    moveFocus.current = true;
+    setIndex(i);
+  }
+
+  async function begin() {
+    if (busy || !eligible) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const r = await academyBegin(locale);
+      if (!r.ok) return setError(true);
+      const draft = r.challenge.draftAnswers;
+      const next = draft.findIndex(v => v === null);
+      moveFocus.current = true;
+      setNow(Date.now());
+      setChallenge(r.challenge);
+      setAnswers(draft);
+      setDraftRevision(r.challenge.draftRevision);
+      setDraftError(false);
+      setIndex(next < 0 ? draft.length : next);
+      setResult(null);
+    } catch { setError(true); } finally { setBusy(false); }
+  }
+
+  async function saveDraft(next: (number | null)[]) {
+    if (!challenge || busy || locked) return;
+    setAnswers(next);
+    setBusy(true);
+    setDraftError(false);
+    setError(false);
+    try {
+      const r = await academySaveAssessmentDraft(challenge.id, draftRevision, next);
+      if (r.ok) setDraftRevision(r.revision);
+      else setDraftError(true);
+    } catch { setDraftError(true); } finally { setBusy(false); }
+  }
+
+  async function submit() {
+    if (!challenge || busy || locked || draftError || question || answered !== challenge.questions.length) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const r = await academySubmit(challenge.id, answers, draftRevision);
+      if (!r.ok) return setError(true);
+      moveFocus.current = true;
+      setResult(r.result);
+      setChallenge(null);
+      setAnswers([]);
+    } catch { setError(true); } finally { setBusy(false); }
+  }
+
+  // The workspace keeps this component mounted as learners consult other tabs.
+  if (!visible) return null;
+  const records = !challenge && (
+    <AssessmentRecords locale={locale} history={result?.reference && history ? history.filter(r => r.reference !== result.reference) : history} />
+  );
+  if (!challenge) return (
+    <section className="academy-lesson academy-assessment" ref={focusTarget} tabIndex={-1} aria-label={c.title}>
+      {result && (
+        <section className="academy-result" data-passed={result.passed} role="status">
+          <div>
+            <h2>{result.passed ? c.pass : c.fail} · <bdi dir="ltr">{result.score}/{result.total}</bdi></h2>
+            {!result.passed && <p>{c.advice}</p>}
+          </div>
+          <AchievementLink result={result} locale={locale} primary />
+        </section>
+      )}
+      <AssessmentGuide {...prep}>{!eligible && records}</AssessmentGuide>
+      {eligible && (
+        <div className="academy-begin">
+          <button type="button" className={result?.passed ? "btn-secondary" : "btn-primary"} disabled={busy} onClick={() => void begin()}>
+            {result ? c.retry : c.begin}
+          </button>
+          <p className="academy-muted">{c.resume}</p>
+        </div>
+      )}
+      {busy && <p role="status">{c.opening}</p>}
+      {error && <p role="alert">{c.error}</p>}
+      <ReviewNotes locale={locale} bank={bank} due={due} />
+      {eligible && records}
+    </section>
+  );
+
+  return (
+    <section className="academy-lesson academy-assessment">
+      <div className="academy-assessment-heading">
+        <h2>{c.title}</h2>
+        <span>{c.time} <bdi dir="ltr" role="timer">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</bdi></span>
+      </div>
+      {locked ? (
+        <div className="academy-feedback">
+          <p role="alert">{remaining === 0 ? c.expired : c.changed}</p>
+          <button type="button" className="academy-link" onClick={() => { moveFocus.current = true; setChallenge(null); setAnswers([]); setError(false); }}>{c.back}</button>
+        </div>
+      ) : (
+        <>
+          <progress max={answers.length} value={answered} aria-label={c.answered} />
+          <div className="academy-assessment-heading">
+            <h3 ref={element => { focusTarget.current = element; }} tabIndex={-1}>
+              {question ? <>{c.question} <bdi dir="ltr">{index + 1}/{answers.length}</bdi></> : c.review}
+            </h3>
+            <span className="academy-muted">{c.answered} <bdi dir="ltr">{answered}/{answers.length}</bdi></span>
+          </div>
+          {question ? (
+            <fieldset key={index} className="academy-test-question">
+              <legend>{question.prompt}</legend>
+              {question.choices.map((choice, j) => (
+                <label key={j} className="academy-choice" data-selected={answers[index] === j}>
+                  <input type="radio" name={"assessment-" + index} checked={answers[index] === j}
+                    aria-disabled={busy}
+                    onChange={() => void saveDraft(answers.map((v, k) => k === index ? j : v))} />
+                  <span>{choice}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <ol className="academy-answer-review">
+              {challenge.questions.map((item, i) => {
+                const selected = answers[i];
+                return (
+                  <li key={i}>
+                    <button type="button" className="academy-row" onClick={() => goTo(i)}>
+                      <bdi>{i + 1}.</bdi>
+                      <span className="academy-row-copy">
+                        <strong>{item.prompt}</strong>
+                        <small>{selected == null ? c.missing : item.choices[selected]}</small>
+                      </span>
+                      <span className="academy-answer-action">{selected == null ? c.complete : c.edit}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {draftError && (
+            <div role="alert" className="academy-feedback">
+              <p>{c.syncError}</p>
+              <button className="academy-link" type="button" disabled={busy} onClick={() => void saveDraft(answers)}>{c.save}</button>
+            </div>
+          )}
+          {error && <p role="alert">{c.error}</p>}
+          {(error || draftError) && <button className="btn-secondary" type="button" disabled={busy} onClick={() => void begin()}>{c.begin}</button>}
+          <div className="academy-actions">
+            <button type="button" className="btn-secondary" disabled={index === 0} onClick={() => goTo(index - 1)}>{c.previous}</button>
+            {question ? (
+              <button className="btn-primary" type="button" onClick={() => goTo(answered === answers.length ? answers.length : index + 1)}>
+                {answered === answers.length || index === answers.length - 1 ? c.check : c.next}
+              </button>
+            ) : (
+              <button type="button" className="btn-primary" disabled={busy || draftError || answered !== answers.length} onClick={() => void submit()}>
+                {c.submit}
+              </button>
+            )}
+          </div>
+          <p role="status" className="academy-muted academy-sync-status">
+            {busy ? c.busy : draftRevision > 0 && !draftError && !error ? c.saved : null}
+          </p>
+          {question && (
+            <nav className="academy-question-nav" aria-label={c.check}>
+              {answers.map((v, i) => (
+                <button type="button" key={i} aria-current={i === index ? "step" : undefined}
+                  aria-label={c.question + " " + (i + 1) + " · " + (v !== null ? c.answered : c.missing)}
+                  onClick={() => goTo(i)}>
+                  <bdi>{i + 1}</bdi>
+                  {v !== null && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" strokeWidth="2"><path d="m2 8 4 4 8-8" /></svg>}
+                </button>
+              ))}
+            </nav>
+          )}
+          <ReviewNotes locale={locale} bank={bank} due={due} />
+        </>
+      )}
+    </section>
+  );
 }

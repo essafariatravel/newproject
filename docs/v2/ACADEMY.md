@@ -1,4 +1,16 @@
-# ESSAFARIA Academy V2 · Ateliers métier
+# ESSAFARIA Academy V2 · Formation et attestation
+
+## Obtenir le PDF
+
+Le parcours d’évaluation porte sur huit modules. **Academy → Évaluation** affiche les prérequis et donne accès au modèle fictif. Lorsque le suivi des apprentissages est disponible, la page propose la reprise d’une tentative éligible, la navigation entre les situations, la vérification des réponses puis la soumission. Le serveur reste responsable du temps, des tentatives et de la réussite.
+
+À partir de sept bonnes réponses sur huit, ouvrir **Voir mon attestation**, puis **Télécharger le PDF**. L’historique et le profil donnent accès aux réussites enregistrées. Le document A4 paysage comporte le titulaire, son agence, le résultat, la date à Alger, la version et la référence de l’évaluation. Il atteste d’une évaluation interne à livre ouvert. Il ne confère aucun diplôme ou agrément.
+
+Le modèle disponible sur `/portal/academy/achievement/sample` porte une mention explicite de spécimen. L’accès demande une session agence. Le nom et les résultats fictifs sont indépendants du compte. Pour un PDF réel, la route vérifie de nouveau la session, le titulaire, l’agence et la réussite en base. Les données affichées ne sont jamais lues dans la chaîne de requête. Réponse privée, sans mise en cache.
+
+Dans une Preview sans tables Academy, les ateliers, l’entraînement et le spécimen restent disponibles. L’émission nominative exige le suivi persistant. Aucun schéma distant ne doit être créé ou modifié par le build V2.
+
+## Ateliers métier
 
 ## Périmètre et audit
 

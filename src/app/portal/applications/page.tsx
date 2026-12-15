@@ -21,7 +21,8 @@ import { hasPermission } from "@/lib/rbac";
 import { CountryFlag } from "../dashboard-interactions";
 import { caseAction } from "../dashboard-smart";
 import { CaseFilters } from "./case-filters";
-import { caseLink, queueFilters, caseSort, detailLink, caseTabLink, processingDuration, durationLabel, caseDateTime, caseResponsibility, caseQueryFilters, type CaseQueue } from "./case-workspace";
+import { followUpLabels } from "./case-list-filters";
+import { CASE_FOCUSES, caseLink, queueFilters, caseSort, detailLink, caseTabLink, processingDuration, durationLabel, caseDateTime, caseResponsibility, caseQueryFilters, type CaseQueue } from "./case-workspace";
 import { CaseQuickView, CaseQuickViewProvider } from "./case-quick-view";
 import { CaseSelectionProvider, CaseSelect, CaseSelectAll, CaseSelectionToolbar } from "./case-selection";
 import { CaseListMemory } from "./case-navigation";
@@ -58,6 +59,7 @@ export default async function PortalApplicationsPage({searchParams}:{searchParam
  db.selectDistinct({id:applications.countryId,name:applications.countryName}).from(applications).where(eq(applications.agencyId,user.agencyId))
  ]);
  const counts=queues.map(key=>key===queue?result.total:Number(aggregate[0]?.[key]??0));
+ const otherMatches=hasFilters&&queue!=="all"&&result.total===0?(counts[0]??0):0;
  const ids=result.rows.map(r=>r.app.id);
  const [checklists,pendingRows]=await Promise.all([
    checklistProgressForApplications(ids,true),
@@ -83,7 +85,7 @@ export default async function PortalApplicationsPage({searchParams}:{searchParam
  });
  const singleAttention=(counts[2]??0)===1?rows.find(r=>r.action==="documents"):undefined;
  const recent=rows.slice(0,5).map(r=>({id:r.id,title:r.traveller,detail:r.reference+" · "+r.country,href:r.base,aliases:[r.country,r.visa,r.reference]}));
- const labels={search:ct("Search"),placeholder:locale==="fr"?"Nom, référence, passeport, pays ou visa…":locale==="en"?"Name, reference, passport, country or visa…":"الاسم أو المرجع أو جواز السفر أو البلد أو التأشيرة…",filters:copy.filters,status:ct("Status"),all:ct("All"),from:ct("From"),to:ct("To"),apply:ct("Filter"),reset:ct("Reset"),suggestions:copy.suggestions,searching:copy.searching,unavailable:copy.unavailable,noSuggestions:copy.noSuggestions,loading:copy.loading};
+ const labels={search:ct("Search"),placeholder:locale==="fr"?"Nom, référence, passeport, pays ou visa…":locale==="en"?"Name, reference, passport, country or visa…":"الاسم أو المرجع أو جواز السفر أو البلد أو التأشيرة…",filters:copy.filters,status:ct("Status"),all:ct("All"),reset:ct("Reset"),suggestions:copy.suggestions,searching:copy.searching,unavailable:copy.unavailable,noSuggestions:copy.noSuggestions,loading:copy.loading};
  const resetHref=caseLink({...queueFilters(queue),per:sp.per,sort:caseSort(sp.sort)});
  const documents=(r:typeof rows[number])=>r.progress?<span className="case-docs" data-complete={r.progress.done>=r.progress.total} title={r.progress.done>=r.progress.total?copy.docsComplete:copy.docsPending}><bdi>{r.progress.done}/{r.progress.total}</bdi>{r.progress.total>0&&r.progress.done>=r.progress.total?<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>:null}</span>:<span>—</span>;
  const quickRows=rows.map(r=>({id:r.id,href:r.base,traveller:r.traveller,reference:r.reference,destination:r.country+" · "+r.visa,status:localizedStatusName(r.status,r.statusName,locale),statusCode:r.status,responsibility:r.responsibility,estimate:r.estimate,elapsed:r.elapsed,updated:r.updated,fee:r.fee,progress:r.progress?`${r.progress.done}/${r.progress.total}`:"—",actionHref:r.actionHref,actionText:r.actionText,official:["APPROVED","REJECTED"].includes(r.status)}));
@@ -97,9 +99,32 @@ export default async function PortalApplicationsPage({searchParams}:{searchParam
      {queues.map((key,i)=><Link key={key} href={caseLink({...shared,...queueFilters(key)})} aria-current={queue===key?"page":undefined}><span>{copy[key]}</span><span className="case-count">{counts[i]}</span></Link>)}
    </nav>
    {canUpload&&(counts[2]??0)>0?<div className="smart-focus-launch"><span>{({fr:"Traitement continu",en:"Continuous processing",ar:"المعالجة المتتابعة"}[locale])}{focusQueue?<small className="smart-workflow-count"> · <bdi>{focusQueue.total}</bdi> {({fr:"à traiter",en:"remaining",ar:"متبقية"}[locale])}</small>:null}</span><Link className="btn-primary btn-sm" href={focusQueue?.nextId?caseTabLink(focusQueue.nextId,workReturn,"documents"):workReturn}>{focusMode?({fr:"Commencer",en:"Start",ar:"ابدأ"}[locale]):workLabel} <span aria-hidden="true">→</span></Link></div>:null}
-   <nav className="smart-workflow-shortcuts" aria-label={({fr:"Vues de suivi",en:"Follow-up views",ar:"عروض المتابعة"}[locale])}>{(["unread","cancellation","stale","decision"] as const).map(focus=><Link key={focus} aria-current={query.focus===focus?"true":undefined} href={caseLink({...query,focus:query.focus===focus?undefined:focus,work:undefined})}>{({fr:{unread:"Messages non lus",cancellation:"Annulations en attente",stale:"Sans activité depuis 7 jours",decision:"Décisions"},en:{unread:"Unread messages",cancellation:"Pending cancellations",stale:"No activity for 7 days",decision:"Decisions"},ar:{unread:"رسائل غير مقروءة",cancellation:"إلغاءات قيد الانتظار",stale:"دون نشاط منذ 7 أيام",decision:"القرارات"}}[locale])[focus]}</Link>)}</nav>
+   <nav className="smart-workflow-shortcuts" aria-label={({fr:"Vues de suivi",en:"Follow-up views",ar:"عروض المتابعة"}[locale])}>
+     {CASE_FOCUSES.map(focus=><Link key={focus} aria-current={query.focus===focus?"true":undefined}
+       href={caseLink({...query,focus:query.focus===focus?undefined:focus,work:undefined})}>
+       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+         <path d={{
+           unread:"M3 5h18v14H3z M3 6l9 7 9-7",
+           cancellation:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9 9l6 6m0-6-6 6",
+           stale:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
+           decision:"M14 3H5v18h14V8l-5-5v5h5 M8.5 14l2.5 2.5 4.5-5",
+         }[focus]}/>
+       </svg>
+       {followUpLabels[locale][focus]}
+     </Link>)}
+   </nav>
     <CaseFilters key={caseLink(query)} locale={locale} labels={labels} query={query} currentPage={result.page} recent={recent} statuses={statuses.map(s=>({value:s.code,label:localizedStatusName(s.code,s.name,locale)}))} countries={Array.from(new Map(countryRows.map(r=>[r.id,{value:r.id,label:r.name}])).values()).sort((a,b)=>a.label.localeCompare(b.label,locale))} resetHref={resetHref}/>
-   {rows.length===0?<section className="case-empty" role="status">
+   {otherMatches>0?<section className="case-empty" role="status">
+     <h2>{({fr:"Aucun résultat dans cette vue",en:"No matches in this view",ar:"لا توجد نتائج في هذا العرض"}[locale])}</h2>
+     <p>{({
+       fr:"Des dossiers correspondent à vos critères dans d’autres vues.",
+       en:"Other views contain cases matching your filters.",
+       ar:"توجد طلبات تطابق معايير البحث في عروض أخرى."
+     }[locale])}</p>
+     <Link className="btn-secondary" href={caseLink(shared)}>
+       {({fr:"Voir tous les résultats",en:"Show all matches",ar:"عرض كل النتائج"}[locale])} (<bdi>{otherMatches.toLocaleString(locale)}</bdi>)
+     </Link>
+   </section>:rows.length===0?<section className="case-empty" role="status">
      <h2>{hasFilters?ct("No applications match these filters."):queue==="attention"?copy.ready:queue==="all"?ct("No applications yet"):copy.emptyQueue}</h2>
      <p>{hasFilters?ct("Adjust or clear the filters to see other applications."):queue==="attention"?copy.readyBody:queue==="all"?ct("Submit your first visa application to see it tracked here."):""}</p>
      {hasFilters?<Link className="btn-secondary" href={resetHref}>{ct("Clear filters")}</Link>:queue!=="all"?<Link className="btn-secondary" href={caseLink({per:sp.per})}>{ct("All applications")}</Link>:canCreate?<Link className="btn-primary" href="/portal/applications/new">{ct("Create application")}</Link>:null}

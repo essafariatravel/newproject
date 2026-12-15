@@ -1,0 +1,64 @@
+/* Entrance and focus feedback only. Avoid animating the shell, which contains sticky and fixed elements. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-agency :is(.agency-desktop-navigation, .agency-bottom-navigation) a,
+  .workspace-agency #workspace-main :is(.case-queues a, .academy-nav button, .academy-question-nav button) {
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .workspace-agency :is(.agency-bottom-navigation a, .workspace-nav-link, .agency-command-trigger) svg {
+    transition: scale 180ms ease;
+  }
+
+  .workspace-agency :is(.agency-bottom-navigation a, .workspace-nav-link, .agency-command-trigger):is(:hover, :focus-visible) svg {
+    scale: 1.1;
+  }
+
+  .workspace-agency :is(.agency-bottom-navigation a, .workspace-nav-link, .agency-command-trigger):active svg {
+    scale: .92;
+  }
+
+  .workspace-agency :is(.agency-command-dialog, .fluid-filter-dialog)[open],
+  .workspace-agency .case-search-popup:not([hidden]),
+  .workspace-agency .academy-progress-details[open] > :not(summary) {
+    animation: agency-open 180ms ease-out;
+  }
+
+  .workspace-agency :is(.agency-command-dialog, .fluid-filter-dialog)[open]::backdrop {
+    animation: agency-dim 180ms ease-out;
+  }
+
+  .workspace-agency .academy-studio img { animation: agency-focus 720ms cubic-bezier(.17,.72,.26,1); }
+  .workspace-agency .academy-intro > div,
+  .workspace-agency .academy-test-question,
+  .workspace-agency .academy-assessment-rules,
+  .workspace-agency .fluid-case-list .case-title,
+  .workspace-agency .fluid-case-list .case-queues {
+    animation: agency-open 240ms ease-out;
+  }
+
+  .workspace-agency .academy-side > progress {
+    transform-origin: left;
+    animation: agency-progress 420ms ease-out;
+  }
+  .workspace-agency .academy-workspace[dir="rtl"] .academy-side > progress { transform-origin: right; }
+}
+
+@keyframes agency-progress {
+  from { scale: 0 1; }
+  to { scale: 1; }
+}
+
+@keyframes agency-open {
+  from { opacity: .25; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes agency-focus {
+  from { transform: scale(1.04); opacity: .75; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes agency-dim {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
