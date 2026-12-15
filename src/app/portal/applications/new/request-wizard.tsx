@@ -687,7 +687,7 @@ export function RequestWizard(props: Props) {
   if(visa?.qualificationCatalogue&&minorProgramme===visa.id&&!pending)return <section className="rules-preview rules-native" dir={props.locale==="ar"?"rtl":"ltr"}>
     <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss}</style>
     <header className="rules-preview-header"><div className="rules-native-title"><span><CountryFlag iso={country?.iso}/>{" "}{visa.name}</span><bdi>{formatDZD(visa.fee)}</bdi></div><p>{formatProcessingDays(visa.minDays,visa.maxDays,props.locale)}</p></header>
-    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} declaredMinorIndex={0} initialNames={[nameDraft]} onExit={()=>{setMinorProgramme(null);setStep(1)}}/>
+    <RulesPreview key={visa.id} locale={props.locale} catalogue={visa.qualificationCatalogue} createdOn={props.today??algeriaToday()} maxMembers={1} declaredMinorIndex={0} initialNames={[nameDraft]} initialNationalities={[nationalityDraft]} nationalities={props.nationalities} fee={visa.fee} onExit={()=>{setMinorProgramme(null);setStep(1)}}/>
   </section>;
   return (
     <form ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
