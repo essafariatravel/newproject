@@ -33,11 +33,11 @@ export async function linkTravellerInSubmission(c:PoolClient,actor:AuthUser,appl
  const agency=actor.agencyId,f=validated(fields);await lock(c,agency);
  let id=selectedId;
  if(id){
- const r=await c.query<{name:string;nationality:string;passport:string;expiry:string}>(`select full_name name,nationality,coalesce(passport_number,'') passport,coalesce(passport_expiry::text,'') expiry from ${qt("traveller_profiles")} where agency_id=$1 and id=$2 ${vaultEnabled()?"and archived_at is null":""} for update`,[agency,id]);
- if(!r.rows[0]||!sameDeclaredIdentity({name:f.name,nationality:f.nationality,passport:f.passport??"",expiry:f.expiry??""},r.rows[0]))throw new AppError("TRAVELLER_CHANGED","Profile changed");
+ const r=await c.query<{name:string;nationality:string;passport:string;expiry:string;dob:string|null}>(`select full_name name,nationality,coalesce(passport_number,'') passport,coalesce(passport_expiry::text,'') expiry,date_of_birth::text dob from ${qt("traveller_profiles")} where agency_id=$1 and id=$2 ${vaultEnabled()?"and archived_at is null":""} for update`,[agency,id]);
+ if(!r.rows[0]||(f.dob&&r.rows[0].dob&&f.dob!==r.rows[0].dob)||!sameDeclaredIdentity({name:f.name,nationality:f.nationality,passport:f.passport??"",expiry:f.expiry??""},r.rows[0]))throw new AppError("TRAVELLER_CHANGED","Profile changed");
  }else{
  await checkDuplicate(c,agency,f.passport,f.nationality);
- const r=await c.query<{id:string}>(`insert into ${qt("traveller_profiles")}(agency_id,full_name,nationality,passport_number,passport_expiry) values($1,$2,$3,$4,$5::date) returning id`,[agency,f.name,f.nationality,f.passport,f.expiry]);id=r.rows[0]!.id;
+ const r=await c.query<{id:string}>(`insert into ${qt("traveller_profiles")}(agency_id,full_name,nationality,passport_number,passport_expiry,date_of_birth) values($1,$2,$3,$4,$5::date,$6::date) returning id`,[agency,f.name,f.nationality,f.passport,f.expiry,f.dob]);id=r.rows[0]!.id;
  }
  const r=await c.query(`insert into ${qt("traveller_profile_links")}(applicant_id,agency_id,profile_id) select t.id,a.agency_id,$3::uuid from ${qt("applicants")} t join ${qt("applications")} a on a.id=t.application_id where t.id=$1 and a.agency_id=$2`,[applicantId,agency,id]);if(r.rowCount!==1)throw new AppError("FORBIDDEN","Profile linkage denied");
  await recordAuditPg(c,{actor,agencyId:agency,action:"TRAVELLER_PROFILE_LINKED",entity:"traveller_profile",entityId:id,metadata:{applicantId}});

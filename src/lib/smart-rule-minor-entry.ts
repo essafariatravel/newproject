@@ -6,3 +6,5 @@ export function minorRouteAgeAccepted(birth:string|null|undefined,createdOn:stri
 export function minorEntryAvailable(hasQualification:boolean,step:number,pending:boolean){
  return hasQualification&&step===1&&!pending;
 }
+
+export function adultRouteAgeAccepted(birth:string|null|undefined,createdOn:string){const age=ageAtCreation(birth,createdOn);return age!==null&&age>=18}

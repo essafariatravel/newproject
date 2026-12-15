@@ -12,7 +12,7 @@ export const dynamic="force-dynamic";
 const id=z.string().uuid(),revision=z.number().int().min(0).max(2147483646),code=z.string().regex(/^[A-Z0-9_-]{1,120}$/),slot=z.number().int().min(0).max(2);
 const draft={id,revision},member={...draft,memberId:id},file={...member,code,slot};
 const actions=z.discriminatedUnion("action",[
- z.object({action:z.literal("create"),visaTypeId:id}).strict(),
+ z.object({action:z.literal("create"),visaTypeId:id,initialMembers:z.array(draftFactsSchema).min(1).max(5).optional()}).strict(),
  z.object({action:z.literal("list")}).strict(),
  z.object({action:z.literal("receipts")}).strict(),
  z.object({action:z.literal("get"),id}).strict(),
@@ -42,7 +42,7 @@ export async function POST(req:Request){
   }
   const x=actions.parse(JSON.parse(raw.toString("utf8")));
   switch(x.action){
-   case "create":return reply(await createSmartDraft(actor,x.visaTypeId),201);
+   case "create":return reply(await createSmartDraft(actor,x.visaTypeId,x.initialMembers),201);
    case "list":return reply({drafts:await listSmartDrafts(actor)});
    case "receipts":return reply({receipts:await listSmartReceipts(actor)});
    case "get":return reply(await getSmartDraft(actor,x.id,await getUiLocale()));

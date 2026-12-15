@@ -16,7 +16,7 @@ export const draftFactsSchema=z.object({
 }).strict();
 export type DraftFacts=z.infer<typeof draftFactsSchema>;
 export function smartDraftsEnabled(env:Record<string,string|undefined>=process.env){
- return env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&env.SMART_RULES_DRAFTS_ENABLED==="true";
+ return env.SMART_RULES_DRAFTS_ENABLED==="true"&&((env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview")||(env.VERCEL_ENV==="production"&&env.DATABASE_SCHEMA==="visa_os"&&env.SMART_RULES_PRODUCTION_ENABLED==="true"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="production")));
 }
 export function validateDraftFacts(input:unknown,createdOn:string):DraftFacts{
  const facts=draftFactsSchema.parse(input);
@@ -43,3 +43,5 @@ export function pinnedPolicyAvailable(version:string){return version===CHINA_MIN
 export function smartSubmissionEnabled(env:Record<string,string|undefined>=process.env){
  return smartDraftsEnabled(env)&&env.SMART_RULES_SUBMISSION_ENABLED==="true"&&(env.STORAGE_PROVIDER===undefined||env.STORAGE_PROVIDER.trim()==="db");
 }
+
+export function smartAgencyAllowed(actor:{email:string;agencyId:string|null},env:Record<string,string|undefined>=process.env){return smartDraftsEnabled(env)&&Boolean(actor.agencyId)&&(env.VERCEL_ENV==="production"||actor.email.trim().toLowerCase()==="test@test.com")}
