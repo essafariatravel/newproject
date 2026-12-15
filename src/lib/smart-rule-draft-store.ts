@@ -1,0 +1,118 @@
+import {randomUUID} from "node:crypto";
+import type {PoolClient} from "pg";
+import {pool} from "@/lib/db";
+import {qualifiedTable as qt} from "@/lib/database-schema";
+import {currentOperationActorPg} from "@/lib/operation-identity";
+import {AppError,isAgencyRole,MAX_UPLOAD_BYTES,type AuthUser} from "@/lib/types";
+import {hasPermission} from "@/lib/rbac";
+import {bookingCatalogueFingerprint} from "@/lib/booking-catalogue-fingerprint";
+import {validateDocumentFormat} from "@/lib/upload-validation";
+import {fileNameProblem} from "@/lib/filename";
+import {sha256Hex} from "@/lib/file-integrity";
+import {CHINA_FIRST_VISA_CODE,CHINA_MINOR_POLICY} from "@/lib/china-minor-policy";
+import {planRuleDraft,type RuleDraft,type DraftMember,type DocumentSelection} from "@/lib/application-rule-draft";
+import {SMART_DRAFT_LIMITS,smartDraftsEnabled,validateDraftFacts,draftBudget,draftMimeAllowed,sameDraftFacts,pinnedPolicyAvailable,mayReconfirmSelection,type DraftFacts} from "@/lib/smart-rule-draft-policy";
+type DraftRow={id:string;agency_id:string;visa_type_id:string;policy_version:string;catalogue_fingerprint:string;created_on:string;revision:number;expires_at:Date};
+type MemberRow={id:string;revision:number;facts:DraftFacts};
+type FileRow={member_id:string;code:string;slot:number;member_revision:number;owner:DocumentSelection["owner"];guardian:DocumentSelection["guardian"]|null;filename:string;mime:string;bytes:number;sha256:string};
+const forbidden=()=>new AppError("FORBIDDEN","Draft unavailable.");
+const conflict=()=>new AppError("RULE_DRAFT_CONFLICT","Draft changed. Reload before editing.");
+function assertPermission(actor:AuthUser){
+ if(!actor.agencyId||!isAgencyRole(actor.role)||actor.mustChangePassword||actor.mfaPending||!actor.sessionId||!Number.isSafeInteger(actor.credentialVersion)||!hasPermission(actor,"applications.create")||!hasPermission(actor,"documents.upload.own"))throw forbidden();
+}
+async function transaction<T>(actor:AuthUser,fn:(c:PoolClient,a:AuthUser)=>Promise<T>):Promise<T>{
+ if(!smartDraftsEnabled())throw forbidden();assertPermission(actor);
+ const c=await pool.connect();
+ try{
+  await c.query("begin");
+  const a=await currentOperationActorPg(c,actor,"read");assertPermission(a);
+  const session=await c.query(`select 1 from ${qt("sessions")} where id=$1 and user_id=$2 and credential_version=$3 and expires_at>now() and last_activity_at>now()-interval '2 hours' for share`,[a.sessionId,a.id,a.credentialVersion]);
+  if(!session.rowCount)throw new AppError("UNAUTHENTICATED","Please sign in again.");
+  const tables=await c.query<{ready:boolean}>("select to_regclass($1) is not null and to_regclass($2) is not null and to_regclass($3) is not null as ready",[qt("smart_rule_drafts"),qt("smart_rule_members"),qt("smart_rule_files")]);
+  if(!tables.rows[0]?.ready)throw new AppError("RULE_DRAFT_UNAVAILABLE","Draft storage is not enabled.");
+  const result=await fn(c,a);await c.query("commit");return result;
+ }catch(e){await c.query("rollback").catch(()=>{});throw e}finally{c.release()}
+}
+async function catalogue(c:PoolClient,id:string){
+ const v=(await c.query<{id:string;fee:string;minDays:number;maxDays:number}>(`select v.id,v.fee,v.processing_min_days as "minDays",v.processing_max_days as "maxDays" from ${qt("visa_types")} v join ${qt("countries")} country on country.id=v.country_id join ${qt("visa_categories")} cat on cat.id=v.category_id where v.id=$1 and v.code=$2 and v.active and country.active and cat.active and v.currency='DZD' for share of v,country,cat`,[id,CHINA_FIRST_VISA_CODE])).rows[0];
+ if(!v)throw new AppError("VISA_TYPE_INVALID","Programme unavailable.");
+ const requirements=(await c.query<{documentTypeId:string;name:string;nameFr:string|null;nameAr:string|null;code:string;required:boolean;sortOrder:number;notes:string|null}>(`select d.id as "documentTypeId",d.name,d.name_fr as "nameFr",d.name_ar as "nameAr",d.code,r.required,r.sort_order as "sortOrder",r.notes from ${qt("visa_requirements")} r join ${qt("document_types")} d on d.id=r.document_type_id where r.visa_type_id=$1 and r.active and d.active and d.agency_uploadable order by r.sort_order,d.id for share of r,d`,[id])).rows;
+ return {v,requirements,fingerprint:bookingCatalogueFingerprint(v,requirements)};
+}
+async function owned(c:PoolClient,a:AuthUser,id:string,revision?:number){
+ const row=(await c.query<DraftRow>(`select id,agency_id,visa_type_id,policy_version,catalogue_fingerprint,created_on::text,revision,expires_at from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3 and expires_at>now() for update`,[id,a.agencyId,a.id])).rows[0];
+ if(!row)throw forbidden();if(revision!==undefined&&revision!==row.revision)throw conflict();return row;
+}
+async function readPlan(c:PoolClient,row:DraftRow){
+ const cat=await catalogue(c,row.visa_type_id);
+ const members=(await c.query<MemberRow>(`select id,revision,facts from ${qt("smart_rule_members")} where draft_id=$1 order by position`,[row.id])).rows;
+ const files=(await c.query<FileRow>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256 from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[row.id])).rows;
+ const draft:RuleDraft={id:row.id,agencyId:row.agency_id,createdOn:row.created_on,productCode:CHINA_FIRST_VISA_CODE,revision:row.revision,members:members.map(m=>({id:m.id,revision:m.revision,facts:validateDraftFacts(m.facts,row.created_on)}))};
+ const plan=planRuleDraft(draft,cat.requirements,files.map(f=>({memberId:f.member_id,code:f.code,owner:f.owner,guardian:f.guardian??undefined,identityRevision:f.member_revision})));
+ const needsReview=row.catalogue_fingerprint!==cat.fingerprint||!pinnedPolicyAvailable(row.policy_version);
+ return {draft,files,plan:{...plan,ready:plan.ready&&!needsReview},needsReview,expiresAt:row.expires_at,requirements:cat.requirements};
+}
+export async function createSmartDraft(actor:AuthUser,visaTypeId:string){return transaction(actor,async(c,a)=>{
+ await c.query("select pg_advisory_xact_lock(hashtext($1))",["smart-drafts:"+a.agencyId+":"+a.id]);
+ await c.query(`delete from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2 and expires_at<=now()`,[a.agencyId,a.id]);
+ const count=(await c.query<{n:number}>(`select count(*)::int n from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2`,[a.agencyId,a.id])).rows[0]?.n??0;
+ if(count>=SMART_DRAFT_LIMITS.activePerOwner)throw new AppError("RULE_DRAFT_LIMIT","Too many active drafts.");
+ const cat=await catalogue(c,visaTypeId),id=randomUUID();
+ await c.query(`insert into ${qt("smart_rule_drafts")}(id,agency_id,created_by,visa_type_id,policy_version,catalogue_fingerprint) values($1,$2,$3,$4,$5,$6)`,[id,a.agencyId,a.id,visaTypeId,CHINA_MINOR_POLICY.version,cat.fingerprint]);
+ await c.query(`insert into ${qt("smart_rule_members")}(draft_id,position) values($1,0)`,[id]);
+ return readPlan(c,await owned(c,a,id));
+})}
+export async function listSmartDrafts(actor:AuthUser){return transaction(actor,async(c,a)=>(await c.query<{id:string;createdOn:string;revision:number;expiresAt:Date;updatedAt:Date}>(`select id,created_on::text "createdOn",revision,expires_at "expiresAt",updated_at "updatedAt" from ${qt("smart_rule_drafts")} where agency_id=$1 and created_by=$2 and expires_at>now() order by updated_at desc limit $3`,[a.agencyId,a.id,SMART_DRAFT_LIMITS.activePerOwner])).rows)}
+export async function getSmartDraft(actor:AuthUser,id:string){return transaction(actor,async(c,a)=>readPlan(c,await owned(c,a,id)))}
+async function changed(c:PoolClient,row:DraftRow){await c.query(`update ${qt("smart_rule_drafts")} set revision=revision+1,updated_at=now() where id=$1`,[row.id]);return {...row,revision:row.revision+1}}
+export async function editSmartMember(actor:AuthUser,id:string,revision:number,memberId:string,input:unknown){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision);
+ const member=(await c.query<MemberRow>(`select id,revision,facts from ${qt("smart_rule_members")} where draft_id=$1 and id=$2`,[id,memberId])).rows[0];if(!member)throw forbidden();
+ let facts:DraftFacts;try{facts=validateDraftFacts(input,row.created_on)}catch{throw new AppError("VALIDATION","Invalid traveller information.")}
+ if(sameDraftFacts(member.facts,facts))return readPlan(c,row);
+ await c.query(`update ${qt("smart_rule_members")} set facts=$3::jsonb,revision=revision+1 where draft_id=$1 and id=$2`,[id,memberId,JSON.stringify(facts)]);
+ return readPlan(c,await changed(c,row));
+})}
+export async function addSmartMember(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision);
+ const rows=(await c.query<{position:number}>(`select position from ${qt("smart_rule_members")} where draft_id=$1`,[id])).rows;
+ const position=Array.from({length:SMART_DRAFT_LIMITS.members},(_,i)=>i).find(i=>!rows.some(r=>r.position===i));
+ if(position===undefined)throw new AppError("RULE_DRAFT_LIMIT","Too many travellers.");
+ await c.query(`insert into ${qt("smart_rule_members")}(draft_id,position) values($1,$2)`,[id,position]);
+ return readPlan(c,await changed(c,row));
+})}
+export async function removeSmartMember(actor:AuthUser,id:string,revision:number,memberId:string){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision);
+ const n=(await c.query<{n:number}>(`select count(*)::int n from ${qt("smart_rule_members")} where draft_id=$1`,[id])).rows[0]?.n??0;
+ if(n<=1)throw new AppError("VALIDATION","At least one traveller is required.");
+ const deleted=await c.query(`delete from ${qt("smart_rule_members")} where draft_id=$1 and id=$2`,[id,memberId]);if(!deleted.rowCount)throw forbidden();
+ return readPlan(c,await changed(c,row));
+})}
+function assertPlanCurrent(p:Awaited<ReturnType<typeof readPlan>>){if(p.needsReview||p.plan.blockers.length)throw new AppError("RULE_DRAFT_REVIEW","Review the catalogue before continuing.")}
+export async function uploadSmartFile(actor:AuthUser,input:{id:string;revision:number;memberId:string;code:string;slot:number;file:{name:string;type:string;data:Buffer}}){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,input.id,input.revision),p=await readPlan(c,row);assertPlanCurrent(p);
+ const m=p.draft.members.find(x=>x.id===input.memberId),r=p.plan.members.find(x=>x.id===input.memberId)?.resolution.requirements.find(x=>x.code===input.code);
+ if(!m||!r||!Number.isSafeInteger(input.slot)||input.slot<0||input.slot>=SMART_DRAFT_LIMITS.perSlot)throw forbidden();
+ if(r.owner==="guardian"&&!m.facts.guardian)throw new AppError("VALIDATION","Choose the guardian first.");
+ const f=input.file;if(f.data.length<1||f.data.length>MAX_UPLOAD_BYTES)throw new AppError("FILE_TOO_LARGE","Maximum 2 MB per file.");
+ if(fileNameProblem(f.name)||!draftMimeAllowed(r,f.type))throw new AppError("UNSUPPORTED_TYPE","Unsupported document format.");
+ validateDocumentFormat(f);
+ const sha=sha256Hex(f.data);
+ const prior=p.files.find(x=>x.member_id===m.id&&x.code===r.code&&x.slot===input.slot);
+ // Do not infer a family relationship from identical bytes. Explicit reuse is a separate feature.
+ if(p.files.some(x=>x.sha256===sha&&(x.member_id!==m.id||x.code!==r.code||x.slot!==input.slot)))throw new AppError("VALIDATION","Duplicate document requires review.");
+ if(!draftBudget(p.files.length+(prior?0:1),p.files.reduce((n,x)=>n+x.bytes,0)-(prior?.bytes??0)+f.data.length))throw new AppError("RULE_DRAFT_LIMIT","Draft document limit exceeded.");
+ await c.query(`insert into ${qt("smart_rule_files")}(draft_id,member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict(draft_id,member_id,code,slot) do update set member_revision=excluded.member_revision,owner=excluded.owner,guardian=excluded.guardian,filename=excluded.filename,mime=excluded.mime,bytes=excluded.bytes,sha256=excluded.sha256,data=excluded.data,created_at=now()`,[row.id,m.id,r.code,input.slot,m.revision,r.owner,r.owner==="guardian"?m.facts.guardian:null,f.name,f.type,f.data.length,sha,f.data]);
+ return readPlan(c,await changed(c,row));
+})}
+export async function reconfirmSmartFile(actor:AuthUser,id:string,revision:number,memberId:string,code:string,slot:number){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision),p=await readPlan(c,row);assertPlanCurrent(p);
+ const m=p.draft.members.find(x=>x.id===memberId),r=p.plan.members.find(x=>x.id===memberId)?.resolution.requirements.find(x=>x.code===code),f=p.files.find(x=>x.member_id===memberId&&x.code===code&&x.slot===slot);
+ if(!m||!r||!f||!mayReconfirmSelection(f,r,m.facts))throw forbidden();
+ await c.query(`update ${qt("smart_rule_files")} set member_revision=$5 where draft_id=$1 and member_id=$2 and code=$3 and slot=$4`,[id,memberId,code,slot,m.revision]);
+ return readPlan(c,await changed(c,row));
+})}
+export async function deleteSmartFile(actor:AuthUser,id:string,revision:number,memberId:string,code:string,slot:number){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision);const result=await c.query(`delete from ${qt("smart_rule_files")} where draft_id=$1 and member_id=$2 and code=$3 and slot=$4`,[id,memberId,code,slot]);if(!result.rowCount)throw forbidden();return readPlan(c,await changed(c,row));
+})}
+export async function deleteSmartDraft(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{await owned(c,a,id,revision);await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);return {deleted:true}})}
