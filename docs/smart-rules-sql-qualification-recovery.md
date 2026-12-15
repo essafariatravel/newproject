@@ -1,0 +1,2 @@
+# Smart Rules SQL qualification recovery
+The original proposal contained repeated SQL blocks due to an unsafe string replacement. Reconstructed one definition for each of the six tables and restored the two exact hash constraints. Preview-only schema guard retained. Existing Preview catalogue uses legacy codes; copy nine public document definitions only, not identities or product/dossier records. Existing products unchanged. Composite foreign key targets the existing unique (agency_id,id) index. No production migration or activation from this commit.
