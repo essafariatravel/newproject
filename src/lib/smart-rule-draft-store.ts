@@ -1,3 +1,4 @@
+import {verifyDraftSubmission,type RegistryEntry,type StoredDraftFile} from "@/lib/smart-rule-submission-verification";
 import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
 import {pool} from "@/lib/db";
@@ -10,7 +11,7 @@ import {validateDocumentFormat} from "@/lib/upload-validation";
 import {fileNameProblem} from "@/lib/filename";
 import {sha256Hex} from "@/lib/file-integrity";
 import {CHINA_FIRST_VISA_CODE,CHINA_MINOR_POLICY} from "@/lib/china-minor-policy";
-import {planRuleDraft,type RuleDraft,type DraftMember,type DocumentSelection} from "@/lib/application-rule-draft";
+import {planRuleDraft,type RuleDraft,type DocumentSelection} from "@/lib/application-rule-draft";
 import {SMART_DRAFT_LIMITS,smartDraftsEnabled,validateDraftFacts,draftBudget,draftMimeAllowed,sameDraftFacts,pinnedPolicyAvailable,mayReconfirmSelection,type DraftFacts} from "@/lib/smart-rule-draft-policy";
 type DraftRow={id:string;agency_id:string;visa_type_id:string;policy_version:string;catalogue_fingerprint:string;created_on:string;revision:number;expires_at:Date};
 type MemberRow={id:string;revision:number;facts:DraftFacts};
@@ -116,3 +117,25 @@ export async function deleteSmartFile(actor:AuthUser,id:string,revision:number,m
  const row=await owned(c,a,id,revision);const result=await c.query(`delete from ${qt("smart_rule_files")} where draft_id=$1 and member_id=$2 and code=$3 and slot=$4`,[id,memberId,code,slot]);if(!result.rowCount)throw forbidden();return readPlan(c,await changed(c,row));
 })}
 export async function deleteSmartDraft(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{await owned(c,a,id,revision);await c.query(`delete from ${qt("smart_rule_drafts")} where id=$1 and agency_id=$2 and created_by=$3`,[id,a.agencyId,a.id]);return {deleted:true}})}
+
+export async function acknowledgeSmartCatalogue(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision);
+ if(!pinnedPolicyAvailable(row.policy_version))throw new AppError("RULE_DRAFT_REVIEW","The original rule policy needs migration.");
+ const cat=await catalogue(c,row.visa_type_id);
+ if(cat.fingerprint===row.catalogue_fingerprint)return readPlan(c,row);
+ await c.query(`update ${qt("smart_rule_members")} set revision=revision+1 where draft_id=$1`,[id]);
+ await c.query(`update ${qt("smart_rule_drafts")} set catalogue_fingerprint=$2 where id=$1`,[id,cat.fingerprint]);
+ return readPlan(c,await changed(c,{...row,catalogue_fingerprint:cat.fingerprint}));
+})}
+export async function verifySmartDraft(actor:AuthUser,id:string,revision:number){return transaction(actor,async(c,a)=>{
+ const row=await owned(c,a,id,revision),p=await readPlan(c,row);assertPlanCurrent(p);
+ if(!p.plan.ready)throw new AppError("REQUIRED_DOCUMENT_MISSING","Complete the required documents.");
+ const codes=[...new Set(p.plan.members.flatMap(m=>m.resolution.requirements.map(r=>r.code)))];
+ const registry=(await c.query<RegistryEntry>(`select id,code,name,name_fr as "nameFr",name_ar as "nameAr",active,agency_uploadable as "agencyUploadable" from ${qt("document_types")} where code=any($1::text[]) for share`,[codes])).rows;
+ const files=(await c.query<StoredDraftFile>(`select member_id,code,slot,member_revision,owner,guardian,filename,mime,bytes,sha256,data from ${qt("smart_rule_files")} where draft_id=$1 order by member_id,code,slot`,[id])).rows;
+ try{
+  const verified=verifyDraftSubmission(p.draft,p.plan,registry,files);
+  // No identity details, file bytes or snapshot returned by this verification endpoint.
+  return {verified:true,revision:row.revision,members:verified.members.map(m=>({id:m.id,required:m.requirements.filter(r=>r.required).length,files:m.documents.length})),submissionEnabled:false};
+ }catch{throw new AppError("RULE_DRAFT_REVIEW","File integrity or catalogue mapping needs review.")}
+})}

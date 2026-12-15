@@ -53,3 +53,17 @@ REVOKE ALL ON smart_rule_drafts,smart_rule_members,smart_rule_files FROM PUBLIC,
 -- Server DB connection only; no Data API policies.
 -- Explicit owner-bound queries are mandatory even for the trusted DB role.
 -- No live catalogue requirements are altered; separate approval for provisioning logical slots.
+
+-- Five parental slots, not static visa requirements. Never override an existing type.
+INSERT INTO document_types(code,name,name_fr,name_ar,description,description_fr,description_ar,active,agency_uploadable,sort_order) VALUES
+('DOC-MINOR-FATHER-ID','Father passport or national ID','Passeport ou CNI du père','جواز سفر أو بطاقة هوية الأب',null,null,null,true,true,100),
+('DOC-MINOR-MOTHER-ID','Mother passport or national ID','Passeport ou CNI de la mère','جواز سفر أو بطاقة هوية الأم',null,null,null,true,true,101),
+('DOC-MINOR-JOINT-AUTH','Joint parental visa submission authorization','Autorisation conjointe de dépôt de visa','ترخيص مشترك لإيداع طلب التأشيرة','Signed by both parents and legalized at APC','Signée par les deux parents et légalisée à l’APC','بتوقيع الوالدين ومصادق عليه بالبلدية',true,true,102),
+('DOC-MINOR-FATHER-AUTH','Father visa submission authorization','Autorisation de dépôt du père','ترخيص الأب لإيداع طلب التأشيرة','Signed and legalized at APC','Signée et légalisée à l’APC','موقع ومصادق عليه بالبلدية',true,true,103),
+('DOC-MINOR-MOTHER-AUTH','Mother visa submission authorization','Autorisation de dépôt de la mère','ترخيص الأم لإيداع طلب التأشيرة','Signed and legalized at APC','Signée et légalisée à l’APC','موقع ومصادق عليه بالبلدية',true,true,104)
+ON CONFLICT(code) DO NOTHING;
+DO $$ BEGIN
+ IF (SELECT count(*) FROM document_types WHERE code IN ('DOC-MINOR-FATHER-ID','DOC-MINOR-MOTHER-ID','DOC-MINOR-JOINT-AUTH','DOC-MINOR-FATHER-AUTH','DOC-MINOR-MOTHER-AUTH','DOC-BIRTH-CERTIFICATE','DOC-FAMILY-RECORD','DOC-FINANCIAL-SPONSORSHIP','DOC-SCHOOL-CERTIFICATE') AND active AND agency_uploadable) <> 9 THEN
+  RAISE EXCEPTION 'Smart Rules document registry incomplete';
+ END IF;
+END $$;
