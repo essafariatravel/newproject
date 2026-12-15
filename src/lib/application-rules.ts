@@ -24,7 +24,7 @@ export type RulePolicy = Readonly<{productCode:string; version:string; requiresB
 export type RuleResolution = Readonly<{policyVersion:string|null; age:number|null; minor:boolean|null; requirements:readonly RuleRequirement[]; blockers:readonly string[]}>;
 function parseCivilDate(value: string | null | undefined): [number,number,number] | null {
   if(typeof value!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [y,m,d]=value.split("-").map(Number);
+  const y=Number(value.slice(0,4)),m=Number(value.slice(5,7)),d=Number(value.slice(8,10));
   if(y<1 || m<1 || m>12 || d<1) return null;
   const leap=y%4===0&&(y%100!==0||y%400===0);
   const limit=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][m-1]!;
@@ -33,7 +33,7 @@ function parseCivilDate(value: string | null | undefined): [number,number,number
 /** Calendar age, never milliseconds. Feb 29 anniversary becomes March 1 in non-leap years. */
 export function ageAtCreation(birth:string|null|undefined,createdOn:string|null|undefined):number|null {
   const b=parseCivilDate(birth), c=parseCivilDate(createdOn);
-  if(!b||!c||createdOn!<birth!)return null;
+  if(!b||!c||!birth||!createdOn||createdOn<birth)return null;
   return c[0]-b[0]-(c[1]<b[1]||(c[1]===b[1]&&c[2]<b[2])?1:0);
 }
 const values={guardian:["father","mother","tutor"],schooling:["yes","no"],authorization:["joint","separate"],familySituation:["none","death","divorce","absent","tutorship","other"]} as const;
