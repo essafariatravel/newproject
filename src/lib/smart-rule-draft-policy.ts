@@ -39,7 +39,7 @@ export function mayReconfirmSelection(prior:{owner:RuleRequirement["owner"];guar
 }
 export function pinnedPolicyAvailable(version:string){return version===CHINA_MINOR_POLICY.version}
 
-/** A separate opt-in gate; never activate in production or substitute the configured storage provider. */
+/** Explicit production opt-in; never substitute the configured storage provider. */
 export function smartSubmissionEnabled(env:Record<string,string|undefined>=process.env){
  return smartDraftsEnabled(env)&&env.SMART_RULES_SUBMISSION_ENABLED==="true"&&(env.STORAGE_PROVIDER===undefined||env.STORAGE_PROVIDER.trim()==="db");
 }

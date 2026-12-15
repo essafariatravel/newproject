@@ -5,7 +5,7 @@ import ts from "typescript";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
 import {Worker} from "node:worker_threads";
-const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/urgent-hotfix-feature-integrity-20261206"];
+const branches=["codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/urgent-hotfix-feature-integrity-20261206","codex/essafaria-autonomous-completion-smart-rules-v1-20261215"];
 const production=process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os"&&(!process.env.VERCEL_TARGET_ENV||process.env.VERCEL_TARGET_ENV==="production");
 const preview=process.env.VERCEL_ENV==="preview"&&process.env.DATABASE_SCHEMA==="visa_os_preview"&&branches.includes(process.env.VERCEL_GIT_COMMIT_REF);
 if(process.env.VERCEL!=="1"||!(production||preview))throw Error("Preview-only worker assets");

@@ -53,6 +53,20 @@ describe.skipIf(process.env.SMART_RULES_QA_RUNNER!=="true")("Smart rules live Po
    await c.query("savepoint qa_duplicate");
    try{await expect(commitVerifiedSmartDraft(c,actor,draft,cfg,verified)).rejects.toBeDefined()}finally{await c.query("rollback to savepoint qa_duplicate")}
    expect((await c.query(`select balance::text from ${qt("agencies")} where id=$1`,[agencyId])).rows[0]?.balance).toBe("11000.00");
+   // Second case: a mixed group with the production-equivalent traveller hub enabled.
+   const {hubEnabled}=await import("@/lib/traveller-hub-policy");
+   expect(hubEnabled()).toBe(true);
+   const child={...facts,passportNumber:"QA"+randomUUID().replaceAll("-","").slice(0,12).toUpperCase()+"8"};
+   const adult={fullName:"QA Synthetic Adult",nationality:"DZ",passportNumber:"QA"+randomUUID().replaceAll("-","").slice(0,12).toUpperCase()+"9",passportExpiry:facts.passportExpiry,dateOfBirth:String(year-30)+"-01-01"};
+   const gd:RuleDraft={...draft,id:randomUUID(),members:[{id:randomUUID(),revision:0,facts:child},{id:randomUUID(),revision:0,facts:adult}]};
+   const gp=planRuleDraft(gd,base,[]);
+   const gf:StoredDraftFile[]=gp.members.flatMap((m,i)=>m.resolution.requirements.filter(r=>r.required).map(r=>{const data=Buffer.from("%PDF-1.4 QA group "+i+" "+r.code);return {member_id:m.id,code:r.code,slot:0,member_revision:0,owner:r.owner,guardian:r.owner==="guardian"?"father":null,filename:r.code+".pdf",mime:"application/pdf",bytes:data.length,sha256:sha256Hex(data),subject_fingerprint:draftSubjectFingerprint(i===0?child:adult),data}}));
+   const gv=verifyDraftSubmission(gd,planRuleDraft(gd,base,gf.map(f=>({memberId:f.member_id,code:f.code,owner:f.owner,guardian:f.guardian??undefined,identityRevision:0}))),registry,gf);
+   await c.query(`update ${qt("agencies")} set balance=22000 where id=$1`,[agencyId]);
+   const gr=await commitVerifiedSmartDraft(c,actor,gd,cfg,gv);
+   expect(gr).toHaveLength(2);ids.push(...gr.map(r=>r.applicationId));
+   const gc=(await c.query(`select (select count(*)::int from ${qt("visa_request_group_members")} where group_id=$1) members,(select count(*)::int from ${qt("documents")} where application_id=any($2::uuid[])) documents,(select count(*)::int from ${qt("wallet_transactions")} where application_id=any($2::uuid[]) and type='APPLICATION_CHARGE' and amount=11000) charges,(select count(*)::int from ${qt("smart_application_rule_snapshots")} where application_id=any($2::uuid[]) and is_minor) minors,(select balance::text from ${qt("agencies")} where id=$3) balance`,[gd.id,gr.map(r=>r.applicationId),agencyId])).rows[0];
+   expect(gc).toEqual({members:2,documents:17,charges:2,minors:1,balance:"0.00"});
   }finally{await c.query("rollback");c.release()}
   try{
    const check=(await pool.query(`select (select count(*)::int from ${qt("applications")} where id=any($1::uuid[])) applications,(select balance::text from ${qt("agencies")} where id=$2) balance`,[ids,agencyId])).rows[0];
