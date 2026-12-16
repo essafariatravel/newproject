@@ -32,7 +32,7 @@ export function legacyActionRecovery(request: Request, deployment: string | null
   }
 
   return {
-    route: workspace ? (url.pathname.startsWith("/admin") ? "/admin" : "/portal") : route,
+    route: partnerRoute || url.pathname === "/admin/registrations" || registrationDetail.test(url.pathname) ? route : workspace ? (url.pathname.startsWith("/admin") ? "/admin" : "/portal") : route,
     destination: `${url.pathname}?${query}`,
     result: versionMismatch ? "outdated_client" : "retired_action",
   };
