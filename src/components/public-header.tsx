@@ -63,6 +63,18 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
   const toggle = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
 
+  useEffect(() => {
+    const node = header.current;
+    if (!node || marketingPage !== "home") return;
+    const update = () => node.toggleAttribute("data-scrolled", window.scrollY > 36);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", update);
+      node.removeAttribute("data-scrolled");
+    };
+  }, [marketingPage]);
+
   // The menu never survives a route change/resize race: close it when the
   // viewport grows into the desktop layout.
   useEffect(() => {
@@ -92,7 +104,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
   }, [open]);
 
   return (
-    <header ref={header}
+    <header ref={header} data-marketing={marketingPage ?? undefined}
       onKeyDown={event => {
         if (event.key !== "Escape") return;
         const languageMenu = event.currentTarget.querySelector<HTMLDetailsElement>(".ui-locale-menu[open]");

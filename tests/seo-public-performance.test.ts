@@ -90,7 +90,7 @@ describe("public startup performance", () => {
   it("preloads only the current marketing language heading font", () => {
     const layout = source("src/app/(public)/layout.tsx");
     expect(layout).toContain('publicPage ? <link rel="preload" as="font"');
-    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Barlow-SemiBold.ttf"');
+    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Manrope.woff2"');
     expect(layout).toContain('crossOrigin="anonymous"');
   });
   it("reserves responsive demonstration image dimensions before image decoding", () => {

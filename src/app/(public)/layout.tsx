@@ -21,6 +21,7 @@ import {
 import "../public-interiors.css";
 import "../public-front.css";
 import "@/components/public-information/information.css";
+import "../public-journey.css";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +63,8 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       {/* Discover the critical heading font before the stylesheet is parsed.
           React 19 hoists this preload to the document head. Only marketing
           routes receive it; use one language-specific weight to avoid waste. */}
-      {publicPage ? <link rel="preload" as="font" type="font/ttf" crossOrigin="anonymous"
-        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Barlow-SemiBold.ttf"} /> : null}
+      {publicPage ? <link rel="preload" as="font" type={locale === "ar" ? "font/ttf" : "font/woff2"} crossOrigin="anonymous"
+        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Manrope.woff2"} /> : null}
       <PublicOrganizationData page={publicPage} />
       <PublicMotion />
       <a className="public-skip" href="#public-main">{tr("Skip to content")}</a>

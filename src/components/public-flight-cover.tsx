@@ -1,75 +1,141 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { UiLocale } from "@/lib/ui-locale-values";
-
-const scenes = [
-  { src: "/images/essafaria-flight.webp", mobile: "/images/essafaria-flight-mobile.webp", width: 1920, height: 900,
-    en: "Over the Mediterranean", fr: "Survol de la Méditerranée", ar: "فوق البحر المتوسط" },
-  { src: "/images/travel/dulles-terminal.webp", mobile: "/images/travel/dulles-terminal-small.webp", width: 1680, height: 998,
-    en: "Washington Dulles", fr: "Washington-Dulles", ar: "مطار واشنطن دالاس" },
-  { src: "/images/travel/alger.webp", mobile: "/images/travel/alger-mobile.webp", width: 1280, height: 960,
-    en: "Algiers, West Terminal", fr: "Alger, terminal Ouest", ar: "الجزائر، المحطة الغربية" },
-] as const;
+import { publicFilms } from "@/lib/public-films";
 
 const labels = {
-  fr: ["Vues de voyage", "Vue précédente", "Vue suivante"],
-  en: ["Travel scenes", "Previous view", "Next view"],
-  ar: ["مشاهد السفر", "المشهد السابق", "المشهد التالي"],
-} as const;
+  fr: { scenes: "Carnet de voyage", stop: "Mettre le film en pause", play: "Lire le film", discover: "Découvrir la plateforme" },
+  en: { scenes: "Travel scenes", stop: "Pause film", play: "Play film", discover: "Explore the platform" },
+  ar: { scenes: "مشاهد من السفر", stop: "إيقاف الفيلم مؤقتًا", play: "تشغيل الفيلم", discover: "اكتشفوا المنصة" },
+};
 
-export function PublicFlightCover({ locale, demo, children }: { locale: UiLocale; demo: string; children: ReactNode }) {
-  // Keep the current view visible until its replacement has loaded. Only
-  // the opening photograph is requested on the initial page load.
-  const [requested, setRequested] = useState(0);
+type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
+
+export function PublicFlightCover({ locale, children }: { locale: UiLocale; children: ReactNode }) {
+  const section = useRef<HTMLElement>(null);
+  const films = useRef<(HTMLVideoElement | null)[]>([]);
+  const meters = useRef<(HTMLSpanElement | null)[]>([]);
   const [active, setActive] = useState(0);
-  const [loaded, setLoaded] = useState([0]);
-  const [gallery, previous, next] = labels[locale];
-  function move(by: number) {
-    const index = (requested + by + scenes.length) % scenes.length;
-    setRequested(index);
-    if (loaded.includes(index)) setActive(index);
+  const [ready, setReady] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const [failed, setFailed] = useState<string[]>([]);
+  const copy = labels[locale];
+  const scene = publicFilms[active]!;
+  const unavailable = failed.includes(scene.id);
+
+  useEffect(() => {
+    const node = section.current;
+    if (!node) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const network = (navigator as Navigator & { connection?: Connection }).connection;
+    let onScreen = !("IntersectionObserver" in window);
+    const visibility = () => setVisible(onScreen && !document.hidden);
+    const saveMedia = () => motion.matches || !!network?.saveData ||
+      ["slow-2g", "2g"].includes(network?.effectiveType ?? "");
+    // A connection change must never undo a pause requested by the visitor.
+    const preferences = () => { if (saveMedia()) setPaused(true); };
+    const observer = onScreen ? null : new IntersectionObserver(entries => {
+      onScreen = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= .12);
+      visibility();
+    }, { threshold: [.12] });
+    observer?.observe(node);
+    setPaused(saveMedia());
+    visibility();
+    setReady(true);
+    motion.addEventListener("change", preferences);
+    network?.addEventListener("change", preferences);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      motion.removeEventListener("change", preferences);
+      network?.removeEventListener("change", preferences);
+      document.removeEventListener("visibilitychange", visibility);
+      observer?.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const player = films.current[active];
+    if (!player || !ready || unavailable || !visible || paused) return;
+    let cancelled = false;
+    // Only one clip is requested at a time. A first visit with reduced motion
+    // or data saving uses only the stills unless the visitor chooses play.
+    if (!player.getAttribute("src")) {
+      const small = window.matchMedia("(max-width: 680px)").matches;
+      player.src = "/films/" + scene.id + (small ? "-sm" : "") + ".mp4";
+    }
+    player.muted = true;
+    const result = player.play();
+    result?.catch(() => {
+      // A failed file has its own still. Only an autoplay refusal should
+      // switch the other, playable scenes to manual mode.
+      if (!cancelled && !player.error) setPaused(true);
+    });
+    return () => { cancelled = true; player.pause(); };
+  }, [active, paused, ready, scene, unavailable, visible]);
+
+  function choose(index: number) {
+    if (index === active) return;
+    const next = films.current[index];
+    if (next?.readyState) next.currentTime = 0;
+    meters.current[index]?.style.setProperty("--played", "0");
+    setActive(index);
   }
 
   return (
-    <section className="platform-hero" aria-labelledby="public-hero-title">
-      <div className="hero-airport" aria-hidden="true">
-        {scenes.map((scene, i) => loaded.includes(i) || i === requested ? (
-          <picture key={scene.src} data-scene={i} data-current={i === active}>
-            <source media="(max-width: 680px)" srcSet={scene.mobile} />
-            <img data-hero-image={i === 0 ? "" : undefined} src={scene.src}
-              alt="" width={scene.width} height={scene.height} fetchPriority={i === 0 ? "high" : "auto"}
-              onLoad={() => {
-                if (!loaded.includes(i)) setLoaded(current => [...current, i]);
-                if (i === requested) setActive(i);
+    <section className="platform-hero" ref={section} aria-labelledby="public-hero-title">
+      <div className="film-stage" aria-hidden="true">
+        {publicFilms.map(({ id }, index) => (
+          <div className="film-shot" key={id} data-current={index === active}>
+            <picture>
+              <source media="(max-width: 680px)" srcSet={"/films/" + id + "-sm.webp"} width="672" height="900" />
+              <img width="1600" height="900" alt="" src={"/films/" + id + ".webp"}
+                fetchPriority={index === 0 ? "high" : "low"} />
+            </picture>
+            <video ref={node => { films.current[index] = node; }} muted playsInline preload="none" disablePictureInPicture tabIndex={-1}
+              onPlaying={event => { event.currentTarget.dataset.frame = "true"; }}
+              onError={event => {
+                event.currentTarget.dataset.frame = "false";
+                setFailed(ids => ids.includes(id) ? ids : [...ids, id]);
               }}
-              onError={() => {
-                if (i === requested) setRequested(i === 0 ? 1 : active);
-              }} />
-          </picture>
-        ) : null)}
+              onTimeUpdate={event => {
+                const video = event.currentTarget;
+                if (Number.isFinite(video.duration) && video.duration > 0) {
+                  meters.current[index]?.style.setProperty("--played", String(video.currentTime / video.duration));
+                }
+              }}
+              onEnded={() => { if (active === index && !paused && visible) choose((index + 1) % publicFilms.length); }} />
+          </div>
+        ))}
       </div>
       {children}
-      <div className="platform-width hero-horizon">
-        <a href="#visa-services" className="hero-demo-link">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M10 3v13m-5-5 5 5 5-5" />
+      <div className="film-controls">
+        <div className="film-location" key={scene.id}>
+          <svg width="21" height="24" aria-hidden="true" viewBox="0 0 24 26" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M21 10c0 6-9 14-9 14S3 16 3 10a9 9 0 1 1 18 0Z" /><circle cx="12" cy="10" r="3" />
           </svg>
-          {demo}
+          <div><b>{scene[locale][0]}</b><span>{scene[locale][1]}</span></div>
+        </div>
+        <a className="film-scroll" href="#visa-services" aria-label={copy.discover}>
+          <svg width="22" height="30" aria-hidden="true" viewBox="0 0 22 30" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M11 1v26m-8-8 8 8 8-8" />
+          </svg>
         </a>
-        <div className="hero-gallery" role="group" aria-label={gallery}>
-          <span className="hero-caption" aria-live="polite" aria-atomic="true">
-            <span key={active}>{scenes[active]![locale]}</span>
-            <bdi dir="ltr">0{active + 1} <span>/ 0{scenes.length}</span></bdi>
-          </span>
-          {[previous, next].map((name, i) => (
-            <button key={name} type="button" aria-label={name} onClick={() => move(i === 0 ? -1 : 1)}>
-              <svg aria-hidden="true" className="directional-arrow" width="20" height="20" viewBox="0 0 24 24"
-                fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d={i === 0 ? "M20 12H4m7-7-7 7 7 7" : "M4 12h16m-7-7 7 7-7 7"} />
-              </svg>
+        <div className="film-picker" role="group" aria-label={copy.scenes} hidden={!ready}>
+          {publicFilms.map((item, index) => (
+            <button type="button" key={item.id} className="film-thumb" aria-label={item[locale].join(", ")}
+              aria-pressed={index === active} onClick={() => choose(index)}>
+              <img src={"/films/" + item.id + "-thumb.webp"} alt="" width="192" height="120" loading="lazy" />
+              <span ref={node => { meters.current[index] = node; }} aria-hidden="true" />
             </button>
           ))}
+          {!unavailable && <button type="button" className="film-toggle" aria-label={paused ? copy.play : copy.stop}
+            onClick={() => setPaused(value => !value)}>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+              <path d={paused ? "M4 2.6 15 9 4 15.4Z" : "M4.5 3H8v12H4.5z M11 3h3.5v12H11z"} />
+            </svg>
+          </button>}
         </div>
       </div>
     </section>

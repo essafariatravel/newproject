@@ -1,6 +1,14 @@
 # Site public V2 · Découverte et aide aux agences
 
-## Scènes de voyage du 15 décembre
+## Site public du 16 décembre
+
+L’accueil ouvre sur trois plans tournés en Cappadoce, à Paris et à Dubaï. Les sources, les auteurs et la licence Pexels figurent dans les crédits du site. Les pays illustrent le voyage et ne constituent pas une offre de visa. Les cinq pages d’information reprennent les mêmes choix typographiques. Leurs textes réglementaires et coordonnées proviennent toujours des sources existantes.
+
+Les images fixes sont disponibles dès la réponse HTML. Une fois la page interactive, le lecteur choisit le cadrage adapté à l’écran et charge le plan actif. Les vidéos locales sont muettes. La lecture s’interrompt hors écran ou quand l’onglet est masqué. L’économie de données, le réseau 2G et la préférence de mouvement réduit désactivent la lecture automatique. Dans ces cas, le visiteur peut lancer le film lui-même. Une erreur de lecture conserve la photo et les liens.
+
+Pour tester l’accueil, choisir un plan, le mettre en pause et essayer la démo. Vérifier que la pause persiste au retour et que le choix du pays dans le cas fictif actualise le récapitulatif. Activer ensuite la réduction des animations, recharger la page et vérifier que le navigateur ne demande aucun MP4 avant une action explicite.
+
+## Version précédente du 15 décembre
 
 La première vue est une illustration de survol au coucher du soleil. Les flèches donnent accès à deux photographies du catalogue, Washington-Dulles et Alger. La vue reste affichée pendant le chargement de la suivante. Le visiteur conserve la main, sans défilement automatique. Les nouveaux fichiers WebP de bureau et de mobile pèsent respectivement 96 et 79 ko. Le lien de démonstration mène directement aux trois étapes du parcours. Le texte et les liens principaux restent accessibles sans JavaScript.
 

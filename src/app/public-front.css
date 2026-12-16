@@ -52,23 +52,23 @@
 .partner-guide .academy-preview .interior-actions { margin-block-start: 1rem; }
 [lang="ar"] .partner-guide :is(h1,h2,h3) { line-height: 1.45; letter-spacing: 0; }
 .public-footer-legal { margin-block-start: .5rem; }
-.public-site:has(.public-front-page) .public-footer-extra { display: block; }
-.public-site:has(.public-front-page) .public-footer-legal { margin-block-start: 1rem; }
-.public-site:has(.public-front-page) .public-footer-directory { display: contents; }
-.public-site:has(.public-front-page) > footer { padding-block: 0; }
-.public-site:has(.public-front-page) footer .public-footer-grid { padding-block: clamp(2rem,4vw,3.5rem); }
-.public-site:has(.public-front-page) footer a:hover { text-decoration: underline; text-underline-offset: .22em; }
-.public-site:has(.public-front-page) footer :is(a, summary):focus-visible { outline: 2px solid var(--public-gold); outline-offset: 3px; }
-.public-site:has(.public-front-page) .travel-photo-credits ul { display: grid; gap: .375rem; }
-.public-site:has(.public-front-page) .travel-photo-credits li { line-height: 1.6; }
+.public-site:has(.public-front-page, .platform-home) .public-footer-extra { display: block; }
+.public-site:has(.public-front-page, .platform-home) .public-footer-legal { margin-block-start: 1rem; }
+.public-site:has(.public-front-page, .platform-home) .public-footer-directory { display: contents; }
+.public-site:has(.public-front-page, .platform-home) > footer { padding-block: 0; }
+.public-site:has(.public-front-page, .platform-home) footer .public-footer-grid { padding-block: clamp(2rem,4vw,3.5rem); }
+.public-site:has(.public-front-page, .platform-home) footer a:hover { text-decoration: underline; text-underline-offset: .22em; }
+.public-site:has(.public-front-page, .platform-home) footer :is(a, summary):focus-visible { outline: 2px solid var(--public-gold); outline-offset: 3px; }
+.public-site:has(.public-front-page, .platform-home) .travel-photo-credits ul { display: grid; gap: .375rem; }
+.public-site:has(.public-front-page, .platform-home) .travel-photo-credits li { line-height: 1.6; }
 .public-site .travel-photo-credits li a:not([rel="license"]) { white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 1024px) {
-  .public-site:has(.public-front-page) .public-footer-grid { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1.2fr); }
-  .public-site:has(.public-front-page) .public-footer-grid.with-contact { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .public-site:has(.public-front-page, .platform-home) .public-footer-grid { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1.2fr); }
+  .public-site:has(.public-front-page, .platform-home) .public-footer-grid.with-contact { grid-template-columns: repeat(5,minmax(0,1fr)); }
 }
 @media (max-width: 639px) {
-  .public-site:has(.public-front-page) .public-footer-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem 1rem; }
-  .public-site:has(.public-front-page) .public-footer-grid > :first-child { grid-column: 1 / -1; }
+  .public-site:has(.public-front-page, .platform-home) .public-footer-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem 1rem; }
+  .public-site:has(.public-front-page, .platform-home) .public-footer-grid > :first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 399px) {
   .public-site > .home-header {
@@ -85,5 +85,5 @@
   }
 }
 @media (max-width: 479px) {
-  .public-site:has(.public-front-page) .public-footer-grid { grid-template-columns: minmax(0,1fr); }
+  .public-site:has(.public-front-page, .platform-home) .public-footer-grid { grid-template-columns: minmax(0,1fr); }
 }

@@ -1,5 +1,6 @@
 import type { UiLocale } from "@/lib/ui-i18n";
 import photos from "../../public/images/travel/credits.json";
+import { publicFilms } from "@/lib/public-films";
 
 const copy = {
   en: { title: "Photography", note: "Photographs resized and cropped for display. These versions are shared under the original licence." },
@@ -19,7 +20,7 @@ export function TravelPhotoCredits({ locale }: { locale: UiLocale }) {
   const labels = copy[locale];
   return (
     <details id="photo-sources" className="travel-photo-credits">
-      <summary>{labels.title}</summary>
+      <summary>{labels.title} · {{fr:"Films", en:"Films", ar:"الأفلام"}[locale]}</summary>
       <ul>{photos.map((photo) => (
         <li key={photo.source}>
           <a href={photo.source}>{locations[photo.variants[0]?.file ?? ""]?.[locale] ?? photo.title}</a>{", "}
@@ -29,6 +30,10 @@ export function TravelPhotoCredits({ locale }: { locale: UiLocale }) {
         </li>
       ))}</ul>
       <p>{labels.note}</p>
+      <ul>{publicFilms.map(film => <li key={film.id}>
+        <a href={film.link}>{film[locale][0]}</a>{", "}<bdi>{film.author}</bdi>{" ("}
+        <a href="https://www.pexels.com/license/" rel="license"><bdi>Pexels</bdi></a>{")"}
+      </li>)}</ul>
     </details>
   );
 }
