@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { WorkspaceReleaseNotice } from "@/components/workspace-release-notice";
+import { releaseIdentity } from "@/lib/release-identity";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { WorkspaceNavigation } from "@/components/workspace-navigation";
 import { LivePresence } from "@/components/live-presence";
@@ -34,6 +36,7 @@ export function AppShell(props: {
   children: ReactNode;
 }) {
   const { user } = props;
+  const release = releaseIdentity();
   const t = props.t ?? ((s: string) => s);
   return (
     <div className={`workspace-${props.surface ?? "agency"} flex min-h-screen`}>
@@ -101,6 +104,7 @@ export function AppShell(props: {
           </div>
         </header>
         {props.surface !== "staff" ? <nav className="agency-desktop-navigation" aria-label={props.brandSuffix}><NavList sections={props.nav} /></nav> : null}
+        <WorkspaceReleaseNotice version={release.deployment ?? release.commit} locale={props.locale ?? "en"} />
         <main id="workspace-main" className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-8"><div className="workspace-page">{props.children}</div></main>
       </div>
       {props.surface !== "staff" ? <AgencyBottomNavigation sections={props.nav} label={props.brandSuffix} locale={props.locale ?? "en"} /> : null}
