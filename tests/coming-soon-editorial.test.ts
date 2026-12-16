@@ -18,7 +18,13 @@ describe("Coming Soon editorial assets",()=>{
   expect(source).toContain('alt=""');
   expect(source).toContain('locale==="ar"?"rtl":"ltr"');
   const css=readFileSync("src/app/portal/agency-v2.css","utf8");
-  expect(css).toContain("grid-template-columns:minmax(0,1fr) minmax(0,1.02fr)");
+  expect(css).toContain("grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)");
   expect(css).toContain("@media(max-width:760px)");
+  expect(css).toContain("max-width:1280px");
+  expect(css).toContain("align-self:start;border-radius:8px");
+  expect(css.match(/\.feature-coming-soon-index\{[^}]+\}/)?.[0]).not.toMatch(/background|border-radius/);
+  expect(css).toContain("position:absolute;inset-block-start:calc(100% + 1px)");
+  expect(source).toContain("feature-coming-soon-signature");
+  expect(source).not.toContain("btn-secondary feature-coming-soon-back");
  });
 });
