@@ -258,7 +258,11 @@ export default async function FaqPage() {
   return (
     <section className="public-front-page info-page" aria-labelledby="faq-heading">
       <Questions key={locale} locale={locale} title={copy.title} intro={copy.intro}
-        items={copy.items.map(item => ({ ...item, action: item.action && actions[item.action] }))}
+        items={copy.items.map(item => ({
+          ...item,
+          anchor: item.action === "followup" ? "document-request" : undefined,
+          action: item.action && actions[item.action],
+        }))}
         resources={{ href: seoLocalizedPublicPath("resources", locale), label: PUBLIC_RESOURCE_COPY[locale].nav }} />
     </section>
   );

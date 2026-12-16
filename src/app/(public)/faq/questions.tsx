@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { UiLocale } from "@/lib/ui-locale-values";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
@@ -20,6 +20,15 @@ export function Questions({ locale, title, intro, items, resources }: {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const matches = matchQuestions(items, query);
+  useEffect(() => {
+    function revealAnswer() {
+      const target = document.querySelector<HTMLDetailsElement>("#faq-answers details:target");
+      if (target) target.open = true;
+    }
+    revealAnswer();
+    window.addEventListener("hashchange", revealAnswer);
+    return () => window.removeEventListener("hashchange", revealAnswer);
+  }, []);
   function clear() {
     setQuery("");
     input.current?.focus();
@@ -45,7 +54,7 @@ export function Questions({ locale, title, intro, items, resources }: {
     </header>
     <div>
       <div id="faq-answers">
-        {matches.map(item => <details className="info-question" key={item.question} open={matches.length === 1 || item === items[0]}>
+        {matches.map(item => <details className="info-question" key={item.question} id={item.anchor} open={matches.length === 1 || item === items[0]}>
           <summary><h2>{item.question}</h2></summary>
           <p>{item.answer}</p>
           {item.action && <Link className="info-link" prefetch={false} href={item.action.href}>{item.action.label}</Link>}

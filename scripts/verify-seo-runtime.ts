@@ -111,6 +111,8 @@ function forbiddenMetadataHost(html: string): string | null {
 }
 
 async function verifyPublicPages() {
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
   for (const entry of SEO_INDEXABLE_PUBLIC_ENTRIES) {
     for (const locale of SEO_PUBLIC_LOCALES) {
     const path = seoLocalizedPublicPath(entry.key, locale);
@@ -123,7 +125,17 @@ async function verifyPublicPages() {
     const resourcesPath = seoLocalizedPublicPath("resources", locale);
     assert(body.includes(`href="${resourcesPath}"`), `${path} lacks a localized resource link`);
     if (entry.key === "resources") assert(body.includes('id="resource-document-check"'), `${path} lacks guide content`);
-    const headingFont = locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Barlow-SemiBold.ttf";
+    const title = body.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim();
+    const description = body.match(/<meta name="description" content="([^"]+)"/i)?.[1]?.trim();
+    assert(title && !titles.has(title), `${path} has a missing or duplicate title`);
+    assert(description && !descriptions.has(description), `${path} has a missing or duplicate description`);
+    titles.add(title);
+    descriptions.add(description);
+    assert((title.match(/ESSAFARIA/gi) ?? []).length <= 1, `${path} repeats the brand`);
+    assert((body.match(/<h1\b/gi) ?? []).length === 1, `${path} needs a single main heading`);
+    assert(body.includes(`property="og:locale" content="${locale}_DZ"`), `${path} lacks its regional social locale`);
+    assert(/property="og:image:alt" content="[^"]+"/i.test(body), `${path} lacks a social image caption`);
+    const headingFont = locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-condensed-latin-600-normal.woff2";
     assert((body.split("</head>", 1)[0] ?? "").includes(`href="${headingFont}"`), `${path} lacks an early heading font hint`);
     const forbidden = forbiddenMetadataHost(body);
     assert(!forbidden, `${path} leaked non-Production metadata host ${forbidden}`);

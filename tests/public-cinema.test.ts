@@ -16,15 +16,19 @@ describe("Public travel scenes", () => {
       locale, children: createElement("h1", { id: "public-hero-title" }, "Visa OS"),
     }));
     const credits = renderToStaticMarkup(createElement(TravelPhotoCredits, { locale }));
-    expect(html).toContain('href="#visa-services"');
+    expect(html).toContain('aria-labelledby="public-hero-title"');
     expect(html.match(/data-current="true"/g)).toHaveLength(1);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html).toContain(publicFilms[0][locale][0]);
+    const first = publicFilms[0];
+    expect(html).toContain(first[locale][0]);
+    expect(html).toContain("/films/" + first.id + "-sm.webp");
+    expect(html).toContain("/films/" + first.id + ".webp");
+    expect(html.match(/<picture>/g)).toHaveLength(1);
+    expect(html).not.toMatch(/-thumb\.webp/);
     expect(html).not.toMatch(/\.mp4|autoplay|<video[^>]*\ssrc=/i);
     for (const film of publicFilms) {
       expect(html).toContain('aria-label="' + film[locale].join(", ") + '"');
-      expect(html).toContain("/films/" + film.id + "-sm.webp");
-      expect(html).toContain("/films/" + film.id + ".webp");
+      if (film !== first) expect(html).not.toContain("/films/" + film.id);
       expect(credits).toContain(film.link);
       expect(credits).toContain(film.author);
     }
@@ -40,7 +44,7 @@ describe("Public travel scenes", () => {
       expect(mp4.indexOf("mdat")).toBeGreaterThan(mp4.indexOf("moov"));
       expect(mp4.subarray(0, mp4.indexOf("mdat")).includes("avc1")).toBe(true);
     }
-    for (const [suffix, budget] of [["", 180_000], ["-sm", 95_000], ["-thumb", 6_000]] as const) {
+    for (const [suffix, budget] of [["", 180_000], ["-sm", 95_000]] as const) {
       const image = file(id + suffix + ".webp");
       expect(image.toString("ascii", 8, 12)).toBe("WEBP");
       expect(image.length).toBeLessThan(budget);

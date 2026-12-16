@@ -31,6 +31,10 @@ describe("Public agency guidance", () => {
       }
       expect(guides).toContain("<details><summary>");
       expect(guides).toContain("ESSAFARIA Academy");
+      expect(guides).toContain(`href="${seoLocalizedPublicPath("home", locale)}#visa-services"`);
+      expect(guides).toContain(`href="${seoLocalizedPublicPath("faq", locale)}#document-request"`);
+      expect(guides).toContain(`href="${seoLocalizedPublicPath("b2b", locale)}#partner-guide-title"`);
+      expect(faq.match(/id="document-request"/g)).toHaveLength(1);
       expect(faq).toContain(`href="${seoLocalizedPublicPath("home", locale)}#visa-services"`);
       expect(faq).toContain(`href="/forgot-password?lang=${locale}"`);
       for (const html of [faq, guides]) {

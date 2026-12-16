@@ -2,6 +2,10 @@
 
 ## Site public du 16 décembre
 
+La deuxième version du jour conserve les trois films et adopte un fond blanc, le bleu du logo et des titres Barlow Condensed. Le texte arabe conserve IBM Plex Sans Arabic. Les commandes de lecture remplacent les vignettes. Seule la première scène possède une image dans la réponse HTML. Le lecteur prépare la suivante à la fin du film en cours ou lors d’une sélection manuelle.
+
+Les trois guides mènent respectivement à la démonstration, à la réponse sur les pièces complémentaires et au déroulement du partenariat. Les titres de page laissent le modèle racine ajouter la marque une seule fois. Les images de partage indiquent leur taille réelle et un texte alternatif dans la langue de la page. Le script `scripts/verify-seo-runtime.ts` contrôle ces pages en complément des tests de métadonnées. La Preview conserve la directive `noindex`, sans URL canonique ni plan du site indexable.
+
 L’accueil ouvre sur trois plans tournés en Cappadoce, à Paris et à Dubaï. Les sources, les auteurs et la licence Pexels figurent dans les crédits du site. Les pays illustrent le voyage et ne constituent pas une offre de visa. Les cinq pages d’information reprennent les mêmes choix typographiques. Leurs textes réglementaires et coordonnées proviennent toujours des sources existantes.
 
 Les images fixes sont disponibles dès la réponse HTML. Une fois la page interactive, le lecteur choisit le cadrage adapté à l’écran et charge le plan actif. Les vidéos locales sont muettes. La lecture s’interrompt hors écran ou quand l’onglet est masqué. L’économie de données, le réseau 2G et la préférence de mouvement réduit désactivent la lecture automatique. Dans ces cas, le visiteur peut lancer le film lui-même. Une erreur de lecture conserve la photo et les liens.

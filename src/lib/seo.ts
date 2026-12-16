@@ -17,20 +17,49 @@ export {
 } from "@/lib/seo-manifest";
 
 export const SEO_SITE_NAME = "ESSAFARIA";
-export const SEO_DEFAULT_OG_IMAGE =
-  `${SEO_PRODUCTION_ORIGIN}/images/essafaria-airport-hero.webp`;
-export const SEO_DEFAULT_OG_IMAGE_WIDTH = 1916;
-export const SEO_DEFAULT_OG_IMAGE_HEIGHT = 821;
+// The three compositions use the real dimensions and the matching language of
+// the public photographs. Titles inherit the configured product name once.
+const socialImages = {
+  cover: {
+    path: "/films/cappadoce.webp", width: 1600, height: 900,
+    alt: {
+      fr: "Montgolfières au lever du soleil en Cappadoce, Turquie",
+      en: "Hot air balloons at sunrise over Cappadocia, Türkiye",
+      ar: "مناطيد تحلّق فوق كابادوكيا في تركيا عند شروق الشمس",
+    },
+  },
+  airport: {
+    path: "/images/essafaria-airport-hero.webp", width: 1680, height: 998,
+    alt: {
+      fr: "Terminal de l’aéroport de Washington-Dulles à la tombée du jour",
+      en: "Washington Dulles airport terminal at dusk",
+      ar: "مبنى مطار واشنطن دالاس عند الغسق",
+    },
+  },
+  algiers: {
+    path: "/images/travel/alger.webp", width: 1280, height: 960,
+    alt: {
+      fr: "Terminal Ouest de l’aéroport d’Alger",
+      en: "West terminal at Algiers Airport",
+      ar: "المحطة الغربية لمطار الجزائر العاصمة",
+    },
+  },
+} as const;
 
-// Dates correspond to substantive public content first published on 2026-11-14.
+const pageImage = {
+  home: "cover", about: "algiers", contact: "algiers",
+  b2b: "airport", resources: "airport", faq: "airport",
+} as const satisfies Record<IndexablePublicSeoPage, keyof typeof socialImages>;
+
+// Substantive revisions only. Rebuilding the site does not change these dates.
 // Omit lastmod where a reliable content-update date is not established.
 // Update this allowlist ONLY after verified significant page changes.
 const VERIFIED_PUBLIC_LASTMOD: Partial<Record<IndexablePublicSeoPage, string>> = {
-  home: "2026-11-18",
-  b2b: "2026-11-18",
+  home: "2026-12-16",
+  b2b: "2026-12-16",
   about: "2026-11-14",
   faq: "2026-11-24",
-  resources: "2026-11-24",
+  resources: "2026-12-16",
 };
 
 const OG_LOCALE: Record<UiLocale, string> = {
@@ -45,95 +74,80 @@ const PUBLIC_COPY: Record<
 > = {
   en: {
     home: {
-      title: "B2B Visa & eVisa Platform for Travel Agencies in Algeria",
-      description:
-        "ESSAFARIA helps travel agencies in Algeria coordinate B2B visa and eVisa requests, documents and case follow-up in a secure partner platform.",
+      title: "Visa and eVisa platform for agencies in Algeria",
+      description: "Prepare a traveller’s visa file, send documents and track each request. Try the ESSAFARIA B2B demo for travel agencies in Algeria.",
     },
     b2b: {
-      title: "B2B Visa Outsourcing for Agencies in Algeria",
-      description:
-        "Partner with ESSAFARIA for professional visa and eVisa case coordination, document review and secure follow-up for travel agencies in Algeria.",
+      title: "B2B Visa Outsourcing for Travel Agencies",
+      description: "See how agencies in Algeria share visa and eVisa work with ESSAFARIA, from checking documents to answering requests for additional information.",
     },
     about: {
-      title: "About ESSAFARIA TRAVEL in Algeria",
-      description:
-        "Discover ESSAFARIA TRAVEL, an Algiers-based travel agency supporting professional partners with organized B2B visa operations.",
+      title: "Our travel agency in Algiers",
+      description: "Learn who operates the ESSAFARIA visa platform. Find the Algiers office address, tourism licence and IATA accreditation number.",
     },
     contact: {
-      title: "Contact ESSAFARIA for B2B Visa Partnerships",
-      description:
-        "Contact ESSAFARIA in Algiers about travel agency partnerships, professional visa services and access to the secure B2B portal.",
+      title: "Contact the visa team in Algiers",
+      description: "Find the ESSAFARIA office in Algiers, reach the team handling your agency’s visa files or request access for a new partner agency.",
     },
     resources: {
-      title: "Visa File Management Guide for Travel Agencies",
-      description: "Practical B2B guidance for Algerian travel agencies: organize visa files, check documents, manage requests and communicate with travellers.",
+      title: "Visa application guides for travel agents",
+      description: "Check a visa file before submission, follow up on missing documents and choose a visa partner. Practise with an ESSAFARIA Academy example.",
     },
     faq: {
-      title: "B2B Visa Services FAQ for Travel Agencies",
-      description:
-        "Answers for travel agencies in Algeria about becoming an ESSAFARIA partner, account access, visa request workflows and documents.",
+      title: "Visa services for agencies in Algeria – FAQ",
+      description: "How does an agency open an account? How do agents send documents or respond to a request? Find answers about ESSAFARIA visa services.",
     },
   },
   fr: {
     home: {
-      title: "Plateforme visa et eVisa B2B pour agences en Algérie",
-      description:
-        "ESSAFARIA accompagne les agences de voyages en Algérie avec une plateforme visa et eVisa B2B sécurisée : dossiers, documents et suivi des demandes.",
+      title: "Visa et eVisa pour les agences de voyages en Algérie",
+      description: "Préparez un dossier de visa, transmettez les pièces et suivez chaque demande. Essayez la démo B2B d’ESSAFARIA pour les agences de voyages en Algérie.",
     },
     b2b: {
       title: "Sous-traitance visa B2B pour agences en Algérie",
-      description:
-        "Partenariat visa et eVisa B2B en Algérie : ESSAFARIA accompagne les agences dans la préparation des dossiers, le contrôle documentaire et le suivi sécurisé.",
+      description: "Que confier à ESSAFARIA pour un visa ou un eVisa ? Découvrez qui prépare le dossier, contrôle les pièces et suit les demandes de complément.",
     },
     about: {
-      title: "ESSAFARIA TRAVEL — Solutions visa B2B à Alger",
-      description:
-        "Découvrez ESSAFARIA TRAVEL, agence basée à Alger, et son accompagnement professionnel des agences partenaires pour les opérations visa B2B.",
+      title: "Notre agence de voyages à Alger",
+      description: "Retrouvez l’adresse d’ESSAFARIA TRAVEL à Alger, sa licence de tourisme et son numéro d’accréditation IATA. Découvrez son rôle auprès des agences partenaires.",
     },
     contact: {
-      title: "Contact ESSAFARIA — Partenariats agences en Algérie",
-      description:
-        "Contactez ESSAFARIA à Alger pour un partenariat agence, l'accès au portail professionnel ou des informations sur les services visa B2B.",
+      title: "Contacter le service visas à Alger",
+      description: "Vous avez un dossier en cours ou souhaitez devenir partenaire ? Retrouvez le service visas d’ESSAFARIA, l’accès agence et l’adresse du siège à Alger.",
     },
     resources: {
-      title: "Guide de gestion des dossiers visa pour agences",
-      description: "Ressources pratiques pour agences de voyages en Algérie : organiser les dossiers visa, vérifier les pièces et gérer le suivi des demandes.",
+      title: "Guides pratiques du dossier de visa en agence",
+      description: "Vérifiez les pièces avant l’envoi, suivez les demandes de complément et choisissez un partenaire visa. Entraînez-vous sur un cas de l’Academy.",
     },
     faq: {
-      title: "FAQ visas B2B pour agences de voyages en Algérie",
-      description:
-        "Réponses aux questions des agences algériennes sur le partenariat ESSAFARIA, l’accès B2B, les dossiers visa et la transmission des documents.",
+      title: "Services visa en agence – Questions fréquentes",
+      description: "Comment ouvrir un compte agence, transmettre un document ou suivre un dossier de visa ? Retrouvez les réponses d’ESSAFARIA pour les agences en Algérie.",
     },
   },
   ar: {
     home: {
-      title: "منصة B2B للتأشيرات الإلكترونية لوكالات السفر في الجزائر",
-      description:
-        "توفر ESSAFARIA لوكالات السفر في الجزائر منصة B2B آمنة لتنسيق طلبات التأشيرات الإلكترونية والتأشيرات الأخرى ومراجعة الوثائق ومتابعة الملفات.",
+      title: "منصة التأشيرات لوكالات السفر في الجزائر",
+      description: "جهّزوا ملفات التأشيرات الإلكترونية والعادية، وأرسلوا الوثائق وتابعوا كل طلب. جرّبوا منصة ESSAFARIA لخدمات B2B الموجّهة لوكالات السفر في الجزائر.",
     },
     b2b: {
       title: "خدمات التأشيرات B2B لوكالات السفر في الجزائر",
-      description:
-        "تعاون مع ESSAFARIA لتنسيق طلبات التأشيرات الإلكترونية والتأشيرات الأخرى لوكالات السفر في الجزائر ومراجعة الوثائق ومتابعة الملفات بأمان.",
+      description: "تعرّفوا على دور وكالتكم ودور فريق ESSAFARIA في تجهيز ملفات التأشيرات الإلكترونية والعادية ومراجعة الوثائق ومتابعة طلبات الاستكمال.",
     },
     about: {
-      title: "عن ESSAFARIA TRAVEL في الجزائر",
-      description:
-        "تعرّف على ESSAFARIA TRAVEL، وكالة سفر في الجزائر العاصمة تقدم خدمات تأشيرات B2B للشركاء المهنيين.",
+      title: "وكالة السفر في الجزائر العاصمة",
+      description: "تعرّفوا على وكالة ESSAFARIA TRAVEL ودورها في متابعة ملفات التأشيرات، واطّلعوا على عنوانها في الجزائر العاصمة ورخصة السياحة ورقم اعتماد IATA.",
     },
     contact: {
-      title: "اتصل بـ ESSAFARIA لشراكات وكالات السفر",
-      description:
-        "تواصل مع ESSAFARIA في الجزائر العاصمة للاستفسار عن شراكات الوكالات وخدمات التأشيرات المهنية والوصول إلى البوابة.",
+      title: "التواصل مع مكتب التأشيرات في الجزائر العاصمة",
+      description: "لديكم ملف قيد المتابعة أو ترغبون في الانضمام إلى شركاء ESSAFARIA؟ تواصلوا مع فريق التأشيرات واطّلعوا على عنوان الوكالة في الجزائر العاصمة.",
     },
     resources: {
-      title: "دليل إدارة ملفات التأشيرات لوكالات السفر",
-      description: "دليل عملي لوكالات السفر في الجزائر لتنظيم ملفات التأشيرات ومراجعة الوثائق ومتابعة الطلبات والتواصل مع المسافرين.",
+      title: "أدلة عملية لإدارة ملفات التأشيرات في الوكالة",
+      description: "راجعوا وثائق السفر قبل الإرسال، وتابعوا طلبات الاستكمال واختاروا شريكًا لخدمات التأشيرات. تدرّبوا على حالة عملية من أكاديمية ESSAFARIA.",
     },
     faq: {
-      title: "أسئلة شائعة عن خدمات التأشيرات B2B في الجزائر",
-      description:
-        "إجابات لوكالات السفر في الجزائر حول التسجيل كشريك والوصول إلى الحساب وطلبات التأشيرات والوثائق.",
+      title: "أسئلة وكالات السفر حول خدمات التأشيرات",
+      description: "كيف تفتح الوكالة حسابًا وترسل وثائق المسافر وتتابع طلب التأشيرة؟ اطّلعوا على إجابات فريق ESSAFARIA عن أسئلة وكالات السفر في الجزائر.",
     },
   },
 };
@@ -174,6 +188,8 @@ export function buildPublicMetadata(
   const canonical = publicCanonicalUrl(page, locale);
   const fullTitle = `${copy.title} | ${SEO_SITE_NAME}`;
   const production = isSearchIndexableEnvironment(env);
+  const { path, width, height, alt } = socialImages[pageImage[page]];
+  const image = { url: SEO_PRODUCTION_ORIGIN + path, width, height, alt: alt[locale], type: "image/webp" };
 
   return {
     title: copy.title,
@@ -185,19 +201,15 @@ export function buildPublicMetadata(
       title: fullTitle,
       description: copy.description,
       locale: OG_LOCALE[locale],
-      images: [{
-        url: SEO_DEFAULT_OG_IMAGE,
-        width: SEO_DEFAULT_OG_IMAGE_WIDTH,
-        height: SEO_DEFAULT_OG_IMAGE_HEIGHT,
-        alt: `${SEO_SITE_NAME} B2B travel services`,
-      }],
+      alternateLocale: SEO_PUBLIC_LOCALES.filter(lang => lang !== locale).map(lang => OG_LOCALE[lang]),
+      images: [image],
       ...(production ? { url: canonical } : {}),
     },
     twitter: {
       card: "summary_large_image",
       title: fullTitle,
       description: copy.description,
-      images: [SEO_DEFAULT_OG_IMAGE],
+      images: [{ url: image.url, alt: image.alt }],
     },
   };
 }

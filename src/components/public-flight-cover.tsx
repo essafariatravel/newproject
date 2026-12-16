@@ -5,9 +5,9 @@ import type { UiLocale } from "@/lib/ui-locale-values";
 import { publicFilms } from "@/lib/public-films";
 
 const labels = {
-  fr: { scenes: "Carnet de voyage", stop: "Mettre le film en pause", play: "Lire le film", discover: "Découvrir la plateforme" },
-  en: { scenes: "Travel scenes", stop: "Pause film", play: "Play film", discover: "Explore the platform" },
-  ar: { scenes: "مشاهد من السفر", stop: "إيقاف الفيلم مؤقتًا", play: "تشغيل الفيلم", discover: "اكتشفوا المنصة" },
+  fr: { scenes: "Choisir un film", stop: "Mettre le film en pause", play: "Lire le film" },
+  en: { scenes: "Choose a film", stop: "Pause film", play: "Play film" },
+  ar: { scenes: "اختيار فيلم", stop: "إيقاف الفيلم مؤقتًا", play: "تشغيل الفيلم" },
 };
 
 type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
@@ -17,6 +17,7 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
   const films = useRef<(HTMLVideoElement | null)[]>([]);
   const meters = useRef<(HTMLSpanElement | null)[]>([]);
   const [active, setActive] = useState(0);
+  const [posters, setPosters] = useState([0]);
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(false);
   const [paused, setPaused] = useState(true);
@@ -75,8 +76,13 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
     return () => { cancelled = true; player.pause(); };
   }, [active, paused, ready, scene, unavailable, visible]);
 
+  function preparePoster(index: number) {
+    setPosters(current => current.includes(index) ? current : [...current, index]);
+  }
+
   function choose(index: number) {
     if (index === active) return;
+    preparePoster(index);
     const next = films.current[index];
     if (next?.readyState) next.currentTime = 0;
     meters.current[index]?.style.setProperty("--played", "0");
@@ -88,11 +94,11 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
       <div className="film-stage" aria-hidden="true">
         {publicFilms.map(({ id }, index) => (
           <div className="film-shot" key={id} data-current={index === active}>
-            <picture>
+            {posters.includes(index) && <picture>
               <source media="(max-width: 680px)" srcSet={"/films/" + id + "-sm.webp"} width="672" height="900" />
               <img width="1600" height="900" alt="" src={"/films/" + id + ".webp"}
                 fetchPriority={index === 0 ? "high" : "low"} />
-            </picture>
+            </picture>}
             <video ref={node => { films.current[index] = node; }} muted playsInline preload="none" disablePictureInPicture tabIndex={-1}
               onPlaying={event => { event.currentTarget.dataset.frame = "true"; }}
               onError={event => {
@@ -103,6 +109,10 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
                 const video = event.currentTarget;
                 if (Number.isFinite(video.duration) && video.duration > 0) {
                   meters.current[index]?.style.setProperty("--played", String(video.currentTime / video.duration));
+                  const nextIndex = (index + 1) % publicFilms.length;
+                  if (!video.paused && video.duration - video.currentTime < 2 && !posters.includes(nextIndex)) {
+                    preparePoster(nextIndex);
+                  }
                 }
               }}
               onEnded={() => { if (active === index && !paused && visible) choose((index + 1) % publicFilms.length); }} />
@@ -112,22 +122,15 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
       {children}
       <div className="film-controls">
         <div className="film-location" key={scene.id}>
-          <svg width="21" height="24" aria-hidden="true" viewBox="0 0 24 26" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M21 10c0 6-9 14-9 14S3 16 3 10a9 9 0 1 1 18 0Z" /><circle cx="12" cy="10" r="3" />
-          </svg>
-          <div><b>{scene[locale][0]}</b><span>{scene[locale][1]}</span></div>
+          <span>{scene[locale][0]}</span>
+          <span>{scene[locale][1]}</span>
         </div>
-        <a className="film-scroll" href="#visa-services" aria-label={copy.discover}>
-          <svg width="22" height="30" aria-hidden="true" viewBox="0 0 22 30" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M11 1v26m-8-8 8 8 8-8" />
-          </svg>
-        </a>
         <div className="film-picker" role="group" aria-label={copy.scenes} hidden={!ready}>
           {publicFilms.map((item, index) => (
             <button type="button" key={item.id} className="film-thumb" aria-label={item[locale].join(", ")}
               aria-pressed={index === active} onClick={() => choose(index)}>
-              <img src={"/films/" + item.id + "-thumb.webp"} alt="" width="192" height="120" loading="lazy" />
-              <span ref={node => { meters.current[index] = node; }} aria-hidden="true" />
+              <span className="film-name">{item[locale][0]}</span>
+              <span className="film-meter" ref={node => { meters.current[index] = node; }} aria-hidden="true" />
             </button>
           ))}
           {!unavailable && <button type="button" className="film-toggle" aria-label={paused ? copy.play : copy.stop}

@@ -4,10 +4,9 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 const photos = ".journey-image, .info-terminal";
-const rows = ".public-guide-index > a, .access-process li, .info-question, .info-lines > *, .partner-guide-steps li";
 const chapters = [
-  photos, rows, ".tour-heading", ".visa-tour-rail", ".access-layout h2", ".info-desk",
-  ".info-row > header", ".agency-readiness-heading", ".info-paths section", ".partner-guide-process h2",
+  photos, ".tour-heading", ".access-layout h2", ".info-desk", ".info-row > header",
+  ".agency-readiness-heading", ".partner-guide-process h2",
 ].join(", ");
 
 export function PublicMotion() {
@@ -22,9 +21,9 @@ export function PublicMotion() {
     const seen = new WeakSet<Element>();
     let observer: IntersectionObserver | undefined;
 
-    function play(target: Element, from: Keyframe, duration: number, delay = 0) {
+    function play(target: Element, from: Keyframe, duration: number) {
       const animation = target.animate([from, from.clipPath ? { clipPath: "inset(0)" } : {}], {
-        duration, delay, fill: "backwards", easing: "cubic-bezier(.18,.8,.22,1)",
+        duration, easing: "cubic-bezier(.18,.8,.22,1)",
       });
       animations.add(animation);
       animation.onfinish = () => animations.delete(animation);
@@ -41,7 +40,6 @@ export function PublicMotion() {
       if (preference.matches || document.hidden) return;
       const current = new IntersectionObserver(entries => {
         if (current !== observer || preference.matches || document.hidden) return;
-        let row = 0;
         for (const { target, isIntersecting } of entries) {
           if (!isIntersecting || seen.has(target)) continue;
           seen.add(target);
@@ -50,10 +48,8 @@ export function PublicMotion() {
             play(target, { clipPath: "inset(0 0 65% 0)" }, 980);
             const image = target.querySelector("img");
             if (image) play(image, { transform: "scale(1.13)" }, 1550);
-          } else if (target.matches(rows)) {
-            play(target, { opacity: .3, transform: "translateY(14px)" }, 540, Math.min(row++, 4) * 58);
           } else {
-            play(target, { opacity: .4, transform: "translateY(28px)" }, 780);
+            play(target, { opacity: .55, transform: "translateY(18px)" }, 610);
           }
         }
       }, { rootMargin: "0px 0px -4% 0px" });

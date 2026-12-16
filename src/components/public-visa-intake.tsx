@@ -133,12 +133,7 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
         </div>
         <div className="visa-tour-summary">
           <div className="visa-tour-landscape">
-            {country === null ? <svg viewBox="0 0 260 90" aria-hidden="true" fill="none" stroke="currentColor">
-              <path d="M2 92Q90 68 138 36T280 8" strokeDasharray="4 5"/>
-              <circle cx="139" cy="36" r="4" fill="currentColor" />
-              <circle cx="139" cy="36" r="10" opacity=".5" />
-              <path d="M184 18l8-1 8 3 5-1-6-5 10-3q5-3-1-4l-11 2-9-6-4 1 5 8-6 2-4-2-2 1 4 5Z" fill="currentColor"/>
-            </svg> : <picture key={country}>
+            {country !== null && <picture key={country}>
               <source media="(max-width: 680px)" srcSet={"/films/" + landscapes[country] + "-sm.webp"} />
               <img src={"/films/" + landscapes[country] + ".webp"} alt="" width="1600" height="900" />
             </picture>}

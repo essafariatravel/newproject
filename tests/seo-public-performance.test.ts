@@ -43,6 +43,9 @@ describe("public SEO performance guardrails", () => {
 
   it("keeps current core public imagery within a conservative payload budget", () => {
     const assets = [
+      ["public/fonts/barlow-condensed-latin-600-normal.woff2", 25_000],
+      ["public/fonts/barlow-latin-400-normal.woff2", 25_000],
+      ["public/fonts/barlow-latin-600-normal.woff2", 25_000],
       ["public/images/departure-atelier.webp", 500_000],
       ["public/images/essafaria-airport-hero.webp", 250_000],
       ["public/images/essafaria-logo.png", 200_000],
@@ -90,7 +93,7 @@ describe("public startup performance", () => {
   it("preloads only the current marketing language heading font", () => {
     const layout = source("src/app/(public)/layout.tsx");
     expect(layout).toContain('publicPage ? <link rel="preload" as="font"');
-    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Manrope.woff2"');
+    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-condensed-latin-600-normal.woff2"');
     expect(layout).toContain('crossOrigin="anonymous"');
   });
   it("reserves responsive demonstration image dimensions before image decoding", () => {

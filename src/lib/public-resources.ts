@@ -1,6 +1,7 @@
 import type { UiLocale } from "@/lib/ui-locale-values";
 
-type Guide = { id: string; title: string; intro: string; steps: readonly string[] };
+export type GuideId = "resource-document-check" | "resource-case-followup" | "resource-partner-selection";
+type Guide = { id: GuideId; title: string; intro: string; steps: readonly string[] };
 type ResourceCopy = {
   nav: string; title: string; description: string; publisher: string;
   notice: string; partnership: string; faq: string; about: string;
@@ -11,7 +12,7 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
   fr: {
     nav: "Guides professionnels visa",
     title: "Gérer les dossiers visa en agence de voyages",
-    description: "Méthodes de travail pour les agences algériennes : préparer les informations, contrôler les pièces et organiser le suivi sans multiplier les échanges.",
+    description: "Que vérifier sur un passeport avant l’envoi ? Comment suivre une pièce manquante ? Trois guides et un exercice pour les équipes des agences de voyages en Algérie.",
     publisher: "Ressources professionnelles · ESSAFARIA TRAVEL",
     notice: "Ces méthodes ne constituent pas une liste officielle de justificatifs. Les exigences dépendent du dossier et des autorités compétentes. Ne promettez ni décision favorable ni délai garanti.",
     partnership: "Découvrir le partenariat visa B2B",
@@ -47,7 +48,7 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
   en: {
     nav: "Professional visa guides",
     title: "Managing visa files at a travel agency",
-    description: "Practical methods for travel agencies in Algeria: organize information, review documents and coordinate case follow-up without unnecessary exchanges.",
+    description: "What should you check on a passport before submission? How do you handle a missing document? Three guides and a practice case for travel agencies in Algeria.",
     publisher: "Professional resources · ESSAFARIA TRAVEL",
     notice: "These methods are not an official checklist of documents. Requirements depend on the individual case and competent authorities. Do not promise approval or a guaranteed processing time.",
     partnership: "Explore B2B visa partnerships",
@@ -83,7 +84,7 @@ export const PUBLIC_RESOURCE_COPY: Record<UiLocale, ResourceCopy> = {
   ar: {
     nav: "أدلة مهنية للتأشيرات",
     title: "إدارة ملفات التأشيرات في وكالات السفر",
-    description: "طرق عمل عملية لوكالات السفر في الجزائر لتنظيم المعلومات ومراجعة الوثائق ومتابعة الطلبات دون مراسلات غير ضرورية.",
+    description: "ماذا تراجعون في جواز السفر قبل إرسال الملف؟ وكيف تتابعون وثيقة ناقصة؟ ثلاثة أدلة وتمرين عملي لفرق وكالات السفر في الجزائر.",
     publisher: "موارد مهنية · ESSAFARIA TRAVEL",
     notice: "هذه الطرق ليست قائمة رسمية بالمستندات المطلوبة. تختلف المتطلبات حسب الملف والسلطات المختصة. لا تعدوا المسافر بالموافقة أو بمدة معالجة مضمونة.",
     partnership: "التعرّف على الشراكة المهنية للتأشيرات",

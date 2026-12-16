@@ -23,9 +23,9 @@ const entry = {
 } as const;
 
 const cover = {
-  fr: { title: "Les visas,", emphasis: "côté agence.", demo: "Essayer la démo", caption: "Agences de voyages en Algérie" },
-  en: { title: "Visa applications,", emphasis: "in one place.", demo: "Try the demo", caption: "For travel agencies in Algeria" },
-  ar: { title: "تأشيرات مسافريكم", emphasis: "في مكان واحد", demo: "جرّبوا المنصة", caption: "لوكالات السفر في الجزائر" },
+  fr: { title: "Les visas,", emphasis: "côté agence.", demo: "Essayer la démo" },
+  en: { title: "Visa files,", emphasis: "in one place.", demo: "Try the demo" },
+  ar: { title: "تأشيرات مسافريكم", emphasis: "في مكان واحد", demo: "جرّبوا المنصة" },
 } as const;
 
 export default async function HomePage() {
@@ -38,21 +38,20 @@ export default async function HomePage() {
     <div className="platform-home">
       <PublicFlightCover locale={locale}>
         <div className="film-copy">
-          <p className="film-audience">{heading.caption}</p>
           <h1 id="public-hero-title">
             <span><span>{heading.title}</span></span>{" "}
-            <span><em>{heading.emphasis}</em></span>
+            <span><span>{heading.emphasis}</span></span>
           </h1>
           <p className="film-intro">{copy.intro}</p>
           <div className="film-actions">
-            <Link href={`/agency/register?lang=${locale}`} className="public-cta platform-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel>
-              <svg aria-hidden="true" className="directional-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>
-            </Link>
             <a className="film-demo" href="#visa-services">{heading.demo}
               <svg aria-hidden="true" width="17" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6">
                 <path d="M9 1v15M3 10l6 6 6-6"/>
               </svg>
             </a>
+            <Link prefetch={false} href={`/agency/register?lang=${locale}`} className="public-cta platform-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel>
+              <svg aria-hidden="true" className="directional-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+            </Link>
           </div>
         </div>
       </PublicFlightCover>

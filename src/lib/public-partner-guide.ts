@@ -14,9 +14,9 @@ type PublicPartnerGuide = {
 /** Editorial guidance only: no visa catalogue, rates, or client details belong here. */
 export const PARTNER_PUBLIC_GUIDE: Record<UiLocale, PublicPartnerGuide> = {
   en: {
-    audienceTitle: "Visa operations for professional travel agencies in Algeria",
+    audienceTitle: "Who can submit a visa application?",
     audienceBody:
-      "ESSAFARIA VISA OS is a B2B workspace for travel agencies that arrange visa and electronic visa (eVisa) services for their clients in Algeria. Agencies can coordinate applications with the ESSAFARIA team, share case documents and follow the progress of submitted requests from one professional account. Available services are presented only inside the approved partner workspace; this is not an individual traveller visa application website.",
+      "The travel agency prepares the traveller’s file and sends the documents to ESSAFARIA. Its agents can follow visa and eVisa requests in Visa OS once their partner account has been approved. Individual travellers should contact their agency directly.",
     stepsTitle: "How an agency partnership works",
     steps: [
       {
@@ -43,9 +43,9 @@ export const PARTNER_PUBLIC_GUIDE: Record<UiLocale, PublicPartnerGuide> = {
     contactLink: "Contact our visa team",
   },
   fr: {
-    audienceTitle: "Un accompagnement visa B2B pour les agences de voyages en Algérie",
+    audienceTitle: "Qui peut déposer un dossier ?",
     audienceBody:
-      "ESSAFARIA VISA OS est un espace professionnel destiné aux agences de voyages qui prennent en charge les démarches de visa et de visa électronique (eVisa) de leurs clients en Algérie. La plateforme permet de coordonner les demandes avec l’équipe ESSAFARIA, de transmettre les pièces et de suivre les dossiers depuis un compte agence. Les services disponibles sont présentés uniquement aux partenaires approuvés : ce portail B2B n’est pas un formulaire de visa destiné aux voyageurs particuliers.",
+      "Votre agence prépare le dossier du voyageur et transmet les pièces à ESSAFARIA. Une fois votre accès partenaire validé, vos agents suivent les demandes de visa et d’eVisa dans Visa OS. Les voyageurs s’adressent directement à leur agence.",
     stepsTitle: "Comment fonctionne le partenariat agence",
     steps: [
       {
@@ -72,9 +72,9 @@ export const PARTNER_PUBLIC_GUIDE: Record<UiLocale, PublicPartnerGuide> = {
     contactLink: "Contacter notre équipe visas",
   },
   ar: {
-    audienceTitle: "خدمات التأشيرات المهنية لوكالات السفر في الجزائر",
+    audienceTitle: "من يقدّم ملف التأشيرة؟",
     audienceBody:
-      "ESSAFARIA VISA OS مساحة عمل مهنية مخصصة لوكالات السفر التي تتولى ملفات التأشيرات الإلكترونية والتأشيرات الأخرى لزبائنها في الجزائر. تتيح المنصة تنسيق الطلبات مع فريق ESSAFARIA وإرسال الوثائق ومتابعة مراحل المعالجة من حساب الوكالة. تُعرض الخدمات المتاحة للشركاء المعتمدين فقط، وهذه البوابة ليست موقعاً لتقديم طلبات التأشيرة الفردية مباشرة.",
+      "تُعِدّ وكالة السفر ملف المسافر وترسل الوثائق إلى فريق ESSAFARIA. بعد اعتماد حساب الوكالة، يتابع الموظفون طلبات التأشيرات الإلكترونية والعادية عبر Visa OS. يتواصل المسافرون مباشرة مع وكالتهم.",
     stepsTitle: "كيف تعمل الشراكة مع الوكالات؟",
     steps: [
       {

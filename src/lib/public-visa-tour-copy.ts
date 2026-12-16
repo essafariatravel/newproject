@@ -1,6 +1,6 @@
 export const publicVisaTourCopy = {
   fr: {
-    title: "Nouvelle demande de visa", sample: "Dossier de démonstration", navigation: "Parcours de la demande",
+    title: "Préparez un dossier de visa", sample: "Essayez les trois étapes avec un voyageur fictif et deux pièces d’exemple. Aucun dossier ne sera envoyé.", navigation: "Parcours de la demande",
     steps: ["Voyage et voyageur", "Documents", "Confirmation"],
     destination: "Destination", question: "Où se rend votre voyageur ?", search: "Rechercher une destination…",
     suggestions: "Destinations d’exemple", countries: ["Turquie", "Émirats arabes unis"], noMatch: "Aucune destination correspondante.",
@@ -21,7 +21,7 @@ export const publicVisaTourCopy = {
     screenshot: "Formulaire de l’espace agence avec le parcours en trois étapes et les renseignements du voyageur.",
   },
   en: {
-    title: "New visa application", sample: "Sample dossier", navigation: "Application steps",
+    title: "Prepare a visa application", sample: "Try all three steps with a fictional traveller and two sample documents. No application will be sent.", navigation: "Application steps",
     steps: ["Trip and traveller", "Documents", "Confirmation"],
     destination: "Destination", question: "Where is your traveller going?", search: "Search a destination…",
     suggestions: "Sample destinations", countries: ["Türkiye", "United Arab Emirates"], noMatch: "No matching destinations.",
@@ -42,7 +42,7 @@ export const publicVisaTourCopy = {
     screenshot: "Agency application form with the three steps and traveller information.",
   },
   ar: {
-    title: "طلب تأشيرة جديد", sample: "ملف توضيحي", navigation: "مراحل الطلب",
+    title: "جرّبوا إعداد ملف تأشيرة", sample: "اتبعوا الخطوات الثلاث ببيانات مسافر افتراضي ووثيقتين تجريبيتين. لن يُرسَل أي طلب.", navigation: "مراحل الطلب",
     steps: ["الرحلة والمسافر", "الوثائق", "التأكيد"],
     destination: "الوجهة", question: "إلى أين يسافر المسافر؟", search: "ابحثوا عن وجهة…",
     suggestions: "وجهات توضيحية", countries: ["تركيا", "الإمارات العربية المتحدة"], noMatch: "لا توجد وجهة مطابقة.",

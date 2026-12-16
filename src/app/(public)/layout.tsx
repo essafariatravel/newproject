@@ -60,11 +60,9 @@ export default async function PublicLayout({ children }: { children: ReactNode }
 
   return (
     <div className="public-site flex min-h-screen flex-col">
-      {/* Discover the critical heading font before the stylesheet is parsed.
-          React 19 hoists this preload to the document head. Only marketing
-          routes receive it; use one language-specific weight to avoid waste. */}
+      {/* Only preload the typeface used in this page's main title. */}
       {publicPage ? <link rel="preload" as="font" type={locale === "ar" ? "font/ttf" : "font/woff2"} crossOrigin="anonymous"
-        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Manrope.woff2"} /> : null}
+        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-condensed-latin-600-normal.woff2"} /> : null}
       <PublicOrganizationData page={publicPage} />
       <PublicMotion />
       <a className="public-skip" href="#public-main">{tr("Skip to content")}</a>

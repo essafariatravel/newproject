@@ -4,7 +4,7 @@ const copies = {
   en: {
     eyebrow: "For travel agencies",
     hero: "The B2B visa platform for travel agencies.",
-    intro: "Prepare visa and eVisa files, send documents for review and track each request from your agency workspace in Algeria.",
+    intro: "Travel agencies in Algeria use ESSAFARIA to prepare visa and eVisa applications, send documents and track each case.",
     demo: "Try the visa workflow",
     practice: "Try an Academy exercise",
     recovery: "Recover account access",
@@ -24,7 +24,7 @@ const copies = {
   fr: {
     eyebrow: "Pour les agences de voyages",
     hero: "La plateforme visas B2B des agences en Algérie.",
-    intro: "Préparez les dossiers de visa et d’eVisa de vos voyageurs, transmettez les pièces et suivez chaque demande depuis votre espace agence.",
+    intro: "Avec ESSAFARIA, les agences de voyages en Algérie préparent et suivent les demandes de visa et d’eVisa de leurs voyageurs.",
     demo: "Essayer le parcours visa",
     practice: "Essayer un exercice de l’Academy",
     recovery: "Récupérer mon accès",
@@ -44,7 +44,7 @@ const copies = {
   ar: {
     eyebrow: "لوكالات السفر",
     hero: "منصة التأشيرات المهنية لوكالات السفر.",
-    intro: "جهّزوا ملفات التأشيرات العادية والإلكترونية، وأرسلوا الوثائق للمراجعة وتابعوا كل طلب من مساحة وكالتكم في الجزائر.",
+    intro: "مع ESSAFARIA، تُحضّر وكالات السفر في الجزائر ملفات التأشيرات العادية والإلكترونية وتتابع كل طلب من مساحة الوكالة.",
     demo: "جرّبوا مسار طلب التأشيرة",
     practice: "تجربة تمرين من الأكاديمية",
     recovery: "استعادة الوصول إلى الحساب",

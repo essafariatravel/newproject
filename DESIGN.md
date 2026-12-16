@@ -4,17 +4,17 @@ The public website serves travel agencies that prepare visa dossiers, submit sup
 
 ## Public cover
 
-The cover places the headline and partner actions over a wide documentary photograph of Washington Dulles International Airport at dusk. An ink shade protects the text; a separate photographic strip on narrow screens keeps the subject clear in French and Arabic. The caption credits Joe Ravi and links to his original photograph and licence. It also links to the visa services, partner access and visa desk. All of these actions are ordinary links.
+Three documentary films share one accessible cover. The poster headline follows the reading edge of the screen, with a lower placement on phones to keep the view open. Latin headlines use Barlow Condensed, body text uses Barlow and Arabic uses IBM Plex Sans Arabic. The original wordmark and owner-configured logo still take precedence. Sign-in, registration and the private workspaces keep their own presentation.
 
-The product tour pairs a native keyboard selector with a labelled sample dossier. Intake uses localized desktop and mobile captures of the real visa form. The crop ends at the search input, before the private catalogue begins. Document review and activity use the portal’s document status badges, progress and timeline components. The example reads no agency or catalogue data. The partnership section uses a smaller Ostuni print beside the application instructions. About and Contact retain their owner-managed content.
+The opening action launches the three-step example. The example pairs an accessible step selector with a sample dossier. The localized form image ends before the private catalogue. Document review and activity reuse the portal’s status badges, progress and timeline components. The demonstration reads no traveller or agency data. The guides link to the demonstration, the document request answer and the partnership process.
 
 ## Photography
 
-Use sourced documentary photography on the public site. The four subjects are Washington Dulles, Cape Greco, St. Gallen station and Ostuni. Their appearance is editorial and does not identify a visa offer, office location or agency affiliation. The footer credits the photographers and links to their original work and licence. The source records and exported dimensions live in `public/images/travel/credits.json`. The two earlier public image URLs are retained for existing links and now serve the credited airport photograph.
+Cappadocia, Paris and Dubai are destinations in the films. They do not imply availability of visa products. Original film credits and location names are stored in `src/lib/public-films.ts`. The travel photography and licences are recorded in `public/images/travel/credits.json`. Social previews use the actual dimensions and localized captions of the Cappadocia, Washington Dulles and Algiers images.
 
 ## Motion and responsive layout
 
-The cover photograph settles once on entry. Other editorial images move only when they enter view. The selected sample dossier panel enters with a short transition. Reduced-motion preferences suppress these effects. The layout uses logical alignment in Arabic, capped reading widths and visible keyboard focus. Forms keep their existing actions and legal requirements.
+The first still and its text are available in the HTML response. A single silent film plays in view, with a pause control and direct scene selection. Slow networks, data saving and reduced motion start with a still. The navigation uses native links. Editorial photographs reveal once and the title settles as the reader scrolls. Keep lists and form controls still while the reader uses them.
 
 ## Agency and staff
 
@@ -22,7 +22,7 @@ Agency work starts with two tasks, creating a visa file by destination and findi
 
 ## Identity and shared components
 
-The configured ESSAFARIA logo takes precedence over the bundled travel mark. The palette uses the existing deep navy for primary controls and workspace headings, warm paper for public reading, white for form surfaces, and gold for primary actions, selected controls and focus. Primary gold buttons use navy text. Status colors continue to communicate workflow meaning. Status badges retain the application's semantic colors. Barlow is the Latin text face and IBM Plex Sans Arabic carries Arabic UI.
+The configured ESSAFARIA logo takes precedence over the bundled travel mark. The public pages pair white with the navy of the travel mark. A narrow gold rule marks the current page and the progress of the selected film. Reserve filled buttons for primary actions. Keep the existing operational palette and semantic status colors inside the workspaces.
 
 The public header groups information links separately from agency registration, sign-in and language selection. The agency shell uses horizontal navigation on desktop and a drawer and bottom navigation on phones. Staff use the grouped Back Office rail. Dossier details keep their overview, documents, messages and activity tabs. Shared application buttons, inputs, filter bars, data tables, status badges and empty states keep their established routes and component APIs.
 

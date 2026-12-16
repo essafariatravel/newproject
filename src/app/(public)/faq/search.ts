@@ -1,6 +1,7 @@
 export interface PublicQuestion {
   question: string;
   answer: string;
+  anchor?: string;
   action?: { href: string; label: string };
 }
 
