@@ -9,6 +9,7 @@ export interface NavItem {
   href: string;
   label: string;
   badge?: number;
+  comingSoon?: string;
 }
 
 export interface NavSection {
@@ -49,7 +50,7 @@ export function NavList({ sections }: { sections: NavSection[] }) {
                     : "text-white/70 hover:bg-white/8 hover:text-white"
                 }`}
               >
-                <span className="flex items-center gap-2"><NavIcon href={item.href} /><span>{shortLabel}</span></span>
+                <span className="flex items-center gap-2"><NavIcon href={item.href} /><span className={item.comingSoon?"workspace-nav-coming-soon-label":undefined}>{shortLabel}{item.comingSoon?<small className="workspace-nav-coming-soon">{item.comingSoon}</small>:null}</span></span>
                 {item.badge ? (
                   <span
                     className={`badge tabular-nums ${
@@ -70,6 +71,8 @@ export function NavList({ sections }: { sections: NavSection[] }) {
 
 export function NavIcon({ href }: { href: string }) {
   const path = href.endsWith("/portal") || href.endsWith("/admin") ? "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"
+    : href.endsWith("/academy") ? "M2 9l10-5 10 5-10 5-10-5Zm4 2v6c4 3 8 3 12 0v-6m4-2v7"
+    : href.endsWith("/partners") ? "M3 12l5-5 4 2 4-2 5 5-7 7a2 2 0 0 1-3 0l-8-7Zm5-5 4 5 2-2 4 4"
     : href.includes("wallet") || href.includes("billing") ? "M3 6h17v14H3V6Zm0 0V4h14v2m0 5h4v5h-4Z"
     : href.includes("users") || href.includes("profile") || href.includes("agencies") ? "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2"
     : href.includes("communications") || href.includes("notifications") ? "M4 4h16v12H9l-5 4V4Z"

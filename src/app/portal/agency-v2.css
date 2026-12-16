@@ -945,3 +945,22 @@ html[lang="ar"] .workspace-agency.workspace-agency.workspace-agency.workspace-ag
 .workspace-agency .saved-group-form input{flex:1;min-inline-size:min(190px,100%);font-size:16px}
 .workspace-agency .saved-group-dialog button{min-height:44px}
 @media(max-width:600px){.workspace-agency .saved-group-form input{flex-basis:100%}.workspace-agency .saved-group-row>div:first-child{flex-basis:100%}}
+
+/* Temporary availability: native navigation, static accent, no animation. */
+.workspace-agency .workspace-nav-coming-soon-label{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;gap:3px}
+.workspace-agency .workspace-nav-coming-soon{font-size:11px;font-weight:600;letter-spacing:.01em;color:#b4232c;line-height:1.2}
+.workspace-agency .workspace-sidebar .workspace-nav-coming-soon,.workspace-agency .workspace-mobile-nav .workspace-nav-coming-soon{color:#fca5a5}
+.workspace-agency .feature-coming-soon{max-width:900px;margin:12px auto 0;color:#0b1c30}
+.feature-coming-soon-top{display:flex;justify-content:space-between;align-items:center;gap:16px;border-block-end:1px solid #e2e5e9;padding-block:14px;font-size:14px;font-weight:600}
+.feature-coming-soon-status{color:#b4232c;font-size:12px;letter-spacing:.05em;white-space:nowrap}
+.feature-coming-soon-main{padding:clamp(36px,7vw,92px) 0;max-width:660px}
+.feature-coming-soon-symbol{color:#0b1c30;margin-block-end:24px}
+.feature-coming-soon-main h1{font-size:clamp(30px,4.4vw,48px);line-height:1.12;letter-spacing:-.035em;font-weight:600;margin:0 0 16px}
+.feature-coming-soon[dir=rtl] h1{letter-spacing:normal;line-height:1.4}
+.feature-coming-soon-intro{font-size:18px;line-height:1.6;color:#647182}
+.feature-coming-soon-items{list-style:none;padding:0;margin:32px 0;border-block:1px solid #e2e5e9}
+.feature-coming-soon-items li{display:flex;align-items:center;gap:12px;padding:15px 0;font-size:15px}
+.feature-coming-soon-items li+li{border-block-start:1px solid #e2e5e9}
+.feature-coming-soon-items li span{width:5px;height:5px;background:#0b1c30;border-radius:50%;flex:none}
+.feature-coming-soon-note{font-size:14px;line-height:1.6;color:#647182;margin-block-end:20px}
+@media(max-width:650px){.feature-coming-soon-top{gap:8px;flex-wrap:wrap}.feature-coming-soon-main{padding-block:36px}.feature-coming-soon-intro{font-size:16px}}

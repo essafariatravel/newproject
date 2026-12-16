@@ -1,3 +1,5 @@
+import { portalFeatureOpen } from "@/lib/portal-feature-access";
+import { FeatureComingSoon } from "@/components/feature-coming-soon";
 import Link from "next/link";
 import {portalPageUser} from "@/lib/page-auth";
 import {getUiLocale} from "@/lib/ui-i18n";
@@ -12,6 +14,7 @@ ar:{title:"برنامج الشركاء",subtitle:"تابع نشاطكم التج
 } as const;
 export default async function PartnerPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const user=await portalPageUser(),locale=await getUiLocale(),c=copy[locale],sp=await searchParams;
+ if(!await portalFeatureOpen("partners"))return <FeatureComingSoon feature="partners" locale={locale}/>;
  const p=await partnerSummary(user).catch(()=>null);
  return <div className="max-w-4xl space-y-6" dir={locale==="ar"?"rtl":"ltr"}><PageHeader title={c.title} subtitle={c.subtitle}/><Flash {...flashFrom(sp)}/>{sp.refresh==="deployment"&&<p role="status" className="text-sm text-slate-600">{({fr:"La plateforme a été mise à jour. Vérifiez vos choix et confirmez à nouveau. Aucune action précédente n’a été rejouée.",en:"The platform was updated. Review your choices and confirm again. The previous action was not replayed.",ar:"تم تحديث المنصة. راجع اختياراتك وأكدها مجدداً. لم يُعد تنفيذ الإجراء السابق."})[locale]}</p>}{!p?<p>{c.unavailable}</p>:<>
  <div className="grid grid-cols-2 gap-4 border-b border-line pb-4">{[[c.orders,p.orders90],[c.dest,p.destinations90]].map(([label,v])=><div key={label}><p className="text-sm text-slate-600">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{v}</p></div>)}</div>

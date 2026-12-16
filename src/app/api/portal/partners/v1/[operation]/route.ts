@@ -1,3 +1,4 @@
+import { portalFeatureOpen } from "@/lib/portal-feature-access";
 import { requireAgencyUser } from "@/lib/auth";
 import { actionResultPath } from "@/lib/action-helpers";
 import { createPartnerCode, saveInAppPreference } from "@/lib/growth-2027-partners";
@@ -14,6 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
     let user: Awaited<ReturnType<typeof requireAgencyUser>>;
     try { user = await requireAgencyUser(); } catch (error) { return partnerAuthFailure(error); }
     if (user.role !== "AGENCY_ADMIN") return partnerEmpty(403);
+    if (!await portalFeatureOpen("partners")) return partnerEmpty(403);
     return partnerRedirect(await actionResultPath("/portal/partners", async () => {
       if (operation === "create-code") {
         await createPartnerCode(user);

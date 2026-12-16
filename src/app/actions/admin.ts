@@ -16,6 +16,7 @@ import { AppError, WALLET_MANAGE_ROLES, isAgencyRole } from "@/lib/types";
 import { hashPassword } from "@/lib/crypto";
 import { runAction } from "@/lib/action-helpers";
 import { updateSetting } from "@/lib/settings";
+import { parseFeatureAvailability,portalFeatureKey } from "@/lib/portal-feature-policy";
 import { adjustWallet } from "@/lib/wallet";
 import { legalPublicationsFromForm, publishLegalContents } from "@/lib/legal";
 import { normalizeOptionalAgencyName } from "@/lib/agency-display";
@@ -322,6 +323,19 @@ export async function updateSiteSettingsAction(formData: FormData): Promise<void
     // section actually carries are written, so saving the website copy cannot
     // overwrite legal text (and the legal section never touches the CMS fields).
     const section = String(formData.get("section") ?? "");
+    if(section==="portal-feature"){
+      const change=parseFeatureAvailability(formData.get("feature"),formData.get("available"));
+      if(staff.role!=="SUPER_ADMIN"||!change)throw new AppError("FORBIDDEN","Only SUPER_ADMIN can change feature availability.");
+      await db.transaction(async tx=>{
+        const actor=await currentOperationActor(tx,staff);
+        if(actor.role!=="SUPER_ADMIN"||actor.agencyId)throw new AppError("FORBIDDEN","Not authorized.");
+        requirePermission(actor,"cms.manage");
+        await updateSetting(portalFeatureKey(change.feature),change.available,actor.id,tx);
+        await recordAudit({actor,action:"SETTINGS_UPDATED",entity:"site_settings",metadata:{section,feature:change.feature,available:change.available}},tx);
+      });
+      revalidatePath("/admin/settings");revalidatePath("/portal","layout");
+      return "Feature availability saved.";
+    }
     if (section === "legal") {
       if (staff.role !== "SUPER_ADMIN") throw new AppError("FORBIDDEN", "Only SUPER_ADMIN can publish approved legal content.");
       const publications = legalPublicationsFromForm(formData, staff);

@@ -1,3 +1,5 @@
+import { portalFeatureOpen } from "@/lib/portal-feature-access";
+import { comingSoonLabel } from "@/lib/portal-feature-policy";
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import {hubEnabled} from "@/lib/traveller-hub-policy";
 import "./agency-v2.css";
@@ -49,6 +51,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     ? agencyLogoUrl({ id: user.agencyId, logoKey: agencyRows[0].logoKey, logoUploadedAt: agencyRows[0].logoUploadedAt })
     : null;
 
+  const [academyOpen,partnersOpen]=await Promise.all([portalFeatureOpen("academy"),portalFeatureOpen("partners")]);
   const nav: NavSection[] = [
     {
       title: tr("Your agency"),
@@ -69,8 +72,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         { href: "/portal/notifications", label: tr("Notifications"), badge: unread },
         { href: "/portal/communications", label: tr("Communications")},
         { href: "/portal/profile", label: tr("Profile")},
-        { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale]},
-        { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale]},
+        { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale],comingSoon:academyOpen?undefined:comingSoonLabel[locale]},
+        { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale],comingSoon:partnersOpen?undefined:comingSoonLabel[locale]},
       ],
     },
   ];
