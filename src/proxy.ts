@@ -58,7 +58,7 @@ export const config = {
   matcher: [
     "/", "/b2b", "/about", "/contact", "/faq", "/resources",
     "/fr/:path*", "/ar/:path*",
-    "/login", "/admin/registrations/:path*", "/portal/partners", "/admin/agency-growth/2027/partners", "/forgot-password", "/agency/register", "/agency/register/success",
+    "/login", "/admin/:path*", "/portal/:path*", "/forgot-password", "/agency/register", "/agency/register/success",
     "/privacy", "/terms", "/legal/legal-notice", "/legal/cookies", "/legal/commercial",
     "/activate/:token", "/reset-access/:token", "/agency/verification/:token",
   ],
