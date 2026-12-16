@@ -1,3 +1,4 @@
+import {StaffDocumentWorkspace,StaffDocumentActions} from "@/components/staff-document-workspace";
 import { businessLabel, businessReason } from "@/lib/business-labels";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
@@ -51,7 +52,7 @@ export default async function AdminBillingPage({
   const canAdjust = hasPermission(staff,"wallet.adjust");
 
   return (
-    <>
+    <StaffDocumentWorkspace locale={uiLocale} files={[...topups.filter(t=>t.proofFilename).map(t=>({path:"/api/topups/"+t.id+"/proof",name:t.proofFilename??t.reference,label:t.reference})),...txs.rows.filter(t=>t.topupRequestId).map(t=>({path:"/api/topups/"+t.topupRequestId+"/proof",name:t.topupReference??"Receipt",label:t.topupReference??undefined}))]}>
       <PageHeader title={ct("Wallets & Billing")} subtitle={ct("Prepaid agency wallets. No online gateway — balances are funded manually and every movement is a ledger entry. DZD only.")} />
       <Flash {...flash} />
 
@@ -87,7 +88,7 @@ export default async function AdminBillingPage({
                       · <bdi dir="ltr">{formatAmount(t.amount, "DZD", uiLocale)}</bdi>
                     </p>
                     {t.note ? <p className="mt-1 text-xs text-slate-500">{t.note}</p> : null}
-                    {t.proofFilename ? <a className="text-base underline" href={`/api/topups/${t.id}/proof`} target="_blank" rel="noopener noreferrer">{ct("Open bank transfer receipt")}</a> : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
+                    {t.proofFilename ? <StaffDocumentActions path={`/api/topups/${t.id}/proof`} locale={uiLocale}/> : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
                   </div>
                   <p className="text-xs text-slate-400">{formatDateTime(t.createdAt, uiLocale)}</p>
                 </div>
@@ -173,7 +174,7 @@ export default async function AdminBillingPage({
               <tbody className="divide-y divide-slate-100">
                 {txs.rows.map(({ tx, agencyName, applicationReference, topupRequestId, topupReference }) => (
                   <tr key={tx.id} className="tr-hover">
-                    <td className="td whitespace-nowrap text-xs font-mono">{tx.reference ?? tx.id.slice(0, 8)}{topupRequestId?<Link href={`/api/topups/${topupRequestId}/proof`} className="mt-1 block underline">{topupReference} · {ct("View receipt")}</Link>:null}</td>
+                    <td className="td whitespace-nowrap text-xs font-mono">{tx.reference ?? tx.id.slice(0, 8)}{topupRequestId?<span className="mt-1 block">{topupReference}<StaffDocumentActions path={`/api/topups/${topupRequestId}/proof`} locale={uiLocale}/></span>:null}</td>
                     <td className="td whitespace-nowrap text-xs">{formatDateTime(tx.createdAt, uiLocale)}</td>
                     <td className="td max-w-[160px] truncate">
                       <Link href={`/admin/agencies/${tx.agencyId}`} className="text-navy-800 hover:underline">
@@ -216,6 +217,6 @@ export default async function AdminBillingPage({
           <WalletAdjustmentForm agencies={agencies.map(({agency})=>({id:agency.id,name:agency.tradingName??agency.legalName,balance:agency.balance}))} back="/admin/billing" locale={uiLocale}/>
         </div>
       ) : null}
-    </>
+    </StaffDocumentWorkspace>
   );
 }

@@ -7,7 +7,7 @@ type Pdf={numPages:number;getPage:(n:number)=>Promise<Page>};
 type Load={promise:Promise<Pdf>;destroy:()=>Promise<void>};
 type Api={GlobalWorkerOptions:{workerSrc:string};getDocument:(o:Record<string,unknown>)=>Load};
 let loading:Promise<Api>|undefined;
-function load():Promise<Api>{
+export function loadPdfEngine():Promise<Api>{
  if(loading)return loading;
  loading=new Promise<Api>((resolve,reject)=>{
   const script=document.createElement("script");script.type="module";script.src=ROOT+"/bridge.mjs";
@@ -26,7 +26,7 @@ export async function inspectPdf(buffer:ArrayBuffer,analyse:(canvas:HTMLCanvasEl
  active=true;let task:Load|undefined,render:Render|undefined,timer:ReturnType<typeof setTimeout>|undefined,cancelled=false;
  const job=(async()=>{
   try{
-   const api=await load();if(cancelled)return;
+   const api=await loadPdfEngine();if(cancelled)return;
    const root=new URL(ROOT,location.origin).href;
    task=api.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,enableXfa:false,stopAtErrors:true,disableFontFace:true,useSystemFonts:false,disableRange:true,disableStream:true,disableAutoFetch:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000,cMapUrl:root+"/cmaps/",cMapPacked:true,standardFontDataUrl:root+"/standard_fonts/",wasmUrl:root+"/wasm/",useWasm:false});
    const pdf=await task.promise;if(cancelled)return;

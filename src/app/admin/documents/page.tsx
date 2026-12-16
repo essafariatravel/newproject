@@ -1,3 +1,4 @@
+import {StaffDocumentWorkspace,StaffDocumentActions} from "@/components/staff-document-workspace";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
 import { getUiLocale } from "@/lib/ui-i18n";
@@ -34,7 +35,7 @@ export default async function AdminDocumentsPage({
   const result = await listAllDocuments({ status, q, page });
 
   return (
-    <>
+    <StaffDocumentWorkspace locale={uiLocale} files={result.rows.map(({doc,documentTypeName})=>({path:"/api/documents/"+doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName}))}>
       <PageHeader title="Documents" subtitle="Every visa document across agencies. Review files from the application workspace." />
       <Flash {...flash} />
 
@@ -78,9 +79,7 @@ export default async function AdminDocumentsPage({
               {result.rows.map(({ doc, applicationReference, agencyName, documentTypeName }) => (
                 <tr key={doc.id} className="tr-hover">
                   <td className="td max-w-[220px]">
-                    <a href={`/api/documents/${doc.id}`} target="_blank" rel="noopener noreferrer" className="block truncate font-semibold text-navy-900 hover:underline">
-                      {doc.originalFilename}
-                    </a>
+                    <span className="block truncate font-semibold text-navy-900">{doc.originalFilename}</span><StaffDocumentActions path={`/api/documents/${doc.id}`} locale={uiLocale}/>
                   </td>
                   <td className="td">{documentTypeName}</td>
                   <td className="td">
@@ -99,6 +98,6 @@ export default async function AdminDocumentsPage({
           <Pagination page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status }} />
         </>
       )}
-    </>
+    </StaffDocumentWorkspace>
   );
 }

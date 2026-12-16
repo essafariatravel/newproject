@@ -1,3 +1,4 @@
+import { hasPermission as canPreviewPermission } from "@/lib/rbac";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { topupRequestById } from "@/lib/topup";
@@ -17,14 +18,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (user.mustChangePassword) return NextResponse.json({ error: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
   const { id } = await params;
   try {
+    if(!user.agencyId&&!canPreviewPermission(user,"wallet.view.all"))throw new AppError("FORBIDDEN","Forbidden.");
     const row = await topupRequestById(id, user);
     if (!row?.proofStorageKey || !row.proofFilename || !row.proofMimeType) throw new AppError("NOT_FOUND", "Receipt not found.");
     const stored = await storageProvider().get(row.proofStorageKey);
     if (row.proofSizeBytes == null) throw new AppError("NOT_FOUND", "Receipt integrity metadata is missing.");
     assertStoredFileIntegrity({ data: stored.data, expectedSizeBytes: row.proofSizeBytes, expectedSha256: row.proofSha256 });
     await db.transaction(async tx => {
-      const actor = await currentOperationActor(tx, user);
-      await recordAuditStrict({ actor, action: "TOPUP_RECEIPT_DOWNLOADED", entity: "wallet_topup_request", entityId: id, agencyId: row.agencyId, metadata: { evidenceIntegrity: "VERIFIED" } }, tx);
+      const actor = await currentOperationActor(tx, user, "read");
+      if(!actor.agencyId&&!canPreviewPermission(actor,"wallet.view.all"))throw new AppError("FORBIDDEN","Forbidden.");
+      await recordAuditStrict({ actor, action: "TOPUP_RECEIPT_DOWNLOADED", entity: "wallet_topup_request", entityId: id, agencyId: row.agencyId, metadata: { evidenceIntegrity: "VERIFIED", accessIntent: _request.headers.get("X-Document-Intent")==="preview"?"PREVIEW":"DOWNLOAD" } }, tx);
     });
     const fallback = row.proofFilename.replace(/[^\x20-\x7e]|["\\]/g, "_");
     const encoded = encodeURIComponent(row.proofFilename).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);

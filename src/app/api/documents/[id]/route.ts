@@ -1,3 +1,4 @@
+import { hasPermission as canPreviewPermission } from "@/lib/rbac";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDocumentForUser } from "@/lib/documents";
@@ -32,6 +33,7 @@ export async function GET(
   }
   let stage: "lookup" | "storage" | "integrity" | "response" | "audit" = "lookup";
   try {
+    if (!user.agencyId && !canPreviewPermission(user,"documents.view.all")) throw new AppError("NOT_FOUND","Document not found.");
     const row = await getDocumentForUser(id, user);
     stage = "storage";
     const { data } = await storageProvider().get(row.doc.storageKey);
@@ -53,13 +55,14 @@ export async function GET(
     stage = "audit";
     await db.transaction(async tx => {
       const actor = await currentOperationActor(tx, user, "read");
+      if (!actor.agencyId && !canPreviewPermission(actor,"documents.view.all")) throw new AppError("NOT_FOUND","Document not found.");
       await recordAuditStrict({
         actor,
         action: "DOCUMENT_DOWNLOADED",
         entity: "document",
         entityId: id,
         agencyId: row.appAgencyId,
-        metadata: { evidenceIntegrity: "VERIFIED", accessIntent: user.agencyId && _request.headers.get("X-Document-Intent")==="preview" ? "PREVIEW" : "DOWNLOAD" },
+        metadata: { evidenceIntegrity: "VERIFIED", accessIntent: _request.headers.get("X-Document-Intent")==="preview" ? "PREVIEW" : "DOWNLOAD" },
       }, tx);
     });
     return response;
