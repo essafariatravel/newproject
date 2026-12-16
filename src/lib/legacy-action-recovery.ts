@@ -14,11 +14,12 @@ export function legacyActionRecovery(request: Request, deployment: string | null
   // These exact, retired action identifiers were observed in production.
   // Recover them even when an older client or adapter omits deployment metadata.
   // Never replay their body or infer the account from an unauthenticated request.
-  const retiredAction = route === "/login"
+  const retiredWorkspaceAction = workspace && action === "0004848060607bfb3dc0ee675ff0d9fc69ff327e05";
+  const retiredAction = retiredWorkspaceAction || (route === "/login"
     ? action === "60185488afc3b69aa003f2023dbf4d552d00ffd1d9"
     : route === "/portal/partners"
       ? action === "008b84728daa2a3e50024c4aa1a0152f14695dc310"
-      : (url.pathname === "/admin/registrations" || registrationDetail.test(url.pathname)) && action === "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5";
+      : (url.pathname === "/admin/registrations" || registrationDetail.test(url.pathname)) && action === "00f3ce4b54c3baafd4c678f63c319e1f812022f3e5");
   const versionMismatch = !!deployment && !!clientDeployment && clientDeployment !== deployment;
   // Other actions can still be legitimate (locale switch, sign-out).
   if (!retiredAction && !versionMismatch) return null;
