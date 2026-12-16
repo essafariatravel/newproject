@@ -135,7 +135,7 @@ async function verifyPublicPages() {
     assert((body.match(/<h1\b/gi) ?? []).length === 1, `${path} needs a single main heading`);
     assert(body.includes(`property="og:locale" content="${locale}_DZ"`), `${path} lacks its regional social locale`);
     assert(/property="og:image:alt" content="[^"]+"/i.test(body), `${path} lacks a social image caption`);
-    const headingFont = locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-condensed-latin-600-normal.woff2";
+    const headingFont = locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-latin-600-normal.woff2";
     assert((body.split("</head>", 1)[0] ?? "").includes(`href="${headingFont}"`), `${path} lacks an early heading font hint`);
     const forbidden = forbiddenMetadataHost(body);
     assert(!forbidden, `${path} leaked non-Production metadata host ${forbidden}`);

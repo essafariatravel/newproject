@@ -39,16 +39,16 @@ export function Questions({ locale, title, intro, items, resources }: {
       <p className="info-lead">{intro}</p>
       <Link prefetch={false} className="info-link mt-4" href={resources.href}>{resources.label}</Link>
       <div className="info-find" role="search" aria-label={copy.find}>
-        <label htmlFor="find">{copy.find}</label>
+        <label className="sr-only" htmlFor="find">{copy.find}</label>
         <div className="info-find-field">
           <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10.4" cy="10.4" r="6.4" /><path d="m15.3 15.3 5 5" /></svg>
-          <input type="search" id="find" ref={input} autoComplete="off" value={query}
+          <input type="search" id="find" placeholder={copy.find} ref={input} autoComplete="off" value={query}
             aria-controls="faq-answers" onChange={event => setQuery(event.target.value)} />
           {query && <button type="button" onClick={clear} aria-label={copy.clear}>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m5 5 14 14M19 5 5 19" /></svg>
           </button>}
         </div>
-        <p className="info-count" role="status">{copy.shown} <bdi>{new Intl.NumberFormat(locale).format(matches.length)}</bdi></p>
+        <p className="info-count" role="status">{query && <>{copy.shown} <bdi>{new Intl.NumberFormat(locale).format(matches.length)}</bdi></>}</p>
       </div>
       <noscript><style>{".info-find{display:none}"}</style></noscript>
     </header>

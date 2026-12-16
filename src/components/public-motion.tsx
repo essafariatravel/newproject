@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const photos = ".journey-image, .info-terminal";
+const photos = ".journey-image, .info-terminal, .journal picture";
 const chapters = [
-  photos, ".tour-heading", ".access-layout h2", ".info-desk", ".info-row > header",
+  photos, ".tour-heading", ".departure-copy", ".journal header", ".agency-finale > div", ".info-desk", ".info-row > header",
   ".agency-readiness-heading", ".partner-guide-process h2",
 ].join(", ");
 

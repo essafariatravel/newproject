@@ -4,11 +4,17 @@ import { PUBLIC_RESOURCE_COPY } from "@/lib/public-resources";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 
-const intro = {
-  fr: "Préparez un dossier à l’aide des guides ou entraînez votre équipe avec un cas pratique de l’Academy.",
-  en: "Use the guides to prepare a visa file or work through an Academy exercise with your team.",
-  ar: "استعينوا بالأدلة لإعداد ملف التأشيرة أو تدرّبوا مع فريقكم على حالة عملية من الأكاديمية.",
+const journal = {
+  fr: { title: "Carnets d’agence", guides: ["Vérifier les pièces", "Suivre un dossier", "Choisir un partenaire"] },
+  en: { title: "Agency journal", guides: ["Check the documents", "Follow a case", "Choose a partner"] },
+  ar: { title: "دفاتر الوكالة", guides: ["مراجعة المستندات", "متابعة ملف", "اختيار شريك"] },
 };
+
+const prints = {
+  "resource-document-check": ["ostuni", 1680, 2518],
+  "resource-case-followup": ["st-gallen", 1680, 1121],
+  "resource-partner-selection": ["alger", 1280, 960],
+} as const;
 
 export function PublicGuideIndex({ locale, onResources = false }: { locale: UiLocale; onResources?: boolean }) {
   const copy = PUBLIC_RESOURCE_COPY[locale];
@@ -30,15 +36,34 @@ export function PublicGuideIndex({ locale, onResources = false }: { locale: UiLo
 }
 
 export function HomeGuides({ locale }: { locale: UiLocale }) {
+  const copy = PUBLIC_RESOURCE_COPY[locale];
+  const path = seoLocalizedPublicPath("resources", locale);
   return (
-    <section className="partner-access" aria-labelledby="home-guides">
-      <div className="platform-width access-layout">
+    <section className="journal" id="home-guides" aria-labelledby="journal-title">
+      <header>
         <div>
-          <h2 id="home-guides">{PUBLIC_RESOURCE_COPY[locale].nav}</h2>
-          <p>{intro[locale]}</p>
+          <p className="chapter-name">{copy.nav}</p>
+          <h2 id="journal-title">{journal[locale].title}</h2>
         </div>
-        <PublicGuideIndex locale={locale} />
-      </div>
+        <Link prefetch={false} className="flight-link" href={`${path}#academy`}>
+          <span><svg className="flight-ahead" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 12h19M13 4l8 8-8 8" /></svg></span>
+          {publicBrandCopy(locale).practice}
+        </Link>
+      </header>
+      <nav aria-label={copy.nav}>
+        {copy.guides.map(({ id, title }, index) => {
+          const [photo, width, height] = prints[id];
+          return <Link key={id} prefetch={false} href={`${path}#${id}`} aria-label={journal[locale].guides[index] + " — " + title}>
+            <picture>
+              <source media="(max-width: 1800px)" srcSet={`/images/travel/${photo}-${photo === "alger" ? "mobile" : "small"}.webp`} />
+              <img src={`/images/travel/${photo}.webp`} width={width} height={height} alt="" loading="lazy" decoding="async" />
+            </picture>
+            <span>{journal[locale].guides[index]}
+              <svg className="flight-ahead" aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 20 20 4M4 4h16v16" /></svg>
+            </span>
+          </Link>;
+        })}
+      </nav>
     </section>
   );
 }

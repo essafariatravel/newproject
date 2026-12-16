@@ -4,9 +4,9 @@ The public website serves travel agencies that prepare visa dossiers, submit sup
 
 ## Public cover
 
-Three documentary films share one accessible cover. The poster headline follows the reading edge of the screen, with a lower placement on phones to keep the view open. Latin headlines use Barlow Condensed, body text uses Barlow and Arabic uses IBM Plex Sans Arabic. The original wordmark and owner-configured logo still take precedence. Sign-in, registration and the private workspaces keep their own presentation.
+Three documentary films share one accessible cover. The hand-drawn ESSAFARIA title sits on the horizon, with a lower placement on phones. Its nine shapes are decorative. The heading includes the brand as real text and a localized description of the service. Barlow is used for Latin headlines and body text, Barlow Condensed for short chapter captions and IBM Plex Sans Arabic for Arabic. The configured logo takes precedence in navigation. Sign-in, registration and the private workspaces keep their own presentation.
 
-The opening action launches the three-step example. The example pairs an accessible step selector with a sample dossier. The localized form image ends before the private catalogue. Document review and activity reuse the portal’s status badges, progress and timeline components. The demonstration reads no traveller or agency data. The guides link to the demonstration, the document request answer and the partnership process.
+Visitors can continue from the cover to an aircraft window, three illustrated agency guides and a partnership invitation. The Academy exercise is linked directly from the journal. The three-step example opens in a native dialog on demand. Its stable fragment is `#visa-services`. The reader can select a scene or search for an example country before moving on to document review. The localized sample form opens separately. The demonstration reads no traveller or agency data. The guides link to the demonstration, the document request answer and the partnership process.
 
 ## Photography
 

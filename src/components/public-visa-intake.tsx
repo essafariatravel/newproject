@@ -15,14 +15,14 @@ function searchKey(value: string) {
 }
 
 function CountryFlag({ index }: { index: number }) {
-  return <img className="visa-tour-flag" src={"/images/workflow/flags/" + flags[index] + ".svg"} alt="" width="24" height="18" />;
+  return <img className="visa-tour-flag" src={"/images/workflow/flags/" + flags[index] + ".svg"} alt="" width="24" height="18" loading="lazy" />;
 }
 
 function DestinationPicker({ locale, selected, onSelect }: {
   locale: UiLocale; selected: number | null; onSelect: (index: number | null) => void;
 }) {
   const copy = publicVisaTourCopy[locale];
-  const input = useRef<HTMLInputElement>(null);
+  const choices = useRef<HTMLUListElement>(null);
   const change = useRef<HTMLButtonElement>(null);
   const id = useId();
   const [text, setText] = useState("");
@@ -57,30 +57,38 @@ function DestinationPicker({ locale, selected, onSelect }: {
   }
   if (selected !== null) return <div className="visa-tour-country">
     <strong><CountryFlag index={selected} />{copy.countries[selected]}</strong>
-    <button ref={change} type="button" onClick={() => {onSelect(null); requestAnimationFrame(() => input.current?.focus());}}>{copy.change}</button>
+    <button ref={change} type="button" onClick={() => {onSelect(null); requestAnimationFrame(() => choices.current?.querySelectorAll("button")[selected]?.focus());}}>{copy.change}</button>
   </div>;
   return <div className="visa-tour-picker">
-    <label className="sr-only" htmlFor={id}>{copy.search}</label>
-    <div className="intake-search">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
-      <input ref={input} id={id} role="combobox" type="search" autoComplete="off" aria-haspopup="listbox" aria-autocomplete="list"
-        aria-expanded={open} aria-controls={id+"-list"} aria-activedescendant={open && active >= 0 ? id+"-option-"+active : undefined}
-        placeholder={copy.search} value={text} onFocus={() => setOpen(true)} onBlur={() => {setOpen(false);setActive(-1);}}
-        onClick={() => setOpen(true)} onKeyDown={onKey} onChange={event=>{setText(event.target.value);setOpen(true);setActive(-1);}} />
-    </div>
-    <div className="visa-tour-suggestions" hidden={!open}>
-      <p>{copy.suggestions}</p>
-      <ul role="listbox" id={id+"-list"} aria-label={copy.suggestions}>
-        {options.map((item,i)=><li key={item.index} role="option" id={id+"-option-"+i} aria-selected={active===i}
-          onPointerDown={event=>event.preventDefault()} onClick={()=>choose(item.index)}><CountryFlag index={item.index} />{item.name}</li>)}
-      </ul>
-      {!options.length && <p role="status">{copy.noMatch}</p>}
-    </div>
+    <details className="tour-search">
+      <summary>{copy.search}</summary>
+      <label className="sr-only" htmlFor={id}>{copy.search}</label>
+      <div className="intake-search">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+        <input id={id} role="combobox" type="search" autoComplete="off" aria-haspopup="listbox" aria-autocomplete="list"
+          aria-expanded={open} aria-controls={id+"-list"} aria-activedescendant={open && active >= 0 ? id+"-option-"+active : undefined}
+          placeholder={copy.search} value={text} onFocus={() => setOpen(true)} onBlur={() => {setOpen(false);setActive(-1);}}
+          onClick={() => setOpen(true)} onKeyDown={onKey} onChange={event=>{setText(event.target.value);setOpen(true);setActive(-1);}} />
+      </div>
+      <div className="visa-tour-suggestions" hidden={!open}>
+        <p>{copy.suggestions}</p>
+        <ul role="listbox" id={id+"-list"} aria-label={copy.suggestions}>
+          {options.map((item,i)=><li key={item.index} role="option" id={id+"-option-"+i} aria-selected={active===i}
+            onPointerDown={event=>event.preventDefault()} onClick={()=>choose(item.index)}><CountryFlag index={item.index} />{item.name}</li>)}
+        </ul>
+        {!options.length && <p role="status">{copy.noMatch}</p>}
+      </div>
+    </details>
     <div className="visa-tour-shortcuts">
-      <p>{copy.suggestions}</p>
-      <ul>
+      <ul ref={choices} aria-label={copy.suggestions}>
         {copy.countries.map((name, index) => <li key={name}>
-          <button type="button" onClick={() => choose(index)}><CountryFlag index={index} />{name}</button>
+          <button type="button" onClick={() => choose(index)}>
+            <span aria-hidden="true" className="tour-scene" style={{ backgroundImage: `url(/films/${landscapes[index]}-sm.webp)` }} />
+            <span><CountryFlag index={index} />{name}</span>
+            <svg className="flight-ahead" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <path d="M2 12h19M13 4l8 8-8 8" />
+            </svg>
+          </button>
         </li>)}
       </ul>
     </div>
@@ -111,7 +119,7 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
     <div><dt>{copy.traveller}</dt><dd>{copy.exampleTraveller}</dd></div>
     <div><dt>{copy.docsSummary}</dt><dd aria-live="polite"><bdi dir="ltr">{progress}</bdi></dd></div>
   </dl>;
-  return <section id="visa-services" className="platform-width workspace-tour visa-tour" aria-labelledby="chapter-title" tabIndex={-1}>
+  return <section className="platform-width workspace-tour visa-tour" aria-labelledby="chapter-title" tabIndex={-1}>
     <header className="tour-heading"><h2 id="chapter-title">{copy.title}</h2>
       <p className="sample-reference">{copy.sample}</p>
     </header>
@@ -127,7 +135,7 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
           </span>{label}
         </label>
       </div>)}
-      <section id="visa-explanation-0" className="visa-tour-pane">
+      <section id="visa-explanation-0" className="visa-tour-pane" data-choosing={country === null}>
         <div><h3>{copy.question}</h3><DestinationPicker locale={locale} selected={country} onSelect={setCountry}/>
           <div className="visa-tour-tools"><IntakeCapture locale={locale} alt={copy.screenshot} linkLabel={copy.enlarge} /></div>
         </div>

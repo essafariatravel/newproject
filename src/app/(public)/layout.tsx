@@ -60,9 +60,9 @@ export default async function PublicLayout({ children }: { children: ReactNode }
 
   return (
     <div className="public-site flex min-h-screen flex-col">
-      {/* Only preload the typeface used in this page's main title. */}
+      {/* Shared by the navigation and the opening titles in the current language. */}
       {publicPage ? <link rel="preload" as="font" type={locale === "ar" ? "font/ttf" : "font/woff2"} crossOrigin="anonymous"
-        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-condensed-latin-600-normal.woff2"} /> : null}
+        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/barlow-latin-600-normal.woff2"} /> : null}
       <PublicOrganizationData page={publicPage} />
       <PublicMotion />
       <a className="public-skip" href="#public-main">{tr("Skip to content")}</a>

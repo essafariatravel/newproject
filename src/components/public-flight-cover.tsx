@@ -32,7 +32,10 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const network = (navigator as Navigator & { connection?: Connection }).connection;
     let onScreen = !("IntersectionObserver" in window);
-    const visibility = () => setVisible(onScreen && !document.hidden);
+    const demo = document.getElementById("visa-services");
+    const visibility = () => setVisible(onScreen && !document.hidden && !demo?.hasAttribute("open"));
+    const modal = new MutationObserver(visibility);
+    if (demo) modal.observe(demo, { attributes: true, attributeFilter: ["open"] });
     const saveMedia = () => motion.matches || !!network?.saveData ||
       ["slow-2g", "2g"].includes(network?.effectiveType ?? "");
     // A connection change must never undo a pause requested by the visitor.
@@ -52,6 +55,7 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
       motion.removeEventListener("change", preferences);
       network?.removeEventListener("change", preferences);
       document.removeEventListener("visibilitychange", visibility);
+      modal.disconnect();
       observer?.disconnect();
     };
   }, []);
@@ -121,24 +125,26 @@ export function PublicFlightCover({ locale, children }: { locale: UiLocale; chil
       </div>
       {children}
       <div className="film-controls">
-        <div className="film-location" key={scene.id}>
-          <span>{scene[locale][0]}</span>
-          <span>{scene[locale][1]}</span>
-        </div>
-        <div className="film-picker" role="group" aria-label={copy.scenes} hidden={!ready}>
-          {publicFilms.map((item, index) => (
-            <button type="button" key={item.id} className="film-thumb" aria-label={item[locale].join(", ")}
-              aria-pressed={index === active} onClick={() => choose(index)}>
-              <span className="film-name">{item[locale][0]}</span>
-              <span className="film-meter" ref={node => { meters.current[index] = node; }} aria-hidden="true" />
-            </button>
-          ))}
-          {!unavailable && <button type="button" className="film-toggle" aria-label={paused ? copy.play : copy.stop}
+        <div className="film-place">
+          {ready && !unavailable && <button type="button" className="film-toggle" aria-label={paused ? copy.play : copy.stop}
             onClick={() => setPaused(value => !value)}>
             <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
               <path d={paused ? "M4 2.6 15 9 4 15.4Z" : "M4.5 3H8v12H4.5z M11 3h3.5v12H11z"} />
             </svg>
           </button>}
+          <div className="film-location" key={scene.id}>
+            <span>{scene[locale][0]}</span>
+            <span>{scene[locale][1]}</span>
+          </div>
+        </div>
+        <div className="film-picker" role="group" aria-label={copy.scenes} hidden={!ready}>
+          {publicFilms.map((item, index) => (
+            <button type="button" key={item.id} className="film-thumb" aria-label={item[locale].join(", ")}
+              aria-pressed={index === active} onClick={() => choose(index)}>
+              <span className="film-name" aria-hidden="true">0{index + 1}</span>
+              <span className="film-meter" ref={node => { meters.current[index] = node; }} aria-hidden="true" />
+            </button>
+          ))}
         </div>
       </div>
     </section>

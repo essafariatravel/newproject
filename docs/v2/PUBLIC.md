@@ -2,7 +2,9 @@
 
 ## Site public du 16 décembre
 
-La deuxième version du jour conserve les trois films et adopte un fond blanc, le bleu du logo et des titres Barlow Condensed. Le texte arabe conserve IBM Plex Sans Arabic. Les commandes de lecture remplacent les vignettes. Seule la première scène possède une image dans la réponse HTML. Le lecteur prépare la suivante à la fin du film en cours ou lors d’une sélection manuelle.
+Le lettrage ESSAFARIA s’affiche au centre des trois films. Le titre de la page contient la marque et la description du service dans la langue choisie. Les titres latins utilisent Barlow et les légendes de chapitre Barlow Condensed. Le texte arabe conserve IBM Plex Sans Arabic. Le lecteur charge la première photo dès la réponse HTML. Il prépare la suivante à la fin du film en cours ou lors d’une sélection manuelle.
+
+Le lien de découverte mène au hublot `#voyage`, suivi des carnets d’agence et de l’invitation au partenariat. L’ancre `#visa-services` ouvre la démonstration dans une fenêtre dédiée. Le visiteur peut choisir la Turquie ou les Émirats arabes unis en image ou ouvrir la recherche. L’exemple de formulaire est accessible depuis la démo et depuis la page des agences. La fermeture de l’image revient à la démo. La fermeture de la démo rend la main au site.
 
 Les trois guides mènent respectivement à la démonstration, à la réponse sur les pièces complémentaires et au déroulement du partenariat. Les titres de page laissent le modèle racine ajouter la marque une seule fois. Les images de partage indiquent leur taille réelle et un texte alternatif dans la langue de la page. Le script `scripts/verify-seo-runtime.ts` contrôle ces pages en complément des tests de métadonnées. La Preview conserve la directive `noindex`, sans URL canonique ni plan du site indexable.
 
@@ -33,7 +35,7 @@ La direction visuelle reprend les titres et la grille éditoriale existants, les
 ## Mode d’emploi et parcours à qualifier
 
 1. Ouvrir `/`, `/fr` ou `/ar`. Dans le menu, choisir « Guides ». Sur mobile, ouvrir le menu puis les langues, appuyer sur Échap deux fois et vérifier le retour au bouton de menu. Répéter en paysage et avec un écran de 320 px.
-2. Depuis l’accueil, suivre le premier lien de `.public-guide-index` vers `/resources#academy` dans la langue courante. Ouvrir `#academy summary` avec Entrée ou Espace, lire l’explication, puis accéder au contrôle des pièces. L’exercice est autonome et fictif. Il ne crée ni compte, ni dossier, ni résultat de formation.
+2. Depuis les carnets d’agence, suivre le lien de l’Academy vers `/resources#academy` dans la langue courante. Ouvrir `#academy summary` avec Entrée ou Espace, lire l’explication, puis accéder au contrôle des pièces. L’exercice est autonome et fictif. Il ne crée ni compte, ni dossier, ni résultat de formation.
 3. Depuis `/b2b`, essayer le parcours visa. La cible `#visa-services` reprend la démo existante avec ses données d’exemple.
 4. Dans `/faq`, saisir « mot de passe », « tarif », « academy » ou « أكاديمية » dans la langue correspondante. Vérifier les liens de la réponse. Saisir ensuite une chaîne absente puis effacer la recherche et vérifier le retour du focus. La recherche reste dans le composant, sans requête réseau, stockage ni copie dans l’URL.
 5. Dans `/contact`, vérifier les liens de connexion et de récupération. Dans le lecteur légal, vérifier le contact uniquement sur un document non publié. Ne transmettre aucun document de voyage dans ces parcours.

@@ -4,6 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PublicFlightCover } from "@/components/public-flight-cover";
+import { PublicDemo } from "@/components/public-demo";
+import { PublicVisaIntake } from "@/components/public-visa-intake";
+import { PublicFlightTitle } from "@/components/public-flight-title";
 import { TravelPhotoCredits } from "@/components/travel-photo-credits";
 import { publicFilms } from "@/lib/public-films";
 import { SEO_PUBLIC_LOCALES } from "@/lib/seo-manifest";
@@ -11,6 +14,23 @@ import { SEO_PUBLIC_LOCALES } from "@/lib/seo-manifest";
 const file = (name: string) => readFileSync(resolve("public", "films", name));
 
 describe("Public travel scenes", () => {
+  it.each(SEO_PUBLIC_LOCALES)("keeps the %s practice file in a closed, linkable dialog", locale => {
+    const intake = createElement(PublicVisaIntake, { locale, children: null });
+    const html = renderToStaticMarkup(createElement(PublicDemo, { locale, children: intake }));
+    const title = renderToStaticMarkup(createElement(PublicFlightTitle));
+    expect(title).toContain('aria-hidden="true"');
+    expect(html.match(/id="visa-services"/g)).toHaveLength(1);
+    expect(html).toMatch(/^<dialog id="visa-services"[^>]*aria-labelledby="chapter-title">/);
+    expect(html).not.toMatch(/<dialog[^>]*\sopen\b/);
+    expect(html.match(/type="radio"/g)).toHaveLength(3);
+    expect(html).toContain('<details class="tour-search">');
+    expect(html).toContain('role="combobox"');
+    for (const scene of ["cappadoce", "dubai"]) {
+      expect(html).toContain(`url(/films/${scene}-sm.webp)`);
+    }
+    expect(html).not.toMatch(/type="file"|<form\b|<video\b|rel="preload"/);
+  });
+
   it.each(SEO_PUBLIC_LOCALES)("serves stills and navigation before hydration in %s", locale => {
     const html = renderToStaticMarkup(createElement(PublicFlightCover, {
       locale, children: createElement("h1", { id: "public-hero-title" }, "Visa OS"),
