@@ -12,14 +12,14 @@ function focusDemoLink() {
 
 export function PublicDemo({ locale, children }: { locale: UiLocale; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const localEntry = useRef(false);
+  const origin = useRef<{ hash: string; top: number } | null>(null);
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
     function sync(event?: HashChangeEvent) {
       if (location.hash === "#visa-services") {
         if (!node?.open) {
-          localEntry.current = Boolean(event);
+          origin.current = event ? { hash: new URL(event.oldURL).hash, top: window.scrollY } : null;
           node?.showModal();
         }
       } else {
@@ -27,8 +27,14 @@ export function PublicDemo({ locale, children }: { locale: UiLocale; children: R
           node.querySelector<HTMLDialogElement>("dialog[open]")?.close();
           node.close();
         }
-        if (localEntry.current && !location.hash) focusDemoLink();
-        localEntry.current = false;
+        // Going back to a chapter fragment would otherwise scroll to its
+        // heading, even if the visitor scrolled back to the film before opening.
+        const previous = origin.current;
+        origin.current = null;
+        if (previous && location.hash === previous.hash) {
+          window.scrollTo({ top: previous.top, behavior: "instant" });
+          focusDemoLink();
+        }
       }
     }
     sync();
@@ -41,7 +47,7 @@ export function PublicDemo({ locale, children }: { locale: UiLocale; children: R
       onClose={event => {
         // A screenshot can open its own dialog inside the demonstration.
         if (event.target !== event.currentTarget || location.hash !== "#visa-services" || event.currentTarget.open) return;
-        if (localEntry.current) history.back();
+        if (origin.current) history.back();
         else {
           history.replaceState(history.state, "", location.pathname + location.search);
           focusDemoLink();
