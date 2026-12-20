@@ -27,18 +27,17 @@ const QUALIFICATION_DOCUMENT_ID = "74e68ef1-aa88-47b5-8256-5e022636c51e";
 
 function requireOcrPilotDocumentId(): string {
   const stablePreview = isVfsChinaPreviewTarget();
-  // PR #37 can qualify only its pinned synthetic fixture before merging into the VFS Preview.
+  // Both Preview branches must stay on the same synthetic pilot after the merge.
   const qualificationPreview = process.env.VERCEL_ENV === "preview" &&
     process.env.VERCEL_GIT_COMMIT_REF === QUALIFICATION_BRANCH &&
     process.env.DATABASE_SCHEMA === "visa_os_preview" &&
-    process.env.VFS_CHINA_OCR_QUALIFICATION_ENABLED === "true" &&
-    process.env.VFS_CHINA_AUTO_DECISION_ENABLED === "false";
-  if (!stablePreview && !qualificationPreview)
+    process.env.VFS_CHINA_OCR_QUALIFICATION_ENABLED === "true";
+  if ((!stablePreview && !qualificationPreview) || process.env.VFS_CHINA_AUTO_DECISION_ENABLED !== "false")
     throw new AppError("NOT_ENABLED", "OCR requires the VFS Preview.");
   const id = uuid.safeParse(process.env.VFS_CHINA_OCR_TEST_DOCUMENT_ID);
   if (!id.success) throw new AppError("NOT_CONFIGURED", "OCR requires a configured synthetic document.");
   const documentId = id.data.toLowerCase();
-  if (qualificationPreview && documentId !== QUALIFICATION_DOCUMENT_ID)
+  if (documentId !== QUALIFICATION_DOCUMENT_ID)
     throw new AppError("NOT_CONFIGURED", "OCR requires the pinned qualification document.");
   return documentId;
 }

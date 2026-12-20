@@ -35,6 +35,7 @@ function configurePilot(fixture?: string) {
   vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/vfs-china-email-import-20261119");
   vi.stubEnv("DATABASE_SCHEMA", "visa_os_preview");
+  vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", "false");
   vi.stubEnv("VFS_CHINA_OCR_TEST_DOCUMENT_ID", fixture);
 }
 
@@ -62,12 +63,38 @@ describe("signed VFS OCR pilot scope", () => {
   });
 
   it("refuses a direct download outside the configured fixture before querying", async () => {
-    configurePilot(documentId);
+    configurePilot(qualificationDocumentId);
 
     const download = await GET(signed("GET", `?action=file&documentId=${otherId}`));
 
     expect(download.status).toBe(404);
     expect(await download.json()).toEqual({ code: "NOT_FOUND" });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [otherId, "false", 503, "NOT_CONFIGURED"],
+    [qualificationDocumentId, "true", 404, "NOT_ENABLED"],
+    [qualificationDocumentId, undefined, 404, "NOT_ENABLED"],
+    [qualificationDocumentId, "FALSE", 404, "NOT_ENABLED"],
+  ] as const)("closes all stable Preview OCR operations for an unsafe configuration %#", async (id, flag, status, code) => {
+    configurePilot(id);
+    vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", flag);
+    const body = JSON.stringify({ documentId: id, ocrText: "SYNTHETIC OCR TEST", extractorVersion: "test" });
+    for (const response of [
+      await GET(signed("GET", "?action=queue")),
+      await GET(signed("GET", `?action=file&documentId=${id}`)),
+      await POST(signed("POST", "", body)),
+    ]) {
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ code });
+    }
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("allows only the pinned stable pilot to reach action validation", async () => {
+    configurePilot(qualificationDocumentId);
+    expect((await GET(signed("GET", "?action=invalid"))).status).toBe(400);
     expect(db.select).not.toHaveBeenCalled();
   });
 

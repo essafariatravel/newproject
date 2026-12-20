@@ -151,7 +151,7 @@ def main() -> int:
             not isinstance(item, dict) or item.get("id") != fixture_id for item in queue
         ):
             raise RuntimeError("OCR queue does not match the synthetic fixture")
-        counters = {"recorded": 0, "review": 0, "error": 0}
+        counters = {"recorded": 0, "unchanged": 0, "review": 0, "error": 0}
         if queue:
             stage = "download"
             try:
@@ -168,11 +168,14 @@ def main() -> int:
                         "documentId": fixture_id, "ocrText": text,
                         "extractorVersion": "tesseract-local-v1",
                     })
-                    outcome = json.loads(response.decode("utf-8")).get("outcome")
+                    receipt = json.loads(response.decode("utf-8"))
+                    outcome = receipt.get("outcome") if isinstance(receipt, dict) else None
                     if outcome in ("RECORDED", "UNCHANGED"):
-                        counters["recorded"] += 1
-                    else:
+                        counters[outcome.lower()] += 1
+                    elif outcome == "REVIEW_REQUIRED":
                         counters["review"] += 1
+                    else:
+                        raise RuntimeError("Unexpected OCR receipt")
             except (ValueError, KeyError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 counters["error"] += 1
                 # Never print document IDs, OCR text, MRZ, secret headers or HTTP bodies.

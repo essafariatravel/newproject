@@ -14,7 +14,7 @@ import { validateDocumentFormat } from "@/lib/upload-validation";
 import { readRequestBodyLimited } from "@/lib/http-body";
 import { currentPassportMrzEvidence } from "@/lib/passport-ocr-evidence";
 import {
-  inspectVfsChinaMail, matchVfsChinaCertificate, parseVfsCertificateText,
+  hasVfsCertificateHeading, inspectVfsChinaMail, matchVfsChinaCertificate, parseVfsCertificateText,
   type ChinaApplicationCandidate, type VfsChinaCertificate,
 } from "@/lib/vfs-china-certificate";
 import {
@@ -165,8 +165,9 @@ export async function POST(request: Request) {
     if (input.previewDryRun && !isVfsChinaPreviewTarget()) return outcome("REVIEW_REQUIRED");
     // A synthetic Preview smoke test must NEVER enter the decision workflow,
     // even if someone accidentally enables the auto-decision feature flag.
-    if (input.gmailMessageId.startsWith("PREVIEWDRYRUN_") &&
-        (process.env.VERCEL_ENV !== "preview" || automaticDecisionEnabled))
+    const syntheticProbe = input.gmailMessageId.startsWith("PREVIEWDRYRUN_");
+    if (syntheticProbe && (!isVfsChinaPreviewTarget() ||
+        process.env.VFS_CHINA_AUTO_DECISION_ENABLED !== "false" || automaticDecisionEnabled))
       return outcome("REVIEW_REQUIRED");
     const decisionEnabled = automaticDecisionEnabled && !input.previewDryRun;
     const file = Buffer.from(input.pdfBase64, "base64");
@@ -180,7 +181,8 @@ export async function POST(request: Request) {
     } catch { return outcome("REVIEW_REQUIRED"); }
 
     const certificate = parseVfsCertificateText(input.certificateText);
-    if (!certificate) return outcome("REVIEW_REQUIRED");
+    if (!certificate || (!syntheticProbe && !hasVfsCertificateHeading(input.certificateText)))
+      return outcome("REVIEW_REQUIRED");
     const pdfHash = sha256Hex(file);
     // Idempotency must never bypass mail-source verification.
     const source = {

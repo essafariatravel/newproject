@@ -75,8 +75,20 @@ function certificateField(text: string, labels: RegExp, format: RegExp): string 
   }), format);
 }
 
+// Explicitly provisional material must go to review, even if it quotes a valid reference.
+const preliminary = /\b(?:preliminary|provisional|draft|not\s+completed|incomplete|pending\s+review)\b|初审|预审|草稿|未完成/i;
+
+/** Require a standalone official heading before the decision workflow.
+ * The existing read-only synthetic probe sends only the three structured fields. */
+export function hasVfsCertificateHeading(text: string): boolean {
+  return text.split(/[\r\n]+/).some(line =>
+    /^(?:签证申请凭证(?:\s*Visa Application Certificate)?|Visa Application Certificate(?:\s*签证申请凭证)?)$/i
+      .test(line.trim().replace(/\s+/g, " ")));
+}
+
 /** Extract from the PDF's text layer (never infer a passport from a contact name). */
 export function parseVfsCertificateText(text: string): VfsChinaCertificate | null {
+  if (preliminary.test(text)) return null;
   const reference = certificateField(text,
     /(?:凭证号码(?:\s*Certificate\s*No\.)?|\bCertificate\s*No\.(?:\s*凭证号码)?)/gi,
     VFS_CHINA_REFERENCE);
@@ -96,13 +108,14 @@ export function inspectVfsChinaMail(mail: VfsChinaMailMetadata): string | null {
       mailbox(mail.from) !== VFS_CHINA_SENDER ||
       !mail.recipients.map(mailbox).includes(VFS_CHINA_ALIAS) ||
       !/^online review completed(?:\s*\/\s*线上审核完成)?$/i.test(mail.subject.trim()) ||
-      !/completed the online review/i.test(mail.body)) return null;
+      preliminary.test(mail.body)) return null;
   const reference = uniqueIdentifier(
     Array.from(mail.body.matchAll(/\b(ALG[A-Z0-9]{10,})\b/gi), (match) => match[1]!),
     VFS_CHINA_REFERENCE,
   );
   const filenameReference = mail.pdfFilename.trim().toUpperCase().match(/^(ALG[A-Z0-9]{10,26})(?:\s*\(\d+\))?\.PDF$/)?.[1];
-  if (!reference || reference !== filenameReference) return null;
+  const completed = mail.body.match(/\bApplication\s+(ALG[A-Z0-9]{10,26})\s+has\s+completed\s+the\s+online\s+review\b/i);
+  if (!reference || reference !== filenameReference || completed?.[1]?.toUpperCase() !== reference) return null;
   return reference;
 }
 

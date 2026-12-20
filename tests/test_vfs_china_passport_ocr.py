@@ -147,6 +147,39 @@ class OcrDocumentTests(unittest.TestCase):
 
 
 class OcrPilotScopeTests(unittest.TestCase):
+    def run_submission(self, response):
+        steps = [
+            (json.dumps({"documents": [{"id": SYNTHETIC_DOCUMENT, "mime": "application/pdf"}]}).encode(), "application/json"),
+            (b"%PDF-1.4 SYNTHETIC", "application/pdf"),
+            (json.dumps(response).encode(), "application/json"),
+        ]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, {"VFS_CHINA_OCR_TEST_DOCUMENT_ID": SYNTHETIC_DOCUMENT}, clear=True), \
+                patch.object(worker, "request", side_effect=steps) as calls, \
+                patch.object(worker, "ocr_document", return_value="SYNTHETIC TEST ONLY"), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            status = worker.main()
+        self.assertEqual(calls.call_count, 3)
+        self.assertNotIn("SYNTHETIC", stdout.getvalue() + stderr.getvalue())
+        self.assertNotIn(SYNTHETIC_DOCUMENT, stdout.getvalue() + stderr.getvalue())
+        return status, json.loads(stdout.getvalue().removeprefix("OCR summary: "))
+
+    def test_counts_new_evidence_replay_and_review_separately(self):
+        for outcome, key in [("RECORDED", "recorded"), ("UNCHANGED", "unchanged"), ("REVIEW_REQUIRED", "review")]:
+            with self.subTest(outcome=outcome):
+                status, counters = self.run_submission({"outcome": outcome})
+                self.assertEqual(status, 0)
+                self.assertEqual(counters[key], 1)
+                self.assertEqual(sum(counters.values()), 1)
+
+    def test_unknown_or_malformed_receipt_fails_closed(self):
+        for response in [[], None, {}, {"outcome": "UNEXPECTED"}, {"outcome": []}]:
+            with self.subTest(response=response):
+                status, counters = self.run_submission(response)
+                self.assertEqual(status, 1)
+                self.assertEqual(counters["error"], 1)
+                self.assertEqual(sum(counters.values()), 1)
+
     def test_missing_synthetic_document_stops_before_connecting(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(worker, 'request') as request_mock:
             with contextlib.redirect_stderr(io.StringIO()):

@@ -1,9 +1,21 @@
 # ESSAFARIA VISA OS — VFS Chine | Mise en service contrôlée
 
 > **État : branch Preview uniquement. Production inchangée.**
-> La validation VFS « Online review completed » constitue une approbation
-> commerciale selon la convention ESSAFARIA. Ne pas la présenter comme une
-> vignette visa apposée dans un passeport.
+> Le seul avis de revue en ligne ne suffit pas. La convention commerciale
+> ESSAFARIA exige un certificat officiel et un rapprochement unique.
+> Ce certificat ne prouve pas la délivrance d’un visa consulaire.
+
+Le corps doit confirmer la fin de la revue pour la même référence ALG.
+Les avis explicitement préliminaires ou négatifs passent en revue manuelle.
+Le texte extrait du PDF doit comporter le titre autonome « Visa Application
+Certificate » ou « 签证申请凭证 », les trois champs structurés et les concordances
+décrites ci-dessous. Le titre reste un filtre de format. La confiance repose
+aussi sur la provenance Gmail vérifiée et la signature du script propriétaire.
+Une variante de document inconnue exige une revue humaine.
+
+Seul le test signé `PREVIEWDRYRUN_` sur la branche VFS Preview peut omettre
+le titre, avec autodécision explicitement à `false`. Son résultat
+`MATCHED_DRY_RUN` ne constitue jamais une décision.
 
 ## Architecture et opérations
 
@@ -85,9 +97,14 @@ le jeton Preview de courte durée de cette identité.
 Les outils natifs reçoivent un environnement filtré sans ces valeurs.
 Le travailleur vérifie l’origine avant l’envoi et refuse de suivre les
 redirections. Configurer `VFS_CHINA_OCR_TEST_DOCUMENT_ID` avec le même UUID
-de passeport fictif côté Vercel et dans le processus local. L’API exige cet
-UUID dans la branche VFS Preview. Le travailleur s’arrête avant tout
+de passeport fictif côté Vercel et dans le processus local. Les deux branches
+Preview exigent l’UUID synthétique épinglé par la route OCR et la valeur
+exacte `false` pour `VFS_CHINA_AUTO_DECISION_ENABLED`. Une valeur absente
+ou différente bloque la file, le téléchargement et la soumission avant
+toute requête en base. Le travailleur s’arrête avant tout
 téléchargement si la file contient un document différent ou plusieurs entrées.
+Le compteur `recorded` dénombre les nouvelles preuves et `unchanged` les
+rejeux sans modification. Une réponse inconnue fait échouer le contrôle.
 
 ```sh
 python scripts/workers/vfs_china_passport_ocr.py
