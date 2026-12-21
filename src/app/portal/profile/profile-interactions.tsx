@@ -58,8 +58,9 @@ export function LogoEditor({src,name,initials,canEdit,c,partnerSince}:{src:strin
     <div className="profile-name"><h2>{name}</h2><p>{partnerSince}</p>
     {canEdit?<div className="profile-logo-controls"><form id="profile-logo-upload" action={uploadOwnAgencyLogoAction} encType="multipart/form-data">
       <input ref={input} type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label={c.logo} hidden onChange={e=>{const selected=e.target.files?.[0];if(!selected){clear();return;}if(!validLogoFile(selected)){clear();setError(true);return;}setError(false);setFile(selected)}}/>
-      <div className="profile-logo-actions"><button type="button" className="profile-text-action" onClick={()=>input.current?.click()}>{src?c.replace:c.choose}</button>{file?<><SubmitButton className="btn-primary" pendingLabel="…">{c.save}</SubmitButton><button type="button" className="profile-text-action" onClick={clear}>{c.cancel}</button></>:null}</div>
-      {file?<p className="profile-muted">{file.name} · {c.logoHint}</p>:null}{error?<p role="alert" className="profile-error">{c.logoError}</p>:null}
+      <div className="profile-logo-actions"><button type="button" className="profile-text-action" aria-describedby="profile-logo-guidance" onClick={()=>input.current?.click()}>{src?c.replace:c.choose}</button>{file?<><SubmitButton className="btn-primary" pendingLabel="…">{c.save}</SubmitButton><button type="button" className="profile-text-action" onClick={clear}>{c.cancel}</button></>:null}</div>
+      {error?<p id="profile-logo-guidance" role="alert" className="profile-error">{c.logoError}</p>
+      :<p id="profile-logo-guidance" role="status" className="profile-muted">{file?<>{c.preview} · <bdi>{file.name}</bdi></>:c.logoHint}</p>}
     </form>{src&&!file?<form action={removeOwnAgencyLogoAction} onSubmit={e=>{if(!window.confirm(c.removeConfirm))e.preventDefault()}}><SubmitButton className="profile-text-action profile-remove" pendingLabel="…">{c.remove}</SubmitButton></form>:null}</div>:null}</div>
   </div>
 }

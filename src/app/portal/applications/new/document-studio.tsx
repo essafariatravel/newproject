@@ -5,6 +5,21 @@ import {DatePicker} from "@/components/date-picker";
 import {expiryAssessment,guardTechnical,documentKind,classifyVisual,guardStatus,type GuardIssue} from "@/lib/document-intelligence";
 import {inspectDocuments,type GuardResult,type GuardFileReport} from "@/lib/document-guard-browser";
 type Locale="fr"|"en"|"ar";
+export const attachmentCopy={
+  fr:{paste:"Cliquez sur une pièce pour y coller une image (Ctrl ou ⌘ + V).",retry:"Réessayer la récupération",page:"Ajouter une page",replace:"Remplacer",added:"Ajouté",ready:"Voyageurs avec toutes les pièces requises",local:"Les fichiers seront envoyés à la confirmation.",limit:"3 fichiers maximum par pièce, 2 Mo par fichier.",format:"Choisissez un fichier PDF, JPEG, PNG, WEBP, DOC ou DOCX.",kept:"La sélection précédente est conservée."},
+  en:{paste:"Click a document row to paste an image (Ctrl or ⌘ + V).",retry:"Retry retrieval",page:"Add a page",replace:"Replace",added:"Added",ready:"Travellers with all required documents",local:"Files will be sent when you confirm.",limit:"Up to 3 files per document, 2 MB per file.",format:"Choose a PDF, JPEG, PNG, WEBP, DOC or DOCX file.",kept:"Your previous selection is unchanged."},
+  ar:{paste:"انقروا على سطر الوثيقة للصق صورة (Ctrl أو ⌘ + V).",retry:"إعادة الاسترجاع",page:"إضافة صفحة",replace:"استبدال",added:"تمت الإضافة",ready:"المسافرون الذين أُضيفت كل وثائقهم المطلوبة",local:"ستُرسَل الملفات عند تأكيد الطلب.",limit:"حتى 3 ملفات لكل وثيقة، بحد أقصى 2 ميغابايت لكل ملف.",format:"اختاروا ملف PDF أو JPEG أو PNG أو WEBP أو DOC أو DOCX.",kept:"تم الاحتفاظ بالاختيار السابق."}
+};
+
+// Never read the system clipboard. Handle only a deliberate file paste in a document row.
+export function pasteIntoRow(event:import("react").ClipboardEvent<HTMLElement>,append:(files:FileList)=>void){
+  if(event.defaultPrevented||!event.clipboardData.files.length)return;
+  const target=event.target;
+  if((target as HTMLElement).closest?.('textarea, [contenteditable="true"], input:not([type=file])'))return;
+  event.preventDefault();
+  append(event.clipboardData.files);
+}
+
 export const guardCopy={
   "fr": {
     "expiry": "Date d’expiration du passeport",
@@ -290,14 +305,15 @@ export function PassportValidity({locale,today,departure,value,onChange,disabled
  const t=guardCopy[locale],a=expiryAssessment(value,today,departure);
  return <div className="di-validity"><div className="ops-departure-heading"><label htmlFor="passport-expiry">{t.expiry} *</label></div>
  <DatePicker id="passport-expiry" name="passportExpiryEstimate" locale={locale} displayDayFirst defaultValue={value} todayValue={today} min="1900-01-01" max="2100-12-31" placeholder={locale==="fr"?"JJ/MM/AAAA":"DD/MM/YYYY"} ariaLabel={t.expiry} disabled={disabled} required invalid={a.state==="invalid"||a.state==="expired"||a.state==="insufficient"} onValueChange={onChange}/>
- {a.state==="missing"?<small>{t.optional}</small>:<PassportValiditySummary locale={locale} today={today} departure={departure} value={value}/>}
+ {a.state==="valid"?null:a.state==="missing"?<small>{t.optional}</small>:<PassportValiditySummary locale={locale} today={today} departure={departure} value={value}/>}
  </div>
 }
 export function PassportValiditySummary({locale,today,departure,value}:{locale:Locale;today:string;departure:string;value:string}){
  const t=guardCopy[locale],a=expiryAssessment(value,today,departure);
  const message=a.state==="missing"?t.missing:a.state==="invalid"?t.invalid:a.state==="expired"?t.expired:a.state==="insufficient"?t.insufficient:t.valid;
- const format=(v:string)=>new Intl.DateTimeFormat(locale,{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC",calendar:"gregory"}).format(new Date(v+"T00:00:00Z"));
- return <div className="di-validity-result" data-risk={a.state!=="valid"} role="status"><strong>{message}</strong>{value&&a.days!==null?<small>{t.expiry}: <bdi>{format(value)}</bdi></small>:null}{a.minimum?<small>{t.minimum}: <bdi>{format(a.minimum)}</bdi> · {t.rules}</small>:null}</div>
+ const format=(v:string)=>new Intl.DateTimeFormat(locale==="en"?"en-GB":locale,{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC",calendar:"gregory"}).format(new Date(v+"T00:00:00Z"));
+ if(a.state==="valid")return <small>{t.expiry} · <bdi>{format(value)}</bdi></small>;
+ return <div className="di-validity-result" data-risk="true" role="status"><strong>{message}</strong>{value&&a.days!==null?<small>{t.expiry}: <bdi>{format(value)}</bdi></small>:null}{a.minimum?<small>{t.minimum}: <bdi>{format(a.minimum)}</bdi> · {t.rules}</small>:null}</div>
 }
 export function GuardSummary({locale,checking,issues,onFix}:{locale:Locale;checking:boolean;issues:{id?:string;name:string;messages:string[]}[];onFix?:(id?:string)=>void}){
  const t=guardCopy[locale];

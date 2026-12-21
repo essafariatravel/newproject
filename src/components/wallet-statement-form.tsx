@@ -1,6 +1,6 @@
 "use client";
 
-import { Card } from "@/components/ui";
+import { useState } from "react";
 import { DatePicker } from "@/components/date-picker";
 
 /**
@@ -29,9 +29,10 @@ export function WalletStatementForm({
   copy: WalletStatementCopy;
   locale?: "en" | "fr" | "ar";
 }) {
+  const [error, setError] = useState("");
   return (
-    <Card className="p-4">
-      <h3 className="text-lg font-semibold text-navy-800">{copy.title}</h3>
+    <section className="py-4" aria-labelledby="wallet-statement-title">
+      <h3 id="wallet-statement-title" className="text-lg font-semibold text-navy-800">{copy.title}</h3>
       <p className="mt-2 text-base text-slate-600">
 {copy.body}
       </p>
@@ -40,20 +41,22 @@ export function WalletStatementForm({
         action="/api/agency/wallet/statement"
         className="mt-4 flex flex-wrap items-end gap-4"
         onSubmit={(e) => {
+          setError("");
           const fd = new FormData(e.currentTarget);
           const from = String(fd.get("from") ?? "");
           const to = String(fd.get("to") ?? "");
           if (!from || !to) {
             e.preventDefault();
-            alert(copy.alertMissing);
+            setError(copy.alertMissing);
             return;
           }
           if (from > to) {
             e.preventDefault();
-            alert(copy.alertInverted);
+            setError(copy.alertInverted);
           }
         }}
       >
+        <input type="hidden" name="lang" value={locale === "en" ? "en" : "fr"} />
         <div>
           <label htmlFor="wallet-stmt-from" className="label">{copy.from}</label>
           <DatePicker id="wallet-stmt-from" name="from" required defaultValue={defaultFrom} max={today} locale={locale} placeholder="YYYY-MM-DD" />
@@ -64,6 +67,8 @@ export function WalletStatementForm({
         </div>
         <button type="submit" className="btn-primary px-4">{copy.generate}</button>
       </form>
-    </Card>
+      {locale === "ar" && <p className="mt-2 text-slate-600">يصدر هذا الكشف باللغة الفرنسية.</p>}
+      {error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
+    </section>
   );
 }

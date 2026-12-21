@@ -1,4 +1,5 @@
 "use client";
+import {RequestModes} from "./request-modes";
 import {BookingStepRail} from "./booking-step-rail";
 import { CountryFlag } from "@/components/country-flag";
 import { useAgencyPopover } from "@/components/agency-popover-controller";
@@ -28,8 +29,8 @@ import {fetchTravellerFile,travellerFileReference} from "./traveller-file-fetch"
 import {autoPlan,personalCode} from "@/lib/traveller-hub-policy";
 import {TravellerReuse} from "./traveller-reuse";
 import {TravellerLookup} from "./traveller-lookup";
-import { PassportValidity,PassportValiditySummary,GuardSummary,FileGuardReport,FinalGuardReview,guardCopy,useDocumentGuard } from "./document-studio";
-import {expiryAssessment,guardTechnical,guardStatus,documentKind} from "@/lib/document-intelligence";
+import { PassportValidity, PassportValiditySummary, guardCopy, attachmentCopy, pasteIntoRow } from "./document-studio";
+import { expiryAssessment } from "@/lib/document-intelligence";
 import { runBoundedUploads } from "@/lib/bounded-upload";
 import {DocumentCrashBoundary,SafeDocumentPreview,useSafeObjectUrl} from "./safe-document-preview";
 import {observeClientUploadErrors,reportClientUploadError} from "@/lib/client-upload-errors";
@@ -154,6 +155,7 @@ interface Props {
   /** Destination preselected from the ?destination=<countryId> deep link. */
   initialCountryId?: string | null;
   initialVisaTypeId?: string | null;
+  modeLabel?: string;
   /** Deep link used by the insufficient-balance state. */
   topupPath?: string;
 }
@@ -181,6 +183,8 @@ export function RequestWizard(props: Props) {
   const [visaTypeId, setVisaTypeId] = useState(()=>props.countries.find(c=>c.id===props.initialCountryId)?.visaTypes.some(v=>v.id===props.initialVisaTypeId)?props.initialVisaTypeId??"":"");
   const [countrySearch, setCountrySearch] = useState("");
   const [programmeSearch,setProgrammeSearch]=useState("");
+  // A valid choice from the home screen should never force another trip through the catalogue.
+  const [showCatalogue,setShowCatalogue]=useState(!visaTypeId);
   const [nationalitySearch,setNationalitySearch]=useState("");
   const [nationalityOpen,setNationalityOpen]=useState(false);
   const nationalityRef=useRef<HTMLDivElement>(null);
@@ -229,9 +233,7 @@ export function RequestWizard(props: Props) {
   const destinationChangeRef=useRef<HTMLButtonElement>(null);
   const keyboardSelectionRef=useRef(false);
   const [fileError, setFileError] = useState("");
-  const [activeDoc,setActiveDoc]=useState("");
-  const [previewIndex,setPreviewIndex]=useState(0);
-  const [dragging,setDragging]=useState(false);
+  const [dragTarget, setDragTarget] = useState("");
   const [travellerSource,setTravellerSource]=useState(props.travellerSource??null);
   const [pickerRevision,setPickerRevision]=useState(0);
   const [nameDraft,setNameDraft]=useState(props.travellerSource?.name??"");
@@ -255,9 +257,9 @@ export function RequestWizard(props: Props) {
     ar:{title:"طلب جديد",reservation:"طلبكم",travel:"الرحلة والمسافر",documents:"الوثائق",confirm:"التأكيد",suggestions:"الوجهات المقترحة",ready:"جاهز للمراجعة",select:"اختاروا برنامجاً",noDebit:"لا خصم قبل التأكيد.",estimate:"الرصيد المتوقع بعد التأكيد",covered:"رصيدكم يغطي هذا الطلب.",missing:"المبلغ الناقص",drop:"أفلتوا الوثيقة هنا",browse:"تصفح الملفات",nextDoc:"الوثيقة التالية",review:"مراجعة الطلب",continue:"تحضير الوثائق",preview:"معاينة",unavailable:"المعاينة غير متاحة لهذا التنسيق. تحققوا من الملف على جهازكم.",replace:"تغيير الملف",changeWarning:"سيؤدي تغيير البرنامج إلى حذف الملفات المحددة. هل تريدون المتابعة؟",invalid:"تنسيق غير مدعوم",duplicate:"هذا الملف محدد مسبقاً. تحققوا من الوثيقة المختارة.",local:"تبقى الملفات على الجهاز حتى التأكيد",empty:"للتحضير",optional:"اختياري",edit:"تعديل",download:"فتح الملف",payment:"الدفع",check:"طلبكم جاهز للمراجعة",selected:"وثيقة محددة",working:"مدة المعالجة التقديرية",notes:"تعليمات اختيارية"}
   }[props.locale];
   const ux={
-    fr:{search:"Rechercher un programme",all:"Toutes les catégories",catalogue:"Ordre du catalogue",price:"Prix croissant",time:"Délai le plus court",programmes:"programmes",noMatch:"Aucun programme ne correspond.",reset:"Effacer les filtres",start:"Choisissez votre destination",hint:"Comparez les programmes, délais et pièces nécessaires.",traveller:"Votre voyageur",full:"Agrandir",close:"Fermer",verify:"Vérifiez le type et le contenu de chaque pièce avant l’envoi.",wrong:"Le nom du fichier évoque un passeport. Vérifiez qu’il correspond à la pièce demandée.",local:"Les fichiers ne sont pas transmis avant la confirmation.",payment:"Montant à débiter"},
-    en:{search:"Search programmes",all:"All categories",catalogue:"Catalogue order",price:"Lowest price",time:"Shortest processing time",programmes:"programmes",noMatch:"No matching programmes.",reset:"Clear filters",start:"Choose your destination",hint:"Compare programmes, processing times and required documents.",traveller:"Your traveller",full:"Enlarge",close:"Close",verify:"Check the type and contents of each document before submitting.",wrong:"The filename suggests a passport. Check that it matches the requested document.",local:"Files are not sent until confirmation.",payment:"Amount to charge"},
-    ar:{search:"ابحثوا عن برنامج",all:"كل الفئات",catalogue:"ترتيب القائمة",price:"السعر الأقل",time:"أقصر مدة معالجة",programmes:"برامج",noMatch:"لا توجد برامج مطابقة.",reset:"مسح الفلاتر",start:"اختاروا وجهتكم",hint:"قارنوا البرامج والمدد والوثائق المطلوبة.",traveller:"المسافر",full:"تكبير",close:"إغلاق",verify:"تحققوا من نوع ومحتوى كل وثيقة قبل الإرسال.",wrong:"يشير اسم الملف إلى جواز سفر. تحققوا من مطابقته للوثيقة المطلوبة.",local:"لا ترسل الملفات قبل التأكيد.",payment:"المبلغ المراد خصمه"}
+    fr:{search:"Rechercher un programme",all:"Toutes les catégories",catalogue:"Ordre du catalogue",price:"Prix croissant",time:"Délai le plus court",programmes:"programmes",noMatch:"Aucun programme ne correspond.",reset:"Effacer les filtres",start:"Choisissez votre destination",hint:"Comparez les programmes, délais et pièces nécessaires.",traveller:"Votre voyageur",full:"Agrandir",close:"Fermer",verify:"Vérifiez le type et le contenu de chaque pièce avant l’envoi.",wrong:"Le nom du fichier évoque un passeport. Vérifiez qu’il correspond à la pièce demandée.",local:"Les fichiers seront envoyés à la confirmation.",payment:"Montant à débiter"},
+    en:{search:"Search programmes",all:"All categories",catalogue:"Catalogue order",price:"Lowest price",time:"Shortest processing time",programmes:"programmes",noMatch:"No matching programmes.",reset:"Clear filters",start:"Choose your destination",hint:"Compare programmes, processing times and required documents.",traveller:"Your traveller",full:"Enlarge",close:"Close",verify:"Check the type and contents of each document before submitting.",wrong:"The filename suggests a passport. Check that it matches the requested document.",local:"Files will be sent when you confirm.",payment:"Amount to charge"},
+    ar:{search:"ابحثوا عن برنامج",all:"كل الفئات",catalogue:"ترتيب القائمة",price:"السعر الأقل",time:"أقصر مدة معالجة",programmes:"برامج",noMatch:"لا توجد برامج مطابقة.",reset:"مسح الفلاتر",start:"اختاروا وجهتكم",hint:"قارنوا البرامج والمدد والوثائق المطلوبة.",traveller:"المسافر",full:"تكبير",close:"إغلاق",verify:"تحققوا من نوع ومحتوى كل وثيقة قبل الإرسال.",wrong:"يشير اسم الملف إلى جواز سفر. تحققوا من مطابقته للوثيقة المطلوبة.",local:"ستُرسَل الملفات عند تأكيد الطلب.",payment:"المبلغ المراد خصمه"}
   }[props.locale];
   const assist={
     fr:{nationality:"Rechercher une nationalité",batch:"Ajouter plusieurs fichiers",batchHint:"Sélectionnez une pièce puis attribuez-lui le fichier correspondant.",assign:"Attribuer",unassigned:"Fichiers à attribuer",fit:"Ajuster",leave:"Quitter cette demande sans l’enregistrer ?",noNationality:"Aucun résultat.",ready:"Toutes les pièces obligatoires sont sélectionnées.",download:"Ouvrir le fichier"},
@@ -265,52 +267,17 @@ export function RequestWizard(props: Props) {
     ar:{nationality:"البحث عن الجنسية",batch:"إضافة عدة ملفات",batchHint:"اختاروا الوثيقة ثم خصصوا الملف المناسب.",assign:"تخصيص",unassigned:"ملفات غير مخصصة",fit:"ملاءمة",leave:"مغادرة الطلب دون حفظ؟",noNationality:"لا نتائج.",ready:"تم تحديد جميع الوثائق الإلزامية.",download:"فتح الملف"}
   }[props.locale];
   const [files, setFiles] = useState<Record<string, File[]>>({});
-  const autoAttempt=useRef("");const autoSuppress=useRef(new Set<string>());const [autoBusy,setAutoBusy]=useState(false);const [autoFailed,setAutoFailed]=useState(false);const [,setAutoCount]=useState(0);
+  const autoAttempt=useRef("");const autoSuppress=useRef(new Set<string>());const [autoBusy,setAutoBusy]=useState(false);const [autoFailed,setAutoFailed]=useState(false);
+  const [retrievalRevision,retryRetrieval]=useState(0);
+  const attachment=attachmentCopy[props.locale];
   const reused=useRef(new WeakSet<File>());
   const sourceMatches=Boolean(travellerSource&&identityMatches({name:nameDraft,nationality:nationalityDraft,passport:passportDraft,expiry:passportExpiry},travellerSource));
   const profileMismatch=Boolean(travellerSource&&!sameDeclaredIdentity({name:nameDraft,nationality:nationalityDraft,passport:passportDraft,expiry:passportExpiry},travellerSource));
-  function clearReused(){autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);if(Object.values(files).some(list=>list.some(f=>reused.current.has(f)))){setFiles(prev=>Object.fromEntries(Object.entries(prev).map(([id,list])=>[id,list.filter(f=>!reused.current.has(f))])));setFileError(hubText.reuseChanged)}}
-  const smart = {
-    fr:{mismatch:"Le nom du fichier suggère un autre type de document. Vérifiez son contenu.",identical:"Un fichier au contenu identique est associé à plusieurs pièces.",small:"Image de faible résolution : vérifiez sa lisibilité.",checks:"Points à vérifier avant l’envoi",inspect:"Vérifier cette pièce",ready:"Toutes les pièces requises sont sélectionnées",remaining:"Pièces obligatoires restantes",selected:"Sélectionné",programmeDocs:"pièces requises",noValidation:"Ces contrôles locaux ne valident ni le contenu ni l’authenticité du document."},
-    en:{mismatch:"The filename suggests another document type. Check its contents.",identical:"An identical file is assigned to multiple requirements.",small:"Low-resolution image: check readability.",checks:"Items to check before submitting",inspect:"Review this document",ready:"All required documents are selected",remaining:"Required documents remaining",selected:"Selected",programmeDocs:"required documents",noValidation:"These local checks do not validate document contents or authenticity."},
-    ar:{mismatch:"يشير اسم الملف إلى نوع آخر من الوثائق. تحققوا من محتواه.",identical:"تم تخصيص ملف مطابق لعدة وثائق.",small:"صورة منخفضة الدقة: تحققوا من وضوحها.",checks:"نقاط للتحقق قبل الإرسال",inspect:"مراجعة الوثيقة",ready:"تم تحديد جميع الوثائق المطلوبة",remaining:"الوثائق الإلزامية المتبقية",selected:"محدد",programmeDocs:"وثائق مطلوبة",noValidation:"لا تتحقق هذه الفحوص المحلية من محتوى الوثائق أو أصالتها."}
-  }[props.locale];
-  type LocalWarning="identical"|"small"|"portrait"|"format";
-  const [localWarnings,setLocalWarnings]=useState<Record<string,LocalWarning[]>>({});
-  useEffect(()=>{
-    let active=true;
-    setLocalWarnings({});
-    if(props.documentIntelligence)return;
-    const entries=Object.entries(files).flatMap(([id,list])=>list.map(file=>({id,file})));
-    if(!entries.length)return;
-    void (async()=>{
-      const warnings:Record<string,LocalWarning[]>={};
-      const add=(id:string,kind:LocalWarning)=>{const list=warnings[id]??(warnings[id]=[]);if(!list.includes(kind))list.push(kind)};
-      const hashes=new Map<string,string>();
-      for(const {id,file} of entries){
-        if(!active)return;
-        try{
-          const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
-          const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
-          const prior=hashes.get(key);
-          if(prior!==undefined&&prior!==id){add(prior,"identical");add(id,"identical")}else if(prior===undefined)hashes.set(key,id);
-        }catch{/* Optional local check. */}
-        const requirement=(props.requirementsByVisaType[visaTypeId]??[]).find(r=>r.documentTypeId===id);
-        if(checkoutFormatMismatch(file))add(id,"format");
-        if((file.type.startsWith("image/")||/\.(jpe?g|png|webp)$/i.test(file.name))&&typeof createImageBitmap==="function"){
-          try{
-            const bitmap=await createImageBitmap(file);
-            try{
-              if(Math.min(bitmap.width,bitmap.height)<250)add(id,"small");
-              if(requirement&&checkoutBankRequirement(requirement)&&checkoutPortraitLike(bitmap.width,bitmap.height))add(id,"portrait");
-            }finally{bitmap.close()}
-          }catch{/* Unsupported image decoding: no claim about contents. */}
-        }
-      }
-      if(active)setLocalWarnings(warnings);
-    })();
-    return()=>{active=false};
-  },[files,props.requirementsByVisaType,visaTypeId,props.documentIntelligence]);
+  function clearReused(){autoSuppress.current.clear();autoAttempt.current="";if(Object.values(files).some(list=>list.some(f=>reused.current.has(f)))){setFiles(prev=>Object.fromEntries(Object.entries(prev).map(([id,list])=>[id,list.filter(f=>!reused.current.has(f))])));setFileError(hubText.reuseChanged)}}
+  function requiredCountLabel(count:number){
+    const label={fr:count===1?"pièce requise":"pièces requises",en:count===1?"required document":"required documents",ar:"وثائق مطلوبة"}[props.locale];
+    return count+" "+label;
+  }
   const [pending, setPending] = useState(false);
   const submittingRef = useRef(false);
   const leavingAfterSuccess = useRef(false);
@@ -362,49 +329,28 @@ export function RequestWizard(props: Props) {
     if(step!==2||!props.travellerHub||!sourceMatches||!travellerSource||!visaTypeId)return;
     const key=travellerSource.id+":"+visaTypeId;if(autoAttempt.current===key)return;autoAttempt.current=key;
     const chosen=autoPlan(travellerSource.reusable,requirements.filter(r=>r.required).map(r=>r.documentTypeId),[...autoSuppress.current,...Object.keys(files).filter(k=>files[k]?.length)]);
-    if(!chosen.length){setAutoBusy(false);return;}const c=new AbortController();setAutoBusy(true);setAutoFailed(false);
-    void (async()=>{let n=0,failed=false;for(const d of chosen){if(c.signal.aborted)break;try{const file=await fetchTravellerFile(travellerSource.id,visaTypeId,d,c.signal);if(c.signal.aborted)break;reused.current.add(file);setFiles(prev=>prev[d.typeId]?.length||autoSuppress.current.has(d.typeId)?prev:{...prev,[d.typeId]:[file]});n++}catch{if(!c.signal.aborted)failed=true}}if(!c.signal.aborted){setAutoCount(n);setAutoFailed(failed);setAutoBusy(false);setDirty(true)}})();
+    if(!chosen.length){setAutoBusy(false);setAutoFailed(false);return;}const c=new AbortController();setAutoBusy(true);setAutoFailed(false);
+    void (async()=>{let failed=false;for(const d of chosen){if(c.signal.aborted)break;try{const file=await fetchTravellerFile(travellerSource.id,visaTypeId,d,c.signal);if(c.signal.aborted)break;reused.current.add(file);setFiles(prev=>prev[d.typeId]?.length||autoSuppress.current.has(d.typeId)?prev:{...prev,[d.typeId]:[file]})}catch{if(!c.signal.aborted)failed=true}}if(!c.signal.aborted){setAutoFailed(failed);setAutoBusy(false);setDirty(true)}})();
     return()=>{c.abort();autoAttempt.current="";setAutoBusy(false)};
-  },[step,props.travellerHub,sourceMatches,travellerSource,visaTypeId,requirements]);
-  const guard=useDocumentGuard(Boolean(props.documentIntelligence),files,requirements,activeDoc);
+  },[step,props.travellerHub,sourceMatches,travellerSource,visaTypeId,requirements,retrievalRevision]);
   const guardText=guardCopy[props.locale];
   const expiry=expiryAssessment(passportExpiry,props.today??algeriaToday(),departure);
   const expiryBlocked=Boolean(props.documentIntelligence&&expiry.state!=="valid");
-  const technicalError=Boolean(guard.result&&Object.values(guard.result.byId).some(list=>list.some(guardTechnical)));
-  const reportedGuard=useRef(new WeakSet<File>());
-  useEffect(()=>{if(!guard.result||guard.checking)return;for(const [id,issues] of Object.entries(guard.result.byId)){if(!issues.some(guardTechnical))continue;for(const file of files[id]??[]){const report=guard.result.reports.get(file);if(!report||!report.issues.some(guardTechnical)||reportedGuard.current.has(file))continue;reportedGuard.current.add(file);reportUploadFailure("inspection",report.issues.includes("pdfProtected")?"GUARD_PROTECTED":report.issues.includes("unreadable")?"GUARD_UNREADABLE":"GUARD_INVALID",file);}}},[guard.result,guard.checking,files]);
-  const [acceptedRisk,setAcceptedRisk]=useState<{result:typeof guard.result;expiry:string;departure:string;visa:string}|null>(null);
-  const accepted=acceptedRisk?.result===guard.result&&acceptedRisk?.expiry===passportExpiry&&acceptedRisk?.departure===departure&&acceptedRisk?.visa===visaTypeId;
   const requiredDocs=requirements.filter(r=>r.required);
   const completedDocs=requiredDocs.filter(r=>(files[r.documentTypeId]??[]).length>0).length;
-  const autoCount=Object.values(files).flat().filter(f=>reused.current.has(f)).length;
-  const selectedRequirement=requirements.find(r=>r.documentTypeId===activeDoc)??requirements.find(r=>r.required&&!(files[r.documentTypeId]??[]).length)??requirements[0];
-  const selectedFiles=selectedRequirement?files[selectedRequirement.documentTypeId]??[]:[];
-  const selectedFile=selectedFiles[previewIndex]??selectedFiles[0];
-  function warningMessages(r:WizardRequirement):string[]{
-    const key=normalize(r.code+" "+r.name);
-    const mismatch=(files[r.documentTypeId]??[]).some(f=>{
-      const name=normalize(f.name);
-      if(/passport|passeport|جواز/.test(key))return /visa.grant|e.?visa|visa.approval|releve.bancaire|bank.statement|photo.identite|تأشيرة/.test(name);
-      if(/photo|portrait|صورة/.test(key))return /passport|passeport|جواز|mrz|visa.grant|bank.statement/.test(name);
-      if(checkoutBankRequirement(r))return checkoutBankFilenameMismatch(name);
-      return false;
-    });
-    return [...new Set([...(mismatch?[smart.mismatch]:[]),...(localWarnings[r.documentTypeId]??[]).map(k=>k==="portrait"||k==="format"?checkout[k]:smart[k]),...(guard.result?.byId[r.documentTypeId]??[]).map(k=>guardText.issues[k])])];
-  }
-  const flaggedRequirements=requirements.filter(r=>warningMessages(r).length>0);
-  const guardIssues=flaggedRequirements.map(r=>({id:r.documentTypeId,name:r.name,messages:warningMessages(r)}));
-  const requiresRisk=Boolean(props.documentIntelligence&&flaggedRequirements.length);
-  function documentStatus(r:WizardRequirement){const attached=(files[r.documentTypeId]??[]).length>0;const state=guardStatus(guard.result?.byId[r.documentTypeId]??[],guard.checking,attached);return {state,label:state==="invalid"?guardText.invalidStatus:state==="warning"?guardText.warnStatus:state==="limited"?guardText.shortLimited:state==="checking"?guardText.shortChecking:state==="clear"?guardText.shortClear:ui.empty};}
+  const intake = {
+    fr: { attached:"Ajouté", count:"Pièces obligatoires ajoutées", page:"Ajouter une page", destination:"Associer à…", batch:"Associez chaque fichier à une pièce.", agent:"Après l’envoi, votre dossier sera examiné par ESSAFARIA.", details:"Gérer", summary:"Voir le récapitulatif", reused:"Depuis le profil" },
+    en: { attached:"Added", count:"Required documents added", page:"Add a page", destination:"Assign to…", batch:"Assign each file to a document.", agent:"ESSAFARIA will review your application after submission.", details:"Manage", summary:"View summary", reused:"From profile" },
+    ar: { attached:"تمت الإضافة", count:"الوثائق المطلوبة المضافة", page:"إضافة صفحة", destination:"إرفاق بـ…", batch:"اربطوا كل ملف بوثيقته.", agent:"سيراجع فريق أسفارية الطلب بعد إرساله.", details:"إدارة", summary:"عرض الملخص", reused:"من الملف الشخصي" }
+  }[props.locale];
   const checkoutFiles=requirements.flatMap(r=>files[r.documentTypeId]??[]);
   const checkoutFileIndex=reviewFile?checkoutFiles.indexOf(reviewFile):-1;
   const checkoutCategory=/^(tourist|tourism|tourisme|touristique|سياحة)$/i.test(visa?.categoryName.trim()??"")?checkout.tourist:visa?.categoryName;
   const genericProgramme=Boolean(visa&&country&&[normalize(country.name),normalize("Visa "+country.name),normalize(country.name+" Visa"),normalize("تأشيرة "+country.name)].includes(normalize(visa.name)));
 
-  function chooseTraveller(source:TravellerSource){if(pending||step!==1)return false;if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(hubText.selectWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);setAutoFailed(false);setFiles({});setBatch([]);setActiveDoc("");setPreviewIndex(0);setFileError("");setClientError("");setTravellerSource(source);setNameDraft(source.name);setNationalityDraft(props.nationalities.some(n=>n.code===source.nationality)?source.nationality:"");setPassportDraft(source.passport);setPassportExpiry(source.expiry);setPickerRevision(n=>n+1);setDirty(true);return true;}
-  function selectDoc(id:string){setActiveDoc(id);setPreviewIndex(0);setFileError("");}
-  function clearForProgrammeChange(){if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(ui.changeWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);setAutoFailed(false);setFiles({});setBatch([]);setActiveDoc("");setPreviewIndex(0);setFileError("");return true;}
-  function changeProgramme(id:string){if(id===visaTypeId)return;if(!props.travellerHub){if(!clearForProgrammeChange())return;setVisaTypeId(id);setDirty(true);return;}const next=props.requirementsByVisaType[id]??[];const compatible=new Set(next.filter(r=>requirements.some(old=>old.documentTypeId===r.documentTypeId)&&personalCode(r.code)).map(r=>r.documentTypeId));const retained=Object.fromEntries(Object.entries(files).filter(([k])=>compatible.has(k)));if((Object.keys(files).some(k=>files[k]?.length&&!compatible.has(k))||batch.length)&&!window.confirm(ui.changeWarning))return;autoSuppress.current.clear();autoAttempt.current="";setAutoCount(0);setAutoFailed(false);setFiles(retained);setBatch([]);setActiveDoc("");setPreviewIndex(0);setFileError("");setVisaTypeId(id);setDirty(true);}
+  function chooseTraveller(source:TravellerSource){if(pending||step!==1)return false;if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(hubText.selectWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles({});setBatch([]);setDragTarget("");setFileError("");setClientError("");setTravellerSource(source);setNameDraft(source.name);setNationalityDraft(props.nationalities.some(n=>n.code===source.nationality)?source.nationality:"");setPassportDraft(source.passport);setPassportExpiry(source.expiry);setPickerRevision(n=>n+1);setDirty(true);return true;}
+  function clearForProgrammeChange(){if((Object.values(files).some(a=>a.length)||batch.length)&&!window.confirm(ui.changeWarning))return false;autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles({});setBatch([]);setDragTarget("");setFileError("");return true;}
+  function changeProgramme(id:string){if(id===visaTypeId)return;if(!props.travellerHub){if(!clearForProgrammeChange())return;setVisaTypeId(id);setDirty(true);return;}const next=props.requirementsByVisaType[id]??[];const compatible=new Set(next.filter(r=>requirements.some(old=>old.documentTypeId===r.documentTypeId)&&personalCode(r.code)).map(r=>r.documentTypeId));const retained=Object.fromEntries(Object.entries(files).filter(([k])=>compatible.has(k)));if((Object.keys(files).some(k=>files[k]?.length&&!compatible.has(k))||batch.length)&&!window.confirm(ui.changeWarning))return;autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles(retained);setBatch([]);setDragTarget("");setFileError("");setVisaTypeId(id);setDirty(true);}
   function editStep(n:number){if(submittingRef.current||pending||n>=step)return;setClientError("");setWizardDirection("back");setStep(n);}
   // All destinations with a bookable programme remain visible without typing.
   const availableDestinations = useMemo(() =>
@@ -451,6 +397,7 @@ export function RequestWizard(props: Props) {
   function chooseDestination(selected: WizardCountry, keyboard = false) {
     keyboardSelectionRef.current = keyboard;
     setProgrammeSearch("");setProgrammeCategory("");setProgrammeSort("catalogue");
+    setShowCatalogue(true);
     setCountryId(selected.id);
     setDirty(true);
     setCountrySearch("");
@@ -487,12 +434,11 @@ export function RequestWizard(props: Props) {
       }
     }
     if (n === 2) {
-      if(batch.length){setClientError(assist.batchHint);return false;}
+      if(batch.length){setClientError(intake.batch);return false;}
       if(autoBusy)return false;
-      if(props.documentIntelligence&&(guard.checking||technicalError)){setClientError(guard.checking?guardText.checking:guardText.technical);return false;}
       for (const r of requirements) {
         if (r.required && (files[r.documentTypeId] ?? []).length === 0) {
-          selectDoc(r.documentTypeId);setClientError(`${t.missingPrefix}: ${r.name}`);
+          setClientError(`${t.missingPrefix}: ${r.name}`);
           return false;
         }
       }
@@ -502,6 +448,7 @@ export function RequestWizard(props: Props) {
 
   useEffect(() => {
     if (previousStep.current === step) return;
+    if(previousStep.current>1)setFileError("");
     previousStep.current = step;
     stepHeadingRef.current?.focus({preventScroll:true});
     stepHeadingRef.current?.scrollIntoView({block:"start",behavior:"instant"});
@@ -531,29 +478,29 @@ export function RequestWizard(props: Props) {
     try{
     if (!list) return false;
     const incoming = Array.from(list);
+    const kept=files[documentTypeId]?.length?" "+attachment.kept:"";
     if(!incoming.length)return false;
     const invalid=incoming.find(f=>!(/\.(pdf|jpe?g|png|webp|docx?)$/i.test(f.name))||f.size===0);
-    if(invalid){reportUploadFailure("selection",invalid.size===0?"EMPTY_FILE":"UNSUPPORTED_TYPE",invalid);setFileError(ui.invalid+" ("+invalid.name+")");return false;}
+    if(invalid){reportUploadFailure("selection",invalid.size===0?"EMPTY_FILE":"UNSUPPORTED_TYPE",invalid);setFileError(ui.invalid+" ("+invalid.name+")"+kept);return false;}
     const invalidName=incoming.find(f=>fileNameProblem(f.name));
-    if(invalidName){reportUploadFailure("selection","INVALID_FILENAME",invalidName);setFileError(ui.invalid+" ("+invalidName.name+")");return false;}
-    if(incoming.length>3){reportUploadFailure("selection","SLOT_LIMIT",incoming[3]);setFileError({fr:"Maximum trois fichiers par document.",en:"Choose at most three files per document.",ar:"ثلاثة ملفات كحد أقصى لكل وثيقة."}[props.locale]);return false;}
-    const signature=(f:File)=>f.name+"|"+f.size+"|"+f.lastModified;
-    if(new Set(incoming.map(signature)).size!==incoming.length||incoming.some(f=>Object.entries(files).some(([id,arr])=>id!==documentTypeId&&arr.some(other=>signature(other)===signature(f))))){reportUploadFailure("selection","DUPLICATE",incoming[0]);setFileError(ui.duplicate);return false;}
+    if(invalidName){reportUploadFailure("selection","INVALID_FILENAME",invalidName);setFileError(ui.invalid+" ("+invalidName.name+")"+kept);return false;}
+    if(incoming.length>3){reportUploadFailure("selection","SLOT_LIMIT",incoming[3]);setFileError(attachment.limit+kept);return false;}
     const tooBig = incoming.find((f) => f.size > MAX_FILE_BYTES);
     if (tooBig) {
       reportUploadFailure("selection","FILE_TOO_LARGE",tooBig);
-      setFileError(`${t.fileTooLarge} (${tooBig.name})`);
+      setFileError(`${t.fileTooLarge} (${tooBig.name})`+kept);
       return false;
     }
     setFileError("");
     setDirty(true);
     setFiles((prev) => ({ ...prev, [documentTypeId]: incoming }));
-    setClientError("");setPreviewIndex(0);
+    setClientError("");
     return true;
     }catch(error){reportClientUploadError(error);setFileError({fr:"Sélection impossible. Vos fichiers précédents sont conservés. Réessayez.",en:"Selection failed. Existing files are retained. Try again.",ar:"تعذر تحديد الملف. تم الاحتفاظ بالملفات السابقة. أعيدوا المحاولة."}[props.locale]);return false;}
   }
 
   function removeFile(documentTypeId: string, index: number) {
+    setFileError(""); setClientError("");
     autoSuppress.current.add(documentTypeId);
     setFiles((prev) => ({ ...prev, [documentTypeId]: (prev[documentTypeId] ?? []).filter((_, i) => i !== index) }));
   }
@@ -602,10 +549,9 @@ export function RequestWizard(props: Props) {
   }[props.locale];
   const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubText.badPassport : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
   const missingRequirement = requiredDocs.find(r=>!(files[r.documentTypeId]??[]).length);
-  const documentsBlock = autoBusy ? guidance.reuse : batch.length ? assist.batchHint : props.documentIntelligence&&guard.checking ? guardText.checking : props.documentIntelligence&&technicalError ? guardText.technical : missingRequirement ? t.missingPrefix+": "+missingRequirement.name : "";
+  const documentsBlock = autoBusy ? guidance.reuse : batch.length ? intake.batch : missingRequirement ? t.missingPrefix+": "+missingRequirement.name : "";
   const paymentBlock = sessionRecovery ? guidance.session : catalogueRecovery||quoteChanged ? preflightText.changed : !reviewCheck||reviewCheck.status==="checking" ? preflightText.checking : reviewCheck.status==="unavailable" ? preflightText.unavailable : !canAfford ? guidance.balance : "";
-  const riskBlock = props.documentIntelligence&&requiresRisk&&!accepted ? guardText.ack : "";
-  const checkoutGuidance = identityBlock || documentsBlock || paymentBlock || riskBlock;
+  const checkoutGuidance = identityBlock || documentsBlock || paymentBlock;
   const nextBlock = step===1 ? identityBlock : documentsBlock;
 
   function processingLabel(v: { minDays: number; maxDays: number }): string {
@@ -617,7 +563,6 @@ export function RequestWizard(props: Props) {
     if (step !== 3 || submittingRef.current) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
     if (!reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
-    if(props.documentIntelligence&&(guard.checking||technicalError||(requiresRisk&&!accepted))){setClientError(guard.checking?guardText.checking:technicalError?guardText.technical:guardText.ack);return;}
     submittingRef.current = true;
     setPending(true);
     const fields = new FormData(form);
@@ -682,7 +627,8 @@ export function RequestWizard(props: Props) {
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
 
-      <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss}</style>
+      <style>{bookingCss+bookingRefinementCss+bookingAssistCss+smartBookingCss+checkoutCss+intakeCss}</style>
+      {step===1&&props.modeLabel?<RequestModes label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa?.id}/>:null}
       <BookingStepRail labels={[ui.travel,ui.documents,ui.confirm]} step={step} pending={pending} onStep={editStep} headingRef={stepHeadingRef}/>
 
       {props.serverError ? (
@@ -695,10 +641,7 @@ export function RequestWizard(props: Props) {
       {/* STEP 1 — destination search, then programmes, then applicant */}
       <section data-wizard-section="1" hidden={step !== 1} className="wizard-panel booking-grid" data-direction={wizardDirection}>
         <div className="booking-main"><div className="booking-destination relative z-10 space-y-4">
-          <div>
-            <h2 className="font-serif text-lg text-navy-900">{t.destinationQuestion}</h2>
-
-          </div>
+          {!country?<h2 className="font-serif text-lg text-navy-900">{t.destinationQuestion}</h2>:null}
 
           {country ? (
             <div className="booking-selected-country">
@@ -858,8 +801,18 @@ export function RequestWizard(props: Props) {
 
           {/* Programmes for the chosen destination only */}
           {country && country.visaTypes.length>1 ? (
-            <div className="booking-catalogue">
-              <div className="booking-line"><h3>{t.availableProgrammes}</h3><small>{country.visaTypes.length} {ux.programmes}</small></div>
+            <>
+            <div className="booking-choice">
+              {visa ? <>
+              <div><strong>{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
+              <button type="button" className="booking-link" aria-controls="agency-programmes"
+                aria-expanded={showCatalogue} onClick={()=>setShowCatalogue(open=>!open)}>
+                {showCatalogue ? {fr:"Masquer les formules",en:"Hide options",ar:"إخفاء الخيارات"}[props.locale]
+                  : {fr:"Changer de formule",en:"Change option",ar:"تغيير البرنامج"}[props.locale]}
+              </button>
+              </> : <><h3>{t.availableProgrammes}</h3><small>{country.visaTypes.length} {ux.programmes}</small></>}
+            </div>
+            <div className="booking-catalogue" id="agency-programmes" hidden={Boolean(visa)&&!showCatalogue}>
               {country.visaTypes.length>3?<div className="booking-catalogue-tools">
                 <input type="search" className="input" aria-label={ux.search} placeholder={ux.search} value={programmeSearch} onChange={e=>setProgrammeSearch(e.target.value)}/>
                 <select className="input" aria-label={ux.catalogue} value={programmeSort} onChange={e=>setProgrammeSort(e.target.value as typeof programmeSort)}><option value="catalogue">{ux.catalogue}</option><option value="price">{ux.price}</option><option value="time">{ux.time}</option></select>
@@ -868,18 +821,20 @@ export function RequestWizard(props: Props) {
               <div className="booking-programmes" role="group" aria-label={t.availableProgrammes}>
                 {visibleProgrammes.map(v=><label key={v.id} className="booking-programme" data-testid="wizard-visa-type" data-selected={visaTypeId===v.id}>
                   <input type="radio" name="visaTypeId" value={v.id} data-country-id={v.countryId} checked={visaTypeId===v.id} onChange={()=>changeProgramme(v.id)}/>
-                  <span className="booking-programme-title"><strong>{v.name}</strong><small>{v.categoryName} · {processingLabel(v)} · {(props.requirementsByVisaType[v.id]??[]).filter(r=>r.required).length} {smart.programmeDocs}</small></span>
+                  <span className="booking-programme-title"><strong>{v.name}</strong><small>{v.categoryName} · {processingLabel(v)} · {requiredCountLabel((props.requirementsByVisaType[v.id]??[]).filter(r=>r.required).length)}</small></span>
                   <strong className="booking-programme-fee"><bdi>{formatDZD(v.fee)}</bdi></strong>
                 </label>)}
                 {!visibleProgrammes.length?<p className="booking-muted">{ux.noMatch} <button type="button" className="booking-link" onClick={()=>{setProgrammeSearch("");setProgrammeCategory("")}}>{ux.reset}</button></p>:null}
               </div>
             </div>
+            </>
           ) : null}
         </div>
 
         {/* Applicant — one traveler, minimal data (§12) */}
         <div className="booking-traveller space-y-4">
           <h2>{ux.traveller}</h2>
+          {props.travellerHub&&step===1?<div className="th-wizard-fields"><TravellerLookup locale={props.locale} onChoose={chooseTraveller} disabled={pending}/></div>:null}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="t0_fullName">{t.fullName} *</label>
@@ -906,7 +861,7 @@ export function RequestWizard(props: Props) {
               </div>
             </div>
           </div>
-          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setDirty(true)}}>{hubText.detach}</button></div>:null}{step===1?<TravellerLookup locale={props.locale} onChoose={chooseTraveller} disabled={pending}/>:null}<label>{hubText.number}<input className="input" autoComplete="off" maxLength={20} value={passportDraft} disabled={pending||step!==1} onChange={e=>{clearReused();setPassportDraft(e.target.value);setDirty(true)}}/></label></div>:null}
+          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setDirty(true)}}>{hubText.detach}</button></div>:null}<label>{hubText.number}<input className="input" autoComplete="off" maxLength={20} value={passportDraft} disabled={pending||step!==1} onChange={e=>{clearReused();setPassportDraft(e.target.value);setDirty(true)}}/></label></div>:null}
           <div className={props.documentIntelligence?"di-date-grid":undefined}>
           {props.documentIntelligence?<PassportValidity key={pickerRevision} locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry} onChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}} disabled={pending||step!==1}/>:null}
           <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
@@ -916,41 +871,117 @@ export function RequestWizard(props: Props) {
         </div>
         <aside className="booking-side">
           <h2>{ui.reservation}</h2>
-          {visa?<><div className="booking-product"><small>{country?.name}</small><h3>{visa.name}</h3><span>{visa.categoryName} · {processingLabel(visa)}</span>{visa.description?<p>{visa.description}</p>:null}<strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></div>
+          {visa?<><div className="booking-product"><small>{country?.name}</small><h3>{visa.name}</h3><span>{visa.categoryName} · {processingLabel(visa)}</span>{visa.description?<p>{visa.description.split(/(\*\*[^*]+\*\*)/g).map((part,i)=>i%2?<strong key={i}>{part.slice(2,-2)}</strong>:part)}</p>:null}<strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></div>
           <div className="booking-rule"><h3>{t.summaryDocuments}</h3>{requirements.length?requirements.map(r=><p className="booking-line" key={r.documentTypeId}><span>{r.name}</span><small>{r.required?t.required:ui.optional}</small></p>):<p>{t.noDocumentsRequired}</p>}</div>
-          <div className="booking-rule"><p className="booking-line"><span>{t.walletBalance}</span><strong><bdi>{formatDZD(props.walletBalance)}</bdi></strong></p>{canAfford?<><p className="booking-line"><span>{ui.estimate}</span><strong><bdi>{formatDZD(afterNum)}</bdi></strong></p><p className="booking-success">✓ {ui.covered}</p></>:<><p className="booking-warning">{ui.missing}: <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-secondary" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a></>}</div></>:<div className="booking-empty"><h3>{ux.start}</h3><p>{ux.hint}</p>{country?<p>{country.visaTypes.length} {ux.programmes}</p>:null}</div>}
+          <div className="booking-rule"><p className="booking-line"><span>{t.walletBalance}</span><strong><bdi>{formatDZD(props.walletBalance)}</bdi></strong></p>{canAfford?<><p className="booking-line"><span>{ui.estimate}</span><strong><bdi>{formatDZD(afterNum)}</bdi></strong></p></>:<><p className="booking-warning">{ui.missing}: <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-secondary" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a></>}</div></>:<div className="booking-empty"><h3>{ux.start}</h3><p>{ux.hint}</p>{country?<p>{country.visaTypes.length} {ux.programmes}</p>:null}</div>}
         </aside>
       </section>
 
       {/* STEP 2 — document workspace */}
       <section data-wizard-section="2" hidden={step!==2} className="wizard-panel booking-docs" data-direction={wizardDirection}>
-        <div className="booking-doc-head"><div><h2>{t.documents}</h2><small>{country?.name} · {visa?.name} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></small></div><div className="booking-doc-progress" role="status"><strong>{completedDocs}/{requiredDocs.length}</strong> <span>{progressCopy.selected}</span>{requiredDocs.length>0?<progress value={completedDocs} max={requiredDocs.length} aria-label={progressCopy.selected}/>:null}</div></div>
+        <div className="booking-doc-head"><div><h2>{t.documents}</h2><small>{country?.name} · {visa?.name} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></small></div>{requiredDocs.length>0?<div className="booking-doc-progress" role="status"><strong>{completedDocs}/{requiredDocs.length}</strong> <span>{intake.count}</span><progress value={completedDocs} max={requiredDocs.length} aria-label={intake.count}/></div>:null}</div>
+        {requirements.length>0&&<p className="booking-muted">{ux.local}</p>}
         {fileError?<p role="alert" className="booking-warning" data-testid="wizard-file-error">{fileError}</p>:null}
-        {step===2&&props.travellerHub&&(autoBusy||autoFailed||autoCount>0)?<p className="th-note" role="status">{autoBusy?({fr:"Récupération automatique des documents…",en:"Retrieving saved documents…",ar:"جارٍ استرجاع الوثائق المحفوظة…"}[props.locale]):autoFailed?({fr:"Certaines pièces sont indisponibles. Complétez les pièces manquantes.",en:"Some files are unavailable. Add missing files.",ar:"بعض الوثائق غير متاحة. أضيفوا الوثائق الناقصة."}[props.locale]):({fr:"Pièces récupérées automatiquement : ",en:"Automatically retrieved files: ",ar:"الوثائق المسترجعة تلقائياً: "}[props.locale])+autoCount}</p>:null}
-        {props.documentIntelligence&&step===2?<DocumentCrashBoundary locale={props.locale}><GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues}/></DocumentCrashBoundary>:null}
-        {requirements.length===0?<p>{t.noDocumentsRequired}</p>:<div className="booking-doc-grid" data-single={requirements.length===1&&batch.length===0}>
-          <div className="booking-doc-list" role="group" aria-label={t.summaryDocuments} hidden={requirements.length===1&&batch.length===0}>
-            <label className="booking-batch btn-secondary"><span>＋ {assist.batch}</span><input className="sr-only" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={e=>{const incoming=Array.from(e.currentTarget.files??[]);if(incoming.length){setBatch(prev=>[...prev,...incoming]);setDirty(true)}e.currentTarget.value=""}}/></label>
-            {batch.length?<div className="booking-inbox"><strong>{assist.unassigned} ({batch.length})</strong><small>{assist.batchHint}</small>{batch.map((f,i)=><div className="booking-batch-row" key={i}><span>{f.name}</span><button type="button" className="booking-link" disabled={!selectedRequirement} aria-label={assist.assign+" "+f.name+" → "+selectedRequirement?.name} onClick={()=>{if(selectedRequirement&&onFileChange(selectedRequirement.documentTypeId,[...(files[selectedRequirement.documentTypeId]??[]),f]))setBatch(prev=>prev.filter((_,j)=>j!==i))}}>{assist.assign}</button><button type="button" className="booking-link" aria-label={t.remove+" "+f.name} onClick={()=>setBatch(prev=>prev.filter((_,j)=>j!==i))}>×</button></div>)}</div>:null}
-            {requirements.map(r=><button type="button" key={r.documentTypeId} className="booking-doc-row" aria-pressed={selectedRequirement?.documentTypeId===r.documentTypeId} onClick={()=>selectDoc(r.documentTypeId)}><span className="booking-doc-icon" aria-hidden>▤</span><span><strong>{r.name}</strong><small>{r.required?t.required:ui.optional}</small></span><span className={(files[r.documentTypeId]??[]).length?"booking-success":"booking-muted"}>{props.documentIntelligence?<span className="di-inline-status" data-state={documentStatus(r).state}>{documentStatus(r).label}</span>:warningMessages(r).length?<span className="booking-warning">• {smart.inspect}</span>:(files[r.documentTypeId]??[]).length?"✓ "+smart.selected:ui.empty}</span></button>)}
-          </div>
-          {selectedRequirement?<div className="booking-doc-panel">
-            <div className="booking-doc-head"><h3>{selectedRequirement.name}</h3>{selectedFiles.length?<span className={warningMessages(selectedRequirement).length?"booking-warning":guard.checking?"booking-muted":"booking-success"}>{props.documentIntelligence?<span className="di-inline-status" data-state={documentStatus(selectedRequirement).state}>{documentStatus(selectedRequirement).label}</span>:warningMessages(selectedRequirement).length?checkout.check:ui.selected}</span>:null}</div>
-            {props.travellerHub&&step===2&&sourceMatches&&!selectedFiles.length&&travellerSource?<TravellerReuse key={travellerSource.id+":"+selectedRequirement.documentTypeId} sourceId={travellerSource.id} programmeId={visaTypeId} locale={props.locale} options={travellerSource.reusable.filter(d=>d.typeId===selectedRequirement.documentTypeId&&(!d.tripSpecific||d.programmeId===visaTypeId))} onFile={file=>{if(onFileChange(selectedRequirement.documentTypeId,[file])){reused.current.add(file);return true}return false}}/>:null}
-            {selectedRequirement.notes?<p className="booking-muted">{selectedRequirement.notes}</p>:null}{!props.documentIntelligence&&warningMessages(selectedRequirement).length?<div role="status" className="booking-warning">{warningMessages(selectedRequirement).map(message=><p key={message}>{message}</p>)}<small>{smart.noValidation}</small></div>:null}
-            <label className={selectedFiles.length?"booking-file-replace":"booking-drop"} data-dragging={dragging} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);onFileChange(selectedRequirement.documentTypeId,e.dataTransfer.files)}}>
-              {!selectedFiles.length?<><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><strong>{ui.drop}</strong></>:null}
-              <span className={selectedFiles.length?"btn-secondary":"btn-primary"}>{selectedFiles.length?ui.replace:ui.browse}</span>
-              <input key={selectedRequirement.documentTypeId} type="file" name={`file_${selectedRequirement.documentTypeId}`} aria-label={`${t.chooseFile}: ${selectedRequirement.name}`} multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" className="sr-only" data-required={selectedRequirement.required?"1":"0"} onChange={e=>{onFileChange(selectedRequirement.documentTypeId,e.currentTarget.files);e.currentTarget.value=""}}/>
-              {!selectedFiles.length?<small>{t.uploadHint}</small>:null}
-            </label>
-            {selectedFiles.length?<><div className="booking-files">{selectedFiles.map((f,i)=><div key={i} className="booking-line"><button type="button" className="booking-file-name" aria-pressed={i===previewIndex} onClick={()=>setPreviewIndex(i)}>{f.name} <small>{Math.ceil(f.size/1024)} KB</small></button><button type="button" className="booking-link" onClick={()=>{removeFile(selectedRequirement.documentTypeId,i);setPreviewIndex(0)}}>{t.remove}</button></div>)}</div>
-            {selectedFile?<div className="booking-preview"><DocumentCrashBoundary key={selectedRequirement.documentTypeId+":"+previewIndex+":"+selectedFile.lastModified} locale={props.locale} fallback={ui.unavailable}><SafeDocumentPreview file={selectedFile} locale={props.locale} onExpand={()=>setReviewFile(selectedFile)}/></DocumentCrashBoundary></div>:null}</>:null}
-            {selectedFile&&reused.current.has(selectedFile)?<p className="th-note">{({fr:"Document repris du profil · à contrôler dans cette demande",en:"Retrieved from profile · check for this application",ar:"وثيقة مسترجعة من الملف · للتحقق في هذا الطلب"}[props.locale])}</p>:null}
-            {props.documentIntelligence&&selectedFile?<DocumentCrashBoundary key={selectedRequirement.documentTypeId+":"+previewIndex} locale={props.locale}><FileGuardReport locale={props.locale} requirement={selectedRequirement} report={guard.result?.reports.get(selectedFile)} checking={guard.checking} issues={guard.result?.byId[selectedRequirement.documentTypeId]??[]}/></DocumentCrashBoundary>:null}
-            <div className="booking-line"><small>{props.documentIntelligence?ux.local:ux.verify}</small>{selectedFile?<button type="button" className="booking-link" onClick={()=>setReviewFile(selectedFile)}>{ux.full}</button>:null}{requirements.some(r=>r.documentTypeId!==selectedRequirement.documentTypeId&&r.required&&!(files[r.documentTypeId]??[]).length)?<button type="button" className="btn-secondary" onClick={()=>{const next=requirements.find(r=>r.documentTypeId!==selectedRequirement.documentTypeId&&r.required&&!(files[r.documentTypeId]??[]).length);if(next)selectDoc(next.documentTypeId)}}>{ui.nextDoc} →</button>:null}</div>
-          </div>:null}
+        {step===2&&props.travellerHub&&(autoBusy||autoFailed&&missingRequirement)&&<div className="th-note">
+          <p role="status">{autoBusy?guidance.reuse:({fr:"Certaines pièces sont indisponibles. Vous pouvez les ajouter ici.",en:"Some files are unavailable. You can add them here.",ar:"بعض الوثائق غير متاحة. يمكنكم إضافتها هنا."}[props.locale])}</p>
+          {!autoBusy&&<button type="button" className="booking-link" disabled={pending}
+            onClick={()=>{autoAttempt.current="";retryRetrieval(n=>n+1)}}>{attachment.retry}</button>}
         </div>}
+        {requirements.length===0 ? <p>{t.noDocumentsRequired}</p> : <>
+          {requirements.some(r=>!files[r.documentTypeId]?.length)?<div className="intake-tools">
+            <small>{t.uploadHint}<span className="intake-paste-hint"> · {attachment.paste}</span></small>
+            {requirements.length>1&&<label className="booking-link intake-picker">
+              {assist.batch}
+              <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" disabled={pending}
+                className="sr-only" onChange={e=>{
+                  const incoming=Array.from(e.currentTarget.files??[]);
+                  if(incoming.length){setBatch(prev=>[...prev,...incoming]);setDirty(true)}
+                  e.currentTarget.value="";
+                }}/>
+            </label>}
+          </div>:null}
+          {batch.length>0&&<div className="booking-inbox">
+            <strong>{assist.unassigned} ({batch.length})</strong>
+            {batch.map((file,i)=><div className="intake-line" key={i}>
+              <bdi>{file.name}</bdi>
+              <select className="input" aria-label={assist.assign+" · "+file.name} value="" disabled={pending}
+                onChange={e=>{
+                  const id=e.currentTarget.value;
+                  if(id&&onFileChange(id,[...(files[id]??[]),file])) setBatch(prev=>prev.filter((_,j)=>j!==i));
+                }}>
+                <option value="" disabled>{intake.destination}</option>
+                {requirements.map(r=><option key={r.documentTypeId} disabled={(files[r.documentTypeId]?.length??0)>=3} value={r.documentTypeId}>{r.name}</option>)}
+              </select>
+              <button type="button" className="booking-link" disabled={pending} aria-label={t.remove+" · "+file.name}
+                onClick={()=>{setBatch(prev=>prev.filter((_,j)=>j!==i));setFileError("");setClientError("")}}>{t.remove}</button>
+            </div>)}
+          </div>}
+          <div className="intake-list" role="group" aria-label={t.summaryDocuments}>
+            {requirements.map(r=>{
+              const id=r.documentTypeId;
+              const list=files[id]??[];
+              const append=(incoming:FileList|null)=>{
+                return !pending&&!submittingRef.current&&!!incoming?.length&&onFileChange(id,[...list,...Array.from(incoming)]);
+              };
+              return <div className="intake-row" key={id} data-dragging={dragTarget===id}
+                tabIndex={-1} role="group" aria-label={r.name} aria-keyshortcuts="Control+V Meta+V"
+                onPaste={e=>pasteIntoRow(e,append)}
+                onDragOver={e=>{e.preventDefault();setDragTarget(id)}}
+                onDragLeave={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))setDragTarget("")}}
+                onDrop={e=>{e.preventDefault();setDragTarget("");append(e.dataTransfer.files)}}>
+                <div className="intake-head" data-present={list.length>0}>
+                  <div className="intake-info">
+                    <strong>{r.name}</strong>
+                    {!r.required&&<small>{ui.optional}</small>}
+                    {r.notes&&<small>{r.notes}</small>}
+                    {list.map((f,i)=><button type="button" className="booking-link intake-preview"
+                      aria-label={ui.preview+" · "+r.name+" · "+f.name} key={i} onClick={()=>setReviewFile(f)}>
+                      <bdi>{f.name}</bdi> · <bdi>{Math.ceil(f.size/1024)} {props.locale==="fr"?"Ko":props.locale==="ar"?"ك.ب":"KB"}</bdi>
+                      {reused.current.has(f)?" · "+intake.reused:""}
+                    </button>)}
+                  </div>
+                  {list.length>0 ? <span className="intake-added" role="status" aria-label={r.name+" · "+intake.attached}>{intake.attached}</span> :
+                    <label className="btn-secondary intake-picker">{checkout.add}
+                      <input type="file" name={"file_"+id} multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
+                        className="sr-only" disabled={pending} data-required={r.required?"1":"0"} aria-label={checkout.add+" · "+r.name}
+                        onChange={e=>{
+                          if(append(e.currentTarget.files))e.currentTarget.closest?.<HTMLElement>(".intake-row")?.focus({preventScroll:true});
+                          e.currentTarget.value="";
+                        }}/>
+                    </label>}
+                </div>
+                {list.length>0&&<details className="intake-manage">
+                  <summary aria-label={intake.details+" · "+r.name}>{intake.details}</summary>
+                  {list.map((f,i)=><div className="intake-line" key={i}>
+                    <button type="button" className="booking-link" onClick={()=>setReviewFile(f)}>{ui.preview} · <bdi>{f.name}</bdi></button>
+                    <label className="booking-link intake-picker">{checkout.replace}
+                      <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" className="sr-only"
+                        disabled={pending} aria-label={checkout.replace+" · "+r.name+" · "+f.name}
+                        onChange={e=>{
+                          const next=e.currentTarget.files?.[0];
+                          if(next)onFileChange(id,list.map((current,n)=>n===i?next:current));
+                          e.currentTarget.value="";
+                        }}/>
+                    </label>
+                    <button type="button" className="booking-link" disabled={pending} aria-label={t.remove+" · "+r.name+" · "+f.name}
+                      onClick={e=>{e.currentTarget.closest<HTMLElement>(".intake-row")?.focus({preventScroll:true});removeFile(id,i)}}>{t.remove}</button>
+                  </div>)}
+                  {list.length<3&&<label className="booking-link intake-picker">{intake.page}
+                    <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" className="sr-only"
+                      aria-label={intake.page+" · "+r.name} disabled={pending}
+                      onChange={e=>{append(e.currentTarget.files);e.currentTarget.value=""}}/>
+                  </label>}
+                </details>}
+                {props.travellerHub&&step===2&&sourceMatches&&!list.length&&travellerSource&&
+                  travellerSource.reusable.some(d=>d.typeId===id&&(!d.tripSpecific||d.programmeId===visaTypeId))?
+                  <TravellerReuse key={travellerSource.id+":"+id} sourceId={travellerSource.id} programmeId={visaTypeId}
+                    locale={props.locale} options={travellerSource.reusable.filter(d=>d.typeId===id&&(!d.tripSpecific||d.programmeId===visaTypeId))}
+                    onFile={file=>{if(onFileChange(id,[file])){reused.current.add(file);return true}return false}}/>:null}
+              </div>;
+            })}
+          </div>
+          {completedDocs===requiredDocs.length&&completedDocs>0&&batch.length===0?<p className="booking-muted">{intake.agent}</p>:null}
+        </>}
       </section>
 
       {/* STEP 3 — review & submit */}
@@ -969,53 +1000,39 @@ export function RequestWizard(props: Props) {
           {departure?<TravelTiming locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} onEdit={pending?undefined:()=>editStep(1)}/>:null}
           {reviewReady&&reviewCheck?.status==="ready"&&reviewCheck.possibleDuplicate?<div className="booking-duplicate-note" role="status"><div><strong>{({fr:"Dossier similaire détecté",en:"Similar application found",ar:"تم العثور على طلب مشابه"}[props.locale])}</strong><p>{({fr:"Vérifiez s’il s’agit du même voyageur ou d’un homonyme.",en:"Check whether this is the same traveller or a different person with the same name.",ar:"تحققوا مما إذا كان المسافر نفسه أو شخصاً آخر يحمل الاسم نفسه."}[props.locale])}</p></div>{typeof reviewCheck.similarApplicationId==="string"&&/^[0-9a-f-]{36}$/i.test(reviewCheck.similarApplicationId)?<a className="booking-link" href={`/portal/applications/${encodeURIComponent(reviewCheck.similarApplicationId)}`} target="_blank" rel="noopener noreferrer">{({fr:"Consulter le dossier ↗",en:"View application ↗",ar:"عرض الطلب ↗"}[props.locale])}</a>:null}</div>:null}
           <div className="checkout-documents">
-            <div className="checkout-doc-heading"><h3>{t.summaryDocuments}</h3><span className="checkout-count"><bdi>{completedDocs}/{requiredDocs.length}</bdi> {checkout.selected}</span><button type="button" className="checkout-edit" disabled={pending} onClick={()=>editStep(2)} aria-label={ui.edit+" · "+t.summaryDocuments}><CheckoutIcon kind="edit"/><span>{ui.edit}</span></button></div>
+            <div className="checkout-doc-heading"><h3>{t.summaryDocuments}</h3>{requiredDocs.length>0&&<span className="checkout-count"><bdi>{completedDocs}/{requiredDocs.length}</bdi> {intake.count}</span>}<button type="button" className="checkout-edit" disabled={pending} onClick={()=>editStep(2)} aria-label={ui.edit+" · "+t.summaryDocuments}><CheckoutIcon kind="edit"/><span>{ui.edit}</span></button></div>
             {fileError?<p role="alert" className="booking-warning" data-testid="checkout-file-error">{fileError}</p>:null}
-            {!props.documentIntelligence&&flaggedRequirements.length?<details className="checkout-attention"><summary><span className="checkout-attention-dot" aria-hidden="true"/><span>{checkout.attention} · <bdi>{flaggedRequirements.length}</bdi></span></summary><small>{smart.noValidation}</small></details>:null}
-            {props.documentIntelligence?<DocumentCrashBoundary locale={props.locale}><GuardSummary locale={props.locale} checking={guard.checking} issues={guardIssues} onFix={id=>{if(id)selectDoc(id);editStep(2)}}/></DocumentCrashBoundary>:null}
             {requirements.length===0?<p className="booking-muted">{t.noDocumentsRequired}</p>:<div className="checkout-gallery" data-single={requirements.length===1} role="group" aria-label={t.summaryDocuments}>
               {requirements.map(r=>{
                 const attached=files[r.documentTypeId]??[];
-                const warnings=warningMessages(r);
-                const flagged=warnings.length>0;
-                return <div className="checkout-document" key={r.documentTypeId} data-flagged={flagged}>
+                return <div className="checkout-document" key={r.documentTypeId}>
                   <div className="checkout-document-label">
                     <strong>{r.name}</strong>
-                    <span className={flagged?"booking-warning":"booking-muted"}><span className="checkout-status-dot" aria-hidden="true"/>{attached.length&&props.documentIntelligence?<span className="di-inline-status" data-state={documentStatus(r).state}>{documentStatus(r).label}</span>:flagged?checkout.check:attached.length?checkout.selectedShort:r.required?checkout.missing:ui.optional}</span>
                   </div>
                   {attached.length?attached.map((f,i)=><button key={i} type="button" className="checkout-document-preview" disabled={pending} onClick={()=>setReviewFile(f)} aria-label={ui.preview+" · "+r.name+" · "+f.name}><CheckoutThumbnail file={f} active={step===3}/><span className="checkout-file-caption"><span title={f.name} dir="auto">{f.name}</span><CheckoutIcon kind="expand"/></span></button>):<div className="checkout-missing"><CheckoutIcon kind="file"/><span>{r.required?checkout.missing:ui.optional}</span></div>}
-                  {flagged&&!props.documentIntelligence?<details className="checkout-document-warning"><summary>{smart.inspect} ({warnings.length})</summary>{warnings.map(message=><p key={message}>{message}</p>)}</details>:null}
-                  <label className="checkout-replace" data-disabled={pending}>
+                  <label className="checkout-replace intake-picker" data-disabled={pending}>
                     <CheckoutIcon kind="edit"/><span>{attached.length>1?checkout.replaceAll:attached.length?checkout.replace:checkout.add}</span>
                     <input className="sr-only" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" disabled={pending} aria-label={(attached.length>1?checkout.replaceAll:attached.length?checkout.replace:checkout.add)+" · "+r.name} onChange={e=>{if(!submittingRef.current&&!pending)onFileChange(r.documentTypeId,e.currentTarget.files);e.currentTarget.value=""}}/>
                   </label>
                 </div>;
               })}
             </div>}
-            <small className="checkout-verify">{props.documentIntelligence?ux.local:ux.verify}</small>
+            <small className="checkout-verify">{intake.agent}</small>
           </div>
         </div>
         <aside className="booking-side checkout-payment">
           <h2>{ui.payment}</h2><div className="booking-product"><small>{ux.payment}</small><strong className="booking-price"><bdi>{visa?formatDZD(visa.fee):"—"}</bdi></strong></div>
-          <div className="booking-rule"><p className="booking-line"><span>{t.currentBalance}</span><strong><bdi>{formatDZD(displayedBalance)}</bdi></strong></p><p className="booking-line"><span>{t.balanceAfter}</span><strong className={canAfford?"booking-success":"booking-warning"}><bdi>{canAfford?formatDZD(afterNum):"—"}</bdi></strong></p></div>
+          <div className="booking-rule"><p className="booking-line"><span>{t.currentBalance}</span><strong><bdi>{formatDZD(displayedBalance)}</bdi></strong></p><p className="booking-line"><span>{t.balanceAfter}</span><strong className={canAfford?undefined:"booking-warning"}><bdi>{canAfford?formatDZD(afterNum):"—"}</bdi></strong></p></div>
           <p className="booking-muted">{t.chargeNote}</p>
+          {visa?.description?.split(/(\*\*[^*]+\*\*)/g).map((part,i)=>i%2?
+            <p key={i} className="booking-terms"><strong>{part.slice(2,-2)}</strong></p>:null)}
           <div className="booking-preflight" aria-live="polite">
-            {!reviewCheck||reviewCheck.status==="checking"?<p className="booking-muted">{preflightText.checking}</p>:reviewCheck.status==="unavailable"?<div className="booking-line"><p className="booking-warning">{preflightText.unavailable}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{preflightText.retry}</button></div>:quoteChanged?<div><p className="booking-warning">{reviewCheck.catalogueChanged?ops.changed:preflightText.changed}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>window.location.reload()}>{preflightText.refresh}</button></div>:<><p className="booking-success">✓ {expectedCatalogue?ops.checklist:preflightText.checked}</p></>}
+            {!reviewCheck||reviewCheck.status==="checking"?<p className="booking-muted">{preflightText.checking}</p>:reviewCheck.status==="unavailable"?<div className="booking-line"><p className="booking-warning">{preflightText.unavailable}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{preflightText.retry}</button></div>:quoteChanged?<div><p className="booking-warning">{reviewCheck.catalogueChanged?ops.changed:preflightText.changed}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>window.location.reload()}>{preflightText.refresh}</button></div>:null}
           </div>
-          {props.documentIntelligence?<FinalGuardReview locale={props.locale} rows={[
- {label:guardText.traveller,state:profileMismatch?"warning":applicantReady?"clear":"missing",fix:()=>editStep(1)},
- {label:guardText.validity,state:expiryBlocked||hubPassportBlocked?"invalid":"clear",detail:expiryBlocked||hubPassportBlocked?guardText.block:undefined,fix:()=>editStep(1)},
- {label:guardText.documents,state:completedDocs===requiredDocs.length?"clear":"missing",detail:completedDocs+"/"+requiredDocs.length,fix:()=>editStep(2)},
- {label:guardText.duplicate,state:guard.checking?"checking":!guard.result?"limited":Object.values(guard.result.byId).flat().some(k=>k==="duplicate"||k==="similar")?"warning":Object.values(guard.result.byId).flat().includes("limited")?"limited":"clear",fix:()=>{const r=requirements.find(r=>(guard.result?.byId[r.documentTypeId]??[]).some(k=>k==="duplicate"||k==="similar"));if(r)selectDoc(r.documentTypeId);editStep(2)}},
- ...requirements.filter(r=>documentKind(r.code,r.name)==="photo").map(r=>({label:r.name,state:documentStatus(r).state,fix:()=>{selectDoc(r.documentTypeId);editStep(2)}})),
- {label:guardText.wallet,state:!reviewReady?"checking":canAfford?"clear":"warning"}
- ]}/>:<details className="ops-review"><summary>{ops.decision}</summary><p>{ops.traveller}: {applicantReady?"✓":"—"}</p><p>{ops.documents}: <bdi>{completedDocs}/{requiredDocs.length}</bdi></p><small>{ops.notReviewed}</small></details>}
           {pending&&transfer?<div className="agency-v2-submit-progress" role="status" aria-live="polite"><strong>{transfer.phase==="files"?`${progressCopy.files}: ${transfer.done} / ${transfer.total}`:progressCopy.confirm}</strong>{transfer.phase==="files"&&transfer.total>0?<progress aria-label={progressCopy.files} value={transfer.done} max={transfer.total}/>:null}{transfer.phase==="files"?<details className="core-transfer-details"><summary>{t.documents}</summary>{requirements.filter(r=>(files[r.documentTypeId]??[]).length>0).map(r=><div key={r.documentTypeId}><span>{r.name}</span><bdi>{transferItems[r.documentTypeId]??0}/{(files[r.documentTypeId]??[]).length}</bdi></div>)}</details>:null}<p>{progressCopy.notice}</p></div>:null}
           {expiryBlocked?<p className="booking-warning" role="alert">{guardText.block} <button type="button" className="booking-link" onClick={()=>editStep(1)}>{ui.edit}</button></p>:null}
-          {props.documentIntelligence&&requiresRisk&&!expiryBlocked&&!technicalError&&!guard.checking?<label className="di-risk-ack"><input type="checkbox" checked={accepted} disabled={pending} onChange={e=>setAcceptedRisk(e.currentTarget.checked?{result:guard.result,expiry:passportExpiry,departure,visa:visaTypeId}:null)}/><span>{guardText.ack}</span></label>:null}
-          {props.documentIntelligence&&technicalError?<p role="alert" className="booking-warning">{guardText.technical}</p>:null}
-          {!pending?<div className="checkout-guidance" id="checkout-guidance" role="status" aria-live="polite" data-ready={!checkoutGuidance}><strong>{checkoutGuidance?guidance.remaining:guidance.ready}</strong>{checkoutGuidance?<p>{checkoutGuidance}</p>:<p>{guidance.review}</p>}{identityBlock?<button type="button" className="booking-link" onClick={()=>editStep(1)}>{guidance.fix}</button>:documentsBlock?<button type="button" className="booking-link" onClick={()=>{if(missingRequirement)selectDoc(missingRequirement.documentTypeId);editStep(2)}}>{guidance.editFiles}</button>:null}</div>:null}
-          {canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={pending?undefined:"checkout-guidance"} data-testid="wizard-submit">{pending?t.submitting:<>{t.submitApplication} — <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
+          {!pending&&checkoutGuidance?<div className="checkout-guidance" id="checkout-guidance" role="status" aria-live="polite"><strong>{guidance.remaining}</strong><p>{checkoutGuidance}</p>{identityBlock?<button type="button" className="booking-link" onClick={()=>editStep(1)}>{guidance.fix}</button>:documentsBlock?<button type="button" className="booking-link" onClick={()=>{editStep(2)}}>{guidance.editFiles}</button>:null}</div>:null}
+          {canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={!pending&&checkoutGuidance?"checkout-guidance":undefined} data-testid="wizard-submit">{pending?t.submitting:<>{visa&&Number(visa.fee)>0?{fr:"Confirmer et payer",en:"Confirm and pay",ar:"تأكيد ودفع"}[props.locale]:t.submitApplication} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
         </aside>
       </section>
 
@@ -1024,10 +1041,10 @@ export function RequestWizard(props: Props) {
         <button type="button" onClick={goBack} hidden={step===1} disabled={step === 1 || pending} className="btn-secondary">
           <span className="directional" aria-hidden>←</span> {t.back}
         </button>
-        <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance" data-ready={!nextBlock}>{step<3?(nextBlock||guidance.readyNext):""}</small>
+        <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance" data-ready={!nextBlock}>{step<3?nextBlock:""}</small>
         {step < 3 ? (
           <button type="button" onClick={goNext} disabled={pending||autoBusy||Boolean(nextBlock)} aria-describedby="wizard-step-guidance" className="btn-primary">
-            {step===1?ui.continue:ui.review} <span className="directional" aria-hidden>→</span>
+            {step===1?ui.continue:intake.summary} <span className="directional" aria-hidden>→</span>
           </button>
         ) : null}
       </div>
@@ -1051,33 +1068,66 @@ const smartBookingCss = `
 .booking-experience .booking-smart-review .booking-line{align-items:flex-start;gap:16px}
 .booking-experience .booking-smart-review .booking-line>div{min-width:0}
 .booking-experience .booking-smart-review .booking-line button{flex-shrink:0}
-.booking-experience .booking-doc-progress progress{accent-color:#206b52;border:0;height:5px;border-radius:6px;overflow:hidden}
+.booking-experience .booking-doc-progress progress{accent-color:#0b1c30;border:0;height:5px;border-radius:6px;overflow:hidden}
 .booking-experience .booking-doc-progress progress::-webkit-progress-bar{background:#e2e5e9}
-.booking-experience .booking-doc-progress progress::-webkit-progress-value{background:#206b52;transition:width 180ms ease}
-.booking-experience .booking-doc-progress progress::-moz-progress-bar{background:#206b52}
+.booking-experience .booking-doc-progress progress::-webkit-progress-value{background:#0b1c30;transition:width 180ms ease}
+.booking-experience .booking-doc-progress progress::-moz-progress-bar{background:#0b1c30}
 .booking-experience .booking-doc-row{transition:background-color 140ms ease}
 @media(prefers-reduced-motion:reduce){.booking-experience .booking-doc-row,.booking-experience .booking-doc-progress progress::-webkit-progress-value{transition:none}}
 @media(max-width:600px){.booking-experience .booking-smart-review .booking-line{flex-wrap:wrap}}
 `;
 
-/** Advisory only: no OCR, content identification or authentication. */
-function checkoutBankRequirement(r:WizardRequirement):boolean{
-  return /bank|bancaire|بنك|مصرف|كشف.الحساب/.test(normalize(r.code+" "+r.name));
+const intakeCss = `
+.booking-experience #agency-programmes[hidden]{display:none!important}
+.booking-experience .booking-choice{min-height:54px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;overflow-wrap:anywhere}
+.booking-experience .booking-choice>div{flex:1 1 16rem;display:grid;gap:5px}
+.booking-experience .booking-choice small{color:#52667a;font-size:15px}
+.booking-experience .booking-choice button{min-height:44px}
+.booking-experience .booking-terms{overflow-wrap:anywhere;margin-block:1rem}
+@media(min-width:1024px){
+  .booking-experience .booking-programmes:not(:has(.booking-programme:nth-child(7))){max-block-size:none;max-height:none}
+  .booking-experience .intake-row[data-dragging=true]{outline:1.5px dashed #215777;outline-offset:4px}
+  .booking-experience .intake-list .intake-head{min-height:64px}
+  .booking-experience .intake-row .intake-added{font-size:16px;font-weight:600}
 }
-function checkoutBankFilenameMismatch(name:string):boolean{
-  const value=normalize(name);
-  const explicitBank=/bank|bancaire|releve|statement|كشف.الحساب/.test(value);
-  return /passport|passeport|mrz|visa.grant|photo.identite|identity.photo|portrait|صورة.شخصية/.test(value)||(!explicitBank&&/(^|[^a-z])photo([^a-z]|$)|صورة/.test(value));
+@media(min-width:1024px) and (prefers-reduced-motion:no-preference){
+  .booking-experience #agency-programmes:not([hidden]),.booking-experience .intake-manage[open]>.intake-line{animation:attachment-in 165ms ease-out}
 }
-function checkoutPortraitLike(width:number,height:number):boolean{
-  return width>0&&height>0&&width/height>=0.68&&width/height<=0.9&&Math.max(width,height)<=1100;
+.booking-experience .intake-tools,.booking-experience .intake-head,.booking-experience .intake-line{
+  display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;
 }
-function checkoutFormatMismatch(file:File):boolean{
-  const extension=file.name.split(".").pop()?.toLowerCase();
-  const type=file.type.toLowerCase();
-  const expected:Record<string,string[]>={pdf:["application/pdf"],jpg:["image/jpeg","image/jpg"],jpeg:["image/jpeg","image/jpg"],png:["image/png"],webp:["image/webp"],doc:["application/msword"],docx:["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/zip"]};
-  return Boolean(extension&&expected[extension]&&type&&type!=="application/octet-stream"&&!expected[extension].includes(type));
+.booking-experience .intake-tools{margin-block:8px}
+.booking-experience .intake-row:focus{outline:2px solid #215777;outline-offset:3px}
+@media(pointer:coarse){.booking-experience .intake-paste-hint{display:none}}
+.booking-experience .intake-list{border-block-end:1px solid var(--one-rule,#e2e5e9)}
+.booking-experience .intake-row{position:relative;border-block-start:1px solid var(--one-rule,#e2e5e9);padding-block:16px;overflow-wrap:anywhere}
+.booking-experience .intake-row[data-dragging=true]{background:#f1f5f8}
+.booking-experience .intake-info{display:grid;align-content:start;justify-items:start;min-width:0;flex:1 1 180px;gap:2px}
+.booking-experience .intake-head[data-present=true]{padding-inline-end:6rem}
+.booking-experience .intake-added{color:var(--one-ink,#0b1c30);font-size:15px;font-weight:500}
+.booking-experience .intake-manage>summary{position:absolute;inset-inline-end:0;inset-block-start:12px;display:flex;align-items:center;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.booking-experience .intake-manage[open]{margin-block-start:10px}
+.booking-experience .intake-line{padding-block:6px}
+.booking-experience .intake-line select{inline-size:min(100%,22rem)}
+.booking-experience .intake-line>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.booking-experience .intake-picker,.booking-experience .intake-line button,.booking-experience .intake-preview{
+  display:inline-flex;align-items:center;min-height:44px;max-width:100%;cursor:pointer;
 }
+.booking-experience .intake-preview{display:block;word-break:break-word;text-align:start;white-space:normal}
+.booking-experience .intake-picker:focus-within{outline:2px solid currentColor;outline-offset:3px}
+.booking-experience .checkout-payment .booking-preflight:empty{display:none}
+@media(max-width:600px){
+  .booking-experience .intake-head[data-present=true]{padding-inline-end:0;display:grid;justify-content:stretch}
+  .booking-experience .intake-head[data-present=true] .intake-added{padding-inline-end:6rem}
+  .booking-experience .intake-manage>summary{inset-block-start:auto;inset-block-end:6px}
+  .booking-experience .intake-manage[open]{padding-block-end:40px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .booking-experience .intake-added{animation:attachment-in 160ms ease-out}
+  .booking-experience .intake-row{transition:background-color 120ms ease-out}
+  @keyframes attachment-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+}
+`;
 
 function CheckoutIcon({kind}:{kind:"edit"|"expand"|"file"}){
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{kind==="edit"?<><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></>:kind==="expand"?<path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6"/>:<><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></>}</svg>;
@@ -1125,7 +1175,6 @@ const checkoutCss = `
 .booking-experience .checkout-count{color:#21684f;font-size:15px;font-variant-numeric:tabular-nums}
 .booking-experience .checkout-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px;align-items:start;max-height:clamp(230px,38vh,390px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:3px 4px 5px}
 .booking-experience .checkout-document{border:1px solid #e0e6ec;border-radius:11px;min-width:0;padding:8px;display:grid;gap:6px}
-.booking-experience .checkout-document[data-flagged=true]{border-color:#bc9259}
 .booking-experience .checkout-document-label{display:grid;gap:1px;overflow-wrap:anywhere}
 .booking-experience .checkout-document-label strong{font-weight:600;font-size:15px}
 .booking-experience .checkout-document-label>span{font-size:13px}
@@ -1167,7 +1216,6 @@ const checkoutCss = `
 .booking-experience .checkout-gallery{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;align-items:start;max-height:none;overflow:visible;scrollbar-gutter:auto;padding:0;min-width:0}
 .booking-experience .checkout-gallery[data-single=true]{grid-template-columns:minmax(0,300px)}
 .booking-experience .checkout-document{grid-template-columns:minmax(0,1fr);box-sizing:border-box;min-inline-size:0;max-inline-size:100%;width:100%;gap:9px;padding:10px;border-radius:9px}
-.booking-experience .checkout-document[data-flagged=true]{border-color:#dfc9aa}
 .booking-experience .checkout-document-label{grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
 .booking-experience .checkout-document-label strong{font-size:16px;line-height:1.35}
 .booking-experience .checkout-document-label>span{display:flex;align-items:center;gap:6px;font-size:13px}

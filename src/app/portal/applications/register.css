@@ -1,0 +1,70 @@
+/* A case file is identified by its traveller, destination and reference.
+   Secondary details stay available in the same quick view in both densities. */
+.agency-register.essafaria-cases{grid-template-columns:minmax(0,1fr);gap:12px}
+.agency-register.essafaria-cases .fluid-title{justify-content:start}
+.agency-register .register-density{display:flex;margin-inline-start:auto;gap:4px}
+.agency-register .register-density button{display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:6px;cursor:pointer;color:#526174}
+.agency-register .register-density button:hover{background:var(--dash-hover)}
+.agency-register .register-density button[aria-pressed=true]{background:#e9eff4;color:#0b1c30}
+.agency-register .case-queues{gap:clamp(16px,3vw,48px)}
+.agency-register .case-queues .case-count{min-width:26px;padding:2px 6px;background:#f2f5f7;color:#41556b;text-align:center;border-radius:6px;font-weight:600}
+.agency-register .case-queues a[aria-current] .case-count{background:#0b1c30;color:white}
+.agency-register .case-queues a[data-queue=attention]:not([data-count="0"]) .case-count{background:#b63229;color:white}
+.agency-register .register-views{font-size:15px;color:#38536d}
+.agency-register .register-views summary{cursor:pointer;width:fit-content;padding-block:8px;min-height:38px}
+.agency-register .register-views summary:focus-visible{outline:2px solid #285582;outline-offset:3px}
+.agency-register .smart-workflow-shortcuts{display:flex;flex-wrap:wrap;gap:8px 20px}
+.agency-register .smart-workflow-shortcuts a{min-height:44px;display:inline-flex;align-items:center}
+.agency-register .smart-workflow-shortcuts a:is(:hover,[aria-current]){text-decoration:underline;text-underline-offset:4px}
+.agency-register .case-desktop .case-table{min-width:950px}
+.agency-register .case-col-select{width:4%}
+.agency-register .case-col-traveller{width:27%}
+.agency-register .case-col-destination{width:22%}
+.agency-register .case-col-status{width:19%}
+.agency-register .case-col-updated{width:13%}
+.agency-register .case-col-action{width:15%}
+.agency-register .case-row .case-destination{align-items:baseline}
+.agency-register .case-row .case-destination .dash-flag{align-self:start;margin-block-start:3px}
+.agency-register .case-row .case-updated{color:#42566c}
+.agency-register .case-row .case-updated>span{font-variant-numeric:tabular-nums}
+.agency-register .register-person{display:flex;gap:clamp(10px,1.25vw,22px);align-items:center}
+.agency-register .register-person>div{min-width:0}
+.agency-register .register-person .agency-thumb{flex:none;width:clamp(58px,5.7vw,92px);aspect-ratio:1.5;border-radius:5px;background-position:center;background-size:cover}
+.agency-register .register-person small,.agency-register .case-table td.register-tight{font-size:14px;color:#50637a;font-variant-numeric:tabular-nums}
+.agency-register .register-next{display:flex;justify-content:end;align-items:center}
+.agency-register .register-next .case-preview-trigger{display:inline-flex;gap:10px;min-width:44px;padding-inline:6px}
+.agency-register .case-action[data-request=true]{border-radius:6px;justify-content:center;min-height:44px;padding:8px 12px;background:#0b1c30;color:white;gap:8px;font-weight:600}
+.agency-register .case-action[data-request=true]:hover{background:#17334d;text-decoration:none}
+.agency-register .register-rail{display:flex;max-width:130px;gap:4px;margin-block-start:9px;color:#17324e}
+.agency-register .register-rail i{height:3px;flex:1;border-radius:2px;background:#e3e9ef}
+.agency-register .register-rail i[data-current=true]{background:currentColor}
+.agency-register .register-rail:is([data-status=DOCUMENTS_REQUESTED],[data-status=DOCUMENTS_REQUIRED],[data-status=REJECTED],[data-status=REFUSED]){color:#b63229}
+.agency-register .register-rail:is([data-status=APPROVED],[data-status=COMPLETED]){color:#19634b}
+.agency-register[data-density=standard] .case-row td{height:90px;padding-block:14px}
+.agency-register[data-density=standard] .register-tight{display:none}
+.agency-register[data-density=compact] :is(.register-roomy,.register-rail,.agency-thumb){display:none}
+.agency-register[data-density=compact] .case-col-traveller{width:15%}
+.agency-register[data-density=compact] .case-col-destination{width:13%}
+.agency-register[data-density=compact] .case-col-status{width:15%}
+.agency-register[data-density=compact] .case-col-action{width:13%}
+.agency-register[data-density=compact] col.register-tight{width:13.5%}
+.agency-register[data-density=compact] .case-row .case-name,.agency-register[data-density=compact] .case-row .case-destination strong{font-size:15px}
+@media(max-width:1160px){
+ .agency-register .case-desktop .case-table{min-width:0}
+ .agency-register .case-action[data-request=true]{padding-inline:8px;gap:4px}
+ .agency-register .case-row .case-updated{flex-wrap:wrap}
+ .agency-register .register-person .agency-thumb{width:48px}
+}
+@media(max-width:760px){
+ .agency-register .case-title.fluid-title{gap:8px}
+ .agency-register .fluid-attention-link{order:4;max-width:100%;overflow-wrap:anywhere}
+ .agency-register .case-mobile-action{display:flex;flex-wrap:wrap;justify-content:end;gap:4px}
+ .agency-register .case-mobile-record>*{min-width:0;overflow-wrap:anywhere}
+ .agency-register .case-mobile-record .case-fee{white-space:normal}
+ .agency-register .register-views summary{min-height:44px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .agency-register .register-density button{transition:background-color 150ms ease}
+ .agency-register .register-views[open] nav{animation:register-expand .18s ease-out}
+ @keyframes register-expand{from{opacity:.5;transform:translateY(-3px)}to{opacity:1;transform:none}}
+}

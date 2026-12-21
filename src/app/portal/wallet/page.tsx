@@ -19,6 +19,7 @@ import { listBankAccounts } from "@/lib/bank-accounts";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
 
+import { TransactionReceipt } from "./transaction-receipt";
 import { WalletDrawer, WalletFilters, WalletCopy, WalletViewport, WalletReceipt } from "./wallet-interactions";
 
 export const dynamic = "force-dynamic";
@@ -204,6 +205,9 @@ export default async function PortalWalletPage({
           <WalletDrawer id={"tx-"+tx.id} openFromHash title={copy.details} close={copy.close} className="wallet-ledger-trigger" trigger={<><span className="wallet-movement" data-credit={creditEffect} aria-hidden="true">{creditEffect?"↓":"↑"}</span><span className="wallet-ledger-title"><strong>{typeLabel}</strong><small><bdi>{tx.reference??"—"}</bdi> · {timeLabel(tx.createdAt)}</small></span><span className="wallet-ledger-context" title={reason}><strong><bdi>{applicationReference??topupReference??reason}</bdi></strong></span><span className="wallet-ledger-values"><strong className="wallet-money" data-credit={creditEffect}><bdi>{amount}</bdi></strong><small><bdi>{formatAmount(tx.balanceAfter,"DZD",uiLocale)}</bdi></small></span><span className="wallet-ledger-chevron" aria-hidden="true">›</span></>}>
             <div className="wallet-detail-hero"><small>{typeLabel}</small><strong className="wallet-money" data-credit={creditEffect}><bdi>{amount}</bdi></strong><small>{smart.recorded} · {localDateTime(tx.createdAt)}</small></div>
             <dl className="wallet-detail-list"><div><dt>{ct("Reference")}</dt><dd><bdi>{tx.reference??"—"}</bdi></dd></div><div><dt>{copy.before}</dt><dd><bdi>{formatAmount(tx.balanceBefore,"DZD",uiLocale)}</bdi></dd></div><div><dt>{copy.after}</dt><dd><bdi>{formatAmount(tx.balanceAfter,"DZD",uiLocale)}</bdi></dd></div><div><dt>{ct("Reason")}</dt><dd>{reason}</dd></div>{applicationReference||topupReference?<div><dt>{smart.linked}</dt><dd><bdi>{applicationReference??topupReference}</bdi></dd></div>:null}</dl>
+            {user.role === "AGENCY_ADMIN" && tx.reference ? (
+              <TransactionReceipt transactionId={tx.id} reference={tx.reference} locale={uiLocale} />
+            ) : null}
             {applicationReference&&tx.applicationId?<Link className="btn-primary" href={"/portal/applications/"+tx.applicationId}>{smart.view} · {applicationReference}</Link>:null}{topupRequestId?<>{topupReference?<Link className="btn-secondary" href={walletUrl({tab:"recharges",rq:topupReference})+"#recharge-"+encodeURIComponent(topupRequestId)}>{fundingCopy.find} <span aria-hidden="true">→</span></Link>:null}<section className="wallet-receipt-section"><h3>{finish.receipt}</h3>{receipt(topupRequestId)}</section></>:null}{tx.reference?<WalletCopy value={tx.reference} label={smart.copy} done={smart.copied} failed={smart.failed}/>:null}
           </WalletDrawer></div>
         })}</div>

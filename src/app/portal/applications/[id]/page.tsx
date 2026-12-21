@@ -187,7 +187,6 @@ export default async function PortalApplicationDetailPage({
   const outstandingItem=requiredItems.find(item=>!usableCaseDocument(latestFor(item)?.status,requestFor(item).length>0));
   const docLink=(item?:typeof checklist[number])=>`${back}?tab=documents${returnSuffix}${item?"#item-"+item.id:""}`;
   const countPercent=(n:number)=>requiredItems.length?100*n/requiredItems.length:0;
-  const existingFiles=docs.map(({doc,documentTypeName})=>({name:doc.originalFilename,size:doc.sizeBytes,sha256:doc.sha256,label:documentTypeName}));
   const fileMeta=(doc:typeof docs[number]["doc"])=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,version:doc.version,size:bytes(doc.sizeBytes),date:caseDateTime(doc.createdAt,uiLocale),scope:doc.applicationId,family:doc.checklistItemId??undefined});
   const entryForItem=(item:typeof checklist[number],group:"required"|"other"):DocumentWorkspaceEntry=>{
     const itemDocs=documentGroups.byItem.get(item.id)??[],latest=itemDocs[0]?.doc,requests=requestFor(item),requested=requests.length>0;
@@ -202,7 +201,7 @@ export default async function PortalApplicationDetailPage({
                         <input type="hidden" name="applicationId" value={id} />
                         <input type="hidden" name="checklistItemId" value={item.id} />
                         <input type="hidden" name="back" value={`${back}?tab=documents${returnSuffix}`} />
-                        <SmartDocumentUpload locale={uiLocale} label={title} existingFiles={existingFiles} submitLabel={latest ? ct("Replace") : ct("Upload")} />
+                        <SmartDocumentUpload locale={uiLocale} label={title} submitLabel={latest ? ct("Replace") : ct("Upload")} />
                       </form> ) : null}
       </div>};
   };
@@ -216,7 +215,7 @@ export default async function PortalApplicationDetailPage({
                       {r.req.checklistItemId ? <input type="hidden" name="checklistItemId" value={r.req.checklistItemId} /> : null}
                       <input type="hidden" name="documentTypeId" value={r.req.documentTypeId} />
                       <input type="hidden" name="back" value={`${back}?tab=documents${returnSuffix}`} />
-                      <SmartDocumentUpload locale={uiLocale} label={title} existingFiles={existingFiles} submitLabel={r.req.type==="REPLACEMENT"?ct("Upload replacement"):ct("Upload")}/>
+                      <SmartDocumentUpload locale={uiLocale} label={title} submitLabel={r.req.type==="REPLACEMENT"?ct("Upload replacement"):ct("Upload")}/>
                     </form>:null}
       {!canUpload?<p>{dc.unavailable}</p>:null}</div>};
   });

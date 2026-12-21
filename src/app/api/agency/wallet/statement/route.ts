@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       from: url.searchParams.get("from") ?? undefined,
       to: url.searchParams.get("to") ?? undefined,
     });
-    const pdf = await buildWalletStatementPdf(statement);
+    const pdf = await buildWalletStatementPdf(statement, url.searchParams.get("lang") === "fr" ? "fr" : "en");
     await recordAuditStrict({
       actor: user,
       action: "WALLET_STATEMENT_EXPORTED",
