@@ -9,7 +9,7 @@ export function staffPreviewUrl(path: string): boolean {
 
 /** A missing MIME is permitted only for existing private receipt links, whose route supplies the verified stored MIME. */
 export async function staffPreviewBlob(response: Response, mime: string | null): Promise<Blob> {
-  const actual = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+  const actual = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
   if (!response.ok || !supportsDocumentPreview(actual) || (mime !== null && mime !== actual)) throw new Error("preview-type");
   const bytes = response.headers.get("content-length");
   if (bytes !== null && (!/^\d+$/.test(bytes) || Number(bytes) > STAFF_PREVIEW_MAX_BYTES)) throw new Error("preview-size");
