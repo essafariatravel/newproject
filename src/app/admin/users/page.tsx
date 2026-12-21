@@ -41,12 +41,15 @@ export default async function AdminUsersPage({
   // §Users — two populations, two views. Default to ESSAFARIA staff.
   const view: "staff" | "agency" = sp.view === "agency" ? "agency" : "staff";
   const canSeeAgencies = hasPermission(staff, "agencies.view");
-  const [rows, agencies, staffRows, agencyRows] = await Promise.all([
-    listUsers(q, view === "agency" ? agencyFilter : undefined, view),
+  const focus = typeof sp.focusId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.focusId) ? sp.focusId : undefined;
+  const [filtered, agencies, staffRows, agencyRows] = await Promise.all([
+    q || (view === "agency" && agencyFilter) ? listUsers(q, view === "agency" ? agencyFilter : undefined, view) : Promise.resolve(null),
     canSeeAgencies ? listAgencies() : Promise.resolve([]),
     listUsers(undefined, undefined, "staff"),
     listUsers(undefined, undefined, "agency"),
   ]);
+  const directory = filtered ?? (view === "agency" ? agencyRows : staffRows);
+  const rows = focus ? directory.filter(({user}) => user.id === focus) : directory;
   const canManage = hasPermission(staff, "users.manage") && (view==='staff'||staff.role==='SUPER_ADMIN');
   const it = identityT(uiLocale);
   // §privilege escalation — the role picker only ever offers roles that belong to
@@ -80,7 +83,8 @@ export default async function AdminUsersPage({
         </Link>
       </nav>
 
-      <FilterBar action="/admin/users" locale={uiLocale} fields={[
+      {focus ? <Link className="btn-secondary mb-4" href={`/admin/users?view=${view}`}>{ct("Clear filters")}</Link> : null}
+      <FilterBar key={`${view}-${q ?? ""}-${agencyFilter ?? ""}`} action="/admin/users" locale={uiLocale} fields={[
         { name: "q", label: ct("Search"), type: "text", value: q, placeholder: ct("Name or email…") },
         ...(view === "agency" ? [{
           name: "agency",
@@ -112,7 +116,7 @@ export default async function AdminUsersPage({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map(({ user: u, agencyName }) => (
-              <tr key={u.id} className="tr-hover">
+              <tr key={u.id} id={`account-${u.id}`} className="tr-hover ops-anchor">
                 <td className="td">
                   <span className="block font-semibold text-navy-900">{u.name}</span>
                   <span className="block text-xs text-slate-400" dir="ltr">{u.email}</span>
@@ -171,8 +175,8 @@ export default async function AdminUsersPage({
       )}
 
       {canManage && view === "staff" ? (
-        <div className="mt-8">
-          <h2 className="mb-4 font-serif text-lg text-navy-900">{view === "staff" ? ct("Create staff user") : ct("Create agency user")}</h2>
+        <details className="ops-controls">
+          <summary>{ct("Create staff user")}</summary>
           <form action={createUserAction} className="card grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-5">
             <input type="hidden" name="back" value="/admin/users" />
             <div>
@@ -212,7 +216,7 @@ export default async function AdminUsersPage({
               <SubmitButton className="btn-primary" pendingLabel={ct("Creating…")}>{ct("Create user")}</SubmitButton>
             </div>
           </form>
-        </div>
+        </details>
       ) : null}
     </>
   );

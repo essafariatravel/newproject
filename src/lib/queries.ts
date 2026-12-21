@@ -1118,9 +1118,10 @@ function currentReviewFilter() {
   );
 }
 
-export async function listAllDocuments(filters: { currentReview?: boolean; status?: string; q?: string; page?: number; agencyId?: string }) {
+export async function listAllDocuments(filters: { focusId?: string; currentReview?: boolean; status?: string; q?: string; page?: number; agencyId?: string }) {
   const page = Math.max(1, filters.page ?? 1);
   const conditions = [];
+  if (filters.focusId && UUID_RE.test(filters.focusId)) conditions.push(eq(documents.id, filters.focusId));
   if (filters.currentReview) conditions.push(currentReviewFilter());
   if (filters.status) conditions.push(eq(documents.status, filters.status));
   if (filters.agencyId) conditions.push(eq(applications.agencyId, filters.agencyId));

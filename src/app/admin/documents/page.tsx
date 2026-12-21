@@ -30,22 +30,25 @@ export default async function AdminDocumentsPage({
   }
   const flash = flashFrom(sp);
   const statuses = ["UPLOADED", "UNDER_REVIEW", "ACCEPTED", "REJECTED", "RESUBMISSION_REQUIRED"];
-  const status = typeof sp.status === "string" && statuses.includes(sp.status) ? sp.status : undefined;
+  const focusId = typeof sp.focusId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.focusId) ? sp.focusId : undefined;
+  const review = sp.review === "current" ? "current" : undefined;
+  const available = review ? statuses.slice(0,2) : statuses;
+  const status = typeof sp.status === "string" && available.includes(sp.status) ? sp.status : undefined;
   const q = typeof sp.q === "string" ? sp.q : undefined;
   const n = Number(sp.page);
   const page = Number.isSafeInteger(n) && n >= 1 && n <= 10000 ? n : 1;
-  const review = sp.review === "current" ? "current" : undefined;
   const queueLabel = {fr:"Pièces à examiner",en:"Documents to review",ar:"مستندات للمراجعة"}[uiLocale];
-  const result = await listAllDocuments({ status, q, page, currentReview: !!review });
+  const result = await listAllDocuments({ focusId, status, q, page, currentReview: !!review });
 
   return (
     <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName, applicationReference, agencyName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName,scope:doc.applicationId,reference:applicationReference??undefined,agency:agencyName??undefined,version:doc.version,family:doc.checklistItemId??undefined,date:formatDateTime(doc.createdAt,uiLocale),sizeBytes:doc.sizeBytes,status:doc.status,statusLabel:localizedDocStatus(doc.status,uiLocale,doc.status)}))}>
       <PageHeader title={t.title} subtitle={t.info} />
       <Flash {...flash} />
       <nav className="ops-index" aria-label={t.title}>
-        <Link href="/admin/documents" aria-current={!review ? "page" : undefined}>{t.title}</Link>
+        <Link href="/admin/documents" aria-current={!review && !focusId ? "page" : undefined}>{t.title}</Link>
         <Link href="/admin/documents?review=current" aria-current={review ? "page" : undefined}>{queueLabel}</Link>
       </nav>
+      {focusId ? <Link className="btn-secondary mb-4" href="/admin/documents">{t.reset}</Link> : null}
       <FilterBar
         key={`${review ?? ""}-${status ?? ""}-${q ?? ""}`}
         hidden={review ? {review} : undefined}
@@ -54,13 +57,13 @@ export default async function AdminDocumentsPage({
         fields={[
           {name:"q", label:t.search, type:"text", value:q, placeholder:t.hint},
           {name:"status", label:t.status, type:"select", value:status,
-            options:(review ? statuses.slice(0,2) : statuses).map(value => ({value, label:localizedDocStatus(value, uiLocale, value)}))},
+            options:available.map(value => ({value, label:localizedDocStatus(value, uiLocale, value)}))},
         ]}
       />
       {result.rows.length === 0 ? (
         <div className="ops-no-results">
           <EmptyState title={t.empty} />
-          {(q || status || review || page > 1) ? <Link className="btn-secondary" href="/admin/documents">{t.reset}</Link> : null}
+          {(q || status || review || focusId || page > 1) ? <Link className="btn-secondary" href="/admin/documents">{t.reset}</Link> : null}
         </div>
       ) : (
         <div className="ops-directory">
@@ -70,7 +73,7 @@ export default async function AdminDocumentsPage({
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {result.rows.map(({doc, applicationReference, agencyName, documentTypeName}) => (
-                <tr key={doc.id} className="tr-hover">
+                <tr key={doc.id} id={`document-${doc.id}`} className="tr-hover ops-anchor">
                   <td className="td">
                     <strong><bdi>{documentTypeName}</bdi></strong>
                     <div><StaffPreviewButton id={doc.id} text><bdi>{doc.originalFilename}</bdi></StaffPreviewButton></div>

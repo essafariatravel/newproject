@@ -22,16 +22,22 @@ const ENTITY_LABELS: Record<string, string> = {
   status_transition: "Status transition", site_settings: "Settings",
 };
 
-function auditTarget(entity: string, id: string | null, metadata: Record<string, unknown> | null) {
+function auditTarget(entity: string, id: string | null, metadata: Record<string, unknown> | null, accounts: Map<string,string>) {
   const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   if (!uuid(id)) return undefined;
   if (entity === "application") return `/admin/applications/${id}`;
   if (entity === "agency") return `/admin/agencies/${id}`;
-  if (entity === "user") return `/admin/users/${id}`;
+  if (entity === "user") {
+    const view = accounts.get(id);
+    return view ? `/admin/users?view=${view}&focusId=${id}#account-${id}` : undefined;
+  }
   if (["registration","agency_registration"].includes(entity)) return `/admin/registrations/${id}`;
   if (entity === "legacy_reconciliation") return "/admin/reconciliation";
   if (uuid(metadata?.applicationId)) return `/admin/applications/${metadata.applicationId}`;
-  if (["document","document_request"].includes(entity)) return `/admin/documents?q=${encodeURIComponent(id)}`;
+  if (entity === "document") return `/admin/documents?focusId=${id}#document-${id}`;
+  if (entity === "country") return `/admin/config/countries?focusId=${id}#country-${id}`;
+  if (entity === "visa_category") return `/admin/config/visa-categories?focusId=${id}#category-${id}`;
+  if (entity === "visa_type") return `/admin/config/visa-types/${id}`;
   return undefined;
 }
 
@@ -97,6 +103,7 @@ export default async function AdminAuditPage({
     listUsers(),
     listAgencies(),
   ]);
+  const accounts = new Map<string,string>(actors.map(({user}) => [user.id, user.agencyId ? "agency" : "staff"]));
   const uploadLabel={fr:"Incidents de téléversement",en:"Upload incidents",ar:"أخطاء رفع الملفات"}[uiLocale];
   const uploadMonitor=query.entity==="upload_failure";
   const entityLabel = (entity: string) => entity==="upload_failure"?uploadLabel:ct(ENTITY_LABELS[entity] ?? "Other");
@@ -157,7 +164,7 @@ export default async function AdminAuditPage({
                   <td className="td">
                     <span className="badge bg-navy-900/5 text-navy-800">{log.action==="UPLOAD_FAILED"?{fr:"Échec d’envoi",en:"Upload failed",ar:"فشل الرفع"}[uiLocale]:businessLabel(log.action, uiLocale)}</span>
                   </td>
-                  <td className="td text-xs text-slate-500">{auditTarget(log.entity, log.entityId, log.metadata) ? <Link href={auditTarget(log.entity, log.entityId, log.metadata)!} className="text-navy-800 underline">{entityLabel(log.entity)}</Link> : entityLabel(log.entity)}</td>
+                  <td className="td text-xs text-slate-500">{auditTarget(log.entity, log.entityId, log.metadata, accounts) ? <Link href={auditTarget(log.entity, log.entityId, log.metadata, accounts)!} className="text-navy-800 underline">{entityLabel(log.entity)}</Link> : entityLabel(log.entity)}</td>
                   <td className="td max-w-[260px]">
                     <details><summary className="cursor-pointer font-semibold text-navy-800">{ct("Details")}</summary><p className="my-2 text-xs">{log.action} · {log.entityId}</p>{readableMetadata(log.metadata)}</details>
                   </td>
