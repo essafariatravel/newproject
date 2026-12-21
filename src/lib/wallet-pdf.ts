@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { access } from "node:fs/promises";
 import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFPage } from "pdf-lib";
 import { readBranding } from "@/lib/branding";
 import { storageProvider } from "@/lib/storage";
@@ -50,6 +52,25 @@ async function stationery(data: Pick<WalletStatement, "agency" | "generatedAt">,
       else if (blob.mimeType.includes("jpeg")) logo = await doc.embedJpg(blob.data);
     } catch { /* Keep the wordmark when the optional logo is not available. */ }
   }
+  const legal = data.agency.legalName.normalize("NFC").replace(/\s+/g," ").trim();
+  const company = safe(legal) === legal ? legal : "";
+  // Typeset the whole legal name as one local run so Arabic joins correctly.
+  // No Pango markup is accepted from the agency. The result is reused on every page.
+  let nameArt: PDFImage | undefined;
+  if (!company && /[\u0600-\u06FF]/u.test(legal) && legal.length <= 300) {
+    try {
+      const fontfile = join(process.cwd(), "public/fonts/IBMPlexSansArabic-SemiBold.ttf");
+      await access(fontfile);
+      const sharp = (await import("sharp")).default;
+      const escaped = legal.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+      const pixels = await sharp({ text: {
+        text: '<span foreground="#0b1c30">' + escaped + '</span>',
+        font: "IBM Plex Sans Arabic SemiBold 52", fontfile, rgba: true,
+        width: 1090, align: "right", wrap: "word-char",
+      }}).png().toBuffer();
+      nameArt = await doc.embedPng(pixels);
+    } catch { /* Unsupported native renderer: use the agency identifier and a profile pointer. */ }
+  }
   const nf = new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = (amount: number) => safe(nf.format(amount));
   const day = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -100,9 +121,12 @@ async function stationery(data: Pick<WalletStatement, "agency" | "generatedAt">,
     text(title, L, 137, 30, true);
     text(subtitle, L, 160, 11.6, false, slate);
     cap(t("Agence", "Agency"), L, 203);
-    const legal = data.agency.legalName;
-    const company = safe(legal) === legal.normalize("NFC").replace(/\s+/g," ").trim() ? legal : "";
-    text(company || t("Voir le profil de l’agence", "See agency profile"), L, 223, 13.5, true, navy, 257);
+    if (nameArt) {
+      const scale = Math.min(0.245, 258/nameArt.width, 29/nameArt.height);
+      page.drawImage(nameArt, { x:L, y:A4[1]-222.5-nameArt.height*scale/2, width:nameArt.width*scale, height:nameArt.height*scale });
+    } else {
+      text(company || t("Voir le profil de l’agence", "See agency profile"), L, 223, 13.5, true, navy, 257);
+    }
     cap(t("Identifiant de l’agence", "Agency identifier"), 323, 203);
     text(data.agency.id, 323, 223, 10.2, false, navy, 230);
     line(244);

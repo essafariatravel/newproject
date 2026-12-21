@@ -122,7 +122,7 @@ export async function getAgencyWalletStatement(params: {
       applRef: applications.reference,
     })
     .from(walletTransactions)
-    .leftJoin(applications, eq(walletTransactions.applicationId, applications.id))
+    .leftJoin(applications, and(eq(walletTransactions.applicationId, applications.id), eq(walletTransactions.agencyId, applications.agencyId)))
     .where(
       and(
         eq(walletTransactions.agencyId, actor.agencyId!),
