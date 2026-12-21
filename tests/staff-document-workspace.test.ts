@@ -1,7 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {staffPreviewBlob,imageHeaderDimensions,safeImageDimensions,STAFF_PREVIEW_MAX_BYTES,rotatedSize,fittedSize,statusFailure} from "../src/components/staff-document-viewer/preview-policy";
 import {nextAttention,previousVersion,scopedFiles,matchingText,type StaffPreviewFile} from "../src/components/staff-document-viewer/workspace-policy";
-import {mrzCheck,readTd3,passportMatch} from "../src/components/staff-document-viewer/intelligence";
 import {previewExceedsLimit} from "../src/lib/document-preview-limits";
 import {readFileSync} from "node:fs";
 const png=(width:number,height:number)=>{const b=new Uint8Array(33);b.set([137,80,78,71,13,10,26,10]);const d=new DataView(b.buffer);d.setUint32(8,13);d.setUint32(12,0x49484452);d.setUint32(16,width);d.setUint32(20,height);return b};
@@ -40,13 +39,15 @@ describe("Workspace V3 policy",()=>{
  });
  it("keeps rotation and width fitting within the viewport geometry",()=>{expect(rotatedSize(1200,800,90)).toEqual({width:800,height:1200});expect(fittedSize(800,1200,400,600,"page",100)).toEqual({width:400,height:600});expect(fittedSize(800,1200,400,200,"width",100)).toEqual({width:400,height:600})});
  it("distinguishes private access and format failures",()=>{expect([401,403,404,413,415,500].map(statusFailure)).toEqual(["session","denied","missing","large","unsupported","unavailable"])});
- it("only accepts checksummed sample TD3 MRZ, and flags discrepancies",()=>{
-  const a="P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<",b="L898902C36UTO7408122F1204159ZE184226B<<<<<10";
-  expect(mrzCheck("L898902C3","6")).toBe(true);expect(readTd3(a+ "\n"+b)?.number).toBe("L898902C3");
-  expect(readTd3(a+"\n"+b.slice(0,-1)+"1")).toBeNull();
-  const parsed=readTd3(a+"\n"+b)!;
-  expect(passportMatch(parsed,{number:"L898902C3",expiry:"2012-04-15"})).toEqual({number:"match",expiry:"match"});
-  expect(passportMatch(parsed,{number:"X",expiry:null})).toEqual({number:"different",expiry:"unknown"});
+ it("keeps text search on demand and removes automatic passport text extraction",()=>{
+  const media=readFileSync("src/components/staff-document-viewer/media-viewer.tsx","utf8");
+  const intelligence=readFileSync("src/components/staff-document-viewer/intelligence.ts","utf8");
+  const viewer=readFileSync("src/components/staff-document-viewer/index.tsx","utf8");
+  expect(media).toContain("async function runSearch()");
+  expect(media.match(/await pageText\(/g)).toHaveLength(1);
+  for(const source of [media,intelligence,viewer]){
+   expect(source).not.toMatch(/readTd3|mrzCheck|passportMatch|PassportRead|mrzUnavailable|mrzFound/);
+  }
  });
  it("protects both inline mutations with exact revision and current row checks",()=>{
   const action=readFileSync("src/app/actions/documents.ts","utf8");const docs=readFileSync("src/lib/documents.ts","utf8");const req=readFileSync("src/lib/document-requests.ts","utf8");

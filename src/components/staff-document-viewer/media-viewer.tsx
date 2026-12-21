@@ -2,10 +2,10 @@
 import { useEffect,useRef,useState,useCallback,type RefObject } from "react";
 import { openLocalPdf,prewarmLocalPdf,type Load,type Pdf,type Page,type Render } from "@/lib/document-pdf-local";
 import { boundedPdfScale,fittedSize,rotatedSize,safeImageDimensions,previewError,type PreviewFailure } from "./preview-policy";
-import { samplePage,matchesPage,readTd3,type PageQuality,type PassportRead } from "./intelligence";
+import { samplePage,matchesPage,type PageQuality } from "./intelligence";
 import { matchingText,type StaffPreviewFile } from "./workspace-policy";
 import { workspaceCopy,type Locale } from "./copy";
-export type MediaReport={quality?:PageQuality;page:number;repeated?:boolean;passport?:PassportRead|null;readableText?:boolean;ready:boolean};
+export type MediaReport={quality?:PageQuality;page:number;repeated?:boolean;ready:boolean};
 type MediaProps={blob:Blob;file:StaffPreviewFile;locale:Locale;onReport:(report:MediaReport)=>void;onError:(error:PreviewFailure)=>void;comparison?:boolean};
 function useBox(ref:RefObject<HTMLDivElement|null>){
  const [size,setSize]=useState({width:800,height:600});
@@ -25,7 +25,7 @@ async function pageText(page:Page):Promise<string>{
 }
 function PaintPage({pdf,n,rotation,fit,zoom,area,visible,thumbnail=false,onReady,onError,file,locale}:{
  pdf:Pdf;n:number;rotation:number;fit:"page"|"width";zoom:number;area:{width:number;height:number};visible:boolean;thumbnail?:boolean;
- onReady?:(quality:PageQuality|undefined,text:string)=>void;onError:(e:PreviewFailure)=>void;file:StaffPreviewFile;locale:Locale;
+ onReady?:(quality:PageQuality|undefined)=>void;onError:(e:PreviewFailure)=>void;file:StaffPreviewFile;locale:Locale;
 }){
  const canvas=useRef<HTMLCanvasElement>(null);
  const [painted,setPainted]=useState("");
@@ -52,9 +52,8 @@ function PaintPage({pdf,n,rotation,fit,zoom,area,visible,thumbnail=false,onReady
       setDisplay(size);setPainted(key);
       if(!thumbnail&&callback.current){
         let quality:PageQuality|undefined;try{quality=samplePage(scratch,file.typeCode??"",file.label??file.name,scratch.width,scratch.height,true)}catch{}
-        // Rendering is usable before text extraction completes.
-        callback.current(quality,"");
-        try{const text=await pageText(page);if(!cancelled)callback.current?.(quality,text)}catch{/* text unavailable; rendered pixels remain valid */}
+        // Render completion is sufficient; text is read only on explicit PDF search.
+        callback.current(quality);
       }
     }catch(e){if(!cancelled&&!thumbnail)onError(previewError(e))}
     finally{clearTimeout(timer);scratch.width=scratch.height=0;try{page?.cleanup()}catch{}}
@@ -68,13 +67,13 @@ function PaintPage({pdf,n,rotation,fit,zoom,area,visible,thumbnail=false,onReady
  </div>;
 }
 function ScrollPage({pdf,n,rotation,fit,zoom,area,file,locale,onError,active,onPage}:{
- pdf:Pdf;n:number;rotation:number;fit:"page"|"width";zoom:number;area:{width:number;height:number};file:StaffPreviewFile;locale:Locale;onError:(e:PreviewFailure)=>void;active:boolean;onPage:(n:number,quality:PageQuality|undefined,text:string)=>void;
+ pdf:Pdf;n:number;rotation:number;fit:"page"|"width";zoom:number;area:{width:number;height:number};file:StaffPreviewFile;locale:Locale;onError:(e:PreviewFailure)=>void;active:boolean;onPage:(n:number,quality:PageQuality|undefined)=>void;
 }){
  const [visible,setVisible]=useState(false);const ref=useRef<HTMLDivElement>(null);
  useEffect(()=>{const node=ref.current;if(!node)return;const o=new IntersectionObserver(entries=>setVisible(Boolean(entries[0]?.isIntersecting)),{rootMargin:"120px 0px"});o.observe(node);return()=>o.disconnect()},[]);
  return <div ref={ref} data-page={n} className="staff-doc-scroll-page" aria-label={workspaceCopy[locale].page+" "+n}>
    <span className="staff-doc-page-label">{workspaceCopy[locale].page} <bdi>{n}</bdi></span>
-   <PaintPage pdf={pdf} n={n} rotation={rotation} fit={fit} zoom={zoom} area={area} visible={visible||active} file={file} locale={locale} onError={onError} onReady={(q,t)=>onPage(n,q,t)}/>
+   <PaintPage pdf={pdf} n={n} rotation={rotation} fit={fit} zoom={zoom} area={area} visible={visible||active} file={file} locale={locale} onError={onError} onReady={q=>onPage(n,q)}/>
  </div>;
 }
 export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false}:MediaProps){
@@ -82,7 +81,7 @@ export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false
  const [pdf,setPdf]=useState<Pdf|null>(null),[page,setPage]=useState(1),[zoom,setZoom]=useState(100),[fit,setFit]=useState<"page"|"width">("page"),[rotation,setRotation]=useState(0);
  const [mode,setMode]=useState<"page"|"scroll">("page"),[thumbs,setThumbs]=useState(false),[query,setQuery]=useState(""),[search,setSearch]=useState<{query:string;hits:number[];done:boolean;limited:boolean}|null>(null);
  const [jump,setJump]=useState("1"),[currentReport,setCurrentReport]=useState<MediaReport>({page:1,ready:false});
- const reports=useRef(new Map<number,PageQuality>()),texts=useRef(new Map<number,string>()),searchSeq=useRef(0);
+ const reports=useRef(new Map<number,PageQuality>()),searchSeq=useRef(0);
  const error=useCallback((e:PreviewFailure)=>onError(e),[onError]);
  useEffect(()=>{
   const controller=new AbortController();let task:Load|undefined,disposed=false;
@@ -97,7 +96,7 @@ export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false
     setPdf(doc);
   }catch(e){if(!controller.signal.aborted)error(e instanceof Error&&e.message==="engine"?"engine":previewError(e))}
   finally{clearTimeout(timer)}})();
-  return()=>{clearTimeout(timer);controller.abort();dispose();searchSeq.current++;reports.current.clear();texts.current.clear()};
+  return()=>{clearTimeout(timer);controller.abort();dispose();searchSeq.current++;reports.current.clear()};
  },[blob,error]);
  useEffect(()=>onReport(currentReport),[currentReport,onReport]);
  const total=pdf?.numPages??0;
@@ -105,13 +104,12 @@ export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false
   if(!total)return;const next=Math.max(1,Math.min(total,Math.floor(n)));if(next!==page){setPage(next);setJump(String(next));setCurrentReport({page:next,ready:false})}else setJump(String(next));
   if(mode==="scroll")stage.current?.querySelector<HTMLElement>('[data-page="'+next+'"]')?.scrollIntoView({block:"start"});
  };
- const report=useCallback((n:number,q:PageQuality|undefined,text:string)=>{
+ const report=useCallback((n:number,q:PageQuality|undefined)=>{
   if(q){if(reports.current.size>=100&&!reports.current.has(n))reports.current.delete(reports.current.keys().next().value!);reports.current.set(n,q)}
-  if(text){if(texts.current.size>=8&&!texts.current.has(n))texts.current.delete(texts.current.keys().next().value!);texts.current.set(n,text)}
   if(n!==page)return;
   const repeat=!!q&&[...reports.current.entries()].some(([i,p])=>i!==n&&matchesPage(q,p));
-  setCurrentReport({quality:q,page:n,repeated:repeat,passport:file.passport?readTd3(texts.current.get(n)??""):undefined,readableText:Boolean(texts.current.get(n)?.trim()),ready:true});
- },[page,file.passport]);
+  setCurrentReport({quality:q,page:n,repeated:repeat,ready:true});
+ },[page]);
  async function runSearch(){
   if(!pdf||!query.trim())return;const q=query.trim().slice(0,100),seq=++searchSeq.current,hits:number[]=[];const max=Math.min(120,pdf.numPages),start=Date.now();
   setSearch({query:q,hits:[],done:false,limited:pdf.numPages>max});
@@ -130,9 +128,9 @@ export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false
   const node=stage.current,center=node.getBoundingClientRect().top+Math.min(120,node.clientHeight/3);
   const candidate=[...node.querySelectorAll<HTMLElement>("[data-page]")].find(p=>{const r=p.getBoundingClientRect();return r.top<=center&&r.bottom>=center});
   const n=Number(candidate?.dataset.page);if(!Number.isSafeInteger(n)||n===page||n<1||n>total)return;
-  setPage(n);setJump(String(n));const q=reports.current.get(n),text=texts.current.get(n)??"";
-  setCurrentReport({page:n,quality:q,ready:!!q||!!text,repeated:!!q&&[...reports.current.entries()].some(([i,p])=>i!==n&&matchesPage(q,p)),passport:file.passport?readTd3(text):undefined,readableText:Boolean(text.trim())});
- },[mode,page,total,file.passport]);
+  setPage(n);setJump(String(n));const q=reports.current.get(n);
+  setCurrentReport({page:n,quality:q,ready:!!q,repeated:!!q&&[...reports.current.entries()].some(([i,p])=>i!==n&&matchesPage(q,p))});
+ },[mode,page,total]);
  const shownThumbs=Array.from({length:Math.min(7,total)},(_,i)=>Math.max(1,Math.min(page-3,total-6))+i);
  return <div className="staff-doc-media">
   <div className="staff-doc-media-tools">
@@ -150,7 +148,7 @@ export function PdfWorkspace({blob,file,locale,onReport,onError,comparison=false
   {search&&<div className="staff-doc-results" aria-live="polite">{!search.done?t.searching:!search.hits.length?t.noResults:null}{search.hits.slice(0,120).map(n=><button type="button" key={n} className="staff-doc-tool" onClick={()=>go(n)}>{t.page} <bdi>{n}</bdi></button>)}{search.limited&&<small>{t.searchLimited}</small>}</div>}
   {thumbs&&pdf&&<div className="staff-doc-thumbs">{shownThumbs.map(n=><button type="button" key={n} aria-label={t.page+" "+n} aria-pressed={n===page} onClick={()=>go(n)}><PaintPage pdf={pdf} n={n} rotation={0} fit="page" zoom={100} area={{width:76,height:92}} visible thumbnail onError={error} file={file} locale={locale}/><bdi>{n}</bdi></button>)}</div>}
   <div ref={stage} className="staff-doc-stage" aria-busy={!pdf} onScroll={mode==="scroll"?restoreScrollPage:undefined}>
-   {!pdf?<p role="status">{t.busy}</p>:mode==="scroll"&&!comparison?Array.from({length:total},(_,i)=><ScrollPage key={i+1} pdf={pdf} n={i+1} area={area} rotation={rotation} fit={fit} zoom={zoom} file={file} locale={locale} onError={error} active={page===i+1} onPage={report}/>):<PaintPage pdf={pdf} n={page} rotation={rotation} fit={fit} zoom={zoom} area={area} visible onReady={(q,text)=>report(page,q,text)} onError={error} file={file} locale={locale}/>}
+   {!pdf?<p role="status">{t.busy}</p>:mode==="scroll"&&!comparison?Array.from({length:total},(_,i)=><ScrollPage key={i+1} pdf={pdf} n={i+1} area={area} rotation={rotation} fit={fit} zoom={zoom} file={file} locale={locale} onError={error} active={page===i+1} onPage={report}/>):<PaintPage pdf={pdf} n={page} rotation={rotation} fit={fit} zoom={zoom} area={area} visible onReady={q=>report(page,q)} onError={error} file={file} locale={locale}/>}
   </div>
  </div>;
 }

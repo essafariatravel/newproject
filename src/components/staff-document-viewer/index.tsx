@@ -8,7 +8,6 @@ import {MediaViewer,type MediaReport} from "./media-viewer";
 import {usePreview,hrefFor} from "./use-preview";
 import {workspaceCopy,errors,type Locale} from "./copy";
 import {needsAttention,scopedFiles,previousVersion,nextAttention,type StaffPreviewFile} from "./workspace-policy";
-import {passportMatch} from "./intelligence";
 import "./viewer.css";
 export type {StaffPreviewFile} from "./workspace-policy";
 
@@ -54,7 +53,6 @@ export function StaffDocumentViewer({files,locale,children,surface="staff"}:{fil
   if(next)select(next.id);setReasonOpen(false);setReason("");setFeedback("saved");router.refresh();
  }
  const currentIndex=scope.findIndex(f=>f.id===id);
- const matches=result?.passport&&file?.passport?passportMatch(result.passport,file.passport):undefined;
  function failure(error:PreviewFailure,onRetry:()=>void){return <div className="staff-doc-message" role="alert"><p>{errors[locale][error]}</p>{!["unsupported","denied","missing","large","protected","session"].includes(error)&&<button type="button" className="staff-doc-tool" onClick={onRetry}>{t.retry}</button>}</div>}
  return <PreviewContext.Provider value={{open,files:validFiles,locale}}>{children}
   <dialog ref={dialog} className="staff-doc-dialog" dir={locale==="ar"?"rtl":"ltr"} aria-label={t.preview}
@@ -78,7 +76,6 @@ export function StaffDocumentViewer({files,locale,children,surface="staff"}:{fil
      <aside className="staff-doc-detail"><section><h3>{t.context}</h3><dl>{([[t.reference,file.reference],[t.traveller,file.subject],[t.agency,file.agency],[t.version,file.version===undefined?null:"V"+file.version],[t.date,file.date],[t.size,file.sizeLabel??(file.sizeBytes===undefined?undefined:new Intl.NumberFormat(locale,{style:"unit",unit:"megabyte",maximumFractionDigits:2}).format(file.sizeBytes/1_000_000))],[t.status,file.statusLabel],[t.passportNumber,file.passport?.number],[t.expiry,file.passport?.expiry]] as const).filter(([,v])=>v!==null&&v!==undefined&&v!=="").map(([k,v])=><div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl></section>
       {surface==="staff"&&<><section className="staff-doc-check"><h3>{t.quality}</h3><p className="staff-doc-note">{t.qualityNote}</p>{file.duplicateCount!==undefined&&file.duplicateCount>1&&<p className="staff-doc-warning">{t.duplicate} ({file.duplicateCount})</p>}
        {result?.quality?<ul>{issueNames.filter(i=>result.quality!.issues.includes(i)).map(i=><li className="staff-doc-warning" key={i}>{t[i]}</li>)}{result.repeated&&<li className="staff-doc-warning">{t.repeated}</li>}{!result.quality.issues.length&&!result.repeated&&<li>{t.noWarnings}</li>}</ul>:<p>{t.analysisUnavailable}</p>}
-       {file.passport&&<div className="staff-doc-passport">{result?.passport?<><p>{t.mrzFound}</p><p>{t.passportNumber}: {t[matches?.number??"unknown"]}</p><p>{t.expiry}: {t[matches?.expiry??"unknown"]}</p></>:<p>{t.mrzUnavailable}</p>}</div>}
       </section>
       {review&&<section className="staff-doc-review"><h3>{t.details}</h3>{feedback&&<p role={feedback==="error"?"alert":"status"} className={feedback==="error"?"staff-doc-warning":"staff-doc-success"}>{feedback==="error"?t.actionError:t.saved}</p>}
        {review.canAccept&&<button type="button" className="btn-primary btn-sm" disabled={!canAct} onClick={()=>void act("accept")}>{working?t.busy:t.accept}</button>}
