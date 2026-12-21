@@ -15,9 +15,9 @@ import {businessLabel} from "@/lib/business-labels";
 export const dynamic="force-dynamic";
 const PAGE_SIZE=12;
 const copy={
- fr:{all:"Tous",attention:"Action requise",active:"En cours",closed:"Terminés",search:"Nom, référence ou destination",apply:"Rechercher",reset:"Effacer",closedCount:"dossiers terminés",activeCount:"en cours",actionCount:"à compléter",reuse:"Repréparer ce groupe",incomplete:"Liste à vérifier",documents:"Compléter les documents",previous:"Précédent",next:"Suivant",empty:"Aucun groupe correspondant",retry:"Réessayer"},
- en:{all:"All",attention:"Action required",active:"In progress",closed:"Closed",search:"Name, reference or destination",apply:"Search",reset:"Clear",closedCount:"closed cases",activeCount:"in progress",actionCount:"need attention",reuse:"Prepare this group again",incomplete:"Roster needs review",documents:"Complete documents",previous:"Previous",next:"Next",empty:"No matching groups",retry:"Retry"},
- ar:{all:"الكل",attention:"إجراء مطلوب",active:"قيد المعالجة",closed:"مغلقة",search:"الاسم أو المرجع أو الوجهة",apply:"بحث",reset:"مسح",closedCount:"طلبات مغلقة",activeCount:"قيد المعالجة",actionCount:"تحتاج إلى استكمال",reuse:"إعداد المجموعة مجدداً",incomplete:"القائمة تحتاج إلى مراجعة",documents:"استكمال الوثائق",previous:"السابق",next:"التالي",empty:"لا توجد مجموعات مطابقة",retry:"إعادة المحاولة"}
+ fr:{all:"Tous",attention:"Action requise",active:"En cours",closed:"Terminés",search:"Nom, référence ou destination",apply:"Rechercher",reset:"Effacer",closedCount:"dossiers terminés",activeCount:"en cours",actionCount:"à compléter",reuse:"Nouvelle demande pour ce groupe",incomplete:"Liste à vérifier",documents:"Compléter les documents",previous:"Précédent",next:"Suivant",empty:"Aucun groupe correspondant",retry:"Réessayer"},
+ en:{all:"All",attention:"Action required",active:"In progress",closed:"Closed",search:"Name, reference or destination",apply:"Search",reset:"Clear",closedCount:"closed cases",activeCount:"in progress",actionCount:"need attention",reuse:"New application for this group",incomplete:"Roster needs review",documents:"Complete documents",previous:"Previous",next:"Next",empty:"No matching groups",retry:"Retry"},
+ ar:{all:"الكل",attention:"إجراء مطلوب",active:"قيد المعالجة",closed:"مغلقة",search:"الاسم أو المرجع أو الوجهة",apply:"بحث",reset:"مسح",closedCount:"طلبات مغلقة",activeCount:"قيد المعالجة",actionCount:"تحتاج إلى استكمال",reuse:"طلب جديد لهذه المجموعة",incomplete:"القائمة تحتاج إلى مراجعة",documents:"استكمال الوثائق",previous:"السابق",next:"التالي",empty:"لا توجد مجموعات مطابقة",retry:"إعادة المحاولة"}
 } as const;
 type Row={group_id:string;created_at:Date;member_count:number;position:number;id:string;reference:string;name:string;country_name:string;status:string;terminal:boolean;attention:boolean;profile_id:string|null};
 export default async function GroupsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
@@ -71,8 +71,10 @@ export default async function GroupsPage({searchParams}:{searchParams:Promise<Re
        {reuse?<Link className="booking-link" href={"/portal/applications/new?mode=group&repeatGroup="+encodeURIComponent(id)}>{c.reuse} {arrow}</Link>:null}
      </div>
      <div className="group-history-progress">
-       {p.action?<strong><bdi>{p.action}</bdi> {c.actionCount}</strong>:null}
-       <span><bdi>{p.active}</bdi> {c.activeCount}</span>
+       <span>
+         <bdi>{p.active}</bdi> {c.activeCount}
+         {p.action ? <strong>{{fr:", dont ",en:", of which ",ar:"، منها "}[locale]}<bdi>{p.action}</bdi> {c.actionCount}</strong> : null}
+       </span>
        {p.consistent?<span><bdi>{p.closed}/{first.member_count}</bdi> {c.closedCount}</span>:null}
      </div>
      {p.consistent?<progress aria-label={c.closedCount} value={p.closed} max={first.member_count}/>:<p role="status" className="booking-warning">{c.incomplete}</p>}

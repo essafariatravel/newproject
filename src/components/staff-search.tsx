@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 export function StaffSearch({ label, placeholder }: { label: string; placeholder: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const path = usePathname();
+  const [shortcut, setShortcut] = useState("Ctrl K");
   useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcut("⌘ K");
     function focusSearch(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
         !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
@@ -50,7 +52,7 @@ export function StaffSearch({ label, placeholder }: { label: string; placeholder
             <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
             <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
-          <kbd className="ops-shortcut" aria-hidden="true">Ctrl K</kbd>
+          <kbd className="ops-shortcut" aria-hidden="true">{shortcut}</kbd>
         </div>
       </form>
       <Link

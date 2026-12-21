@@ -97,10 +97,10 @@
 .workspace-staff #staff-search:focus ~ kbd,.workspace-staff #staff-search:not(:placeholder-shown) ~ kbd {display:none}
 .workspace-staff main .page-header-title {font-size:clamp(26px,2.2vw,34px);font-weight:600;color:var(--work-ink)}
 .workspace-staff main .page-header-subtitle {line-height:1.55}
-.workspace-staff main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]) {
+.workspace-staff :is(main,header.workspace-topbar,aside.workspace-sidebar) :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]) {
   color:white;background:var(--work-ink);border-color:var(--work-ink)
 }
-.workspace-staff main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]):hover {color:white;background:#203b55}
+.workspace-staff :is(main,header.workspace-topbar,aside.workspace-sidebar) :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]):hover {color:white;background:#203b55}
 .workspace-staff main .notification-event:not(.notification-event-read) {border-inline-start-color:var(--work-ink)}
 .workspace-staff .ops-index {display:flex;align-items:center;gap:0 22px;flex-wrap:wrap;border-block:1px solid var(--work-line);margin-block:4px 24px}
 .workspace-staff .ops-index :is(a,strong) {display:inline-flex;align-items:center;gap:8px;color:var(--work-ink);font-size:15px;min-height:46px}
