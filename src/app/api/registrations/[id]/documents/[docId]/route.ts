@@ -7,6 +7,7 @@ import { AppError } from "@/lib/types";
 import { recordAuditStrict } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { currentOperationActor } from "@/lib/operation-identity";
+import { downloadContentDisposition } from "@/lib/download-content-disposition";
 import { assertStoredFileIntegrity } from "@/lib/file-integrity";
 
 export const dynamic = "force-dynamic";
@@ -45,16 +46,15 @@ export async function GET(
         action: "REGISTRATION_DOCUMENT_DOWNLOADED",
         entity: "agency_registration_document",
         entityId: doc.id,
-        metadata: { registrationId: id, evidenceIntegrity: "VERIFIED" },
+        metadata: { registrationId: id, evidenceIntegrity: "VERIFIED", accessIntent: _request.headers.get("X-Document-Intent")==="preview" ? "PREVIEW" : "DOWNLOAD" },
       }, tx);
     });
-    const safeName = doc.originalFilename.replace(/["\\\r\n]/g, "_");
     return new NextResponse(new Uint8Array(data), {
       status: 200,
       headers: {
         "Content-Type": doc.mimeType,
         "Content-Length": String(data.length),
-        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "Content-Disposition": downloadContentDisposition(doc.originalFilename),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

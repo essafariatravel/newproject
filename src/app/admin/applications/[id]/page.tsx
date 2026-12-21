@@ -1,3 +1,4 @@
+import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton } from "@/components/staff-document-viewer";
 import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
 import { configName } from "@/lib/config-localization";
@@ -137,8 +138,12 @@ export default async function AdminApplicationDetailPage({
   const applicant = applicants[0];
   const openRequests = docRequests.filter((r) => r.req.status === "OPEN");
 
+  const previewFiles = [...new Map([
+    ...(tab === "documents" ? docs : []).map(({doc, documentTypeName, documentTypeCode}) => [doc.id, {id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:localizedDocTypeName(documentTypeCode,documentTypeName,uiLocale)}] as const),
+    ...(tab === "overview" && canReview ? decisionDocs : []).map(d => [d.id, {id:d.id,name:d.originalFilename,mime:d.mimeType,label:localizedDocTypeName(d.typeCode,d.typeName,uiLocale)}] as const),
+  ]).values()];
   return (
-    <>
+    <StaffDocumentViewer locale={uiLocale} files={previewFiles}>
       <PageHeader
         title={countryName({ name: app.countryName, iso2: detail.countryIso2 }, uiLocale)}
         subtitle={`${applicant?.fullName || `${applicant?.firstName ?? ""} ${applicant?.lastName ?? ""}`.trim() || app.reference} · ${detail.agencyName ?? ""} · ${visaDisplayName} · ${app.reference}`}
@@ -253,7 +258,7 @@ export default async function AdminApplicationDetailPage({
                           <p className="font-semibold text-navy-900">{localizedDocTypeName(d.typeCode, d.typeName, uiLocale)}</p>
                           <p className="text-xs text-slate-500">{formatDateTime(d.createdAt, uiLocale)} · {localizedDocStatus(d.status, uiLocale, d.status)}</p>
                         </div>
-                        <a href={`/api/documents/${d.id}`} className="btn-secondary btn-sm">{ct("Download")}</a>
+                        <StaffDocumentActions id={d.id}/>
                       </li>
                     ))}
                   </ul>
@@ -391,12 +396,12 @@ export default async function AdminApplicationDetailPage({
                         {itemDocs.map(({ doc, applicantName }) => (
                           <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ivory-50 px-4 py-2 text-xs">
                             <span className="flex min-w-0 flex-wrap items-center gap-2">
-                              <a href={`/api/documents/${doc.id}`} target="_blank" className="font-semibold truncate hover:underline">{doc.originalFilename}</a>
+                              <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
                               <span className="text-slate-400">v{doc.version} · {localizedDocStatus(doc.status, uiLocale, doc.status)} · {formatDateTime(doc.createdAt, uiLocale)}</span>
                               {applicantName ? <span className="text-slate-500">· {applicantName}</span> : null}
                             </span>
                             <span className="flex items-center gap-2">
-                              <a href={`/api/documents/${doc.id}`} className="btn-secondary btn-sm">{ct("Preview")}</a>
+                              <StaffDocumentActions id={doc.id}/>
                               {canReview && latest?.doc.id === doc.id && doc.status !== "ACCEPTED" ? (
                                 <form action={reviewDocumentAction}>
                                   <input type="hidden" name="documentId" value={doc.id} />
@@ -471,13 +476,11 @@ export default async function AdminApplicationDetailPage({
                 {documentGroups.unassigned.map(({ doc, documentTypeName }) => (
                   <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
                     <span className="flex min-w-0 items-center gap-2 text-xs">
-                      <a href={`/api/documents/${doc.id}`} target="_blank" className="truncate font-semibold text-navy-900 hover:underline">
-                        {doc.originalFilename}
-                      </a>
+                      <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
                       <span className="text-slate-400">v{doc.version} · {documentTypeName} · {formatDateTime(doc.createdAt, uiLocale)}</span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <a href={`/api/documents/${doc.id}`} className="btn-secondary btn-sm">{ct("Preview")}</a>
+                      <StaffDocumentActions id={doc.id}/>
                       <form action={reviewDocumentAction} className="flex items-center gap-1">
                         <input type="hidden" name="documentId" value={doc.id} />
                         <input type="hidden" name="applicationId" value={id} />
@@ -544,6 +547,6 @@ export default async function AdminApplicationDetailPage({
           <ActivityTimeline history={history} locale={uiLocale} />
         </div>
       ) : null}
-    </>
+    </StaffDocumentViewer>
   );
 }

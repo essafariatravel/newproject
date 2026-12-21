@@ -1,10 +1,10 @@
 "use client";
 import {pdfPagePlan,type GuardIssue,type GuardImage} from "./document-intelligence";
 const ROOT="/document-guard/pdf-v1";
-type Render={promise:Promise<void>;cancel:()=>void};
-type Page={getViewport:(o:{scale:number})=>{width:number;height:number};render:(o:Record<string,unknown>)=>Render;cleanup:()=>void};
-type Pdf={numPages:number;getPage:(n:number)=>Promise<Page>};
-type Load={promise:Promise<Pdf>;destroy:()=>Promise<void>};
+export type Render={promise:Promise<void>;cancel:()=>void};
+export type Page={getViewport:(o:{scale:number;rotation?:number})=>{width:number;height:number};render:(o:Record<string,unknown>)=>Render;cleanup:()=>void};
+export type Pdf={numPages:number;getPage:(n:number)=>Promise<Page>};
+export type Load={promise:Promise<Pdf>;destroy:()=>Promise<void>};
 type Api={GlobalWorkerOptions:{workerSrc:string};getDocument:(o:Record<string,unknown>)=>Load};
 let loading:Promise<Api>|undefined;
 function load():Promise<Api>{
@@ -18,6 +18,15 @@ function load():Promise<Api>{
  }).catch(e=>{loading=undefined;throw e});
  return loading;
 }
+function createTask(api:Api,buffer:ArrayBuffer):Load {
+ const root=new URL(ROOT,location.origin).href;
+ return api.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,enableXfa:false,stopAtErrors:true,disableFontFace:true,useSystemFonts:false,disableRange:true,disableStream:true,disableAutoFetch:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000,cMapUrl:root+"/cmaps/",cMapPacked:true,standardFontDataUrl:root+"/standard_fonts/",wasmUrl:root+"/wasm/",useWasm:false});
+}
+export async function openLocalPdf(buffer:ArrayBuffer, signal:AbortSignal):Promise<Load> {
+ const api=await load();
+ if(signal.aborted)throw new DOMException("Cancelled","AbortError");
+ return createTask(api,buffer);
+}
 export type PdfReport={total:number;analysed:number;pages:GuardImage[];issues:GuardIssue[]};
 let active=false;
 export async function inspectPdf(buffer:ArrayBuffer,analyse:(canvas:HTMLCanvasElement)=>Promise<GuardImage>):Promise<PdfReport>{
@@ -27,8 +36,7 @@ export async function inspectPdf(buffer:ArrayBuffer,analyse:(canvas:HTMLCanvasEl
  const job=(async()=>{
   try{
    const api=await load();if(cancelled)return;
-   const root=new URL(ROOT,location.origin).href;
-   task=api.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,enableXfa:false,stopAtErrors:true,disableFontFace:true,useSystemFonts:false,disableRange:true,disableStream:true,disableAutoFetch:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000,cMapUrl:root+"/cmaps/",cMapPacked:true,standardFontDataUrl:root+"/standard_fonts/",wasmUrl:root+"/wasm/",useWasm:false});
+   task=createTask(api,buffer);
    const pdf=await task.promise;if(cancelled)return;
    result.total=pdf.numPages;
    for(const n of pdfPagePlan(pdf.numPages)){

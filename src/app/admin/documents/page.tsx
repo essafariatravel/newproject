@@ -1,3 +1,4 @@
+import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton } from "@/components/staff-document-viewer";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
 import { getUiLocale } from "@/lib/ui-i18n";
@@ -34,7 +35,7 @@ export default async function AdminDocumentsPage({
   const result = await listAllDocuments({ status, q, page });
 
   return (
-    <>
+    <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName}))}>
       <PageHeader title="Documents" subtitle="Every visa document across agencies. Review files from the application workspace." />
       <Flash {...flash} />
 
@@ -77,10 +78,9 @@ export default async function AdminDocumentsPage({
             <tbody className="divide-y divide-slate-100">
               {result.rows.map(({ doc, applicationReference, agencyName, documentTypeName }) => (
                 <tr key={doc.id} className="tr-hover">
-                  <td className="td max-w-[220px]">
-                    <a href={`/api/documents/${doc.id}`} target="_blank" rel="noopener noreferrer" className="block truncate font-semibold text-navy-900 hover:underline">
-                      {doc.originalFilename}
-                    </a>
+                  <td className="td min-w-[180px] max-w-[260px]">
+                    <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
+                    <div className="mt-2"><StaffDocumentActions id={doc.id}/></div>
                   </td>
                   <td className="td">{documentTypeName}</td>
                   <td className="td">
@@ -99,6 +99,6 @@ export default async function AdminDocumentsPage({
           <Pagination page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status }} />
         </>
       )}
-    </>
+    </StaffDocumentViewer>
   );
 }
