@@ -1,13 +1,28 @@
-import Link from "next/link";
+"use client";
 
-/**
- * §28 — global search entry point for the staff header.
- *
- * A plain GET form (no client bundle, works without JavaScript) that submits
- * to /admin/search. On small screens the field is replaced by an icon link so
- * the header never overflows.
- */
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
 export function StaffSearch({ label, placeholder }: { label: string; placeholder: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const path = usePathname();
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])') ||
+        (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
+      const input = document.getElementById("global-search") ?? ref.current;
+      if (!(input instanceof HTMLInputElement) || !input.getClientRects().length) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
+  if (path === "/admin/search") return null;
   return (
     <>
       <form action="/admin/search" method="get" role="search" className="hidden sm:block">
@@ -16,6 +31,8 @@ export function StaffSearch({ label, placeholder }: { label: string; placeholder
         </label>
         <div className="relative">
           <input
+            ref={ref}
+            aria-keyshortcuts="Control+k Meta+k"
             id="staff-search"
             name="q"
             type="search"
@@ -33,6 +50,7 @@ export function StaffSearch({ label, placeholder }: { label: string; placeholder
             <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
             <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
+          <kbd className="ops-shortcut" aria-hidden="true">Ctrl K</kbd>
         </div>
       </form>
       <Link

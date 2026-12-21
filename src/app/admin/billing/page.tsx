@@ -1,3 +1,5 @@
+import "./operations.css";
+import { agencyPrimaryLabel } from "@/lib/agency-display";
 import { StaffDocumentViewer, StaffDocumentActions } from "@/components/staff-document-viewer";
 import { businessLabel, businessReason } from "@/lib/business-labels";
 import Link from "next/link";
@@ -17,7 +19,7 @@ import { listBankAccounts } from "@/lib/bank-accounts";
 import { BankAccountsAdmin } from "@/components/bank-accounts";
 import { agencyClosureCopy } from "@/lib/agency-closure-copy";
 
-import { EmptyState, Flash, PageHeader, StatCard, TableWrap } from "@/components/ui";
+import { EmptyState, Flash, PageHeader, TableWrap } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -55,47 +57,55 @@ export default async function AdminBillingPage({
     ...topups.filter(t=>t.proofFilename).map(t=>[t.id,{id:t.id,name:t.proofFilename!,mime:null,scope:t.id,agency:t.agencyName??undefined,href:`/api/topups/${t.id}/proof`}] as const),
     ...txs.rows.flatMap(({topupRequestId,topupReference,agencyName})=>topupRequestId?[[topupRequestId,{id:topupRequestId,name:topupReference??topupRequestId,mime:null,scope:topupRequestId,reference:topupReference??undefined,agency:agencyName??undefined,href:`/api/topups/${topupRequestId}/proof`}] as const]:[]),
   ]).values()];
+  const labels = {
+    fr: { banks:"Comptes bancaires", proof:"Justificatif joint", missing:"Justificatif manquant", all:"Toutes les agences", limit:"Les 50 premières demandes sont affichées.", scope:"Ce filtre concerne uniquement les opérations du registre.", queue:"Ouvrez la demande pour vérifier le justificatif, le montant et la référence." },
+    en: { banks:"Bank accounts", proof:"Proof attached", missing:"Proof missing", all:"All agencies", limit:"The first 50 requests are shown.", scope:"This filter only applies to ledger entries.", queue:"Open a request to review the proof, amount and reference." },
+    ar: { banks:"الحسابات البنكية", proof:"الإثبات مرفق", missing:"الإثبات مفقود", all:"جميع الوكالات", limit:"تظهر أول 50 طلبًا.", scope:"ينطبق هذا الفلتر على سجل العمليات فقط.", queue:"افتح الطلب لمراجعة إثبات التحويل والمبلغ والمرجع." },
+  }[uiLocale];
   return (
     <StaffDocumentViewer locale={uiLocale} files={receiptFiles}>
-      <PageHeader title={ct("Wallets & Billing")} subtitle={ct("Prepaid agency wallets. No online gateway — balances are funded manually and every movement is a ledger entry. DZD only.")} />
+      <div className="ops-records" dir={uiLocale === "ar" ? "rtl" : "ltr"}>
+      <PageHeader title={ct("Wallets & Billing")} />
       <Flash {...flash} />
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label={ct("Agencies")} value={agencies.length} href="/admin/agencies" />
-        <StatCard label={ct("Combined balances")} value={formatAmount(totalBalance, "DZD", uiLocale)} tone="gold" />
-        <StatCard label={ct("Ledger entries")} value={txs.total} />
-        <StatCard label={ct("Pending top-up requests")} value={topups.length} tone="gold" />
+      <nav className="ops-index" aria-label={ct("Wallets & Billing")}>
+        <a href="#requests">{ct("Pending top-up requests")} <bdi>{topups.length}{topups.length===50?"+":""}</bdi></a>
+        <a href="#ledger">{ct("Transaction ledger")}</a>
+        {canAdjust && <a href="#adjust">{ct("Manual wallet adjustment")}</a>}
+        {staff.role==="SUPER_ADMIN" && <a href="#accounts">{labels.banks}</a>}
+      </nav>
+      <div className="ops-scope">
+        {hasPermission(staff, "agencies.view") ? <Link href="/admin/agencies">{ct("Agencies")} · <bdi>{agencies.length}</bdi></Link> : <span>{ct("Agencies")} · <bdi>{agencies.length}</bdi></span>}
+        <span>{ct("Combined balances")} · <strong><bdi dir="ltr">{formatAmount(totalBalance, "DZD", uiLocale)}</bdi></strong></span>
       </div>
-
-      {staff.role === "SUPER_ADMIN" ? <BankAccountsAdmin accounts={bankAccounts} locale={uiLocale} /> : null}
-
-      <div className="mt-8">
-        <h2 className="mb-1 font-serif text-lg text-navy-900">{ct("Pending top-up requests")}</h2>
-        <p className="mb-4 max-w-3xl text-base text-slate-500">
-          {ct("The ledger entry is created by the normal wallet credit: no money is invented here.")}
-        </p>
+      <section id="requests" className="ops-section">
+        <h2>{ct("Pending top-up requests")} <span> · {labels.all}</span></h2>
+        {topups.length>0 && <p className="ops-note">{labels.queue} {topups.length===50?labels.limit:""}</p>}
         {topups.length === 0 ? (
           <div className="card">
             <EmptyState title={ct("No pending top-up requests.")} />
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="ops-queue">
             {topups.map((t) => (
-              <div key={t.id} id={`topup-${t.id}`} className="card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-xs text-slate-500">{t.reference}</p>
-                    <p className="text-base font-semibold text-navy-900">
-                      <Link href={`/admin/agencies/${t.agencyId}`} className="hover:underline">
-                        {t.agencyName}
-                      </Link>{" "}
-                      · <bdi dir="ltr">{formatAmount(t.amount, "DZD", uiLocale)}</bdi>
-                    </p>
-                    {t.note ? <p className="mt-1 text-xs text-slate-500">{t.note}</p> : null}
+              <details key={t.id} className="ops-disclosure">
+                <summary>
+                  <span className="ops-subject">
+                    <strong><bdi>{t.agencyName?.trim() || t.agencyId}</bdi></strong>
+                    <bdi dir="ltr">{t.reference}</bdi>
+                  </span>
+                  <span className="ops-state" data-open={!t.proofFilename || t.agencyStatus==="CLOSED"}>
+                    {t.agencyStatus==="CLOSED"?closureCopy("closedLabel"):t.proofFilename?labels.proof:labels.missing}
+                  </span>
+                  <span className="ops-date">{formatDateTime(t.createdAt, uiLocale)}</span>
+                  <strong className="ops-number"><bdi dir="ltr">{formatAmount(t.amount, "DZD", uiLocale)}</bdi></strong>
+                </summary>
+                <div id={`topup-${t.id}`} className="ops-expanded" tabIndex={-1}>
+                  <div className="ops-ref">
+                    {hasPermission(staff,"agencies.view")?<Link href={`/admin/agencies/${t.agencyId}`} className="underline"><bdi>{t.agencyName?.trim() || t.agencyId}</bdi></Link>:<bdi>{t.agencyName?.trim() || t.agencyId}</bdi>}
+                    <span>{ct("Reference")} · <bdi dir="ltr">{t.reference}</bdi></span>
+                    {t.note ? <p dir="auto">{t.note}</p> : null}
                     {t.proofFilename ? <StaffDocumentActions id={t.id} previewLabel={ct("View receipt")}/> : <p className="text-base text-red-700">{ct("A receipt is required before approval. Reject this request with instructions to send a new request and receipt.")}</p>}
                   </div>
-                  <p className="text-xs text-slate-400">{formatDateTime(t.createdAt, uiLocale)}</p>
-                </div>
                 {t.agencyStatus === 'CLOSED' ? (
                   <div className="mt-4 space-y-2 text-base text-slate-600">
                     <p>{closureCopy('closed')}</p>
@@ -137,14 +147,16 @@ export default async function AdminBillingPage({
                 ) : (
                   <p className="mt-2 text-xs text-slate-400">{ct("Only SUPER_ADMIN, ADMIN or ACCOUNTING may process top-ups.")}</p>
                 )}
-              </div>
+                </div>
+              </details>
             ))}
           </div>
         )}
-      </div>
-
-      <div className="mt-6">
-        <FilterBar
+      </section>
+      <section id="ledger" className="ops-section">
+        <h2>{ct("Transaction ledger")} <span> · <bdi>{txs.total}</bdi></span></h2>
+        <p className="ops-note">{labels.scope}</p>
+        <FilterBar key={agencyFilter ?? ""}
           locale={uiLocale}
           action="/admin/billing"
           fields={[
@@ -153,7 +165,7 @@ export default async function AdminBillingPage({
               label: ct("Agency"),
               type: "select",
               value: agencyFilter,
-              options: agencies.map((a) => ({ value: a.agency.id, label: a.agency.tradingName ?? a.agency.legalName })),
+              options: agencies.map((a) => ({ value: a.agency.id, label: agencyPrimaryLabel(a.agency) })),
             },
           ]}
         />
@@ -178,9 +190,9 @@ export default async function AdminBillingPage({
               <tbody className="divide-y divide-slate-100">
                 {txs.rows.map(({ tx, agencyName, applicationReference, topupRequestId, topupReference }) => (
                   <tr key={tx.id} className="tr-hover">
-                    <td className="td whitespace-nowrap text-xs font-mono">{tx.reference ?? tx.id.slice(0, 8)}{topupRequestId?<div className="mt-1"><bdi>{topupReference}</bdi><StaffDocumentActions id={topupRequestId}/></div>:null}</td>
+                    <td className="td whitespace-nowrap text-sm"><bdi dir="ltr">{tx.reference ?? tx.id.slice(0, 8)}</bdi>{topupRequestId?<div className="mt-1"><bdi>{topupReference}</bdi><StaffDocumentActions id={topupRequestId}/></div>:null}</td>
                     <td className="td whitespace-nowrap text-xs">{formatDateTime(tx.createdAt, uiLocale)}</td>
-                    <td className="td max-w-[160px] truncate">
+                    <td className="td max-w-[220px] break-words">
                       <Link href={`/admin/agencies/${tx.agencyId}`} className="text-navy-800 hover:underline">
                         {agencyName}
                       </Link>
@@ -191,10 +203,10 @@ export default async function AdminBillingPage({
                       </span>
                     </td>
                     <td className={`td whitespace-nowrap font-semibold tabular-nums ${tx.type === "CREDIT" || tx.type === "COMMERCIAL_DISCOUNT" ? "text-emerald-700" : "text-red-700"}`}>
-                      {tx.type === "CREDIT" || tx.type === "COMMERCIAL_DISCOUNT" ? "+" : "−"}{formatAmount(tx.amount, "DZD", uiLocale)}
+                      <bdi dir="ltr">{tx.type === "CREDIT" || tx.type === "COMMERCIAL_DISCOUNT" ? "+" : "−"}{formatAmount(tx.amount, "DZD", uiLocale)}</bdi>
                     </td>
-                    <td className="td whitespace-nowrap tabular-nums text-xs">
-                      {formatAmount(tx.balanceBefore, "DZD", uiLocale)} → {formatAmount(tx.balanceAfter, "DZD", uiLocale)}
+                    <td className="td whitespace-nowrap tabular-nums text-sm"><bdi dir="ltr">
+                      {formatAmount(tx.balanceBefore, "DZD", uiLocale)} → {formatAmount(tx.balanceAfter, "DZD", uiLocale)}</bdi>
                     </td>
                     <td className="td text-xs">
                       {tx.applicationId && applicationReference ? (
@@ -205,7 +217,7 @@ export default async function AdminBillingPage({
                         "—"
                       )}
                     </td>
-                    <td className="td max-w-[260px] truncate text-xs text-slate-500" title={businessReason(tx.reason, tx.type, applicationReference, uiLocale)}>{businessReason(tx.reason, tx.type, applicationReference, uiLocale)}</td>
+                    <td className="td min-w-[160px] max-w-[260px] whitespace-normal break-words text-sm text-slate-600" title={businessReason(tx.reason, tx.type, applicationReference, uiLocale)}>{businessReason(tx.reason, tx.type, applicationReference, uiLocale)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -213,14 +225,15 @@ export default async function AdminBillingPage({
             <Pagination locale={uiLocale} page={txs.page} pageCount={txs.pageCount} total={txs.total} basePath="/admin/billing" query={{ agency: agencyFilter }} />
           </>
         )}
-      </div>
-
+      </section>
       {canAdjust ? (
-        <div className="mt-8">
+        <div id="adjust" className="ops-section">
           <h2 className="mb-4 font-serif text-lg text-navy-900">{ct("Manual wallet adjustment")}</h2>
-          <WalletAdjustmentForm agencies={agencies.map(({agency})=>({id:agency.id,name:agency.tradingName??agency.legalName,balance:agency.balance}))} back="/admin/billing" locale={uiLocale}/>
+          <WalletAdjustmentForm agencies={agencies.map(({agency})=>({id:agency.id,name:agencyPrimaryLabel(agency),balance:agency.balance}))} back="/admin/billing" locale={uiLocale}/>
         </div>
       ) : null}
+      {staff.role === "SUPER_ADMIN" ? <section id="accounts" className="ops-section"><BankAccountsAdmin accounts={bankAccounts} locale={uiLocale} /></section> : null}
+      </div>
     </StaffDocumentViewer>
   );
 }

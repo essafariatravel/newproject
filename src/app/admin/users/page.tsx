@@ -26,11 +26,12 @@ export default async function AdminUsersPage({
   const sp = await searchParams;
   const staff = await pageUser();
   const uiLocale = await getUiLocale();
+  const ct = contentT(uiLocale);
   if (!hasPermission(staff, "users.view")) {
     return (
       <>
-        <PageHeader title="Users" />
-        <div className="card"><EmptyState title="Not authorized" /></div>
+        <PageHeader title={ct("Users")} />
+        <div className="card"><EmptyState title={ct("Not authorized")} /></div>
       </>
     );
   }
@@ -47,7 +48,6 @@ export default async function AdminUsersPage({
     listUsers(undefined, undefined, "agency"),
   ]);
   const canManage = hasPermission(staff, "users.manage") && (view==='staff'||staff.role==='SUPER_ADMIN');
-  const ct = contentT(uiLocale);
   const it = identityT(uiLocale);
   // §privilege escalation — the role picker only ever offers roles that belong to
   // the population being edited. An agency account is never presented with a

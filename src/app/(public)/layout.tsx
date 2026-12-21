@@ -21,6 +21,7 @@ import {
 import "../public-interiors.css";
 import "../public-front.css";
 import "@/components/public-information/information.css";
+import "./agency-editorial.css";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,17 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.key === headerPage)?.key;
   const tr = chromeT(locale);
   const ct = contentT(locale);
+  const navigation = NAV.map((item) => ({
+    href: seoLocalizedPublicPath(
+      SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.path === item.href)?.key ?? "home",
+      locale,
+    ),
+    label: item.label === "FAQ" ? ct("FAQ") : tr(item.label),
+  }));
+  if (publicPage) {
+    const guides = { href: seoLocalizedPublicPath("resources", locale), label: { fr: "Guides", en: "Guides", ar: "الأدلة" }[locale] };
+    navigation.splice(2, 0, guides);
+  }
   const homeTagline = "Visa management, built for travel agencies.";
   const footerTagline = !tagline || tagline === homeTagline
     ? { en: homeTagline, fr: "Gestion des visas pour les agences de voyages.", ar: "منصة لإدارة طلبات التأشيرة لوكالات السفر." }[locale]
@@ -74,13 +86,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
         tagline={tagline}
         logoUrl={logoUrl}
         localeSwitcher={<UiLanguageSwitcher locale={locale} publicPage={publicPage} compact />}
-        nav={NAV.map((item) => ({
-          href: seoLocalizedPublicPath(
-            (SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.path === item.href)?.key ?? "home"),
-            locale,
-          ),
-          label: item.label === "FAQ" ? ct("FAQ") : tr(item.label),
-        }))}
+        nav={navigation}
         labels={{
           register: tr("Register your agency"),
           signIn: tr("Sign in"),

@@ -1,3 +1,5 @@
+import { criteria, desk } from "../desk";
+import "../operations.css";
 import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton, type StaffPreviewFile } from "@/components/staff-document-viewer";
 import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
@@ -139,6 +141,18 @@ export default async function AdminApplicationDetailPage({
   const openRequests = docRequests.filter((r) => r.req.status === "OPEN");
 
   const canWorkspaceReview=canReview&&hasPermission(user,"documents.review")&&!isClosed&&!user.agencyId;
+  const canRequest = !isClosed && !user.agencyId && hasPermission(user,"documents.review");
+  const t = desk[uiLocale];
+  const carry = criteria(sp);
+  const sticky = carry ? "&"+carry : "";
+  const returnTo = "/admin/applications"+(carry ? "?"+carry : "");
+  // Only current versions requiring a decision. Previous uploads are available for comparison.
+  const pending = checklist.flatMap(item=>{
+    const row = documentGroups.byItem.get(item.id)?.[0];
+    return row && !row.documentTypeCode.startsWith("DECISION_") &&
+      ["UPLOADED","UNDER_REVIEW"].includes(row.doc.status) &&
+      !openRequests.some(r=>r.req.documentTypeId===item.documentTypeId) ? [row.doc] : [];
+  });
   const orderedDocs=[...checklist.flatMap(item=>documentGroups.byItem.get(item.id)??[]),...documentGroups.unassigned];
   const duplicates=new Map<string,number>();
   for(const {doc} of docs)if(doc.sha256)duplicates.set(doc.sha256,(duplicates.get(doc.sha256)??0)+1);
@@ -162,6 +176,7 @@ export default async function AdminApplicationDetailPage({
   ]).values()];
   return (
     <StaffDocumentViewer locale={uiLocale} files={previewFiles}>
+      <div className="ops-detail" dir={uiLocale==="ar"?"rtl":"ltr"}>
       <PageHeader
         title={countryName({ name: app.countryName, iso2: detail.countryIso2 }, uiLocale)}
         subtitle={`${applicant?.fullName || `${applicant?.firstName ?? ""} ${applicant?.lastName ?? ""}`.trim() || app.reference} · ${detail.agencyName ?? ""} · ${visaDisplayName} · ${app.reference}`}
@@ -170,39 +185,41 @@ export default async function AdminApplicationDetailPage({
             <StatusBadge code={detail.statusCode} name={detail.statusName} />
             <PriorityBadge name={detail.priorityName} weight={detail.priorityWeight} />
             <CancellationActions id={id} rows={cancellations} eligible={Boolean(app.submittedAt) && !["APPROVED","REJECTED","CANCELLED","COMPLETED","REFUSED"].includes(detail.statusCode) && canStatusChange && canAdjustPrice} staff netPaid={pricing?.effectivePrice??null} locale={uiLocale} reference={app.reference} summary={`${applicant?.fullName || app.reference} · ${visaDisplayName}`} walletBalance={cancellationWallet?.balance??null}/>
-            <Link href="/admin/applications" className="btn-secondary btn-sm">{uiLocale === "ar" ? "→" : "←"} {ct("All applications")}</Link>
+            <Link href={returnTo} className="btn-secondary btn-sm">{uiLocale === "ar" ? "→" : "←"} {carry?t.caseBack:ct("All applications")}</Link>
           </>
         }
       />
-      {groupRef?<Link href={"/admin/applications/groups?group="+encodeURIComponent(groupRef)} className="btn-secondary btn-sm">{({fr:"Voir le groupe",en:"View group",ar:"عرض المجموعة"}[uiLocale])} →</Link>:null}
+      {groupRef?<Link href={"/admin/applications/groups?group="+encodeURIComponent(groupRef)} className="btn-secondary btn-sm">{({fr:"Voir le groupe",en:"View group",ar:"عرض المجموعة"}[uiLocale])} {uiLocale==="ar"?"←":"→"}</Link>:null}
       <ReconciliationWarning applicationId={id} user={user} locale={uiLocale}/>
       <Flash {...flash} />
       <CancellationPanel rows={cancellations} staff={true} locale={uiLocale}/>
-      <Tabs tabs={TABS.map((t) => ({ ...t, label: ct(t.label), href: `${back}?tab=${t.id}` }))} current={tab} />
+      <Tabs tabs={TABS.map((t) => ({ ...t, label: ct(t.label), href: `${back}?tab=${t.id}${sticky}` }))} current={tab} />
 
-      <section className="dossier-next-action" aria-labelledby="staff-next-action">
-        <p id="staff-next-action" className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{ct("Next action")}</p>
-        {isClosed ? (
-          <p className="mt-2 text-base text-navy-900">{ct("File closed.")}</p>
-        ) : openRequests.length > 0 ? (
-          <>
-            <p className="mt-2 text-base font-semibold text-navy-900">{ct("Waiting for agency documents")}</p>
-            <p className="mt-1 text-base text-slate-600">{ct("Review the requested documents when the agency uploads them.")}</p>
-            <Link href={`${back}?tab=documents`} className="btn-secondary btn-sm mt-4">{ct("Open documents")}</Link>
-          </>
-        ) : canStatusChange && selectableStatuses.length > 0 ? (
-          <>
-            <p className="mt-2 text-base text-navy-900">{ct("Choose the next processing step. Use Final decision to approve or refuse the application.")}</p>
-            <Link href={`${back}?tab=overview`} className="btn-primary btn-sm mt-4">{ct("Workflow")}</Link>
-          </>
-        ) : canReview && allowedDecisionOutcomes.length > 0 ? (
-          <>
-            <p className="mt-2 text-base text-navy-900">{ct("Record the final decision with its official approval or refusal document.")}</p>
-            <Link href={`${back}?tab=overview`} className="btn-primary btn-sm mt-4">{ct("Final decision")}</Link>
-          </>
-        ) : (
-          <p className="mt-2 text-base text-navy-900">{ct("No further staff action is available at this stage.")}</p>
-        )}
+      <section className="ops-next" aria-labelledby="staff-next-action">
+        <h2 id="staff-next-action">{ct("Next action")}</h2>
+        {isClosed ? <p>{ct("File closed.")}</p> :
+          canWorkspaceReview && pending.length ? <>
+            <p>{t.openDocs} <strong>{pending.length}</strong>
+              {openRequests.length>0 && <span> · {t.awaiting} {openRequests.length}</span>}
+            </p>
+            {tab==="documents" ?
+              <StaffPreviewButton id={pending[0].id} className="btn-primary btn-sm">{t.reviewFirst}</StaffPreviewButton> :
+              <Link href={`${back}?tab=documents${sticky}`} className="btn-primary btn-sm">{t.reviewFiles}</Link>}
+          </> :
+          openRequests.length ? <>
+            <p>{ct("Waiting for agency documents")} · {openRequests.length}</p>
+            <Link href={`${back}?tab=documents${sticky}#ops-requests`} className="btn-secondary btn-sm">{t.seeRequests}</Link>
+          </> :
+          canStatusChange && selectableStatuses.length ? <>
+            <p>{ct("Choose the next processing step. Use Final decision to approve or refuse the application.")}</p>
+            <Link href={`${back}?tab=overview${sticky}#ops-workflow`} className="btn-primary btn-sm">{ct("Workflow")}</Link>
+          </> :
+          canReview && allowedDecisionOutcomes.length ? <>
+            <p>{ct("Record the final decision with its official approval or refusal document.")}</p>
+            <Link href={`${back}?tab=overview${sticky}#ops-final`} className="btn-primary btn-sm">{ct("Final decision")}</Link>
+          </> :
+          <p>{ct("No further staff action is available at this stage.")}</p>
+        }
       </section>
 
       {tab === "overview" ? (
@@ -244,7 +261,7 @@ export default async function AdminApplicationDetailPage({
                       : ct("Choose the next processing step. Use Final decision to approve or refuse the application.")
                   }
                 />
-                <form action={changeStatusAction} className="flex flex-wrap items-end gap-4 px-4 py-4">
+                <form id="ops-workflow" action={changeStatusAction} className="flex flex-wrap items-end gap-4 px-4 py-4">
                   <input type="hidden" name="applicationId" value={id} />
                   <input type="hidden" name="back" value={back} />
                   <div>
@@ -284,7 +301,7 @@ export default async function AdminApplicationDetailPage({
                   <p className="px-4 pt-1 text-xs text-slate-500">{ct("No decision document recorded yet.")}</p>
                 )}
                 {allowedDecisionOutcomes.length > 0 ? (
-                  <form action={recordDecisionAction} encType="multipart/form-data" className="flex flex-wrap items-end gap-4 px-4 py-4">
+                  <form id="ops-final" action={recordDecisionAction} encType="multipart/form-data" className="flex flex-wrap items-end gap-4 px-4 py-4">
                     <input type="hidden" name="applicationId" value={id} />
                     <input type="hidden" name="back" value={back} />
                     <div>
@@ -400,27 +417,31 @@ export default async function AdminApplicationDetailPage({
               {checklist.map((item) => {
                 const itemDocs = documentGroups.byItem.get(item.id) ?? [];
                 const latest = itemDocs[0];
+                const open = openRequests.find(r=>r.req.documentTypeId===item.documentTypeId);
+                const requestable = canRequest && requestableTypes.some(type=>type.id===item.documentTypeId);
                 return (
-                  <div key={item.id} className="px-4 py-4">
+                  <div key={item.id} className="ops-item">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
-                        <p className="font-semibold text-navy-900">{localizedDocTypeName(item.documentTypeCode, item.documentTypeName, uiLocale)} {item.required ? <span className="badge bg-rose-50 text-rose-600 text-xs">{ct("Required")}</span> : null}</p>
+                        <p className="font-semibold text-navy-900">{localizedDocTypeName(item.documentTypeCode, item.documentTypeName, uiLocale)} <small className="ops-secondary">{item.required ? ct("Required") : t.optional}</small></p>
                         {item.notes ? <p className="mt-1 text-xs text-slate-500">{item.notes}</p> : null}
                       </div>
-                      {latest ? <span className="badge bg-emerald-50 text-emerald-700">{ct("Uploaded")}</span> : <span className="badge bg-amber-50 text-amber-700">{ct("Missing")}</span>}
+                      <span className="ops-doc-state" data-done={!open && latest?.doc.status==="ACCEPTED"}>
+                        {open ? ct("Waiting for agency documents") : latest ? localizedDocStatus(latest.doc.status, uiLocale, latest.doc.status) : item.required ? ct("Missing") : t.missing}
+                      </span>
                     </div>
                     {itemDocs.length > 0 ? (
                       <ul className="mt-4 space-y-2">
                         {itemDocs.map(({ doc, applicantName }) => (
-                          <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ivory-50 px-4 py-2 text-xs">
+                          <li key={doc.id} className="ops-version" data-current={latest?.doc.id===doc.id}>
                             <span className="flex min-w-0 flex-wrap items-center gap-2">
                               <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
-                              <span className="text-slate-400">v{doc.version} · {localizedDocStatus(doc.status, uiLocale, doc.status)} · {formatDateTime(doc.createdAt, uiLocale)}</span>
+                              <span className="ops-caption"><bdi>v{doc.version}</bdi> · {latest?.doc.id===doc.id && !open ? t.latest : localizedDocStatus(doc.status, uiLocale, doc.status)} · {formatDateTime(doc.createdAt, uiLocale)}</span>
                               {applicantName ? <span className="text-slate-500">· {applicantName}</span> : null}
                             </span>
                             <span className="flex items-center gap-2">
                               <StaffDocumentActions id={doc.id}/>
-                              {canReview && latest?.doc.id === doc.id && doc.status !== "ACCEPTED" ? (
+                              {canWorkspaceReview && latest?.doc.id === doc.id && doc.status !== "ACCEPTED" && !open && !item.documentTypeCode.startsWith("DECISION_") ? (
                                 <form action={reviewDocumentAction}>
                                   <input type="hidden" name="documentId" value={doc.id} />
                                   <input type="hidden" name="applicationId" value={id} />
@@ -433,26 +454,27 @@ export default async function AdminApplicationDetailPage({
                         ))}
                       </ul>
                     ) : null}
-                    {!isClosed ? (
+                    {open ? <p className="ops-caption"><bdi>{open.req.reason}</bdi></p> : requestable ? (
+                      <details className="ops-replace">
+                      <summary>{ct("Request replacement")}</summary>
                       <form action={requestReplacementAction} className="mt-4 flex flex-wrap items-end gap-2">
                         <input type="hidden" name="applicationId" value={id} />
                         <input type="hidden" name="checklistItemId" value={item.id} />
                         <input type="hidden" name="back" value={`${back}?tab=documents`} />
                         <div className="flex-1 min-w-[180px]">
-                          <input aria-label={ct("Reason to request replacement")} name="reason" required minLength={5} placeholder={ct("Reason to request replacement")} className="input text-base" />
+                          <input aria-label={ct("Reason to request replacement")} name="reason" required minLength={5} maxLength={1000} placeholder={ct("Reason to request replacement")} className="input text-base" />
                         </div>
                         <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{ct("Request replacement")}</SubmitButton>
                       </form>
-                    ) : (
-                      <p className="mt-2 text-xs text-slate-400">{ct("File closed.")}</p>
-                    )}
+                      </details>
+                    ) : null}
                   </div>
                 );
               })}
             </div>
           </Card>
 
-          {!isClosed ? (
+          {canRequest ? (
             <Card>
               <CardHeader title={ct("Request additional document")} subtitle={ct("Creates an extra requirement and notifies agency")} />
               <form action={requestAdditionalDocumentAction} className="flex flex-wrap items-end gap-4 p-4">
@@ -475,7 +497,7 @@ export default async function AdminApplicationDetailPage({
                     </div>
                     <div className="min-w-[240px] flex-1">
                       <label className="label">{ct("Reason")} *</label>
-                      <input aria-label={ct("Reason")} name="reason" required minLength={5} className="input" placeholder={ct("Embassy requested additional…")} />
+                      <input aria-label={ct("Reason")} name="reason" required minLength={5} maxLength={1000} className="input" placeholder={ct("Embassy requested additional…")} />
                     </div>
                     <SubmitButton className="btn-primary btn-sm" pendingLabel={ct("Requesting…")}>{ct("Request additional")}</SubmitButton>
                   </>
@@ -491,7 +513,7 @@ export default async function AdminApplicationDetailPage({
                 subtitle={ct("Documents received outside the checklist — still reviewable and downloadable.")}
               />
               <div className="divide-y divide-slate-100">
-                {documentGroups.unassigned.map(({ doc, documentTypeName }) => (
+                {documentGroups.unassigned.map(({ doc, documentTypeName, documentTypeCode }) => (
                   <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
                     <span className="flex min-w-0 items-center gap-2 text-xs">
                       <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
@@ -499,12 +521,12 @@ export default async function AdminApplicationDetailPage({
                     </span>
                     <span className="flex items-center gap-2">
                       <StaffDocumentActions id={doc.id}/>
-                      <form action={reviewDocumentAction} className="flex items-center gap-1">
+                      {canWorkspaceReview && !documentTypeCode.startsWith("DECISION_") && doc.status!=="ACCEPTED" ? <form action={reviewDocumentAction} className="flex items-center gap-1">
                         <input type="hidden" name="documentId" value={doc.id} />
                         <input type="hidden" name="applicationId" value={id} />
                         <input type="hidden" name="back" value={`${back}?tab=documents`} />
                         <SubmitButton name="status" value="ACCEPTED" className="btn-secondary btn-sm" pendingLabel="…">{ct("Accept")}</SubmitButton>
-                      </form>
+                      </form> : null}
                     </span>
                   </div>
                 ))}
@@ -515,7 +537,7 @@ export default async function AdminApplicationDetailPage({
           {docRequests.length > 0 ? (
             <Card>
               <CardHeader title={ct("Document requests history")} />
-              <div className="divide-y divide-slate-100 text-xs">
+              <div id="ops-requests" className="divide-y divide-slate-100 text-xs">
                 {docRequests.map((r) => (
                   <div key={r.req.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                     <span>
@@ -565,6 +587,7 @@ export default async function AdminApplicationDetailPage({
           <ActivityTimeline history={history} locale={uiLocale} />
         </div>
       ) : null}
+      </div>
     </StaffDocumentViewer>
   );
 }

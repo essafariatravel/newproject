@@ -46,12 +46,12 @@ const FAQ_COPY: Record<
       {
         question: "How are documents submitted?",
         answer:
-          "Requested case documents are provided through the secure professional workspace. Client documents are not published on the public website.",
+          "In your secure agency workspace, “Added” means the document is attached to your application. Once you confirm the application, the files are sent to ESSAFARIA for review by our team.",
       },
       {
         question: "What happens if a document needs clarification?",
         answer:
-          "During document review, ESSAFARIA may ask the agency for a clarification or an additional supporting file. The agency checks the request and sends the relevant document in its authorized workspace.",
+          "If a case officer requests a replacement, open the case in your agency workspace. Read the officer’s message and send a new version of the requested document.",
       },
       {
         question: "Who makes the final visa decision?",
@@ -97,12 +97,12 @@ const FAQ_COPY: Record<
       {
         question: "Comment les documents sont-ils transmis ?",
         answer:
-          "Les documents demandés pour un dossier sont transmis dans l’espace professionnel sécurisé. Les documents clients ne sont pas publiés sur le site public.",
+          "Dans l’espace agence sécurisé, « Ajoutée » indique que la pièce est jointe à la demande. Les pièces sont envoyées à ESSAFARIA quand vous confirmez la demande. Nos agents les examinent ensuite.",
       },
       {
         question: "Que se passe-t-il si une pièce nécessite une précision ?",
         answer:
-          "Lors du contrôle du dossier, ESSAFARIA peut demander une précision ou un justificatif complémentaire. L’agence consulte cette demande et transmet la pièce adaptée depuis son espace professionnel autorisé.",
+          "Si un agent vous demande de remplacer une pièce, ouvrez le dossier dans votre espace agence. Consultez son message, puis transmettez la nouvelle version de la pièce concernée.",
       },
       {
         question: "Qui prend la décision finale pour un visa ?",
@@ -148,12 +148,12 @@ const FAQ_COPY: Record<
       {
         question: "كيف يتم إرسال الوثائق؟",
         answer:
-          "تُرسل الوثائق المطلوبة للملف عبر المساحة المهنية الآمنة، ولا يتم نشر وثائق العملاء على الموقع العام.",
+          "في مساحة الوكالة الآمنة، تعني عبارة «تمت الإضافة» أن الوثيقة أُرفقت بالطلب. عند تأكيد الطلب، تُرسل الوثائق إلى فريق ESSAFARIA لمراجعتها.",
       },
       {
         question: "ماذا يحدث إذا كانت هناك حاجة لتوضيح وثيقة؟",
         answer:
-          "قد يطلب فريق ESSAFARIA توضيحاً أو مستنداً داعماً إضافياً أثناء مراجعة الملف. تطّلع الوكالة على الطلب وترسل الوثيقة المناسبة من خلال مساحتها المهنية المصرّح بها.",
+          "إذا طلب أحد موظفينا استبدال وثيقة، افتحوا الملف في مساحة الوكالة. اقرأوا رسالة الموظف وأرسلوا نسخة جديدة من الوثيقة المطلوبة.",
       },
       {
         question: "من يتخذ القرار النهائي بشأن التأشيرة؟",
@@ -179,7 +179,7 @@ export default async function FaqPage() {
   const copy = FAQ_COPY[locale];
 
   return (
-    <section className="public-front-page info-page" aria-labelledby="faq-heading">
+    <section className="public-front-page info-page editorial-public" aria-labelledby="faq-heading">
       <Questions key={locale} locale={locale} title={copy.title} intro={copy.intro} items={copy.items}
         resources={{ href: seoLocalizedPublicPath("resources", locale), label: PUBLIC_RESOURCE_COPY[locale].nav }} />
     </section>

@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
+import "./followup.css";
 import { resolveRegistrationFollowup } from "@/lib/registration-followup";
 import { registrationReviewCopy, resolveLocale } from "@/lib/i18n";
 import { getUiLocale, getUiLocaleFromSearch } from "@/lib/ui-i18n";
@@ -20,7 +23,7 @@ export default async function AgencyVerificationPage({ params, searchParams }: {
       {resolved ? (
         <>
           <div className="access-file-note">
-            <bdi dir="ltr">{resolved.reference}</bdi>
+            <span>{copy.reference} · <bdi dir="ltr">{resolved.reference}</bdi></span>
             <p dir="auto">{resolved.note}</p>
           </div>
           <p className="access-file-hint">{copy.uploadHint}</p>
@@ -28,7 +31,7 @@ export default async function AgencyVerificationPage({ params, searchParams }: {
             <RegistrationUploadForm token={token} locale={locale} slots={resolved.slots} />
           </div>
         </>
-      ) : <p role="status" className="access-notice">{copy.invalid}</p>}
+      ) : <div className="access-notice"><p role="status">{copy.invalid}</p><Link className="access-return" prefetch={false} href={seoLocalizedPublicPath("contact", locale)}>{({ fr: "Contacter ESSAFARIA", en: "Contact ESSAFARIA", ar: "تواصلوا مع ESSAFARIA" })[locale]}</Link></div>}
     </PublicAccessPage>
   );
 }

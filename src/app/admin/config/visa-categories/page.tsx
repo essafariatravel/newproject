@@ -1,3 +1,5 @@
+import "../visa-types/catalogue.css";
+import { catalogueLabels, catalogueText } from "../visa-types/catalogue-view";
 import Link from "next/link";
 import { count } from "drizzle-orm";
 import { ConfigDialog } from "@/components/config-dialog";
@@ -47,7 +49,7 @@ export default async function VisaCategoriesConfigPage({ searchParams }: {
 }) {
   const sp = await searchParams;
   const staff = await pageUser();
-  const locale = await getUiLocale();
+  const locale = await getUiLocale(sp);
   const ct = contentT(locale);
   if (!hasPermission(staff, "config.view")) return <div className="card"><EmptyState title={ct("Not authorized")} /></div>;
   const [allRows, usageRows] = await Promise.all([
@@ -56,9 +58,11 @@ export default async function VisaCategoriesConfigPage({ searchParams }: {
   ]);
   const usage = new Map(usageRows.map((row) => [row.id, row.total]));
   const canManage = hasPermission(staff, "config.manage");
+  const focusId = typeof sp.focusId === "string" ? sp.focusId : "";
+  const t = catalogueLabels[locale];
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const status = sp.status === "active" || sp.status === "inactive" ? sp.status : "";
-  const rows = allRows.filter((row) => configMatches(row, q) && (!status || row.active === (status === "active")));
+  const rows = allRows.filter((row) => (!focusId || row.id === focusId) && (configMatches(row, q) || catalogueText(configName(row,locale)).includes(catalogueText(q))) && (!status || row.active === (status === "active")));
   const per = resolvePageSize(sp.per);
   const pageCount = Math.max(1, Math.ceil(rows.length / per));
   const page = Math.min(pageCount, Math.max(1, parseInt(typeof sp.page === "string" ? sp.page : "1", 10) || 1));
@@ -76,7 +80,7 @@ export default async function VisaCategoriesConfigPage({ searchParams }: {
         </select>
         <input type="hidden" name="per" value={per} />
         <button className="btn-secondary btn-sm" type="submit">{ct("Search")}</button>
-        {q || status ? <Link href="/admin/config/visa-categories" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
+        {q || status || focusId ? <Link href="/admin/config/visa-categories" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
       </form>
       {canManage ? <ConfigDialog title={ct("Add category")} closeLabel={ct("Close")}>
         <form action={createVisaCategoryAction} className="grid gap-4 sm:grid-cols-2"><CategoryFields locale={locale} /></form>
@@ -88,11 +92,11 @@ export default async function VisaCategoriesConfigPage({ searchParams }: {
         <th className="th">{ct("Visa types usage")}</th><th className="th">{ct("Status")}</th>{canManage ? <th className="th text-end">{ct("Actions")}</th> : null}
       </tr></thead>
       <tbody className="divide-y divide-slate-100">
-        {paged.map((row) => <tr key={row.id} className="tr-hover">
+        {paged.map((row) => <tr id={"category-"+row.id} key={row.id} className="tr-hover vc-target">
           <td className="td font-semibold text-navy-900">{configName(row, locale)}</td>
           <td className="td"><span className="badge bg-navy-900/5 text-navy-800">{row.code}</span></td>
           <td className="td max-w-[320px] truncate text-xs text-slate-500" title={configDescription(row, locale)}>{configDescription(row, locale) || "—"}</td>
-          <td className="td tabular-nums">{usage.get(row.id) ?? 0}</td>
+          <td className="td tabular-nums">{(usage.get(row.id) ?? 0) > 0 ? <Link className="vc-usage" aria-label={t.link+" · "+configName(row,locale)+" · "+(usage.get(row.id) ?? 0)} href={"/admin/config/visa-types?categoryId="+encodeURIComponent(row.id)+"&lang="+locale}>{usage.get(row.id) ?? 0}<span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link> : 0}</td>
           <td className="td"><ActiveBadge active={row.active} locale={locale} /></td>
           {canManage ? <td className="td"><div className="flex flex-wrap justify-end gap-2">
             <ConfigDialog title={ct("Edit category")} closeLabel={ct("Close")}>

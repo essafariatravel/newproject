@@ -6,17 +6,18 @@ export function AgencyListIdentity(props: {
   legalName: string | null;
   tradingName: string | null;
   email: string;
+  listSuffix?: string;
 }) {
   const label = agencyPrimaryLabel(props);
   return (
     <span className="min-w-0">
       <Link
-        href={`/admin/agencies/${props.id}`}
+        href={`/admin/agencies/${props.id}${props.listSuffix ?? ""}`}
         className="block truncate font-semibold text-navy-900 hover:underline"
       >
         {label}
       </Link>
-      <span className="block truncate text-xs text-slate-400">{props.email}</span>
+      <bdi dir="ltr" className="block truncate text-sm text-slate-600">{props.email}</bdi>
     </span>
   );
 }

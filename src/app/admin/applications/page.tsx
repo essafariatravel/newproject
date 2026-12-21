@@ -8,13 +8,16 @@ import { listAgencies, activeVisaOptions, listStatuses, listPriorities } from "@
 import { flashFrom } from "@/lib/action-helpers";
 import { formatAmount, formatDate } from "@/lib/format";
 import { applicationElapsedMs, formatElapsed, waitingBand, type WaitingBand } from "@/lib/time-in-status";
-import { FilterBar, Pagination, PageSizeSelector } from "@/components/app-widgets";
+import { type FilterField, Pagination, PageSizeSelector } from "@/components/app-widgets";
 import { EmptyState, Flash, PageHeader, TableWrap } from "@/components/ui";
 import { PriorityBadge, StatusBadge } from "@/components/badges";
-import { bulkAssignAction, bulkPriorityAction } from "@/app/actions/applications";
+import { BulkTools } from "./bulk-tools";
+import { CaseFilters } from "./case-filters";
+import { groupEnabled } from "@/lib/group-policy";
+import { criteria, desk, Destination, OpenCase } from "./desk";
+import "./operations.css";
 import { getUiLocale, localizedPriority, localizedStatusName } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
-import { countryName } from "@/lib/country-names";
 import { NavigableTableRow } from "@/components/navigable-table-row";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +58,21 @@ export default async function AdminApplicationsPage({
     { id: "urgent", label: ct("Urgent"), query: "priority=URGENT" },
     { id: "aging", label: ct("Waiting over 7 days"), query: "aging=7" },
   ];
-  const activeView = savedViews.find((v) => v.id === sp.view)?.id ?? "";
+  const matches = savedViews.filter((v) => {
+    const [key,value]=v.query.split("=");
+    return key && value && sp[key]===value;
+  });
+  const activeView = matches.find((v) => v.id===sp.view) ?? matches[0];
+  const t=desk[uiLocale];
+  const canReadDocs=hasPermission(user,"documents.view.all");
+  const canGroups=groupEnabled() && hasPermission(user,"applications.view.all") && hasPermission(user,"applicants.view.all");
+  const canPrioritize=hasPermission(user,"applications.review");
+  const returnCriteria=criteria(sp);
+  const caseUrl=(id:string)=>"/admin/applications/"+id+(returnCriteria ? "?"+returnCriteria : "");
+  const viewLink = (v:typeof savedViews[number]) => (
+    <Link key={v.id} href={`/admin/applications?view=${v.id}&${v.query}${sp.per?"&per="+resolvePageSize(sp.per):""}`}
+      aria-current={activeView?.id===v.id?"page":undefined}>{v.label}</Link>
+  );
 
   // The export links must carry exactly the filters in the address bar.
   const exportQuery = new URLSearchParams(
@@ -113,36 +130,7 @@ export default async function AdminApplicationsPage({
     }),
   }));
 
-  return (
-    <>
-      <PageHeader title={ct("Applications")} subtitle={ct("All visa applications across partner agencies.")} />
-      <Flash {...flash} />
-
-      {/* §27 — saved views */}
-      <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="saved-views">
-        {savedViews.map((v) => (
-          <Link
-            key={v.id}
-            href={`/admin/applications?view=${v.id}&${v.query}`}
-            className={`inline-flex min-h-11 items-center rounded-md border px-4 text-base font-semibold transition-colors ${
-              activeView === v.id
-                ? "border-iris-300 bg-iris-50 text-iris-700"
-                : "border-slate-200 bg-white text-slate-500 hover:border-iris-200 hover:text-navy-900"
-            }`}
-          >
-            {v.label}
-          </Link>
-        ))}
-        {activeView ? (
-          <Link href="/admin/applications" className="inline-flex min-h-11 items-center px-2 text-base text-slate-500 underline">
-            {ct("Clear view")}
-          </Link>
-        ) : null}
-      </div>
-
-      <FilterBar locale={uiLocale}
-        action="/admin/applications"
-        fields={[
+  const fields:FilterField[]=[
           { name: "q", label: ct("Search"), type: "text", value: sp.q, placeholder: ct("Reference, applicant, passport…") },
           {
             name: "agency",
@@ -162,8 +150,22 @@ export default async function AdminApplicationsPage({
           { name: "priority", label: ct("Priority"), type: "select", value: sp.priority, options: priorities.map((p) => ({ value: p.code, label: localizedPriority(p.code, p.name, uiLocale) })) },
           { name: "from", label: ct("From"), type: "date", value: sp.from },
           { name: "to", label: ct("To"), type: "date", value: sp.to },
-        ]}
-      />
+  ];
+  const retained=Object.fromEntries(Object.entries({
+    assigned:sp.assigned, documents:sp.documents, aging:sp.aging,
+    per:sp.per?String(resolvePageSize(sp.per)):undefined,
+  }).filter((pair): pair is [string,string]=>Boolean(pair[1])));
+  const secondary=savedViews.filter((v,i)=>i>=3 && activeView?.id!==v.id);
+  return (
+    <div className="ops-desk" dir={uiLocale==="ar"?"rtl":"ltr"}>
+      <PageHeader title={ct("Applications")} actions={canGroups?<Link href="/admin/applications/groups" className="btn-secondary btn-sm">{t.groups}</Link>:undefined}/>
+      <Flash {...flash} />
+      <nav className="ops-views" aria-label={t.summary} data-testid="saved-views">
+        <Link href="/admin/applications" aria-current={!hasActiveFilters?"page":undefined}>{t.all}</Link>
+        {savedViews.filter((v,i)=>i<3 || activeView?.id===v.id).map(viewLink)}
+        <details><summary>{t.advanced}</summary><div>{secondary.map(viewLink)}</div></details>
+      </nav>
+      <CaseFilters key={exportQuery.toString()} fields={fields} hidden={retained} locale={uiLocale} active={hasActiveFilters}/>
 
       {/* §exports — same filters, same rows: the export links carry the ACTIVE
           filter so what leaves the platform is what the user is looking at. */}
@@ -197,55 +199,27 @@ export default async function AdminApplicationsPage({
         <>
           {/* §safe bulk — assign / priority only. No bulk approve, reject, debit
               or delete exists anywhere in the product. */}
-          {canBulk ? (
-            <form id="bulk-form" action={bulkAssignAction} className="filter-bar mb-4 flex flex-wrap items-end gap-4" data-testid="bulk-bar">
-              {canAssign ? (
-                <div className="min-w-[200px]">
-                  <label className="label" htmlFor="bulk-assignedTo">{ct("Assign selected to")}</label>
-                  <select id="bulk-assignedTo" name="assignedTo" className="input">
-                    <option value="">{ct("Unassign")}</option>
-                    {officers.map((o) => (
-                      <option key={o.id} value={o.id}>{o.name}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-              <div className="min-w-[200px]">
-                <label className="label" htmlFor="bulk-priority">{ct("Set priority to")}</label>
-                <select id="bulk-priority" name="priorityId" className="input">
-                  <option value="">{ct("Leave unchanged")}</option>
-                  {priorities.map((p) => (
-                    <option key={p.id} value={p.id}>{localizedPriority(p.code, p.name, uiLocale)}</option>
-                  ))}
-                </select>
-              </div>
-              {canAssign ? (
-                <button type="submit" className="btn-primary btn-sm" formAction={bulkAssignAction}>{ct("Apply to selected")}</button>
-              ) : null}
-              <button type="submit" className="btn-secondary btn-sm" formAction={bulkPriorityAction} formNoValidate>{ct("Apply priority")}</button>
-              <p className="w-full text-base text-slate-600">{ct("Finished dossiers (approved, rejected, cancelled) are skipped — outcomes are never changed in bulk.")}</p>
-            </form>
-          ) : null}
-
+          {canBulk ? <BulkTools id="bulk-form" key={rowsWithDuration.map(r=>r.app.id).join(",")} locale={uiLocale}
+            officers={canAssign ? officers.map(o=>({id:o.id,name:o.name})) : null}
+            priorities={canPrioritize ? priorities.filter(p=>p.code!=="EXPRESS").map(p=>({id:p.id,name:localizedPriority(p.code,p.name,uiLocale)})) : null}
+          /> : null}
           <TableWrap>
             <thead className="border-b border-slate-100 bg-ivory-50/60">
               <tr>
                 {canBulk ? <th className="th w-12">{ct("Select")}</th> : null}
                 <th className="th">{ct("Destination")}</th>
                 <th className="th">{ct("Applicant")}</th>
-                <th className="th">{ct("Agency")}</th>
+                <th className="th">{ct("Agency")} · {ct("Owner")}</th>
                 <th className="th">{ct("Status")}</th>
-                <th className="th">{ct("Duration")}</th>
-                <th className="th">{ct("Owner")}</th>
+                <th className="th">{ct("Duration")} · {ct("Submitted")}</th>
                 <th className="th">{ct("Priority")}</th>
                 <th className="th">{ct("Fee")}</th>
-                <th className="th">{ct("Submitted")}</th>
                 <th className="th">{ct("Next action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rowsWithDuration.map((r) => (
-                <NavigableTableRow key={r.app.id} href={`/admin/applications/${r.app.id}`} className="tr-hover">
+                <NavigableTableRow key={r.app.id} href={caseUrl(r.app.id)} className="tr-hover">
                   {canBulk ? (
                     <td className="td">
                       <label className="inline-flex h-11 w-11 items-center justify-center">
@@ -254,6 +228,7 @@ export default async function AdminApplicationsPage({
                           name="ids"
                           value={r.app.id}
                           form="bulk-form"
+                          disabled={r.isTerminal || ["APPROVED","REJECTED","COMPLETED","CANCELLED","REFUSED"].includes(r.statusCode)}
                           aria-label={`${ct("Select")} ${r.app.reference}`}
                           className="h-5 w-5 rounded border-slate-300"
                         />
@@ -261,16 +236,16 @@ export default async function AdminApplicationsPage({
                     </td>
                   ) : null}
                   <td className="td">
-                    <span className="block font-semibold text-navy-900">{countryName({ name: r.app.countryName, iso2: r.countryIso2 }, uiLocale)}</span>
+                    <Destination iso={r.countryIso2} name={r.app.countryName} locale={uiLocale}/>
                     <span className="block text-xs text-slate-500">{configName({ name: r.app.visaTypeName, nameFr: r.visaNameFr, nameAr: r.visaNameAr }, uiLocale)}</span>
                   </td>
                   <td className="td">
-                    <Link href={`/admin/applications/${r.app.id}`} className="block max-w-[200px] truncate font-semibold text-navy-900 hover:underline" title={r.applicantSummary ?? r.app.reference}>
+                    <Link href={caseUrl(r.app.id)} className="block max-w-[200px] truncate font-semibold text-navy-900 hover:underline" title={r.applicantSummary ?? r.app.reference}>
                       {r.applicantSummary ?? r.app.reference}
                     </Link>
                     {r.applicantSummary ? <span className="block text-xs text-slate-500"><bdi>{r.app.reference}</bdi></span> : null}
                   </td>
-                  <td className="td max-w-[160px] truncate">{r.agencyName}</td>
+                  <td className="td"><bdi>{r.agencyName}</bdi><small className="ops-secondary"><bdi>{r.ownerName ?? ct("Unassigned")}</bdi></small></td>
                   <td className="td"><StatusBadge code={r.statusCode} name={r.statusName} /></td>
                   <td className="td whitespace-nowrap" data-testid="waiting-cell">
                     <span
@@ -281,25 +256,19 @@ export default async function AdminApplicationsPage({
                     >
                       {r.durationMs == null ? "—" : formatElapsed(r.durationMs, uiLocale)}
                     </span>
-                  </td>
-                  <td className="td whitespace-nowrap">
-                    {r.ownerName ? <span className="text-navy-800">{r.ownerName}</span> : <span className="text-slate-500">{ct("Unassigned")}</span>}
+                    <small className="ops-secondary">{r.app.submittedAt ? formatDate(r.app.submittedAt, uiLocale) : "—"}</small>
                   </td>
                   <td className="td"><PriorityBadge name={r.priorityName} weight={r.priorityWeight} /></td>
                   <td className="td whitespace-nowrap tabular-nums">{formatAmount(r.app.fee, "DZD", uiLocale)}</td>
-                  <td className="td whitespace-nowrap text-xs text-slate-500">
-                    {r.app.submittedAt ? formatDate(r.app.submittedAt, uiLocale) : "—"}
-                  </td>
                   <td className="td">
-                    <Link href={`/admin/applications/${r.app.id}`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-navy-900 hover:underline">
-                      {ct("Open dossier")} <span aria-hidden="true" className="directional-arrow">→</span>
-                    </Link>
+                    <OpenCase href={caseUrl(r.app.id)} status={r.statusCode} locale={uiLocale} canReadDocs={canReadDocs}/>
                   </td>
                 </NavigableTableRow>
               ))}
             </tbody>
           </TableWrap>
           <Pagination
+            locale={uiLocale}
             page={result.page}
             pageCount={result.pageCount}
             total={result.total}
@@ -316,6 +285,6 @@ export default async function AdminApplicationsPage({
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

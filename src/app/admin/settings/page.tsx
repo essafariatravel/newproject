@@ -56,6 +56,13 @@ export default async function AdminSettingsPage({
         subtitle={ct("Manage identity, public contact details and owner-approved legal content.")}
       />
       <Flash {...flash} />
+      {canManage ? <nav className="ops-index" aria-label={{fr:"Paramètres",en:"Settings",ar:"الإعدادات"}[uiLocale]}>
+        <a href="#launch-readiness-title">{{fr:"Publication",en:"Publishing",ar:"النشر"}[uiLocale]}</a>
+        {canPublishLegal ? <a href="#sections">{{fr:"Rubriques",en:"Sections",ar:"الأقسام"}[uiLocale]}</a> : null}
+        <a href="#identity">{{fr:"Identité visuelle",en:"Branding",ar:"الهوية البصرية"}[uiLocale]}</a>
+        <a href="#website">{{fr:"Coordonnées",en:"Contact details",ar:"بيانات الاتصال"}[uiLocale]}</a>
+        {canPublishLegal ? <a href="#legal">{{fr:"Textes juridiques",en:"Legal content",ar:"المحتوى القانوني"}[uiLocale]}</a> : null}
+      </nav> : null}
       {canPublishLegal && legalReviewEnabled() ? <p className="mb-6 text-base"><Link className="underline underline-offset-4" href={`/admin/legal-review?lang=${uiLocale}`}>{({ fr: "Ouvrir le pack juridique en revue privée", en: "Open the private legal review pack", ar: "فتح حزمة المراجعة القانونية الخاصة" })[uiLocale]}</Link></p> : null}
       <section className="mb-6 border-y border-line py-6" aria-labelledby="launch-readiness-title">
         <h2 id="launch-readiness-title" className="text-lg font-semibold text-navy-900">{ct("Launch content readiness")}</h2>
@@ -69,19 +76,19 @@ export default async function AdminSettingsPage({
         <details className="mt-4"><summary className="cursor-pointer font-semibold">{ct("Owner launch checklist")}</summary><ul className="mt-4 list-disc space-y-2 ps-6 text-base text-slate-600"><li>{ct("Confirm the registered company identity, real contact details, office address and office hours before launch.")}</li><li>{ct("Confirm the launch destinations, visa classifications, prices, processing times and document requirements.")}</li></ul></details>
       </section>
 
-      {canPublishLegal?<section className="mb-6 border-y border-line py-6"><h2 className="text-lg font-semibold text-navy-900">{({fr:"Disponibilité des rubriques",en:"Section availability",ar:"إتاحة الأقسام"})[uiLocale]}</h2><p className="mt-1 text-sm text-slate-600">{({fr:"Coming soon masque les fonctionnalités aux agences sans supprimer leurs données.",en:"Coming soon hides unfinished features from agencies without deleting data.",ar:"يخفي وضع قريبًا الوظائف عن الوكالات دون حذف البيانات."})[uiLocale]}</p>{portalFeatures.map(feature=>{const open=featureIsOpen(settings,feature);return <form key={feature} action={updateSiteSettingsAction} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-4"><input type="hidden" name="section" value="portal-feature"/><input type="hidden" name="feature" value={feature}/><div><p className="font-medium">{feature==="academy"?"ESSAFARIA Academy":({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[uiLocale]}</p><p className="text-sm" style={{color:open?"#326b50":"#b4232c"}}>{open?({fr:"Disponible",en:"Available",ar:"متاح"})[uiLocale]:({fr:"Coming soon",en:"Coming soon",ar:"قريبًا"})[uiLocale]}</p></div><div className="flex items-center gap-2"><select className="input" name="available" aria-label={feature==="academy"?"ESSAFARIA Academy":({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[uiLocale]} defaultValue={String(open)}><option value="false">{({fr:"Coming soon",en:"Coming soon",ar:"قريبًا"})[uiLocale]}</option><option value="true">{({fr:"Disponible",en:"Available",ar:"متاح"})[uiLocale]}</option></select><button type="submit" className="btn-secondary">{({fr:"Enregistrer",en:"Save",ar:"حفظ"})[uiLocale]}</button></div></form>})}</section>:null}
+      {canPublishLegal?<section id="sections" className="mb-6 border-y border-line py-6"><h2 className="text-lg font-semibold text-navy-900">{({fr:"Disponibilité des rubriques",en:"Section availability",ar:"إتاحة الأقسام"})[uiLocale]}</h2><p className="mt-1 text-sm text-slate-600">{({fr:"Coming soon masque les fonctionnalités aux agences sans supprimer leurs données.",en:"Coming soon hides unfinished features from agencies without deleting data.",ar:"يخفي وضع قريبًا الوظائف عن الوكالات دون حذف البيانات."})[uiLocale]}</p>{portalFeatures.map(feature=>{const open=featureIsOpen(settings,feature);return <form key={feature} action={updateSiteSettingsAction} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-4"><input type="hidden" name="section" value="portal-feature"/><input type="hidden" name="feature" value={feature}/><div><p className="font-medium">{feature==="academy"?"ESSAFARIA Academy":({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[uiLocale]}</p><p className="text-sm" style={{color:open?"#326b50":"#b4232c"}}>{open?({fr:"Disponible",en:"Available",ar:"متاح"})[uiLocale]:({fr:"Coming soon",en:"Coming soon",ar:"قريبًا"})[uiLocale]}</p></div><div className="flex items-center gap-2"><select className="input" name="available" aria-label={feature==="academy"?"ESSAFARIA Academy":({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[uiLocale]} defaultValue={String(open)}><option value="false">{({fr:"Coming soon",en:"Coming soon",ar:"قريبًا"})[uiLocale]}</option><option value="true">{({fr:"Disponible",en:"Available",ar:"متاح"})[uiLocale]}</option></select><button type="submit" className="btn-secondary">{({fr:"Enregistrer",en:"Save",ar:"حفظ"})[uiLocale]}</button></div></form>})}</section>:null}
       {canManage ? (
         <div className="space-y-6">
-          <BrandStudio
+          <div id="identity"><BrandStudio
             initial={branding}
             logoUrl={logoUrl}
             saveAction={saveBrandingAction}
             uploadLogoAction={uploadBrandLogoAction}
             removeLogoAction={removeBrandLogoAction}
             locale={uiLocale}
-          />
+          /></div>
 
-          <form action={updateSiteSettingsAction} className="space-y-4">
+          <form id="website" action={updateSiteSettingsAction} className="space-y-4">
             <input type="hidden" name="section" value="content" />
             <Card>
               <CardHeader title={ct("Website content")} subtitle={ct("Public contact details and optional owner-written About copy. Empty fields are omitted from the public site.")} />
@@ -125,7 +132,7 @@ export default async function AdminSettingsPage({
               copy can never publish half-finished legal text (and vice versa).
               Each language is a separate field: EN/FR/AR are preserved side by
               side and the public page picks the current interface language. */}
-          {canPublishLegal ? <form action={updateSiteSettingsAction} className="mt-4 space-y-4">
+          {canPublishLegal ? <form id="legal" action={updateSiteSettingsAction} className="mt-4 space-y-4">
             <input type="hidden" name="section" value="legal" />
             <p className="text-base text-slate-600">{ct("Publish owner-approved text only. Each change creates an immutable legal version.")}</p>
             <p className="text-base text-slate-600">{ct("The system records the actual publication timestamp automatically.")}</p>

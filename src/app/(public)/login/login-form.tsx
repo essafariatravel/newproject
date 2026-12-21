@@ -32,6 +32,17 @@ export interface LoginCopy {
 export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale: UiLocale; botConfig: TurnstilePublicConfig }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [checkSession, setCheckSession] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const capsLockHelp = {
+    fr: "Le verrouillage des majuscules est activé.",
+    en: "Caps Lock is on.",
+    ar: "مفتاح الأحرف الكبيرة مفعّل.",
+  }[locale];
+  function updateCapsLock(event: React.KeyboardEvent<HTMLFormElement>) {
+    if (event.target instanceof HTMLInputElement && event.target.name === "password") {
+      setCapsLock(event.getModifierState("CapsLock"));
+    }
+  }
   const recovery = releaseRecoveryCopy(locale);
   const submit = useCallback(async (_previous: ActionState, form: FormData): Promise<ActionState> => {
     form.set("locale", locale);
@@ -91,7 +102,8 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
 
   return (
     <>
-      <form ref={formRef} action={formAction} aria-busy={pending || undefined} onSubmit={event => { submittedIdentifier.current = String(new FormData(event.currentTarget).get("identifier") ?? "").trim().toLowerCase(); }} onReset={event => event.preventDefault()} className="login-form">
+      <form ref={formRef} onKeyDownCapture={updateCapsLock} onKeyUpCapture={updateCapsLock}
+        onBlurCapture={() => setCapsLock(false)} action={formAction} aria-busy={pending || undefined} onSubmit={event => { submittedIdentifier.current = String(new FormData(event.currentTarget).get("identifier") ?? "").trim().toLowerCase(); }} onReset={event => event.preventDefault()} className="login-form">
         {state.error ? (
           <div role="alert" className="premium-notice" data-tone="error">
             {lockedResult ? (
@@ -127,7 +139,10 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
           />
         </div>
         <PasswordField className="login-password" id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
-        <div className="login-recovery"><Link href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link></div>
+        <div className="login-recovery">
+          {capsLock ? <span role="status" className="me-auto text-sm">{capsLockHelp}</span> : null}
+          <Link href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link>
+        </div>
         <div className="login-verification"><TurnstileField ref={challenge} config={botConfig} action="password_login" locale={locale} onVerified={setVerified} /></div>
         <SubmitButton disabled={!verified || stillLocked || checkSession} className="premium-button" pendingLabel={copy.signingIn}>
           {copy.signIn}

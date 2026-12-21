@@ -23,6 +23,7 @@ export async function NotificationsPage({
   const locale = await getUiLocale(sp);
   const ct = contentT(locale);
   const filter = typeof sp?.filter === "string" && ["all", "action", "applications", "messages", "wallet"].includes(sp.filter) ? sp.filter as "all" | "action" | "applications" | "messages" | "wallet" : "all";
+  const returnPath = filter === "all" ? basePath : `${basePath}?filter=${filter}`;
   const [unread, visible] = await Promise.all([unreadNotificationCount(user.id), listNotificationsForUser(user.id, 100, filter)]);
 
   return (
@@ -33,7 +34,7 @@ export async function NotificationsPage({
         actions={
           unread > 0 ? (
             <form action={markNotificationsReadAction}>
-              <input type="hidden" name="back" value={basePath} />
+              <input type="hidden" name="back" value={returnPath} />
               <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{ct("Mark all as read")}</SubmitButton>
             </form>
           ) : undefined
@@ -43,7 +44,10 @@ export async function NotificationsPage({
         {[["all", "All"], ["action", "Action required"], ["applications", "Applications"], ["messages", "Messages"], ["wallet", "Wallet"]].map(([id, label]) => <Link key={id} href={`${basePath}?filter=${id}`} aria-current={filter === id ? "page" : undefined}>{ct(label!)}</Link>)}
       </nav>
       {visible.length === 0 ? (
-        <div className="card"><EmptyState title={ct("No notifications")} body={ct("Events on your applications will appear here.")} /></div>
+        <div className="ops-no-results">
+          <EmptyState title={ct("No notifications")} body={ct("Events on your applications will appear here.")} />
+          {filter !== "all" ? <Link href={basePath} className="btn-secondary">{{fr:"Toutes les notifications",en:"All notifications",ar:"كل الإشعارات"}[locale]}</Link> : null}
+        </div>
       ) : (
         <ol className="notification-feed">
           {visible.map((n) => (
@@ -79,7 +83,7 @@ export async function NotificationsPage({
                 {!n.readAt ? (
                   <form action={markNotificationsReadAction}>
                     <input type="hidden" name="id" value={n.id} />
-                    <input type="hidden" name="back" value={basePath} />
+                    <input type="hidden" name="back" value={returnPath} />
                     <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{ct("Mark read")}</SubmitButton>
                   </form>
                 ) : null}

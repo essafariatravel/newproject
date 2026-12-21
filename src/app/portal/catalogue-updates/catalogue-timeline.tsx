@@ -4,13 +4,13 @@ import Link from "next/link";
 import {CountryFlag} from "@/components/country-flag";
 import type {ChangeKind} from "@/lib/catalogue-change-model";
 import {operationalCopy} from "@/lib/operational-copy";
-export type TimelineRow={id:string;kind:ChangeKind;country:string;iso:string;programme:string;day:string;dayLabel:string;before:string;after:string;href:string};
+export type TimelineRow={id:string;kind:ChangeKind;country:string;iso:string;programme:string;day:string;dayLabel:string;before:string;after:string;currentPrice:string;currentTime:string;href:string};
 const kinds=["all","published","price","duration","requirements","details"] as const;
 type Filter=typeof kinds[number];
 const labels={
- fr:{all:"Toutes",published:"Programmes",price:"Tarifs",duration:"Délais",requirements:"Documents",details:"Informations",search:"Rechercher une destination ou un visa",count:"évolutions affichées",old:"Avant",next:"Après",open:"Voir le programme",empty:"Aucun résultat pour ces critères.",reset:"Réinitialiser",period:"30 derniers jours",filter:"Type de modification",lower:"Baisse de tarif",higher:"Hausse de tarif"},
- en:{all:"All",published:"Programmes",price:"Prices",duration:"Processing",requirements:"Documents",details:"Information",search:"Search a destination or visa",count:"updates displayed",old:"Before",next:"After",open:"View programme",empty:"No matching updates.",reset:"Reset",period:"Last 30 days",filter:"Change type",lower:"Price decreased",higher:"Price increased"},
- ar:{all:"الكل",published:"البرامج",price:"الأسعار",duration:"المدد",requirements:"الوثائق",details:"المعلومات",search:"ابحثوا عن وجهة أو تأشيرة",count:"تحديثات معروضة",old:"قبل",next:"بعد",open:"عرض البرنامج",empty:"لا توجد نتائج مطابقة.",reset:"إعادة ضبط",period:"آخر 30 يوماً",filter:"نوع التغيير",lower:"انخفاض السعر",higher:"ارتفاع السعر"}
+ fr:{current:"Tarif et délai actuels",country:"Tous les pays",all:"Toutes",published:"Programmes",price:"Tarifs",duration:"Délais",requirements:"Documents",details:"Informations",search:"Rechercher une destination ou un visa",count:"évolutions affichées",old:"Avant",next:"Après",open:"Créer une demande",empty:"Aucun résultat pour ces critères.",reset:"Réinitialiser",period:"30 derniers jours",filter:"Type de modification",lower:"Baisse de tarif",higher:"Hausse de tarif"},
+ en:{current:"Current price and processing time",country:"All countries",all:"All",published:"Programmes",price:"Prices",duration:"Processing",requirements:"Documents",details:"Information",search:"Search a destination or visa",count:"updates displayed",old:"Before",next:"After",open:"Start application",empty:"No matching updates.",reset:"Reset",period:"Last 30 days",filter:"Change type",lower:"Price decreased",higher:"Price increased"},
+ ar:{current:"السعر والمدة الحاليان",country:"كل البلدان",all:"الكل",published:"البرامج",price:"الأسعار",duration:"المدد",requirements:"الوثائق",details:"المعلومات",search:"ابحثوا عن وجهة أو تأشيرة",count:"تحديثات معروضة",old:"قبل",next:"بعد",open:"بدء طلب",empty:"لا توجد نتائج مطابقة.",reset:"إعادة ضبط",period:"آخر 30 يوماً",filter:"نوع التغيير",lower:"انخفاض السعر",higher:"ارتفاع السعر"}
 } as const;
 function normalize(s:string){return s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim()}
 function ChangeIcon({kind}:{kind:ChangeKind}){
@@ -21,19 +21,36 @@ function ChangeIcon({kind}:{kind:ChangeKind}){
 export function CatalogueTimeline({rows,locale}:{rows:TimelineRow[];locale:"fr"|"en"|"ar"}){
  const t=labels[locale],copy=operationalCopy[locale];
  const [filter,setFilter]=useState<Filter>("all"),[search,setSearch]=useState("");
- const filtered=useMemo(()=>{const q=normalize(search);return rows.filter(r=>(filter==="all"||r.kind===filter)&&(!q||normalize(r.country+" "+r.iso+" "+r.programme+" "+copy[r.kind]).includes(q)))},[rows,filter,search,copy]);
+ const [country,setCountry]=useState("");
+ const countries=useMemo(()=>Array.from(new Set(rows.map(r=>r.country))).sort((a,b)=>a.localeCompare(b,locale)),[rows,locale]);
+ const matching=useMemo(()=>{
+  const terms=normalize(search).split(/\s+/u);
+  return rows.filter(r=>{
+   if(country&&r.country!==country)return false;
+   const text=normalize([r.country,r.iso,r.programme,copy[r.kind]].join(" "));
+   return terms.every(term=>text.includes(term));
+  });
+ },[rows,country,search,copy]);
+ const filtered=useMemo(()=>matching.filter(r=>filter==="all"||r.kind===filter),[matching,filter]);
  const groups=useMemo(()=>{const result:{day:string;label:string;items:TimelineRow[]}[]=[];for(const row of filtered){const group=result.at(-1);if(group?.day===row.day)group.items.push(row);else result.push({day:row.day,label:row.dayLabel,items:[row]})}return result},[filtered]);
  return <div className="ops-timeline">
- <div className="ops-feed-controls"><div className="ops-feed-search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input className="input" type="search" value={search} onChange={e=>setSearch(e.target.value)} aria-label={t.search} placeholder={t.search}/></div><span className="ops-feed-period">{t.period}</span></div>
- <div className="ops-feed-tabs" role="group" aria-label={t.filter}>{kinds.map(k=><button type="button" key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t[k]}</button>)}</div>
- <div className="ops-feed-count" aria-live="polite"><span><bdi>{filtered.length}</bdi> {t.count}</span>{search||filter!=="all"?<button type="button" onClick={()=>{setSearch("");setFilter("all")}}>{t.reset}</button>:null}</div>
+ <div className="ops-feed-controls"><div className="ops-feed-search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input className="input" type="search" value={search} onChange={e=>setSearch(e.target.value)} aria-label={t.search} placeholder={t.search}/></div>{countries.length>1?<select className="input ops-country" aria-label={t.country} value={country} onChange={e=>setCountry(e.target.value)}>
+  <option value="">{t.country}</option>
+  {countries.map(name=><option key={name} value={name}>{name}</option>)}
+ </select>:null}<span className="ops-feed-period">{t.period}</span></div>
+ <div className="ops-feed-tabs" role="group" aria-label={t.filter}>{kinds.map(k=><button type="button" key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t[k]} <bdi>{k==="all"?matching.length:matching.filter(r=>r.kind===k).length}</bdi></button>)}</div>
+ <div className="ops-feed-count" aria-live="polite"><span><bdi>{filtered.length}</bdi> {t.count}</span>{country||search||filter!=="all"?<button type="button" onClick={()=>{setCountry("");setSearch("");setFilter("all")}}>{t.reset}</button>:null}</div>
  {!groups.length?<p className="ops-feed-empty" role="status">{rows.length?t.empty:copy.noUpdates}</p>:groups.map(group=><section key={group.day} className="ops-feed-group" aria-label={group.label}>
  <h2><time dateTime={group.day}>{group.label}</time></h2>
  <ol>{group.items.map(r=><li key={r.id} className="ops-feed-row" data-kind={r.kind}>
- <div className="ops-feed-destination"><CountryFlag iso={r.iso}/><div><strong>{r.country}</strong><span>{r.programme}</span></div></div>
+ <div className="ops-feed-destination"><CountryFlag iso={r.iso}/><div><strong>{r.country}</strong><span><bdi>{r.programme}</bdi></span>
+ <details className="ops-current">
+  <summary>{t.current}</summary>
+  <p><bdi dir="ltr">{r.currentPrice}</bdi> · <bdi>{r.currentTime}</bdi></p>
+ </details></div></div>
  <div className="ops-feed-change"><div className="ops-feed-event"><ChangeIcon kind={r.kind}/><strong>{copy[r.kind]}</strong></div>
  {r.kind==="price"||r.kind==="duration"?<div className="ops-feed-values"><div><small>{t.old}</small><bdi>{r.before}</bdi></div><span className="ops-direction" aria-hidden="true">→</span><div><small>{t.next}</small><strong><bdi>{r.after}</bdi></strong></div></div>:null}</div>
- <Link className="ops-feed-action" href={r.href} aria-label={t.open+" · "+r.country+" · "+r.programme}>{t.open}<span aria-hidden="true" className="ops-direction">→</span></Link>
+ {r.href?<Link className="ops-feed-action" href={r.href} aria-label={t.open+" · "+r.country+" · "+r.programme}>{t.open}<span aria-hidden="true" className="ops-direction">→</span></Link>:null}
  </li>)}</ol></section>)}
  </div>
 }

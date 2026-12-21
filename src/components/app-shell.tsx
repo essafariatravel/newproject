@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { initials } from "@/lib/format";
 import type { AuthUser } from "@/lib/types";
-import { NavList, type NavSection } from "@/components/nav-list";
+import { NavList, StaffTrail, type NavSection } from "@/components/nav-list";
 import { AgencyBottomNavigation } from "@/components/agency-bottom-navigation";
 import { presenceWritesSuppressed } from "@/lib/presence-preview-policy";
 import { AccountMenu } from "@/components/account-menu";
@@ -48,7 +48,7 @@ export function AppShell(props: {
         <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
           <NavList sections={props.nav} />
         </nav>
-        <div className="px-4 pb-4">
+        {props.surface !== "staff" ? <div className="px-4 pb-4">
           <div className="border-t border-white/10 pt-4">
             <div className="flex items-center gap-2">
               <span className="workspace-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold">
@@ -65,7 +65,7 @@ export function AppShell(props: {
               </button>
             </form>
           </div>
-        </div>
+        </div> : null}
       </aside>
 
       {/* Main column */}
@@ -78,9 +78,9 @@ export function AppShell(props: {
             <form action={logoutAction} className="p-4"><button className="min-h-11 w-full rounded-lg border border-white/20 px-4 text-base text-white">{t("Sign out")}</button></form>
           </MobileNavigation>
           <div className="workspace-header-suffix hidden items-center gap-2 lg:flex">
-            <span className="text-sm font-semibold text-slate-500">
+            {props.surface === "staff" ? <StaffTrail sections={props.nav} fallback={props.brandSuffix ?? ""} search={t("Search")} /> : <span className="text-sm font-semibold text-slate-500">
               {props.brandSuffix}
-            </span>
+            </span>}
           </div>
           <div className="flex min-w-0 items-center gap-2 sm:gap-2">
             {!presenceWritesSuppressed() ? <LivePresence staff={props.surface === "staff"} label={contentT(props.locale ?? "en")("Online now")} /> : null}

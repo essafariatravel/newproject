@@ -20,84 +20,69 @@ export default async function AdminDocumentsPage({
   const sp = await searchParams;
   const user = await pageUser();
   const uiLocale = await getUiLocale();
+  const t = {
+    fr: { title: "Documents", denied: "Accès restreint", search: "Rechercher", hint: "Nom du fichier ou référence du dossier", status: "État de la pièce", empty: "Aucune pièce trouvée", reset: "Voir toutes les pièces", file: "Document", case: "Dossier et agence", added: "Date et taille", actions: "Actions", info: "Ouvrez le dossier pour accepter une pièce ou demander son remplacement." },
+    en: { title: "Documents", denied: "Access restricted", search: "Search", hint: "File name or case reference", status: "Document status", empty: "No matching documents", reset: "Show all documents", file: "Document", case: "Case and agency", added: "Date and size", actions: "Actions", info: "Open a case to accept a file or request a replacement." },
+    ar: { title: "المستندات", denied: "الوصول مقيّد", search: "بحث", hint: "اسم الملف أو مرجع الطلب", status: "حالة المستند", empty: "لم يتم العثور على مستندات", reset: "عرض كل المستندات", file: "المستند", case: "الطلب والوكالة", added: "التاريخ والحجم", actions: "الإجراءات", info: "افتح الطلب لقبول المستند أو طلب استبداله." },
+  }[uiLocale];
   if (!hasPermission(user, "documents.view.all")) {
-    return (
-      <>
-        <PageHeader title="Documents" />
-        <div className="card"><EmptyState title="Not authorized" body="Your role cannot browse the document pool." /></div>
-      </>
-    );
+    return <><PageHeader title={t.title} /><EmptyState title={t.denied} /></>;
   }
   const flash = flashFrom(sp);
-  const status = typeof sp.status === "string" ? sp.status : undefined;
+  const statuses = ["UPLOADED", "UNDER_REVIEW", "ACCEPTED", "REJECTED", "RESUBMISSION_REQUIRED"];
+  const status = typeof sp.status === "string" && statuses.includes(sp.status) ? sp.status : undefined;
   const q = typeof sp.q === "string" ? sp.q : undefined;
-  const page = Number(sp.page ?? "1") || 1;
+  const n = Number(sp.page);
+  const page = Number.isSafeInteger(n) && n >= 1 && n <= 10000 ? n : 1;
   const result = await listAllDocuments({ status, q, page });
 
   return (
     <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName, applicationReference, agencyName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName,scope:doc.applicationId,reference:applicationReference??undefined,agency:agencyName??undefined,version:doc.version,family:doc.checklistItemId??undefined,date:formatDateTime(doc.createdAt,uiLocale),sizeBytes:doc.sizeBytes,status:doc.status,statusLabel:localizedDocStatus(doc.status,uiLocale,doc.status)}))}>
-      <PageHeader title="Documents" subtitle="Every visa document across agencies. Review files from the application workspace." />
+      <PageHeader title={t.title} subtitle={t.info} />
       <Flash {...flash} />
-
       <FilterBar
+        locale={uiLocale}
         action="/admin/documents"
         fields={[
-          { name: "q", label: "Search", type: "text", value: q, placeholder: "Filename or application reference…" },
-          {
-            name: "status",
-            label: "Review status",
-            type: "select",
-            value: status,
-            options: [
-              { value: "UPLOADED", label: "Uploaded" },
-              { value: "UNDER_REVIEW", label: "Under review" },
-              { value: "ACCEPTED", label: "Accepted" },
-              { value: "REJECTED", label: "Rejected" },
-              { value: "RESUBMISSION_REQUIRED", label: "Resubmission required" },
-            ],
-          },
+          {name:"q", label:t.search, type:"text", value:q, placeholder:t.hint},
+          {name:"status", label:t.status, type:"select", value:status,
+            options:statuses.map(value => ({value, label:localizedDocStatus(value, uiLocale, value)}))},
         ]}
       />
-
       {result.rows.length === 0 ? (
-        <div className="card"><EmptyState title="No documents found" /></div>
+        <div className="ops-no-results">
+          <EmptyState title={t.empty} />
+          {(q || status || page > 1) ? <Link className="btn-secondary" href="/admin/documents">{t.reset}</Link> : null}
+        </div>
       ) : (
-        <>
+        <div className="ops-directory">
           <TableWrap>
-            <thead className="border-b border-slate-100 bg-ivory-50/60">
-              <tr>
-                <th className="th">File</th>
-                <th className="th">Type</th>
-                <th className="th">Application</th>
-                <th className="th">Agency</th>
-                <th className="th">Size</th>
-                <th className="th">Status</th>
-                <th className="th">Uploaded</th>
-              </tr>
-            </thead>
+            <thead><tr>
+              {[t.file, t.case, t.status, t.added, t.actions].map(label => <th key={label} className="th" scope="col">{label}</th>)}
+            </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {result.rows.map(({ doc, applicationReference, agencyName, documentTypeName }) => (
+              {result.rows.map(({doc, applicationReference, agencyName, documentTypeName}) => (
                 <tr key={doc.id} className="tr-hover">
-                  <td className="td min-w-[180px] max-w-[260px]">
-                    <StaffPreviewButton id={doc.id} text>{doc.originalFilename}</StaffPreviewButton>
-                    <div className="mt-2"><StaffDocumentActions id={doc.id}/></div>
-                  </td>
-                  <td className="td">{documentTypeName}</td>
                   <td className="td">
-                    <Link href={`/admin/applications/${doc.applicationId}`} className="text-navy-800 hover:underline">
-                      {applicationReference}
-                    </Link>
+                    <strong><bdi>{documentTypeName}</bdi></strong>
+                    <div><StaffPreviewButton id={doc.id} text><bdi>{doc.originalFilename}</bdi></StaffPreviewButton></div>
                   </td>
-                  <td className="td max-w-[160px] truncate">{agencyName}</td>
-                  <td className="td whitespace-nowrap text-xs">{bytes(doc.sizeBytes)}</td>
+                  <td className="td">
+                    <Link href={`/admin/applications/${doc.applicationId}?tab=documents`}><bdi>{applicationReference}</bdi></Link>
+                    <small><bdi>{agencyName}</bdi></small>
+                  </td>
                   <td className="td"><DocStatusBadge status={doc.status} /></td>
-                  <td className="td whitespace-nowrap text-xs text-slate-500">{formatDateTime(doc.createdAt, uiLocale)}</td>
+                  <td className="td tabular-nums">
+                    <bdi>{formatDateTime(doc.createdAt, uiLocale)}</bdi>
+                    <small><bdi>{bytes(doc.sizeBytes)} · v{doc.version}</bdi></small>
+                  </td>
+                  <td className="td"><StaffDocumentActions id={doc.id}/></td>
                 </tr>
               ))}
             </tbody>
           </TableWrap>
-          <Pagination page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status }} />
-        </>
+          <Pagination locale={uiLocale} page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status }} />
+        </div>
       )}
     </StaffDocumentViewer>
   );

@@ -1,0 +1,147 @@
+/* Internal workspace • shared chrome, directory and search only */
+.workspace-staff {
+  --work-ink:#0b1c30;
+  --work-muted:#516376;
+  --work-canvas:#fff;
+  --work-line:#dfe5eb;
+  --work-marker:#175586;
+  --work-nav-active:#eaf0f6;
+  --work-nav-muted:#536477;
+  --ops-accent:#a52232;
+  --ops-tint:#f5f8fa;
+  background:#fff;
+  color:var(--work-ink);
+}
+.workspace-staff :is(.workspace-sidebar,.workspace-drawer) {
+  color:var(--work-ink);
+  background:#fff;
+  border-inline-end:1px solid var(--work-line);
+}
+.workspace-staff .workspace-sidebar > a,
+.workspace-staff .workspace-drawer > div > a {
+  color:var(--work-ink);
+  padding-block:14px;
+  border-bottom:1px solid var(--work-line);
+}
+.workspace-staff :is(.workspace-sidebar,.workspace-drawer) a > span > .text-white,
+.workspace-staff .workspace-drawer > div > button,
+.workspace-staff .workspace-drawer form button {color:var(--work-ink);border-color:var(--work-line)}
+.workspace-staff :is(.workspace-sidebar,.workspace-drawer) nav {padding:8px 12px 20px;scrollbar-width:thin}
+.workspace-staff .ops-nav-group {
+  margin:0;
+  border-bottom:1px solid var(--work-line);
+  padding-block:2px;
+}
+.workspace-staff .ops-nav-group[open] {padding-block-end:10px}
+.workspace-staff .ops-nav-group > summary {
+  list-style:none;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 10px;
+  min-height:44px;
+  font-size:14px;
+  font-weight:600;
+  color:var(--work-ink);
+  cursor:pointer;
+}
+.workspace-staff .ops-nav-group > summary::-webkit-details-marker {display:none}
+.workspace-staff .ops-nav-group summary > :first-child {margin-inline-end:auto}
+.workspace-staff .ops-nav-group summary svg {color:var(--work-muted)}
+.workspace-staff .ops-nav-group[open] summary {color:var(--work-muted)}
+.workspace-staff .ops-nav-group[open] summary svg {transform:rotate(180deg)}
+.workspace-staff .ops-nav-group[open] .ops-count {display:none}
+.workspace-staff .ops-nav-group .workspace-nav-link {
+  color:#243a51;
+  font-size:15px;
+  line-height:1.35;
+  border-inline-start:3px solid transparent;
+  padding-inline:10px;
+  margin:0;
+  gap:6px;
+}
+.workspace-staff .ops-nav-group .workspace-nav-link > span:first-child {gap:10px}
+.workspace-staff .ops-nav-group :is(summary,.workspace-nav-link):hover {background:var(--ops-tint);color:var(--work-ink)}
+.workspace-staff :is(.workspace-sidebar,.workspace-drawer) .ops-nav-group .workspace-nav-link[aria-current="page"] {
+  color:var(--work-ink);
+  border-inline-start-color:var(--work-ink);
+  background:var(--work-nav-active)
+}
+.workspace-staff .ops-nav-group :is(.workspace-nav-link .badge,.ops-count) {
+  display:inline-block;
+  text-align:center;
+  min-width:22px;
+  padding:2px 5px;
+  color:#fff;
+  background:var(--ops-accent);
+  border-radius:6px;
+  font-size:12px;
+  line-height:18px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.workspace-staff :is(.workspace-sidebar,.workspace-drawer) nav :focus-visible,
+.workspace-staff .workspace-drawer button:focus-visible {outline:2px solid #175586 !important;outline-offset:1px}
+.workspace-staff .workspace-header-suffix {min-width:0}
+.workspace-staff .ops-trail {display:flex;align-items:center;gap:12px;color:var(--work-muted);font-size:15px;min-width:0}
+.workspace-staff .ops-trail > * {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-staff .ops-trail :is(strong,a) {color:var(--work-ink);font-weight:600}
+.workspace-staff .ops-trail a:hover {text-decoration:underline;text-underline-offset:4px}
+.workspace-staff .workspace-topbar #staff-search {border-radius:6px;background:var(--ops-tint);padding-inline-end:62px}
+.workspace-staff .workspace-topbar #staff-search:focus {background:white;padding-inline-end:10px}
+.workspace-staff .workspace-topbar #staff-search::placeholder {color:var(--work-muted)}
+.workspace-staff .ops-shortcut {position:absolute;inset-inline-end:10px;inset-block-start:50%;transform:translateY(-50%);color:var(--work-muted);pointer-events:none}
+.workspace-staff .ops-shortcut {font:inherit;font-size:12px;line-height:20px}
+.workspace-staff #staff-search:focus ~ kbd,.workspace-staff #staff-search:not(:placeholder-shown) ~ kbd {display:none}
+.workspace-staff main .page-header-title {font-size:clamp(26px,2.2vw,34px);font-weight:600;color:var(--work-ink)}
+.workspace-staff main .page-header-subtitle {line-height:1.55}
+.workspace-staff main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]) {
+  color:white;background:var(--work-ink);border-color:var(--work-ink)
+}
+.workspace-staff main :is(.btn-primary,.btn-gold):not(:disabled,[aria-disabled=true]):hover {color:white;background:#203b55}
+.workspace-staff main .notification-event:not(.notification-event-read) {border-inline-start-color:var(--work-ink)}
+.workspace-staff .ops-index {display:flex;align-items:center;gap:0 22px;flex-wrap:wrap;border-block:1px solid var(--work-line);margin-block:4px 24px}
+.workspace-staff .ops-index :is(a,strong) {display:inline-flex;align-items:center;gap:8px;color:var(--work-ink);font-size:15px;min-height:46px}
+.workspace-staff .ops-index a {border-block-end:2px solid transparent}
+.workspace-staff .ops-index a:is(:hover,[aria-current="page"]) {border-block-end-color:var(--work-ink);font-weight:600}
+.workspace-staff .ops-index a span {color:var(--work-muted);font-variant-numeric:tabular-nums}
+.workspace-staff :is(.ops-results,#launch-readiness-title,#sections,#website,#legal,#identity) {scroll-margin-block-start:88px}
+.workspace-staff .ops-results a {overflow-wrap:anywhere}
+.workspace-staff .ops-results :is(header,a:hover) {background:var(--ops-tint)}
+.workspace-staff .ops-directory .th {background:var(--ops-tint);text-align:start;color:var(--work-muted);text-transform:none;letter-spacing:normal;font-size:14px;font-weight:600}
+.workspace-staff .ops-directory :is(.th,.td) {padding:14px 12px;vertical-align:middle;white-space:normal}
+.workspace-staff .ops-directory .td {overflow-wrap:anywhere;font-size:15px;line-height:1.5;min-width:125px}
+.workspace-staff .ops-directory .td:first-child {min-width:180px;max-width:290px}
+.workspace-staff .ops-directory .td small {display:block;font-size:14px;color:var(--work-muted);margin-block-start:4px}
+.workspace-staff .ops-directory .td > a {font-weight:600;color:var(--work-ink);text-underline-offset:4px}
+.workspace-staff .ops-directory .td > a:hover {text-decoration:underline}
+.workspace-staff .ops-passport summary {min-height:44px;cursor:pointer;line-height:44px;white-space:nowrap}
+.workspace-staff .ops-no-results {display:grid;justify-items:center;gap:12px;padding-block:24px}
+.workspace-staff .ops-controls {margin-block:16px 24px;border-block:1px solid var(--work-line)}
+.workspace-staff .ops-controls > summary {font-size:16px;font-weight:600;padding-block:16px;cursor:pointer}
+.workspace-staff .ops-controls[open] {padding-block-end:12px}
+.workspace-staff .ops-search input {min-width:0}
+.workspace-staff .ops-thread-list .conversation-heading small,
+.workspace-staff .ops-thread-list .conversation-preview small {font-size:14px;color:var(--work-muted)}
+.workspace-staff .ops-thread-list .conversation-preview {overflow-wrap:anywhere}
+.workspace-staff .ops-thread-list .ops-note {font-size:13px;color:#7e4116}
+.workspace-staff .ops-thread-list .conversation-thread {text-align:start}
+.workspace-staff .ops-thread-list li:has(.conversation-state strong) {border-inline-start:3px solid #164d7c}
+.workspace-staff main :is(h1,h2,h3,th):lang(ar) {letter-spacing:normal;line-height:1.5}
+@media (min-width:1024px) and (max-width:1320px) {
+  .workspace-staff .ops-trail > span {display:none}
+  .workspace-staff .workspace-topbar #staff-search {width:178px}
+  .workspace-staff .workspace-topbar .account-menu-identity {display:none}
+}
+@media (max-width:760px) {
+  .workspace-staff .ops-directory .td {min-width:148px}
+  .workspace-staff .ops-index {gap:0 16px}
+  .workspace-staff .ops-index a {font-size:14px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .workspace-staff .ops-nav-group summary svg {transition:transform 150ms ease-out}
+  .workspace-staff .ops-index a {transition:border-color 140ms ease-out}
+}
+@media (prefers-reduced-motion:reduce) {
+  .workspace-staff .ops-nav-group a,.workspace-staff .ops-index a,.workspace-staff #staff-search {transition:none}
+}

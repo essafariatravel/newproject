@@ -19,66 +19,67 @@ export default async function AdminApplicantsPage({
   const sp = await searchParams;
   const user = await pageUser();
   const uiLocale = await getUiLocale();
+  const t = {
+    fr: { title: "Voyageurs", denied: "Accès restreint", search: "Rechercher", hint: "Nom ou numéro de passeport", empty: "Aucun voyageur trouvé", reset: "Voir tous les voyageurs", name: "Voyageur", identity: "Nationalité et naissance", passport: "Passeport", reveal: "Afficher le numéro", expiry: "Expiration", case: "Dossier et agence", info: "Retrouvez le dossier d’un voyageur par nom ou numéro de passeport." },
+    en: { title: "Travellers", denied: "Access restricted", search: "Search", hint: "Name or passport number", empty: "No matching travellers", reset: "Show all travellers", name: "Traveller", identity: "Nationality and birth date", passport: "Passport", reveal: "Show number", expiry: "Expires", case: "Case and agency", info: "Find a traveller’s case by name or passport number." },
+    ar: { title: "المسافرون", denied: "الوصول مقيّد", search: "بحث", hint: "الاسم أو رقم جواز السفر", empty: "لم يتم العثور على مسافرين", reset: "عرض كل المسافرين", name: "المسافر", identity: "الجنسية وتاريخ الميلاد", passport: "جواز السفر", reveal: "إظهار الرقم", expiry: "الانتهاء", case: "الطلب والوكالة", info: "ابحث عن طلب المسافر بالاسم أو رقم جواز السفر." },
+  }[uiLocale];
   if (!hasPermission(user, "applicants.view.all")) {
-    return (
-      <>
-        <PageHeader title="Applicants" />
-        <div className="card"><EmptyState title="Not authorized" /></div>
-      </>
-    );
+    return <><PageHeader title={t.title} /><EmptyState title={t.denied} /></>;
   }
   const flash = flashFrom(sp);
   const q = typeof sp.q === "string" ? sp.q : undefined;
-  const page = Number(sp.page ?? "1") || 1;
+  const n = Number(sp.page);
+  const page = Number.isSafeInteger(n) && n >= 1 && n <= 10000 ? n : 1;
   const result = await listApplicants({ q, page });
 
   return (
     <>
-      <PageHeader title="Applicants" subtitle="Travellers across all applications." />
+      <PageHeader title={t.title} subtitle={t.info} />
       <Flash {...flash} />
-
       <FilterBar
+        locale={uiLocale}
         action="/admin/applicants"
-        fields={[{ name: "q", label: "Search", type: "text", value: q, placeholder: "Name or passport number…" }]}
+        fields={[
+          {name:"q", label:t.search, type:"text", value:q, placeholder:t.hint},
+        ]}
       />
-
       {result.rows.length === 0 ? (
-        <div className="card"><EmptyState title="No applicants found" /></div>
+        <div className="ops-no-results">
+          <EmptyState title={t.empty} />
+          {(q || page > 1) ? <Link className="btn-secondary" href="/admin/applicants">{t.reset}</Link> : null}
+        </div>
       ) : (
-        <>
+        <div className="ops-directory">
           <TableWrap>
-            <thead className="border-b border-slate-100 bg-ivory-50/60">
-              <tr>
-                <th className="th">Name</th>
-                <th className="th">Passport</th>
-                <th className="th">Nationality</th>
-                <th className="th">DOB</th>
-                <th className="th">Application</th>
-                <th className="th">Agency</th>
-              </tr>
-            </thead>
+            <thead><tr>
+              {[t.name, t.identity, t.passport, t.case].map(label => <th key={label} className="th" scope="col">{label}</th>)}
+            </tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {result.rows.map(({ applicant, applicationReference, applicationId, agencyName }) => (
+              {result.rows.map(({applicant, applicationReference, applicationId, agencyName}) => (
                 <NavigableTableRow key={applicant.id} href={`/admin/applications/${applicationId}`} className="tr-hover">
-                  <td className="td"><Link href={`/admin/applications/${applicationId}`} className="font-semibold text-navy-900 hover:underline">{personName(applicant)}</Link></td>
-                  <td className="td tabular-nums">
-                    {applicant.passportNumber}
-                    <span className="block text-xs text-slate-400">exp. {formatDate(applicant.passportExpiryDate, uiLocale)}</span>
-                  </td>
-                  <td className="td">{applicant.nationality}</td>
-                  <td className="td whitespace-nowrap">{formatDate(applicant.dateOfBirth, uiLocale)}</td>
+                  <td className="td"><Link href={`/admin/applications/${applicationId}`}><bdi>{personName(applicant)}</bdi></Link></td>
                   <td className="td">
-                    <Link href={`/admin/applications/${applicationId}`} className="text-navy-800 hover:underline">
-                      {applicationReference}
-                    </Link>
+                    <bdi>{applicant.nationality}</bdi>
+                    <small><bdi>{formatDate(applicant.dateOfBirth, uiLocale)}</bdi></small>
                   </td>
-                  <td className="td max-w-[160px] truncate">{agencyName}</td>
+                  <td className="td tabular-nums">
+                    {applicant.passportNumber ? <details data-row-navigation-ignore className="ops-passport">
+                      <summary><span className="sr-only">{t.reveal}</span><bdi dir="ltr">•••• {applicant.passportNumber.length > 4 ? applicant.passportNumber.slice(-4) : ""}</bdi></summary>
+                      <bdi dir="ltr">{applicant.passportNumber}</bdi>
+                    </details> : "—"}
+                    {applicant.passportExpiryDate ? <small>{t.expiry} · <bdi>{formatDate(applicant.passportExpiryDate, uiLocale)}</bdi></small> : null}
+                  </td>
+                  <td className="td">
+                    <Link href={`/admin/applications/${applicationId}`}><bdi>{applicationReference}</bdi></Link>
+                    <small><bdi>{agencyName}</bdi></small>
+                  </td>
                 </NavigableTableRow>
               ))}
             </tbody>
           </TableWrap>
-          <Pagination page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/applicants" query={{ q }} />
-        </>
+          <Pagination locale={uiLocale} page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/applicants" query={{ q }} />
+        </div>
       )}
     </>
   );

@@ -1,3 +1,5 @@
+import { directorySuffix } from "../directory";
+import "../../billing/operations.css";
 import { WalletAdjustmentForm } from "@/components/wallet-adjustment-form";
 import { businessLabel } from "@/lib/business-labels";
 import Link from "next/link";
@@ -67,20 +69,33 @@ export default async function AdminAgencyDetailPage({
   const balance = await getBalance(id);
 
   return (
-    <>
+    <div className="ops-records" dir={uiLocale === "ar" ? "rtl" : "ltr"}>
       <PageHeader
         title={agencyLabel}
-        subtitle={`${agency.legalName.trim() || agencyLabel} · ${agency.city ?? ""} ${agency.country ?? ""} · DZD wallet`}
+        subtitle={[agency.legalName.trim() !== agencyLabel ? agency.legalName.trim() : "", agency.city, agency.country].filter(Boolean).join(" · ")}
         actions={
           <>
-            {agency.status==='CLOSED'?<span>{agencyClosureCopy(uiLocale)('closedLabel')}</span>:<ActiveBadge active={agency.status === "ACTIVE"} />}
-            <Link href="/admin/agencies" className="btn-secondary btn-sm">← All agencies</Link>
+            {agency.status==='CLOSED'?<span>{agencyClosureCopy(uiLocale)('closedLabel')}</span>:<ActiveBadge locale={uiLocale} active={agency.status === "ACTIVE"} />}
+            <Link href={"/admin/agencies" + directorySuffix("agencies", sp)} className="btn-secondary btn-sm"><span className="directional-arrow" aria-hidden>←</span>{ct("Agencies")}</Link>
           </>
         }
       />
       <Flash {...flash} />
-      {closure?<AgencyClosureForm summary={closure} locale={uiLocale} executionAllowed={closureExecutionAllowed}/>:null}
-      <div className="my-4 grid gap-4 lg:grid-cols-2">
+      <div className="ops-totals">
+        <StatCard label={ct("Wallet balance")} value={formatAmount(balance.balance, "DZD", uiLocale)} />
+        <StatCard label={ct("Users")} value={agencyUsers.length} />
+        <StatCard label={ct("Applications")} value={apps.total} href={`/admin/applications?agency=${id}`} />
+        <StatCard label={ct("Member since")} value={formatDateTime(agency.createdAt, uiLocale).split(",")[0]} />
+      </div>
+
+      <nav className="ops-index" aria-label={agencyLabel}>
+        <a href="#agency-files">{ct("Verification documents")}</a>
+        <a href="#agency-profile">{ct("Agency details")}</a>
+        <a href="#agency-members">{ct("Agency users")}</a>
+        <a href="#agency-cases">{ct("Recent applications")}</a>
+        <a href="#agency-ledger">{ct("Transaction ledger")}</a>
+      </nav>
+      <div id="agency-files" className="my-4 grid gap-4 lg:grid-cols-2">
         <Card><CardHeader title={ct("Verification documents")}/><div className="space-y-4 p-6">
           {verificationDocuments.length?verificationDocuments.map(({document,registrationId})=><div key={document.id}><Link href={`/api/registrations/${registrationId}/documents/${document.id}`} className="block underline">{document.originalFilename}</Link><Link href={`/admin/registrations/${registrationId}`} className="inline-flex min-h-11 items-center text-base underline">{ct("View registration")}</Link></div>):<p className="text-base text-slate-500">{ct("No verification documents are linked to this agency.")}</p>}
         </div></Card>
@@ -89,14 +104,7 @@ export default async function AdminAgencyDetailPage({
         </ul></Card>:null}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label={ct("Wallet balance")} value={formatAmount(balance.balance, "DZD", uiLocale)} tone="gold" />
-        <StatCard label={ct("Users")} value={agencyUsers.length} />
-        <StatCard label={ct("Applications")} value={apps.total} href="/admin/applications" />
-        <StatCard label={ct("Member since")} value={formatDateTime(agency.createdAt, uiLocale).split(",")[0]} />
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div id="agency-profile" className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
           <Card>
             <CardHeader title={ct("Agency logo")} subtitle={ct("Shown across the agency portal and partner surfaces.")} />
@@ -213,8 +221,8 @@ export default async function AdminAgencyDetailPage({
             </Card>
           )}
 
-          <Card>
-            <CardHeader title={ct("Recent applications")} actions={<Link href={`/admin/applications?agency=${id}`} className="btn-secondary btn-sm">All →</Link>} />
+          <section id="agency-cases"><Card>
+            <CardHeader title={ct("Recent applications")} actions={<Link href={`/admin/applications?agency=${id}`} className="btn-secondary btn-sm">{ct("View all")} <span className="directional-arrow" aria-hidden>→</span></Link>} />
             {apps.rows.length === 0 ? (
               <p className="px-4 py-8 text-center text-base text-slate-500">{ct("No applications yet.")}</p>
             ) : (
@@ -245,7 +253,7 @@ export default async function AdminAgencyDetailPage({
                 </tbody>
               </TableWrap>
             )}
-          </Card>
+          </Card></section>
         </div>
 
         <div className="space-y-4">
@@ -291,7 +299,7 @@ export default async function AdminAgencyDetailPage({
             </Card>
           ) : null}
 
-          <Card>
+          <section id="agency-members"><Card>
             <CardHeader title={ct("Agency users")} />
             <ul className="divide-y divide-slate-100 px-4">
               {agencyUsers.map((u) => (
@@ -308,12 +316,12 @@ export default async function AdminAgencyDetailPage({
               ))}
               {agencyUsers.length === 0 ? <li className="py-6 text-center text-base text-slate-500">{ct("No users yet.")}</li> : null}
             </ul>
-          </Card>
+          </Card></section>
         </div>
       </div>
 
       <div className="mt-6">
-        <Card>
+        <section id="agency-ledger"><Card>
           <CardHeader title={ct("Transaction ledger")} subtitle={ct("Immutable wallet history for this agency. DZD only.")} />
           <TableWrap>
             <thead className="border-b border-slate-100 bg-ivory-50/60">
@@ -359,8 +367,9 @@ export default async function AdminAgencyDetailPage({
               )}
             </tbody>
           </TableWrap>
-        </Card>
+        </Card></section>
       </div>
-    </>
+      {closure?<AgencyClosureForm summary={closure} locale={uiLocale} executionAllowed={closureExecutionAllowed}/>:null}
+    </div>
   );
 }

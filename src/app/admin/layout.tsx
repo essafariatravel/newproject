@@ -1,3 +1,4 @@
+import "./staff-workspace.css";
 import { groupEnabled } from "@/lib/group-policy";
 import { LiveNotifications } from "@/components/live-notifications";
 import { contentT } from "@/lib/i18n-content";
@@ -44,7 +45,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       items: [
         { href: "/admin/applications", label: tr("Applications")},
         ...(groupEnabled()&&hasPermission(user,"applications.view.all")&&hasPermission(user,"applicants.view.all")?[{href:"/admin/applications/groups",label:{fr:"Groupes",en:"Groups",ar:"المجموعات"}[locale]}]:[]),
-        { href: "/admin/communications", label: tr("Communications")},
+        ...(hasPermission(user, "documents.view.all") ? [{href: "/admin/documents", label: {fr:"Documents",en:"Documents",ar:"المستندات"}[locale]}] : []),
+        ...(hasPermission(user, "applicants.view.all") ? [{href: "/admin/applicants", label: {fr:"Voyageurs",en:"Travellers",ar:"المسافرون"}[locale]}] : []),
+        ...(hasPermission(user, "communications.view.all") ? [{href: "/admin/communications", label: tr("Communications")}] : []),
       ],
     },
     {
@@ -58,7 +61,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     },
     {
       title: tr("Finance"),
-      items: [{ href: "/admin/billing", label: tr("Wallets & Billing")}],
+      items: [
+        { href: "/admin/billing", label: tr("Wallets & Billing")},
+        ...(["SUPER_ADMIN","ADMIN"].includes(user.role) ? [{href:"/admin/reconciliation",label:{en:"Reconciliation",fr:"Régularisation",ar:"التسوية"}[locale]}] : []),
+      ],
     },
     {
       title: tr("Configuration"),
@@ -68,6 +74,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         { href: "/admin/config/visa-types", label: tr("Visa Types")},
         { href: "/admin/config/document-types", label: tr("Document Types")},
         { href: "/admin/config/statuses", label: tr("Statuses & Transitions")},
+        { href: "/admin/settings", label: tr("Settings")},
         { href: "/admin/config/priorities", label: tr("Priorities")},
       ],
     },
@@ -76,9 +83,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       items: [
         { href: "/admin/reports", label: tr("Reports")},
         ...(!user.agencyId && user.role==="SUPER_ADMIN" && hasPermission(user,"config.manage") ? [{href:"/admin/academy",label:{fr:"Academy Studio",en:"Academy Studio",ar:"استوديو الأكاديمية"}[locale]}]:[]),
-        { href: "/admin/audit", label: tr("Audit Logs")},
-        ...(["SUPER_ADMIN","ADMIN"].includes(user.role) ? [{href:"/admin/reconciliation",label:{en:"Reconciliation",fr:"Régularisation",ar:"التسوية"}[locale]}] : []),
-        { href: "/admin/settings", label: tr("Settings")},
+        ...(hasPermission(user, "audit.view") ? [{href: "/admin/audit", label: tr("Audit Logs")}] : []),
+      ],
+    },
+    {
+      title: {fr:"Compte",en:"Account",ar:"الحساب"}[locale],
+      items: [
         { href: "/admin/security", label: {en:"Account security",fr:"Sécurité du compte",ar:"أمان الحساب"}[locale]},
       ],
     },

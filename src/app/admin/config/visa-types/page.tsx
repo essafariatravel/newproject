@@ -1,8 +1,11 @@
+import "./catalogue.css";
+import { catalogueAccess, catalogueLabels, catalogueQuery, catalogueText } from "./catalogue-view";
+import { CountryFlag } from "@/components/country-flag";
 import { ConfigDialog } from "@/components/config-dialog";
 import { ConfigTranslations } from "@/components/config-translations";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { visaRequirements } from "@/db/schema";
+import { visaRequirements, documentTypes } from "@/db/schema";
 import { configMatches, configName } from "@/lib/config-localization";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
@@ -16,9 +19,9 @@ import { resolvePageSize } from "@/lib/queries";
 import { PageSizeSelector } from "@/components/app-widgets";
 import { flashFrom } from "@/lib/action-helpers";
 import { createVisaTypeAction, updateVisaTypeAction } from "@/app/actions/config";
-import { formatAmount, formatProcessingDays } from "@/lib/format";
+import { formatAmount, formatVisaProcessingDays } from "@/lib/format";
 import { SubmitButton } from "@/components/forms";
-import { ActiveBadge, EmptyState, Flash, PageHeader, TableWrap } from "@/components/ui";
+import { EmptyState, Flash, PageHeader, TableWrap } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -30,67 +33,104 @@ export default async function VisaTypesConfigPage({
 }) {
   const sp = await searchParams;
   const staff = await pageUser();
-  const locale = await getUiLocale();
+  const locale = await getUiLocale(sp);
+  const t = catalogueLabels[locale];
   const ct = contentT(locale);
   if (!hasPermission(staff, "config.view")) {
     return <div className="card"><EmptyState title={ct("Not authorized")} /></div>;
   }
   const flash = flashFrom(sp);
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const status = sp.status === "active" || sp.status === "inactive" ? sp.status : "";
+  const status = sp.status === "active" || sp.status === "inactive" || sp.status === "blocked" ? sp.status : "";
   const countryId = typeof sp.countryId === "string" ? sp.countryId : "";
   const categoryId = typeof sp.categoryId === "string" ? sp.categoryId : "";
-  const uiLocale = await getUiLocale(sp);
-  const [allRows, countries, categories, requirementCounts] = await Promise.all([
+  const documentId = typeof sp.documentId === "string" ? sp.documentId : "";
+  const validDocument = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(documentId);
+  const [allRows, countries, categories, requirementCounts, linkedProgrammes] = await Promise.all([
     listVisaTypesWithRelations(),
     listCountries(),
     listVisaCategories(),
     db.select({ id: visaRequirements.visaTypeId, total: count() }).from(visaRequirements).groupBy(visaRequirements.visaTypeId),
+    validDocument
+      ? db.select({ id: visaRequirements.visaTypeId, document: documentTypes })
+          .from(visaRequirements).innerJoin(documentTypes, eq(visaRequirements.documentTypeId, documentTypes.id))
+          .where(eq(visaRequirements.documentTypeId, documentId))
+      : [],
   ]);
   const canManage = hasPermission(staff, "config.manage");
   const activeCountries = countries.filter((c) => c.active);
-  const countryLabels = new Map(countries.map((c) => [c.name, localizedCountryName(c, locale)]));
+  const destinations = new Map(countries.map((c) => [c.id, c]));
+  const groups = new Map(categories.map((c) => [c.id, c]));
+  const linked = new Set(linkedProgrammes.map(r => r.id));
+  const typeFilter = linkedProgrammes[0]?.document;
+  const access = (vt: (typeof allRows)[number]["vt"]) =>
+    catalogueAccess(vt, destinations.get(vt.countryId), groups.get(vt.categoryId));
   const activeCategories = categories.filter((c) => c.active);
   const categoryLabels = new Map(categories.map((c) => [c.id, configName(c, locale)]));
   const documents = new Map(requirementCounts.map((row) => [row.id, row.total]));
 
-  let rows = allRows.filter(({ vt }) => (!status || vt.active === (status === "active")) && (!countryId || vt.countryId === countryId) && (!categoryId || vt.categoryId === categoryId));
-  if (q) {
-    const lower = q.toLowerCase();
-    rows = rows.filter(({ vt, countryName, categoryName }) =>
-      configMatches(vt, q) ||
-      (countryLabels.get(countryName) ?? "").toLocaleLowerCase().includes(lower) ||
-      (categoryLabels.get(vt.categoryId) ?? "").toLocaleLowerCase().includes(lower) ||
-      countryName.toLowerCase().includes(lower) ||
-      categoryName.toLowerCase().includes(lower)
-    );
-  }
+  const words = catalogueText(q).split(/\s+/u);
+  const matches = allRows.filter(({ vt, countryName, categoryName }) => {
+    if ((countryId && vt.countryId !== countryId) || (categoryId && vt.categoryId !== categoryId)
+        || (documentId && !linked.has(vt.id))) return false;
+    if (!q || configMatches(vt, q)) return true;
+    const country = destinations.get(vt.countryId);
+    const category = groups.get(vt.categoryId);
+    const content = catalogueText([
+      countryName, country?.iso2, country && localizedCountryName(country, locale),
+      categoryName, category?.nameFr, category?.nameAr, vt.code, vt.name, vt.nameFr, vt.nameAr,
+    ].filter(Boolean).join(" "));
+    return words.every(word => content.includes(word));
+  });
+  const blocked = matches.filter(({ vt }) => vt.active && access(vt) !== "visible");
+  const rows = status === "blocked" ? blocked : matches.filter(({ vt }) => !status || vt.active === (status === "active"));
   const total = rows.length;
   const per = resolvePageSize(sp.per);
   const pageCount = Math.max(1, Math.ceil(total / per));
   const page = Math.min(pageCount, Math.max(1, parseInt(typeof sp.page === "string" ? sp.page : "1", 10) || 1));
   const paged = rows.slice((page - 1) * per, page * per);
-  const filterQuery = { q, status, countryId, categoryId };
+  const filterQuery = { q, status, countryId, categoryId, documentId, lang: locale };
+  const backQuery = catalogueQuery({ ...filterQuery, per: String(per), page: String(page) });
+  const clearUrl = "/admin/config/visa-types" + catalogueQuery({per:String(per),lang:locale});
+  const hasFilters = Boolean(countryId || categoryId || status);
 
   return (
-    <>
-      <PageHeader
-        title={ct("Visa types")}
-        subtitle={ct("Service catalogue — DZD only. Fees snapshotted at application creation.")}
-        actions={
-          <form className="flex flex-wrap items-center gap-2">
-            <input name="q" defaultValue={q} aria-label={ct("Search visa, country, code…")} placeholder={ct("Search visa, country, code…")} className="input w-64 text-base" />
-            <select name="countryId" defaultValue={countryId} aria-label={ct("Country")} className="input w-auto text-base"><option value="">{ct("All countries")}</option>{countries.map((c) => <option key={c.id} value={c.id}>{localizedCountryName(c, locale)}</option>)}</select>
-            <select name="categoryId" defaultValue={categoryId} aria-label={ct("Category")} className="input w-auto text-base"><option value="">{ct("All categories")}</option>{categories.map((c) => <option key={c.id} value={c.id}>{configName(c, locale)}</option>)}</select>
-            <select name="status" defaultValue={status} aria-label={ct("Status")} className="input w-auto text-base"><option value="">{ct("All statuses")}</option><option value="active">{ct("Active")}</option><option value="inactive">{ct("Inactive")}</option></select>
-            <input type="hidden" name="per" value={per} />
-            <button type="submit" className="btn-secondary btn-sm">{ct("Search")}</button>
-            {q || status || countryId || categoryId ? <Link href="/admin/config/visa-types" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
-          </form>
-        }
-      />
+    <section className="visa-catalogue" dir={locale === "ar" ? "rtl" : "ltr"}>
+      <PageHeader title={t.heading} subtitle={t.recent} />
       <Flash {...flash} />
-      <div className="mb-6">
+      <div className="vc-tools">
+        <form role="search" className="vc-search" key={backQuery}>
+          <input name="q" defaultValue={q} type="search" aria-label={t.search} placeholder={t.search} className="input" />
+          <input type="hidden" name="per" value={per} />
+          <input type="hidden" name="lang" value={locale} />
+          {documentId ? <input type="hidden" name="documentId" value={documentId}/> : null}
+          <button type="submit" className="btn-primary">{ct("Search")}</button>
+          <details open={hasFilters} className="vc-filters">
+            <summary>{t.filters}</summary>
+            <div className="vc-fields">
+              <label>{ct("Country")}
+                <select name="countryId" defaultValue={countryId} className="input">
+                  <option value="">{ct("All countries")}</option>
+                  {countries.map((c) => <option key={c.id} value={c.id}>{localizedCountryName(c, locale)}</option>)}
+                </select>
+              </label>
+              <label>{ct("Category")}
+                <select name="categoryId" defaultValue={categoryId} className="input">
+                  <option value="">{ct("All categories")}</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{configName(c, locale)}</option>)}
+                </select>
+              </label>
+              <label>{ct("Status")}
+                <select name="status" defaultValue={status} className="input">
+                  <option value="">{ct("All statuses")}</option>
+                  <option value="active">{ct("Active")}</option><option value="inactive">{ct("Inactive")}</option>
+                  <option value="blocked">{t.blocked}</option>
+                </select>
+              </label>
+            </div>
+          </details>
+        </form>
+        <div className="vc-create">
       {canManage ? (
         <ConfigDialog title={ct("Add visa type (DZD only)")} closeLabel={ct("Close")}>
 
@@ -145,36 +185,53 @@ export default async function VisaTypesConfigPage({
       ) : null}
       </div>
 
+      </div>
+      <div className="vc-results">
+        <strong>{t.results} · <bdi>{total}</bdi></strong>
+        {typeFilter ? <bdi>{configName(typeFilter, locale)}</bdi> : null}
+        {blocked.length && status !== "blocked" && status !== "inactive" ?
+          <Link aria-label={t.check+" ("+blocked.length+")"} href={"/admin/config/visa-types" + catalogueQuery({...filterQuery, status:"blocked", per:String(per)})}>
+            {t.blocked} · <bdi>{blocked.length}</bdi>
+          </Link> : null}
+        {q || hasFilters || documentId ? <Link href={clearUrl}>{ct("Clear")}</Link> : null}
+      </div>
+      <div className="vc-table">
       <TableWrap>
         <thead className="border-b border-slate-100 bg-ivory-50/60">
           <tr>
-            <th className="th">{ct("Visa type")}</th>
-            <th className="th">{ct("Country")}</th>
-            <th className="th">{ct("Category")}</th>
-            <th className="th">{ct("Fee (DZD)")}</th>
-            <th className="th">{ct("Processing")}</th>
-            <th className="th">{ct("Documents")}</th>
-            <th className="th">{ct("Status")}</th>
-            <th className="th"></th>
+            <th scope="col" className="th">{ct("Country")}</th>
+            <th scope="col" className="th">{ct("Visa type")}</th>
+            <th scope="col" className="th">{ct("Fee (DZD)")}</th>
+            <th scope="col" className="th">{ct("Processing")}</th>
+            <th scope="col" className="th">{t.linked}</th>
+            <th scope="col" className="th">{t.access}</th>
+            {canManage ? <th scope="col" className="th">{ct("Actions")}</th> : null}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
-          {paged.map(({ vt, countryName, categoryName }) => (
-            <NavigableTableRow key={vt.id} href={`/admin/config/visa-types/${vt.id}`} className="tr-hover">
-              <td className="td">
-                <Link href={`/admin/config/visa-types/${vt.id}`} className="font-semibold text-navy-900 hover:underline">
-                  {configName(vt, locale)}
-                </Link>
-                <span className="block text-xs text-slate-400">{vt.code}</span>
+        <tbody>
+          {paged.map(({ vt, countryName, categoryName }) => {
+            const href = "/admin/config/visa-types/" + encodeURIComponent(vt.id) + backQuery;
+            const country = destinations.get(vt.countryId);
+            const state = access(vt);
+            const name = configName(vt, locale);
+            return <NavigableTableRow key={vt.id} href={href} className="tr-hover">
+              <td className="td vc-country">
+                <span><CountryFlag iso={country?.iso2}/><bdi>{country ? localizedCountryName(country, locale) : countryName}</bdi></span>
               </td>
-              <td className="td">{countryLabels.get(countryName) ?? countryName}</td>
-              <td className="td">{categoryLabels.get(vt.categoryId) ?? categoryName}</td>
-              <td className="td whitespace-nowrap tabular-nums">{formatAmount(vt.fee, "DZD", uiLocale)}</td>
-              <td className="td whitespace-nowrap text-xs">{formatProcessingDays(vt.processingMinDays, vt.processingMaxDays, locale)}</td>
-              <td className="td tabular-nums">{documents.get(vt.id) ?? 0}</td>
-              <td className="td"><ActiveBadge active={vt.active} locale={locale} /></td>
-              <td className="td text-right">
-        {canManage ? (
+              <td className="td vc-name"><Link href={href}><bdi>{name}</bdi></Link>
+                <small><bdi dir="ltr">{vt.code}</bdi> · <bdi>{categoryLabels.get(vt.categoryId) ?? categoryName}</bdi></small>
+              </td>
+              <td className="td vc-number"><bdi dir="ltr">{vt.currency === "DZD" ? formatAmount(vt.fee, "DZD", locale) : "—"}</bdi></td>
+              <td className="td vc-time">{formatVisaProcessingDays(vt.code, vt.processingMinDays, vt.processingMaxDays, locale)}</td>
+              <td className="td vc-docs">
+                <Link href={href+"#vc-documents"} aria-label={name+" · "+t.linked+" · "+(documents.get(vt.id) ?? 0)}>
+                  <bdi>{documents.get(vt.id) ?? 0}</bdi><span>{t.linked}</span>
+                </Link>
+              </td>
+              <td className="td vc-access">
+                <span className="vc-status" data-access={state}>{t[state]}</span>
+              </td>
+              {canManage ? <td className="td vc-manage">
                   <form action={updateVisaTypeAction} className="inline">
                     <input type="hidden" name="id" value={vt.id} />
                     <input type="hidden" name="toggle" value="1" />
@@ -182,15 +239,15 @@ export default async function VisaTypesConfigPage({
                       {ct(vt.active ? "Deactivate" : "Activate")}
                     </SubmitButton>
                   </form>
-                ) : null}
-              </td>
-            </NavigableTableRow>
-          ))}
+              </td> : null}
+            </NavigableTableRow>;
+          })}
           {paged.length === 0 ? (
-            <tr><td colSpan={8} className="td py-8 text-center text-slate-500">{ct("No visa types found")}{q ? ` ${ct("for")} “${q}”` : ""}.</td></tr>
+            <tr><td colSpan={canManage ? 7 : 6} className="td py-8 text-center text-slate-500">{ct("No visa types found")}{q ? ` ${ct("for")} “${q}”` : ""}.</td></tr>
           ) : null}
         </tbody>
       </TableWrap>
+      </div>
 
       {pageCount > 1 ? (
         <div className="mt-4 flex items-center justify-between text-xs">
@@ -207,6 +264,6 @@ export default async function VisaTypesConfigPage({
       </div>
 
 
-    </>
+    </section>
   );
 }

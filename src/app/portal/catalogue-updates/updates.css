@@ -1,0 +1,52 @@
+.ops-catalogue .ops-feed-controls .ops-country {
+  flex: 0 1 245px;
+  min-height: 46px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  font-size: 16px;
+}
+.ops-catalogue .ops-feed-tabs bdi {
+  display: inline-block;
+  margin-inline-start: 4px;
+  color: #506076;
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+}
+.ops-catalogue .ops-feed-values bdi,
+.ops-catalogue .ops-current { font-variant-numeric: tabular-nums; }
+.ops-catalogue .ops-current summary {
+  cursor: pointer;
+  padding-block: 6px;
+  width: fit-content;
+  color: #264f73;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ops-catalogue .ops-current summary:hover { text-decoration: underline; }
+.ops-catalogue .ops-current p {
+  margin: 0;
+  color: #0b1c30;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ops-catalogue .ops-timeline :is(button, summary, select, a, input):focus-visible {
+  outline: 2px solid #28567e;
+  outline-offset: 2px;
+}
+.ops-catalogue .ops-feed-tabs button:focus-visible { outline-offset: -2px; }
+@media (max-width: 720px) {
+  .ops-catalogue .ops-feed-controls :is(.ops-feed-search, .ops-country) { flex: 1 1 100%; }
+  .ops-catalogue .ops-feed-controls { gap: 10px; }
+}
+@media (pointer: coarse) {
+  .ops-catalogue .ops-current summary { min-height: 44px; padding-block: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ops-catalogue .ops-current[open] p { animation: catalogue-current-terms 160ms ease-out; }
+  @keyframes catalogue-current-terms {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

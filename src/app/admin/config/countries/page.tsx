@@ -1,3 +1,6 @@
+import { CountryFlag } from "@/components/country-flag";
+import "../visa-types/catalogue.css";
+import { catalogueLabels, catalogueText } from "../visa-types/catalogue-view";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
 import { hasPermission } from "@/lib/rbac";
@@ -20,15 +23,18 @@ export default async function CountriesConfigPage({
 }) {
   const sp = await searchParams;
   const staff = await pageUser();
-  const locale = await getUiLocale();
+  const locale = await getUiLocale(sp);
   const ct = contentT(locale);
   if (!hasPermission(staff, "config.view")) {
     return <div className="card"><EmptyState title={ct("Not authorized")} /></div>;
   }
   const flash = flashFrom(sp);
+  const focusId = typeof sp.focusId === "string" ? sp.focusId : "";
+  const t = catalogueLabels[locale];
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const allRows = await listCountries();
-  const rows = q ? allRows.filter((c) => c.name.toLowerCase().includes(q) || c.iso2.toLowerCase().includes(q) || (c.region ?? "").toLowerCase().includes(q)) : allRows;
+  const rows = allRows.filter(c => (!focusId || c.id === focusId) && (!q ||
+    catalogueText([c.name, countryName(c,locale), c.iso2, c.region, c.region ? ct(c.region) : ""].join(" ")).includes(catalogueText(q))));
   const canManage = hasPermission(staff, "config.manage");
 
   return (
@@ -40,7 +46,7 @@ export default async function CountriesConfigPage({
           <form className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <input name="q" defaultValue={typeof sp.q === "string" ? sp.q : ""} aria-label={ct("Search country, ISO, region…")} placeholder={ct("Search country, ISO, region…")} className="input min-w-0 flex-1 text-base sm:w-64" />
             <button type="submit" className="btn-secondary btn-sm">{ct("Search")}</button>
-            {q ? <Link href="/admin/config/countries" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
+            {q || focusId ? <Link href="/admin/config/countries" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
           </form>
         }
       />
@@ -60,12 +66,12 @@ export default async function CountriesConfigPage({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((c) => (
-            <tr key={c.id} className="tr-hover">
-              <td className="td font-semibold text-navy-900">{countryName(c, locale)}</td>
+            <tr id={"country-"+c.id} key={c.id} className="tr-hover vc-target">
+              <td className="td font-semibold text-navy-900"><span className="vc-destination"><CountryFlag iso={c.iso2}/><bdi>{countryName(c, locale)}</bdi></span></td>
               <td className="td"><span className="badge bg-navy-900/5 text-navy-800">{c.iso2}</span></td>
               <td className="td">{c.region ? ct(c.region) : "—"}</td>
               <td className="td tabular-nums text-xs">{c.sortOrder}</td>
-              <td className="td tabular-nums text-xs">{c.usageCount}</td>
+              <td className="td tabular-nums text-xs">{(c.usageCount) > 0 ? <Link className="vc-usage" aria-label={t.link+" · "+countryName(c,locale)+" · "+(c.usageCount)} href={"/admin/config/visa-types?countryId="+encodeURIComponent(c.id)+"&lang="+locale}>{c.usageCount}<span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link> : 0}</td>
               <td className="td"><ActiveBadge active={c.active} locale={locale} /></td>
               {canManage ? (
                 <td className="td text-right">
@@ -103,7 +109,7 @@ export default async function CountriesConfigPage({
             </tr>
           ))}
           {rows.length === 0 ? (
-            <tr><td colSpan={6} className="td py-8 text-center text-slate-500">{ct("No countries found")}{q ? ` ${ct("for")} “${q}”` : ""}.</td></tr>
+            <tr><td colSpan={canManage ? 7 : 6} className="td py-8 text-center text-slate-500">{ct("No countries found")}{q ? ` ${ct("for")} “${q}”` : ""}.</td></tr>
           ) : null}
         </tbody>
       </TableWrap>

@@ -6,6 +6,10 @@ export type RegistrationSection = (typeof registrationSections)[number];
 
 export const registrationUi = {
   fr: {
+    start: "À préparer", prepare: "Le nom de l’agence, les coordonnées du responsable et une adresse e-mail professionnelle.",
+    noFiles: "Aucun justificatif à joindre à cette étape.", continueToContact: "Ajouter le contact", preview: "Relire la demande",
+    completed: "Étape terminée", receiptHelp: "Conservez cette référence pour vos échanges avec notre équipe.",
+    print: "Imprimer ou enregistrer en PDF", help: "Contacter ESSAFARIA",
     dossier: "Dossier partenaire", agency: "Votre agence", navigation: "Rubriques du formulaire",
     company: "Agence", contact: "Contact", consent: "Vérification", required: "Champs obligatoires",
     givenName: "Prénom", familyName: "Nom de famille", dialCode: "Indicatif", nationalNumber: "Téléphone / WhatsApp",
@@ -18,6 +22,10 @@ export const registrationUi = {
     copyManually: "La référence est sélectionnée. Utilisez la commande Copier de votre appareil.",
   },
   en: {
+    start: "Before you start", prepare: "Have your agency name, representative’s contact details and business email ready.",
+    noFiles: "No documents are needed at this stage.", continueToContact: "Add contact", preview: "Review application",
+    completed: "Step completed", receiptHelp: "Keep this reference for future correspondence with our team.",
+    print: "Print or save as PDF", help: "Contact ESSAFARIA",
     dossier: "Partner application", agency: "Your agency", navigation: "Form sections",
     company: "Agency", contact: "Contact", consent: "Review", required: "Required fields",
     givenName: "Given name", familyName: "Family name", dialCode: "Country code", nationalNumber: "Phone / WhatsApp",
@@ -30,6 +38,10 @@ export const registrationUi = {
     copyManually: "The reference is selected. Use your device’s copy command.",
   },
   ar: {
+    start: "قبل البدء", prepare: "حضّروا اسم الوكالة وبيانات المسؤول عنها وعنوان بريد إلكتروني مهني.",
+    noFiles: "لا حاجة لإرفاق وثائق في هذه المرحلة.", continueToContact: "إضافة جهة الاتصال", preview: "مراجعة الطلب",
+    completed: "اكتملت الخطوة", receiptHelp: "احتفظوا بهذا المرجع عند التواصل مع فريقنا.",
+    print: "طباعة أو حفظ بصيغة PDF", help: "التواصل مع السفارية",
     dossier: "ملف الشراكة", agency: "وكالتكم", navigation: "أقسام الاستمارة",
     company: "الوكالة", contact: "جهة الاتصال", consent: "المراجعة", required: "حقول إلزامية",
     givenName: "الاسم الشخصي", familyName: "اسم العائلة", dialCode: "رمز الدولة", nationalNumber: "الهاتف / واتساب",

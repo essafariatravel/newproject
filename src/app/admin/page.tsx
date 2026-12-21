@@ -7,11 +7,13 @@ import { hasPermission } from "@/lib/rbac";
 import { adminDashboard } from "@/lib/queries";
 import { formatAmount, formatDateTime } from "@/lib/format";
 import { Card, CardHeader, EmptyState, PageHeader, TableWrap } from "@/components/ui";
-import { StatusBadge } from "@/components/badges";
+import { PriorityBadge, StatusBadge } from "@/components/badges";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
 import { elapsedLabel } from "@/lib/time-in-status";
 import { countryName } from "@/lib/country-names";
+import { desk, Destination, OpenCase } from "./applications/desk";
+import "./applications/operations.css";
 
 export const dynamic = "force-dynamic";
 
@@ -25,33 +27,41 @@ export default async function AdminDashboardPage() {
   const recent = data.recentApplications;
   const canSeeBilling = hasPermission(user, "wallet.view.all");
 
+  const t = desk[uiLocale];
+  const canReadDocs = hasPermission(user, "documents.view.all");
+  const canReadRegistrations = hasPermission(user, "registrations.view");
+
   return (
-    <>
-      <PageHeader title={ct("Work queue")} subtitle={ct("Operational overview of the ESSAFARIA visa desk — work queue.")} />
-
-      <section aria-label={ct("Work queue")} className="staff-queue-summary">
-        <div className="staff-queue-counters">
-          {[
-            [ct("New applications"), totals.newApps, ct("Submitted, awaiting intake"), "/admin/applications?status=SUBMITTED"],
-            [ct("Documents to verify"), totals.docsChecking, ct("Documents checking"), "/admin/applications?status=DOCUMENTS_CHECKING"],
-            [ct("Action required"), totals.docsRequested, ct("Agency action / documents requested"), "/admin/applications?documents=requested"],
-            [ct("In process"), totals.inProcess, ct("Actively processing"), "/admin/applications?status=IN_PROCESS"],
-            [ct("Unassigned"), totals.unassigned, ct("No case officer"), "/admin/applications?assigned=unassigned"],
-            [ct("Urgent"), totals.urgent, ct("Priority urgent"), "/admin/applications?priority=URGENT"],
-          ].map(([label, value, hint, href]) => (
-            <Link key={String(href)} href={String(href)} className="staff-queue-counter">
-              <span className="block text-base font-semibold text-navy-900">{label}</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums text-navy-900">{value}</strong>
-              <span className="mt-1 block text-xs text-slate-500">{hint}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="staff-priority-queue" aria-labelledby="staff-work-queue">
+    <div className="ops-desk" dir={uiLocale==="ar"?"rtl":"ltr"}>
+      <PageHeader title={t.queue} actions={
+        <form method="get" action="/admin/applications" className="ops-search">
+          <input aria-label={t.search} name="q" className="input" type="search" placeholder={t.search}/>
+          <button className="btn-primary">{ct("Search")}</button>
+        </form>
+      } />
+      <nav aria-label={t.summary} className="ops-counts">
+        {([
+          [t.incoming, totals.newApps, "status=SUBMITTED"],
+          [t.review, totals.docsChecking, "status=DOCUMENTS_CHECKING"],
+          [t.requested, totals.docsRequested, "documents=requested"],
+          [t.processing, totals.inProcess, "status=IN_PROCESS"],
+          [t.unassigned, totals.unassigned, "assigned=unassigned"],
+          [t.urgent, totals.urgent, "priority=URGENT"],
+        ] as const).map(([label,value,query])=>(
+          <Link key={query} href={"/admin/applications?"+query} data-urgent={query==="priority=URGENT" && Number(value)>0}>
+            <strong><bdi>{value}</bdi></strong><span>{label}</span>
+          </Link>
+        ))}
+      </nav>
+      {((canReadDocs && data.documentsInReview>0)||(canReadRegistrations && data.pendingRegistrations>0)) &&
+        <div className="ops-inbox">
+          {canReadDocs && data.documentsInReview>0 ? <Link href="/admin/documents">{t.openDocs} <bdi>{data.documentsInReview}</bdi></Link> : null}
+          {canReadRegistrations && data.pendingRegistrations>0 ? <Link href="/admin/registrations?status=PENDING">{t.pending} <bdi>{data.pendingRegistrations}</bdi></Link> : null}
+        </div>}
+      <section className="ops-priority" aria-labelledby="staff-work-queue">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 id="staff-work-queue" className="text-2xl font-semibold text-navy-900">{ct("Priority and oldest open files first")}</h2>
+            <h2 id="staff-work-queue" className="text-2xl font-semibold text-navy-900">{t.priority}</h2>
           </div>
           <Link href="/admin/applications" className="btn-secondary btn-sm">{ct("View all")}</Link>
         </div>
@@ -76,7 +86,7 @@ export default async function AdminDashboardPage() {
               {data.workQueue.map((r) => (
                 <NavigableTableRow key={r.app.id} href={`/admin/applications/${r.app.id}`} className="tr-hover">
                   <td className="td">
-                    <span className="font-semibold text-navy-900">{countryName({ name: r.app.countryName, iso2: r.countryIso2 }, uiLocale)}</span>
+                    <Destination name={r.app.countryName} iso={r.countryIso2} locale={uiLocale}/>
                     <span className="block text-xs text-slate-500">{configName({ name: r.app.visaTypeName, nameFr: r.visaNameFr, nameAr: r.visaNameAr }, uiLocale)}</span>
                   </td>
                   <td className="td">
@@ -86,11 +96,9 @@ export default async function AdminDashboardPage() {
                   <td className="td">{r.agencyName}</td>
                   <td className="td"><StatusBadge code={r.statusCode} name={r.statusName} /></td>
                   <td className="td whitespace-nowrap">{elapsedLabel(new Date(r.statusSince), uiLocale)}</td>
-                  <td className="td">{r.priorityName}</td>
+                  <td className="td"><PriorityBadge name={r.priorityName} weight={r.priorityWeight} /></td>
                   <td className="td">
-                    <Link href={`/admin/applications/${r.app.id}`} className="inline-flex min-h-11 items-center gap-2 font-semibold text-navy-900 hover:underline">
-                      {ct("Open dossier")}
-                    </Link>
+                    <OpenCase href={`/admin/applications/${r.app.id}`} status={r.statusCode} canReadDocs={canReadDocs} locale={uiLocale}/>
                   </td>
                 </NavigableTableRow>
               ))}
@@ -215,6 +223,6 @@ export default async function AdminDashboardPage() {
           ) : null}
         </div>
       </div>
-    </>
+    </div>
   );
 }

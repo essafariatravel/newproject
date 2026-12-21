@@ -17,7 +17,27 @@ export function InboxSearch({locale,q,filter}:{locale:Locale;q:string;filter:str
  useEffect(()=>{if(timer.current)clearTimeout(timer.current);setValue(q)},[q,filter]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
  function search(v:string){if(timer.current)clearTimeout(timer.current);const p=new URLSearchParams(window.location.search);p.delete("page");p.delete("messagesBefore");p.delete("ok");p.delete("error");if(v.trim())p.set("q",v.trim());else p.delete("q");if(filter==="all")p.delete("filter");else p.set("filter",filter);startTransition(()=>router.replace("/portal/communications"+(p.size?"?"+p.toString():""),{scroll:false}))}
- return <form className="comm-search" role="search" aria-busy={pending} onSubmit={e=>{e.preventDefault();search(value)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" spellCheck={false} autoComplete="off" value={value} aria-label={translations[locale].search} placeholder={translations[locale].search} maxLength={160} onChange={e=>{const v=e.target.value;setValue(v);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>search(v),450)}}/></form>;
+ return <form className="comm-search" role="search" aria-busy={pending} onSubmit={e=>{e.preventDefault();search(value)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" spellCheck={false} autoComplete="off" value={value} aria-label={translations[locale].search} placeholder={translations[locale].search} maxLength={160} dir="auto"
+   onKeyDown={e=>{
+     if(e.key!=="Escape"||e.nativeEvent.isComposing||!value)return;
+     e.preventDefault();
+     e.stopPropagation();
+     setValue("");
+     search("");
+   }}
+   onCompositionStart={()=>{if(timer.current)clearTimeout(timer.current)}}
+   onCompositionEnd={e=>{
+     const v=e.currentTarget.value;
+     setValue(v);
+     if(timer.current)clearTimeout(timer.current);
+     timer.current=setTimeout(()=>search(v),450);
+   }}
+   onChange={e=>{
+     const v=e.currentTarget.value;
+     setValue(v);
+     if(timer.current)clearTimeout(timer.current);
+     if(!(e.nativeEvent as InputEvent).isComposing)timer.current=setTimeout(()=>search(v),450);
+   }}/></form>;
 }
 const signature={
  fr:{replace:"Remplacer le brouillon ?",keep:"Conserver",confirm:"Remplacer",clear:"Effacer le brouillon",clearQuestion:"Effacer le texte rédigé ?",shortcut:"Ctrl + Entrée pour envoyer",newMessages:"Nouveaux messages",lastOut:"Dernier message envoyé par votre agence",lastIn:"Dernier message reçu d’ESSAFARIA",outside:"Conversation ouverte hors du filtre actuel",actions:"Actions requises",noAction:"Aucune action signalée",searchCase:"Rechercher un dossier",empty:"Sélectionnez un dossier pour commencer."},
@@ -32,7 +52,27 @@ export function CasePickerSearch({locale,q,kind}:{locale:Locale;q:string;kind:"a
  useEffect(()=>{if(timer.current)clearTimeout(timer.current);setValue(q)},[q,kind]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
  function apply(v:string){if(timer.current)clearTimeout(timer.current);const p=new URLSearchParams({compose:"1"});if(kind!=="all")p.set("kind",kind);if(v.trim())p.set("caseQ",v.trim());startTransition(()=>router.replace("/portal/communications?"+p.toString(),{scroll:false}))}
- return <form className="comm-search comm-picker-search" role="search" aria-busy={pending} onSubmit={e=>{e.preventDefault();apply(value)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input autoComplete="off" spellCheck={false} type="search" maxLength={160} aria-label={signature[locale].searchCase} placeholder={signature[locale].searchCase} value={value} onChange={e=>{const v=e.target.value;setValue(v);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>apply(v),450)}}/></form>
+ return <form className="comm-search comm-picker-search" role="search" aria-busy={pending} onSubmit={e=>{e.preventDefault();apply(value)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input autoComplete="off" spellCheck={false} type="search" maxLength={160} aria-label={signature[locale].searchCase} placeholder={signature[locale].searchCase} value={value} dir="auto"
+   onKeyDown={e=>{
+     if(e.key!=="Escape"||e.nativeEvent.isComposing||!value)return;
+     e.preventDefault();
+     e.stopPropagation();
+     setValue("");
+     apply("");
+   }}
+   onCompositionStart={()=>{if(timer.current)clearTimeout(timer.current)}}
+   onCompositionEnd={e=>{
+     const v=e.currentTarget.value;
+     setValue(v);
+     if(timer.current)clearTimeout(timer.current);
+     timer.current=setTimeout(()=>apply(v),450);
+   }}
+   onChange={e=>{
+     const v=e.currentTarget.value;
+     setValue(v);
+     if(timer.current)clearTimeout(timer.current);
+     if(!(e.nativeEvent as InputEvent).isComposing)timer.current=setTimeout(()=>apply(v),450);
+   }}/></form>
 }
 // Drafts stay in the current browser tab's memory, scoped by user and case.
 const drafts=new Map<string,{body:string;at:number}>();
@@ -46,8 +86,8 @@ function ComposerFields({locale,scope,posted,latest,requested=false,terminal=fal
  function change(v:string){setReplacement(null);setBody(v);if(!v.trim())drafts.delete(scope);else{if(drafts.size>=20&&!drafts.has(scope)){const first=drafts.keys().next().value;if(first)drafts.delete(first)}drafts.set(scope,{body:v,at:Date.now()})}window.dispatchEvent(new Event("comm-drafts"))}
  function choose(message:string){setOpen(false);if(body.trim()&&body!==template.current){setReplacement(message);return}template.current=message;change(message);input.current?.focus()}
  return <><div className="comm-compose-footer"><small><CommIcon name="lock"/> {t.privacy}</small>{body.trim()&&!pending?<small>{t.draft}</small>:null}</div>
- {replacement!==null?<div className="comm-replace-confirm" role="group" aria-label={replacement?labels.replace:labels.clearQuestion}><span>{replacement?labels.replace:labels.clearQuestion}</span><button type="button" onClick={()=>setReplacement(null)}>{labels.keep}</button><button type="button" onClick={()=>{template.current=replacement;change(replacement);input.current?.focus()}}>{replacement?labels.confirm:labels.clear}</button></div>:null}
- <div className="comm-compose-input comm-signature-compose"><textarea ref={input} name="body" dir="auto" value={body} onChange={e=>change(e.target.value)} aria-label={t.write} placeholder={t.write} rows={2} minLength={2} maxLength={4000} required readOnly={pending} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!pending&&body.trim().length>=2){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><div className="comm-compose-tools"><div ref={root} className="comm-template-anchor" onPointerEnter={()=>{if(leave.current)clearTimeout(leave.current)}} onPointerLeave={e=>{if(e.pointerType==="mouse")leave.current=setTimeout(()=>setOpen(false),180)}}><button type="button" className="comm-text-action" aria-expanded={open} disabled={pending} onClick={()=>setOpen(v=>!v)}><CommIcon name="zap"/> {t.templates} <span aria-hidden="true">⌄</span></button>{open?<div className="comm-template-menu">{items.map(([label,message])=><button key={label} type="button" disabled={pending} onClick={()=>choose(message)}>{label}</button>)}</div>:null}</div><div className="comm-send-actions">{body.trim()?<button type="button" className="comm-icon-button" aria-label={labels.clear} title={labels.clear} disabled={pending} onClick={()=>{setOpen(false);setReplacement("")}}><CommIcon name="trash"/></button>:null}<button className="comm-send" type="submit" disabled={pending||body.trim().length<2}>{pending?t.sending:t.send}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="directional"><path d="m3 3 18 9-18 9 4-9-4-9Zm4 9h14"/></svg></button></div></div></div><div className="comm-compose-footer"><small className="comm-shortcut">{labels.shortcut}</small>{body.length>3600?<small>{body.length}/4000</small>:null}</div></>;
+ {replacement!==null?<div className="comm-replace-confirm" role="group" aria-label={replacement?labels.replace:labels.clearQuestion}><span>{replacement?labels.replace:labels.clearQuestion}</span><button type="button" onClick={()=>{setReplacement(null);input.current?.focus()}}>{labels.keep}</button><button type="button" onClick={()=>{template.current=replacement;change(replacement);input.current?.focus()}}>{replacement?labels.confirm:labels.clear}</button></div>:null}
+ <div className="comm-compose-input comm-signature-compose"><textarea ref={input} name="body" dir="auto" value={body} onChange={e=>change(e.target.value)} aria-label={t.write} placeholder={t.write} rows={2} minLength={2} maxLength={4000} required readOnly={pending} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&!e.repeat&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!pending&&body.trim().length>=2){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><div className="comm-compose-tools"><div ref={root} className="comm-template-anchor" onPointerEnter={()=>{if(leave.current)clearTimeout(leave.current)}} onPointerLeave={e=>{if(e.pointerType==="mouse")leave.current=setTimeout(()=>setOpen(false),180)}}><button type="button" className="comm-text-action" aria-expanded={open} disabled={pending} onClick={()=>setOpen(v=>!v)}><CommIcon name="zap"/> {t.templates} <span aria-hidden="true">⌄</span></button>{open?<div className="comm-template-menu">{items.map(([label,message])=><button key={label} type="button" disabled={pending} onClick={()=>choose(message)}>{label}</button>)}</div>:null}</div><div className="comm-send-actions">{body.trim()?<button type="button" className="comm-icon-button" aria-label={labels.clear} title={labels.clear} disabled={pending} onClick={()=>{setOpen(false);setReplacement("")}}><CommIcon name="trash"/></button>:null}<button className="comm-send" type="submit" disabled={pending||body.trim().length<2}>{pending?t.sending:t.send}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="directional"><path d="m3 3 18 9-18 9 4-9-4-9Zm4 9h14"/></svg></button></div></div></div><div className="comm-compose-footer"><small className="comm-shortcut">{labels.shortcut}</small>{body.length>3600?<small>{body.length}/4000</small>:null}</div></>;
 
 }
 export function ConversationComposer({locale,applicationId,userId,back,posted,latest,requested=false,terminal=false}:{locale:Locale;applicationId:string;userId:string;back:string;posted:boolean;latest:string;requested?:boolean;terminal?:boolean}){

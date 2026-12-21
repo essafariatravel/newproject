@@ -30,7 +30,7 @@ export default async function ContactPage() {
   const socialLinks = Object.entries(social);
 
   return (
-    <section className="public-front-page info-page" aria-labelledby="contact-heading">
+    <section className="public-front-page info-page editorial-public" aria-labelledby="contact-heading">
       <div className="info-width">
         <header className="info-contact-intro info-hero-copy">
           <h1 id="contact-heading">{ct("Contact ESSAFARIA")}</h1>
@@ -39,6 +39,10 @@ export default async function ContactPage() {
               ? "Partner agencies can reach case officers through the portal. For partnership enquiries, use the contact details below."
               : "Partner agencies can reach case officers through the portal. New agencies can apply for partnership online.")}
           </p>
+          <nav className="editorial-jumps" aria-label={ct("Contact ESSAFARIA")}>
+            {(email || phone) && <a href="#contact-channels">{labels.channels}</a>}
+            <a href="#contact-office">{labels.office}</a>
+          </nav>
         </header>
         <div className="info-paths">
           <section><h2>{labels.partner}</h2><p>{labels.partnerBody}</p>
@@ -48,7 +52,7 @@ export default async function ContactPage() {
         </div>
       </div>
       {(email || phone) && <section className="info-width info-row">
-            <h2>{labels.channels}</h2>
+            <h2 id="contact-channels" tabIndex={-1}>{labels.channels}</h2>
             <dl className="info-records">
               {email ? <div>
                 <dt>{ct("Email")}</dt>
@@ -62,7 +66,7 @@ export default async function ContactPage() {
             </dl>
       </section>}
       <section className="info-width info-row">
-        <h2>{labels.office}</h2>
+        <h2 id="contact-office" tabIndex={-1}>{labels.office}</h2>
         <div>
           <address className="info-address">{address || PUBLIC_COMPANY_FACTS.fallbackAddress}</address>
           {officeHours && <p className="info-hours"><strong>{labels.hours}</strong> {officeHours}</p>}

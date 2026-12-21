@@ -253,7 +253,10 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           {registrationSections.map((item, index) => (
             <li key={item}><a href={"#registration-" + item} aria-current={section === item ? "step" : undefined}
               onClick={event => { if (!enhanced) return; event.preventDefault(); changeSection(item); }}>
-              <span aria-hidden="true">{new Intl.NumberFormat(locale).format(index + 1)}</span>{text[item]}
+              {index < registrationSections.indexOf(section)
+                ? <><span aria-hidden="true" className="registration-index-complete">✓</span><b className="sr-only">{text.completed} </b></>
+                : <span aria-hidden="true">{new Intl.NumberFormat(locale).format(index + 1)}</span>}
+              {text[item]}
             </a></li>
           ))}
         </ol>
@@ -308,7 +311,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
         </div>
         <noscript><style>{".registration-form .registration-fieldset{display:block!important}.registration-step-control{display:none!important}"}</style></noscript>
         {state.error && !edited ? <p id="registration-error" tabIndex={-1} role="alert" className="registration-error-summary">{state.error}</p> : null}
-        <p className="registration-required"><span aria-hidden="true">*</span> {text.required}</p>
+        {(!enhanced || section !== "consent") && <p className="registration-required"><span aria-hidden="true">*</span> {text.required}</p>}
 
         <fieldset id="registration-company" className="registration-fieldset" tabIndex={-1}
           hidden={enhanced && section !== "company"} aria-describedby="registration-company-hint">
@@ -319,7 +322,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
             <TextField name="city" label={copy.fields.city!.label} optional={copy.fields.city!.optional} autoComplete="address-level2" maxLength={80} error={errorFor("city")} />
           </div>
           <div className="registration-stage-actions registration-step-control">
-            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("contact")}>{text.next}</button>
+            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("contact")}>{text.continueToContact}</button>
           </div>
         </fieldset>
 
@@ -332,7 +335,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
             <TextField name="contactLastName" label={text.familyName} autoComplete="family-name" maxLength={80} error={errorFor("contactLastName")} />
             <div className="registration-field-wide">
               <TextField name="email" label={copy.fields.email!.label} type="email" autoComplete="email" maxLength={160}
-                error={errorFor("email")} note={touched.has("email") && !problems.email && !suggestion ? text.emailValid : text.emailHint} />
+                error={errorFor("email")} note={touched.has("email") && !problems.email && !suggestion ? undefined : text.emailHint} />
               {suggestion && <button type="button" className="registration-email-suggestion" onClick={() => applySuggestion(suggestion)}>
                 {text.emailSuggestion} <bdi dir="ltr">{suggestion}</bdi>
               </button>}
@@ -368,7 +371,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           </div>
           <div className="registration-stage-actions registration-step-control">
             <button type="button" className="registration-back" disabled={!enhanced} onClick={() => changeSection("company")}>{text.back}</button>
-            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("consent")}>{text.next}</button>
+            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("consent")}>{text.preview}</button>
           </div>
         </fieldset>
 
@@ -379,13 +382,13 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           {enhanced && <div className="registration-review">
             <div className="registration-review-heading">
               <h2>{text.company}</h2>
-              <button type="button" className="registration-back" onClick={() => changeSection("company")}>{text.edit}<span className="sr-only"> {text.company}</span></button>
+              <button type="button" className="registration-back" onClick={() => goTo("company", "legalName")} disabled={pending}>{text.edit}<span className="sr-only"> {text.company}</span></button>
             </div>
             <p dir="auto">{draft.legalName}</p>
             {draft.city.trim() && <p dir="auto">{draft.city}</p>}
             <div className="registration-review-heading">
               <h2>{text.contact}</h2>
-              <button type="button" className="registration-back" onClick={() => changeSection("contact")}>{text.edit}<span className="sr-only"> {text.contact}</span></button>
+              <button type="button" className="registration-back" onClick={() => goTo("contact", "contactFirstName")} disabled={pending}>{text.edit}<span className="sr-only"> {text.contact}</span></button>
             </div>
             <p dir="auto">{draft.contactFirstName} {draft.contactLastName}</p>
             <p><bdi dir="ltr">{normalizeRegistrationEmail(draft.email)}</bdi></p>

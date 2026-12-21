@@ -88,7 +88,9 @@ export default async function AdminAuditPage({
   const flash = flashFrom(sp);
   const value = (key: string) => typeof sp[key] === "string" ? sp[key] as string : undefined;
   const query = { q: value("q"), actor: value("actor"), action: value("action"), entity: value("entity"), agency: value("agency"), from: value("from"), to: value("to") };
-  const page = Number(value("page") ?? "1");
+  const activeFilters = Object.values(query).filter(Boolean).length;
+  const requested = Number(value("page"));
+  const page = Number.isSafeInteger(requested) && requested >= 1 && requested <= 10000 ? requested : 1;
   const per = resolvePageSize(sp.per);
   const [result, actors, agencies] = await Promise.all([
     listAuditLogs({ q: query.q, actorId: query.actor, action: query.action, entity: query.entity, agencyId: query.agency, from: query.from, to: query.to, page, pageSize: per }),
@@ -111,6 +113,8 @@ export default async function AdminAuditPage({
       <Flash {...flash} />
       {result.filterError ? <Flash error={ct(result.filterError)} /> : null}
 
+      <details className="ops-controls" open={!!result.filterError || activeFilters > 0}>
+        <summary>{{fr:"Rechercher dans le journal",en:"Search the log",ar:"البحث في السجل"}[uiLocale]}{activeFilters ? ` · ${activeFilters}` : ""}</summary>
       <FilterBar locale={uiLocale} action="/admin/audit" hidden={{ per: String(per) }} fields={[
         { name: "q", label: ct("Search"), type: "text", value: query.q, placeholder: ct("Action, entity or actor email…") },
         { name: "actor", label: ct("Actor"), type: "select", value: query.actor, options: [{ value: "system", label: ct("System") }, ...actors.map(({ user }) => ({ value: user.id, label: `${user.name} · ${user.email}` }))] },
@@ -122,6 +126,7 @@ export default async function AdminAuditPage({
       ]} />
       <p className="mb-4 text-xs text-slate-500">{ct("Dates use UTC. The end date includes the full day.")}</p>
 
+      </details>
       {result.rows.length === 0 ? (
         <div className="card"><EmptyState title={ct(result.filterError ? "Update the filters to view audit entries." : "No audit entries found")} /></div>
       ) : (
