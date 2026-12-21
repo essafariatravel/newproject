@@ -64,6 +64,13 @@ describe("Preview build database-change guard", () => {
     expect(automaticDatabaseChangesForbidden("security/pre-codex-gate-2026-10-03")).toBe(true);
   });
 
+  it.each([
+    "feature/vfs-china-email-import-20261119",
+    "fix/vfs-china-mail-round-robin-20261123",
+  ])("forbids automatic database changes on VFS Preview branch %s", (branch) => {
+    expect(automaticDatabaseChangesForbidden(branch)).toBe(true);
+  });
+
   it("forbids automatic database changes during North Star design Preview builds", () => {
     expect(automaticDatabaseChangesForbidden("design/essafaria-northstar")).toBe(true);
   });
