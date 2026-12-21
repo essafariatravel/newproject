@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  inspectVfsChinaMail, parseVfsCertificateText, matchVfsChinaCertificate,
+  hasVfsCertificateHeading, inspectVfsChinaMail, parseVfsCertificateText, matchVfsChinaCertificate,
   type VfsChinaMailMetadata, type ChinaApplicationCandidate,
 } from "@/lib/vfs-china-certificate";
 
@@ -33,6 +33,14 @@ const dossier: ChinaApplicationCandidate = {
 };
 
 describe("VFS China certificate ingestion safety contract", () => {
+  it("recognizes the standalone certificate heading without accepting a quoted fragment", () => {
+    for (const heading of ["签证申请凭证", "Visa Application Certificate", "签证申请凭证  Visa Application Certificate"]) {
+      expect(hasVfsCertificateHeading(heading + "\r\nCertificate No. " + reference)).toBe(true);
+    }
+    expect(hasVfsCertificateHeading("This is not a Visa Application Certificate")).toBe(false);
+    expect(hasVfsCertificateHeading("Online review completed")).toBe(false);
+    expect(parseVfsCertificateText("预审\n" + pdfText)).toBeNull();
+  });
   it("extracts a certificate, application form number and the passport; ignores the staff contact name", () => {
     expect(parseVfsCertificateText(pdfText)).toEqual({
       reference,

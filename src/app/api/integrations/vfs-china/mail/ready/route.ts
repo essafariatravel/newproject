@@ -1,6 +1,6 @@
 import { checkReadiness } from "@/lib/health";
 import {
-  hasVfsChinaMailSigningKey, isVfsChinaMailPreviewTarget, vfsIntegrationEnabled,
+  hasVfsChinaMailSigningKey, isVfsChinaPreviewTarget, vfsIntegrationEnabled,
 } from "@/lib/vfs-integration-auth";
 
 export const runtime = "nodejs";
@@ -9,7 +9,7 @@ const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 
 /** Check the VFS pilot configuration before the runner opens Gmail or any attachment. */
 export function GET() {
-  if (!isVfsChinaMailPreviewTarget()) {
+  if (!isVfsChinaPreviewTarget()) {
     return Response.json({ status: "unavailable" }, { status: 404, headers });
   }
   if (!vfsIntegrationEnabled() || process.env.VFS_CHINA_AUTO_DECISION_ENABLED !== "false" ||

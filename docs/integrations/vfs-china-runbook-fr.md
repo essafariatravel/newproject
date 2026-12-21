@@ -1,9 +1,21 @@
 # ESSAFARIA VISA OS — VFS Chine | Mise en service contrôlée
 
 > **État : branch Preview uniquement. Production inchangée.**
-> La validation VFS « Online review completed » constitue une approbation
-> commerciale selon la convention ESSAFARIA. Ne pas la présenter comme une
-> vignette visa apposée dans un passeport.
+> Le seul avis de revue en ligne ne suffit pas. La convention commerciale
+> ESSAFARIA exige un certificat officiel et un rapprochement unique.
+> Ce certificat ne prouve pas la délivrance d’un visa consulaire.
+
+Le corps doit confirmer la fin de la revue pour la même référence ALG.
+Les avis explicitement préliminaires ou négatifs passent en revue manuelle.
+Le texte extrait du PDF doit comporter le titre autonome « Visa Application
+Certificate » ou « 签证申请凭证 », les trois champs structurés et les concordances
+décrites ci-dessous. Le titre reste un filtre de format. La confiance repose
+aussi sur la provenance Gmail vérifiée et la signature du script propriétaire.
+Une variante de document inconnue exige une revue humaine.
+
+Seul le test signé `PREVIEWDRYRUN_` sur la branche VFS Preview peut omettre
+le titre, avec autodécision explicitement à `false`. Son résultat
+`MATCHED_DRY_RUN` ne constitue jamais une décision.
 
 ## Architecture et opérations
 
@@ -41,8 +53,8 @@
 - Endpoint `POST /api/integrations/vfs-china/ocr` (résultat Tesseract/MRZ)
 - Endpoint `GET /api/integrations/vfs-china/mail/ready` (configuration du pilote Preview)
 - Endpoint `POST /api/integrations/vfs-china/mail` (message Gmail signé, `previewDryRun: true` pour ce pilote)
-- `scripts/workers/vfs_china_passport_ocr.py` (OCR local Python stdlib +
-  exécutables `tesseract` et `pdftoppm`; les fichiers temporaires sont supprimés)
+- `scripts/workers/vfs_china_passport_ocr.py` (Python stdlib, `tesseract` et
+  `pdftoppm` communiquent par flux mémoire, sans fichier de travail OCR)
 - `scripts/integrations/vfs-china-gmail-apps-script.js` (mail/Drive)
 - `migrations/0036*`, `0037*`, `0038*`, `0039*` (tables privées et formats VFS)
 - Staff : champ de saisie de référence VFS, visible uniquement quand le
@@ -72,24 +84,36 @@ un chat, un commit, des logs ou une capture.**
 
 ### Installation OCR locale (ordinateur/système maîtrisé)
 
-Installer Tesseract OCR avec les données `eng` et Poppler `pdftoppm`.
-Les deux exécutables doivent être dans le `PATH`. Installer Python 3.10+
-(aucune dépendance pip obligatoire). Définir `VISA_OS_URL` sur l’alias
-[VFS Preview](https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app),
-injecter la clé privée `VFS_CHINA_OCR_HMAC_SECRET` et régler éventuellement
-`VFS_CHINA_OCR_MAX_DOCS=10`. Le travailleur refuse tout autre hôte et toute
-redirection avant de transmettre ses en-têtes. Depuis la CLI Vercel
-authentifiée au projet, lancer la commande suivante.
+Installer Python 3.10+, Tesseract avec les données `eng` et Poppler
+`pdftoppm`. Vérifier le `PATH` et les permissions des exécutables sous
+l’identité du compte qui exécutera le travailleur. Garder chiffrés le volume
+système, celui des fichiers temporaires et celui du fichier de pagination.
+
+Définir `VISA_OS_URL` sur l’alias
+[VFS Preview](https://newproject-git-feature-vfs-c-72c740-essafaria-travel-s-projects.vercel.app).
+Fournir la clé `VFS_CHINA_OCR_HMAC_SECRET` au seul processus Python depuis
+le stockage de secrets approuvé du compte. Fournir aussi `VERCEL_OIDC_TOKEN`,
+le jeton Preview de courte durée de cette identité.
+Les outils natifs reçoivent un environnement filtré sans ces valeurs.
+Le travailleur vérifie l’origine avant l’envoi et refuse de suivre les
+redirections. Configurer `VFS_CHINA_OCR_TEST_DOCUMENT_ID` avec le même UUID
+de passeport fictif côté Vercel et dans le processus local. Les deux branches
+Preview exigent l’UUID synthétique épinglé par la route OCR et la valeur
+exacte `false` pour `VFS_CHINA_AUTO_DECISION_ENABLED`. Une valeur absente
+ou différente bloque la file, le téléchargement et la soumission avant
+toute requête en base. Le travailleur s’arrête avant tout
+téléchargement si la file contient un document différent ou plusieurs entrées.
+Le compteur `recorded` dénombre les nouvelles preuves et `unchanged` les
+rejeux sans modification. Une réponse inconnue fait échouer le contrôle.
 
 ```sh
-vercel env run -e development -- python scripts/workers/vfs_china_passport_ocr.py
+python scripts/workers/vfs_china_passport_ocr.py
 ```
 
-Sur Windows, créer une tâche planifiée uniquement après tests positifs.
-Le PC ou serveur local doit rester allumé et connecté pour la tâche
-récurrente. Si Vercel protège Preview, obtenir une autorisation d'accès
-Preview contrôlée avant les essais : ne jamais désactiver la protection
-globale pour ce projet.
+Pour une exécution récurrente approuvée sur Windows, vérifier la disponibilité
+du poste, une seule exécution à la fois et la reprise sous le même compte
+après redémarrage. Contrôler le nettoyage sur une fixture après réussite,
+erreur et arrêt forcé, puis conserver uniquement les compteurs et mesures.
 
 ### Synchronisation du projet Gmail existant
 

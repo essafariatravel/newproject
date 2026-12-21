@@ -1,5 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
+import { getTableColumns, type Table } from "drizzle-orm";
+import { applications, statuses, priorities, statusTransitions, documentTypes } from "@/db/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, pool } from "@/lib/db";
 import type { AuthUser } from "@/lib/types";
@@ -12,6 +14,7 @@ const reference = "ALGTEST02600000001";
 const form = "000000260000000001";
 const passport = "FICTIF001";
 const certificateText = [
+  "Visa Application Certificate",
   "SYNTHETIC TEST ONLY",
   `Certificate No. ${reference}`,
   `Application Form No. ${form}`,
@@ -163,6 +166,59 @@ function simulateDormantDecisionPath() {
   return { decision, result };
 }
 
+// Exercise the real decision code. Intercept the external ports and SQL only.
+// The feature flag remains false and pool.connect is forbidden for the whole suite.
+async function simulateCanonicalDecision(embassyRequired = false) {
+  const { decision } = simulateDormantDecisionPath();
+  decision.mockRestore();
+  const staff: AuthUser = {
+    id: "synthetic-staff", name: "Test", email: "fixture@example.invalid", role: "VISA_AGENT",
+    agencyId: null, userStatus: "ACTIVE", agencyStatus: null, agencyName: null,
+  };
+  vi.mocked(auth.vfsServiceActor).mockResolvedValue(staff);
+  const identity = await import("@/lib/operation-identity");
+  vi.spyOn(identity, "currentOperationActor").mockResolvedValue(staff);
+  const storage = await import("@/lib/storage");
+  const put = vi.fn(async (_key: string, _data: Buffer, _mime: string) => {});
+  const remove = vi.fn(async (_key: string) => {});
+  vi.spyOn(storage, "storageProvider").mockReturnValue({ put, delete: remove, get: vi.fn() });
+  const captured: { text: string; values: unknown[] }[] = [];
+  const original = vi.mocked(pool.query).getMockImplementation() as unknown as (
+    query: Query, values: unknown[],
+  ) => Promise<{ rows: unknown[][] }>;
+  function row(table: Table, fields: Record<string, unknown>) {
+    return Object.keys(getTableColumns(table)).map(key => fields[key] ?? null);
+  }
+  const app = row(applications, {
+    id: dossier.id, agencyId: dossier.agencyId, reference: "SYNTHETIC", statusId: "processing", visaTypeId: "visa",
+  });
+  const from = row(statuses, { id: "processing", code: "IN_PROCESS", name: "Processing" });
+  const to = row(statuses, { id: "approved", code: "APPROVED", name: "Approved", isTerminal: true });
+  vi.mocked(pool.query).mockImplementation((async (query: Query, values: unknown[]) => {
+    const { text } = query;
+    if (text.includes('from "applications"') && text.includes('join "priorities"')) {
+      return { rows: [[...app, ...from, ...row(priorities, {}), "ACTIVE", "Test agency"]] };
+    }
+    if (text.includes('from "applications"') && text.endsWith("for update")) return { rows: [app] };
+    if (text.includes('from "statuses"')) return { rows: [values.includes("APPROVED") ? to : from] };
+    if (text.includes('from "visa_types"')) return { rows: [[embassyRequired ? "APPLICABLE" : "NOT_APPLICABLE"]] };
+    if (text.includes('from "status_transitions"')) return { rows: [row(statusTransitions, { scope: "STAFF" })] };
+    if (text.includes('from "document_types"') && values.includes("DECISION_VISA_APPROVAL")) {
+      return { rows: [row(documentTypes, { id: "certificate-type" })] };
+    }
+    if (text.includes('from "users"')) {
+      captured.push({ text, values });
+      return { rows: [["owner-admin"], ["owner-user"]] };
+    }
+    if (/^(?:insert into|update) "(?:documents|applications|document_requests|application_status_history|audit_logs|notifications)"/.test(text)) {
+      captured.push({ text, values });
+      return { rows: [] };
+    }
+    return original(query, values);
+  }) as typeof pool.query);
+  return { put, remove, captured };
+}
+
 describe("VFS China signed mail handler with an offline database double", () => {
   beforeAll(async () => {
     // Next handles this import marker at compile time. No data or auth module is replaced.
@@ -295,6 +351,23 @@ describe("VFS China signed mail handler with an offline database double", () => 
       expect(decision).not.toHaveBeenCalled();
     });
 
+    it("allows the title-free synthetic probe only on the intended Preview with automatic decisions off", async () => {
+      const fieldsOnly = certificateText.slice(certificateText.indexOf("Certificate No."));
+      const probe = { ...mailInput(), gmailMessageId: "PREVIEWDRYRUN_test_0001", certificateText: fieldsOnly };
+      await expectOutcome(signedRequest({ ...mailInput(), certificateText: fieldsOnly }), "REVIEW_REQUIRED");
+      vi.stubEnv("VERCEL_GIT_COMMIT_REF", "other-preview-branch");
+      await expectOutcome(signedRequest(probe), "REVIEW_REQUIRED");
+      vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/vfs-china-email-import-20261119");
+      vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", undefined);
+      await expectOutcome(signedRequest(probe), "REVIEW_REQUIRED");
+      expect(reads).toEqual([]);
+      vi.stubEnv("VFS_CHINA_AUTO_DECISION_ENABLED", "false");
+      await expectOutcome(signedRequest(probe), "MATCHED_DRY_RUN");
+      candidates = [];
+      await expectOutcome(signedRequest(probe), "IGNORED_OFFLINE");
+      expect(ledger).toEqual([]);
+    });
+
     it.each([
       ["VERCEL_ENV", "production"],
       ["VERCEL_GIT_COMMIT_REF", "other-preview-branch"],
@@ -383,6 +456,15 @@ describe("VFS China signed mail handler with an offline database double", () => 
   });
 
   it.each([
+    ["negative completion", { body: `Application ${reference} has not completed the online review.` }],
+    ["preliminary notice", { body: `Application ${reference} has completed the online review. Preliminary validation only.` }],
+    ["provisional PDF", { certificateText: certificateText.replace("Visa Application Certificate", "Preliminary review only") }],
+  ])("returns %s to manual review before any lookup", async (_reason, override) => {
+    await expectOutcome(signedRequest({ ...mailInput(), ...override }), "REVIEW_REQUIRED");
+    expect(reads).toEqual([]);
+  });
+
+  it.each([
     ["non-PDF", () => Buffer.alloc(240, 0x58).toString("base64")],
     ["malformed PDF with a valid header", () => Buffer.from("%PDF-1.7\n" + "X".repeat(200)).toString("base64")],
     ["malformed PDF with an end marker", () => Buffer.from("%PDF-1.7\n" + "X".repeat(200) + "\n%%EOF").toString("base64")],
@@ -464,6 +546,56 @@ describe("VFS China signed mail handler with an offline database double", () => 
     await expectOutcome(signedRequest({ ...mailInput(), gmailMessageId: "synthetic_message_002" }), "PROCESSING");
     expect(ledger).toHaveLength(1);
     expect(decision).not.toHaveBeenCalled();
+  });
+
+  it("simulates the full decision once, closes processing and notifies the owning agency only", async () => {
+    const { put, remove, captured } = await simulateCanonicalDecision();
+    expect(process.env.VFS_CHINA_AUTO_DECISION_ENABLED).toBe("false");
+    await expectOutcome(signedRequest(mailInput()), "APPROVED");
+    await expectOutcome(signedRequest(mailInput()), "ALREADY_PROCESSED");
+    expect(put).toHaveBeenCalledExactlyOnceWith(expect.any(String), Buffer.from(pdf), "application/pdf");
+    expect(remove).not.toHaveBeenCalled();
+    const queryFor = (part: string) => captured.find(({ text }) => text.includes(part));
+    expect(queryFor('insert into "documents"')?.values).toEqual(expect.arrayContaining([
+      dossier.id, "certificate-type", "ACCEPTED", createHash("sha256").update(pdf).digest("hex"),
+    ]));
+    const closing = queryFor('update "applications"');
+    expect(closing?.text).toContain('"decision_at" =');
+    expect(closing?.values).toEqual(expect.arrayContaining([dossier.id, "approved", expect.stringMatching(/^\d{4}-/)]));
+    expect(queryFor('update "document_requests"')?.values).toContain("CANCELLED");
+    expect(queryFor('insert into "application_status_history"')?.values).toEqual(expect.arrayContaining(["processing", "approved"]));
+    expect(queryFor('insert into "audit_logs"')?.values).toContain("APPLICATION_DECISION_RECORDED");
+    const recipients = queryFor('from "users"');
+    expect(recipients?.text).toMatch(/"agency_id" = .* and .*"status" = .* and .*"role" in /);
+    expect(recipients?.values).toEqual([dossier.agencyId, "ACTIVE", "AGENCY_ADMIN", "AGENCY_USER"]);
+    const notices = captured.filter(q => q.text.startsWith('insert into "notifications"'));
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.values.filter(x => x === "APPLICATION_DECISION")).toHaveLength(2);
+    expect(notices[0]!.values.filter(x => x === dossier.agencyId)).toHaveLength(2);
+    expect(notices[0]!.values).toEqual(expect.arrayContaining(["owner-admin", "owner-user", dossier.id]));
+    expect(ledger).toMatchObject([{ status: "COMPLETED" }]);
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
+  it("simulates removal of the staged PDF when a mandatory embassy step is missing", async () => {
+    const { put, remove, captured } = await simulateCanonicalDecision(true);
+    const attempt = vi.spyOn(decisions, "recordApplicationDecision");
+    await expectOutcome(signedRequest(mailInput()), "REVIEW_REQUIRED");
+    await expect(attempt.mock.results[0]!.value).rejects.toMatchObject({ code: "EMBASSY_REQUIRED" });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(put.mock.calls[0]![0]);
+    expect(captured).toEqual([]);
+    expect(ledger).toMatchObject([{ status: "REVIEW_REQUIRED" }]);
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
+  it("requires the certificate heading before a business decision even with all three identifiers", async () => {
+    const { decision } = simulateDormantDecisionPath();
+    const fieldsOnly = certificateText.slice(certificateText.indexOf("Certificate No."));
+    await expectOutcome(signedRequest({ ...mailInput(), certificateText: fieldsOnly }), "REVIEW_REQUIRED");
+    expect(decision).not.toHaveBeenCalled();
+    expect(ledger).toEqual([]);
+    expect(reads).toEqual([]);
   });
 
   it("T10 reclaims an expired certificate lease without creating a second ledger entry", async () => {
