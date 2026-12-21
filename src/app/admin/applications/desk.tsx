@@ -36,7 +36,7 @@ export const desk = {
 // Only carry known non-text criteria into the detail view. No raw return URLs or passport searches.
 export function criteria(values: Record<string,string | string[] | undefined>) {
   const params = new URLSearchParams();
-  for (const key of ["agency","visa","status","priority","from","to","assigned","documents","aging","view","per","page"]) {
+  for (const key of ["agency","visa","status","priority","from","to","assigned","queue","documents","aging","view","per","page"]) {
     const value = values[key];
     if (typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value)) params.set(key,value);
   }

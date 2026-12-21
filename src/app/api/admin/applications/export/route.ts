@@ -40,6 +40,7 @@ function filtersFrom(url: URL): ApplicationFilters {
     priorityCode: one("priority"),
     dateFrom: one("from"),
     dateTo: one("to"),
+    queue: one("queue") === "active" ? "active" : undefined,
     assignedTo: one("assigned"),
     documents: sp.get("documents") === "requested" || sp.get("documents") === "missing" ? (sp.get("documents") as "requested" | "missing") : undefined,
     agingDays: Number.isFinite(aging) && aging > 0 ? aging : undefined,

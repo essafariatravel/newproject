@@ -198,7 +198,7 @@ export default async function AdminApplicationDetailPage({
       <section className="ops-next" aria-labelledby="staff-next-action">
         <h2 id="staff-next-action">{ct("Next action")}</h2>
         {isClosed ? <p>{ct("File closed.")}</p> :
-          canWorkspaceReview && pending.length ? <>
+          canWorkspaceReview && pending[0] ? <>
             <p>{t.openDocs} <strong>{pending.length}</strong>
               {openRequests.length>0 && <span> · {t.awaiting} {openRequests.length}</span>}
             </p>

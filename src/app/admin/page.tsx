@@ -45,17 +45,17 @@ export default async function AdminDashboardPage() {
           [t.review, totals.docsChecking, "status=DOCUMENTS_CHECKING"],
           [t.requested, totals.docsRequested, "documents=requested"],
           [t.processing, totals.inProcess, "status=IN_PROCESS"],
-          [t.unassigned, totals.unassigned, "assigned=unassigned"],
-          [t.urgent, totals.urgent, "priority=URGENT"],
+          [t.unassigned, totals.unassigned, "assigned=unassigned&queue=active"],
+          [t.urgent, totals.urgent, "priority=URGENT&queue=active"],
         ] as const).map(([label,value,query])=>(
-          <Link key={query} href={"/admin/applications?"+query} data-urgent={query==="priority=URGENT" && Number(value)>0}>
+          <Link key={query} href={"/admin/applications?"+query} data-urgent={query==="priority=URGENT&queue=active" && Number(value)>0}>
             <strong><bdi>{value}</bdi></strong><span>{label}</span>
           </Link>
         ))}
       </nav>
       {((canReadDocs && data.documentsInReview>0)||(canReadRegistrations && data.pendingRegistrations>0)) &&
         <div className="ops-inbox">
-          {canReadDocs && data.documentsInReview>0 ? <Link href="/admin/documents">{t.openDocs} <bdi>{data.documentsInReview}</bdi></Link> : null}
+          {canReadDocs && data.documentsInReview>0 ? <Link href="/admin/documents?review=current">{t.openDocs} <bdi>{data.documentsInReview}</bdi></Link> : null}
           {canReadRegistrations && data.pendingRegistrations>0 ? <Link href="/admin/registrations?status=PENDING">{t.pending} <bdi>{data.pendingRegistrations}</bdi></Link> : null}
         </div>}
       <section className="ops-priority" aria-labelledby="staff-work-queue">

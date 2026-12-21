@@ -26,7 +26,7 @@ export async function ConversationInbox({user,locale,sp}:{user:AuthUser;locale:U
   }[locale];
   return <>
     <PageHeader title={ct("Communications")} subtitle={ct("Conversations attached to your travellers' dossiers.")}/>
-    <form method="get" role="search" className="ops-search mb-4 flex flex-col gap-2 sm:flex-row">
+    <form method="get" role="search" className="ops-query mb-4 flex flex-col gap-2 sm:flex-row">
       <label htmlFor="inbox-search" className="sr-only">{ct("Search")}</label>
       <input type="hidden" name="filter" value={filter} />
       <input key={q} id="inbox-search" className="input flex-1" dir="auto" name="q" type="search" maxLength={160}
@@ -34,7 +34,7 @@ export async function ConversationInbox({user,locale,sp}:{user:AuthUser;locale:U
       <button type="submit" className="btn-secondary">{ct("Search")}</button>
     </form>
     <nav className="ops-index" aria-label={ct("Filter")}>
-      {[["all","All"],["reply","Needs reply"],["unread","Unread"]].map(([key,label]) =>
+      {([["all","All"],["reply","Needs reply"],["unread","Unread"]] as const).map(([key,label]) =>
         <Link key={key} href={href(key)} aria-current={key === filter ? "page" : undefined}>{ct(label)}</Link>
       )}
     </nav>

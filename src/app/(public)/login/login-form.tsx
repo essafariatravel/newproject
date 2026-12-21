@@ -140,7 +140,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
         </div>
         <PasswordField className="login-password" id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
         <div className="login-recovery">
-          {capsLock ? <span role="status" className="me-auto text-sm">{capsLockHelp}</span> : null}
+          {capsLock ? <span role="status" className="block text-start text-sm">{capsLockHelp}</span> : null}
           <Link href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link>
         </div>
         <div className="login-verification"><TurnstileField ref={challenge} config={botConfig} action="password_login" locale={locale} onVerified={setVerified} /></div>

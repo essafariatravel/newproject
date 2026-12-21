@@ -41,26 +41,27 @@ export default async function AdminApplicationsPage({
   for (const [k, v] of Object.entries(raw)) sp[k] = typeof v === "string" ? v : undefined;
   const user = await pageUser();
   const flash = flashFrom(sp);
+  const queue = sp.queue === "active" ? "active" : undefined;
+  const queueLabel = {fr:"Dossiers ouverts",en:"Open cases",ar:"الطلبات المفتوحة"}[uiLocale];
   const hasActiveFilters = Boolean(
     sp.q || sp.agency || sp.visa || sp.status || sp.priority || sp.from || sp.to ||
-    sp.assigned || sp.documents || sp.aging || sp.view
+    sp.assigned || sp.documents || sp.aging || sp.view || queue
   );
 
   // §27 — saved operational views. Each one is a plain, shareable URL that
   // applies the same server-side filters as doing it by hand.
   const savedViews = [
     { id: "mine", label: ct("My applications"), query: "assigned=me" },
-    { id: "unassigned", label: ct("Unassigned"), query: "assigned=unassigned" },
+    { id: "unassigned", label: ct("Unassigned"), query: "assigned=unassigned&queue=active" },
     { id: "docs-requested", label: ct("Documents requested"), query: "documents=requested" },
     { id: "docs-missing", label: ct("Documents missing"), query: "documents=missing" },
     { id: "in-process", label: ct("In process"), query: "status=IN_PROCESS" },
     { id: "embassy", label: ct("Sent to embassy"), query: "status=EMBASSY_SENT" },
-    { id: "urgent", label: ct("Urgent"), query: "priority=URGENT" },
+    { id: "urgent", label: ct("Urgent"), query: "priority=URGENT&queue=active" },
     { id: "aging", label: ct("Waiting over 7 days"), query: "aging=7" },
   ];
   const matches = savedViews.filter((v) => {
-    const [key,value]=v.query.split("=");
-    return key && value && sp[key]===value;
+    return Array.from(new URLSearchParams(v.query)).every(([key,value]) => sp[key] === value);
   });
   const activeView = matches.find((v) => v.id===sp.view) ?? matches[0];
   const t=desk[uiLocale];
@@ -84,6 +85,7 @@ export default async function AdminApplicationsPage({
       priority: sp.priority,
       from: sp.from,
       to: sp.to,
+      queue,
       assigned: sp.assigned,
       documents: sp.documents,
       aging: sp.aging,
@@ -102,6 +104,7 @@ export default async function AdminApplicationsPage({
       priorityCode: sp.priority,
       dateFrom: sp.from,
       dateTo: sp.to,
+      queue,
       assignedTo: sp.assigned,
       documents: sp.documents === "requested" || sp.documents === "missing" ? sp.documents : undefined,
       agingDays: Number(sp.aging ?? "") > 0 ? Number(sp.aging) : undefined,
@@ -146,6 +149,7 @@ export default async function AdminApplicationsPage({
             value: sp.visa,
             options: visaOptions.map((v) => ({ value: v.id, label: v.label })),
           },
+          { name: "queue", label: {fr:"Périmètre",en:"Scope",ar:"النطاق"}[uiLocale], type:"select", value:queue, options:[{value:"active",label:queueLabel}] },
           { name: "status", label: ct("Status"), type: "select", value: sp.status, options: statuses.map((s) => ({ value: s.code, label: localizedStatusName(s.code, s.name, uiLocale) })) },
           { name: "priority", label: ct("Priority"), type: "select", value: sp.priority, options: priorities.map((p) => ({ value: p.code, label: localizedPriority(p.code, p.name, uiLocale) })) },
           { name: "from", label: ct("From"), type: "date", value: sp.from },
@@ -273,14 +277,14 @@ export default async function AdminApplicationsPage({
             pageCount={result.pageCount}
             total={result.total}
             basePath="/admin/applications"
-            query={{ q: sp.q, agency: sp.agency, visa: sp.visa, status: sp.status, priority: sp.priority, from: sp.from, to: sp.to, assigned: sp.assigned, documents: sp.documents, aging: sp.aging, view: sp.view, per: sp.per }}
+            query={{ queue, q: sp.q, agency: sp.agency, visa: sp.visa, status: sp.status, priority: sp.priority, from: sp.from, to: sp.to, assigned: sp.assigned, documents: sp.documents, aging: sp.aging, view: sp.view, per: sp.per }}
           />
           <div className="flex justify-end">
             <PageSizeSelector
               locale={uiLocale}
               pageSize={resolvePageSize(sp.per)}
               basePath="/admin/applications"
-              query={{ q: sp.q, agency: sp.agency, visa: sp.visa, status: sp.status, priority: sp.priority, from: sp.from, to: sp.to, assigned: sp.assigned, documents: sp.documents, aging: sp.aging, view: sp.view }}
+              query={{ queue, q: sp.q, agency: sp.agency, visa: sp.visa, status: sp.status, priority: sp.priority, from: sp.from, to: sp.to, assigned: sp.assigned, documents: sp.documents, aging: sp.aging, view: sp.view }}
             />
           </div>
         </>

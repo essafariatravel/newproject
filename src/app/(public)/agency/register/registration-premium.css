@@ -448,7 +448,7 @@
   .registration-phone { grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); }
 }
 @media print {
-  body:has(.front-receipt) :is(.premium-public-header, .premium-public-footer, .receipt-actions, .receipt-reference [role="status"]) { display: none !important; }
+  body:has(.front-receipt) :is(.premium-public-header, .public-site > footer, .receipt-actions, .receipt-reference [role="status"]) { display: none !important; }
   .front-receipt h1 { font-size: 25pt; max-inline-size: none; }
   .front-receipt .registration-intro-text { font-size: 11pt; max-inline-size: none; }
   .front-receipt .registration-spread-inner { display: block; width: 100%; padding: 0; }

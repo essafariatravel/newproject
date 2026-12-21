@@ -379,8 +379,8 @@ export async function adminDashboard() {
       docsRequested: sql<number>`count(*) filter (where ${agencyAttentionCondition()})::int`,
       inProcess: sql<number>`count(*) filter (where ${statuses.code} = 'IN_PROCESS')::int`,
       embassySent: sql<number>`count(*) filter (where ${statuses.code} = 'EMBASSY_SENT')::int`,
-      unassigned: sql<number>`count(*) filter (where ${applications.assignedTo} is null and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
-      urgent: sql<number>`count(*) filter (where ${priorities.code} = 'URGENT' and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
+      unassigned: sql<number>`count(*) filter (where ${applications.assignedTo} is null and ${statuses.isTerminal} = false)::int`,
+      urgent: sql<number>`count(*) filter (where ${priorities.code} = 'URGENT' and ${statuses.isTerminal} = false)::int`,
       aging: sql<number>`count(*) filter (where ${applications.createdAt} < now() - interval '3 days' and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
     })
     .from(applications)
@@ -430,7 +430,7 @@ export async function adminDashboard() {
     .from(documents)
     .innerJoin(applications,eq(documents.applicationId,applications.id))
     .innerJoin(statuses,eq(applications.statusId,statuses.id))
-    .where(and(eq(statuses.isTerminal,false),inArray(documents.status,["UPLOADED","UNDER_REVIEW"]),sql`${documents.version}=(select max(history.version) from ${sql.raw(qualifiedTable("documents"))} history where history.application_id=${documents.applicationId} and history.document_type_id=${documents.documentTypeId})`));
+    .where(currentReviewFilter());
 
   const [pendingRegs] = await db
     .select({
@@ -1104,9 +1104,24 @@ export async function listWalletTransactions(filters: WalletLedgerFilters) {
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
-export async function listAllDocuments(filters: { status?: string; q?: string; page?: number; agencyId?: string }) {
+// The dashboard and its filtered directory count the same pending versions.
+function currentReviewFilter() {
+  return and(
+    eq(statuses.isTerminal,false),
+    inArray(documents.status,["UPLOADED","UNDER_REVIEW"]),
+    sql`${documents.version} = (
+      select max(history.version) from ${sql.raw(qualifiedTable("documents"))} history
+      where history.application_id = ${documents.applicationId}
+        and history.document_type_id = ${documents.documentTypeId}
+        and history.checklist_item_id is not distinct from ${documents.checklistItemId}
+    )`,
+  );
+}
+
+export async function listAllDocuments(filters: { currentReview?: boolean; status?: string; q?: string; page?: number; agencyId?: string }) {
   const page = Math.max(1, filters.page ?? 1);
   const conditions = [];
+  if (filters.currentReview) conditions.push(currentReviewFilter());
   if (filters.status) conditions.push(eq(documents.status, filters.status));
   if (filters.agencyId) conditions.push(eq(applications.agencyId, filters.agencyId));
   if (filters.q) {
@@ -1125,6 +1140,7 @@ export async function listAllDocuments(filters: { status?: string; q?: string; p
     .from(documents)
     .innerJoin(applications, eq(documents.applicationId, applications.id))
     .innerJoin(documentTypes, eq(documents.documentTypeId, documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
     .where(where)
     .orderBy(desc(documents.createdAt))
     .limit(PAGE_SIZE)
@@ -1133,6 +1149,7 @@ export async function listAllDocuments(filters: { status?: string; q?: string; p
     .select({ total: count() })
     .from(documents)
     .innerJoin(applications, eq(documents.applicationId, applications.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
     .where(where);
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };

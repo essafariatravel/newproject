@@ -36,7 +36,7 @@ export default async function AdminSearchPage({
     <>
       <PageHeader title={ct("Search")} subtitle={ct("Find a dossier, an agency, an applicant or a catalogue entry.")} />
 
-      <form action="/admin/search" method="get" className="ops-search mb-6" role="search">
+      <form action="/admin/search" method="get" className="ops-query mb-6" role="search">
         <label className="sr-only" htmlFor="global-search">
           {ct("Search")}
         </label>

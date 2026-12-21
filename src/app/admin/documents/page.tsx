@@ -34,25 +34,33 @@ export default async function AdminDocumentsPage({
   const q = typeof sp.q === "string" ? sp.q : undefined;
   const n = Number(sp.page);
   const page = Number.isSafeInteger(n) && n >= 1 && n <= 10000 ? n : 1;
-  const result = await listAllDocuments({ status, q, page });
+  const review = sp.review === "current" ? "current" : undefined;
+  const queueLabel = {fr:"Pièces à examiner",en:"Documents to review",ar:"مستندات للمراجعة"}[uiLocale];
+  const result = await listAllDocuments({ status, q, page, currentReview: !!review });
 
   return (
     <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName, applicationReference, agencyName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName,scope:doc.applicationId,reference:applicationReference??undefined,agency:agencyName??undefined,version:doc.version,family:doc.checklistItemId??undefined,date:formatDateTime(doc.createdAt,uiLocale),sizeBytes:doc.sizeBytes,status:doc.status,statusLabel:localizedDocStatus(doc.status,uiLocale,doc.status)}))}>
       <PageHeader title={t.title} subtitle={t.info} />
       <Flash {...flash} />
+      <nav className="ops-index" aria-label={t.title}>
+        <Link href="/admin/documents" aria-current={!review ? "page" : undefined}>{t.title}</Link>
+        <Link href="/admin/documents?review=current" aria-current={review ? "page" : undefined}>{queueLabel}</Link>
+      </nav>
       <FilterBar
+        key={`${review ?? ""}-${status ?? ""}-${q ?? ""}`}
+        hidden={review ? {review} : undefined}
         locale={uiLocale}
         action="/admin/documents"
         fields={[
           {name:"q", label:t.search, type:"text", value:q, placeholder:t.hint},
           {name:"status", label:t.status, type:"select", value:status,
-            options:statuses.map(value => ({value, label:localizedDocStatus(value, uiLocale, value)}))},
+            options:(review ? statuses.slice(0,2) : statuses).map(value => ({value, label:localizedDocStatus(value, uiLocale, value)}))},
         ]}
       />
       {result.rows.length === 0 ? (
         <div className="ops-no-results">
           <EmptyState title={t.empty} />
-          {(q || status || page > 1) ? <Link className="btn-secondary" href="/admin/documents">{t.reset}</Link> : null}
+          {(q || status || review || page > 1) ? <Link className="btn-secondary" href="/admin/documents">{t.reset}</Link> : null}
         </div>
       ) : (
         <div className="ops-directory">
@@ -81,7 +89,7 @@ export default async function AdminDocumentsPage({
               ))}
             </tbody>
           </TableWrap>
-          <Pagination locale={uiLocale} page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status }} />
+          <Pagination locale={uiLocale} page={result.page} pageCount={result.pageCount} total={result.total} basePath="/admin/documents" query={{ q, status, review }} />
         </div>
       )}
     </StaffDocumentViewer>

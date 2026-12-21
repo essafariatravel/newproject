@@ -6,6 +6,8 @@
   --work-line:#dfe5eb;
   --work-marker:#175586;
   --work-nav-active:#eaf0f6;
+  --work-gold:#0b1c30;
+  --work-gold-hover:#203b55;
   --work-nav-muted:#536477;
   --ops-accent:#a52232;
   --ops-tint:#f5f8fa;
@@ -120,7 +122,7 @@
 .workspace-staff .ops-controls {margin-block:16px 24px;border-block:1px solid var(--work-line)}
 .workspace-staff .ops-controls > summary {font-size:16px;font-weight:600;padding-block:16px;cursor:pointer}
 .workspace-staff .ops-controls[open] {padding-block-end:12px}
-.workspace-staff .ops-search input {min-width:0}
+.workspace-staff .ops-query input {min-width:0}
 .workspace-staff .ops-thread-list .conversation-heading small,
 .workspace-staff .ops-thread-list .conversation-preview small {font-size:14px;color:var(--work-muted)}
 .workspace-staff .ops-thread-list .conversation-preview {overflow-wrap:anywhere}
