@@ -11,7 +11,7 @@ import { requirePermission } from "@/lib/rbac";
 import { AppError, DOCUMENT_REVIEW_ROLES } from "@/lib/types";
 import { deleteDocument, reviewDocument, uploadDocument, uploadResubmission } from "@/lib/documents";
 import { requestAdditionalDocument, requestDocumentReplacement } from "@/lib/document-requests";
-import { runAction } from "@/lib/action-helpers";
+import { runAction, actionResultPath } from "@/lib/action-helpers";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
 
@@ -168,4 +168,32 @@ export async function requestAdditionalDocumentAction(formData: FormData): Promi
     revalidatePath(`/portal/applications/${applicationId}`);
     return "Additional document requested — agency notified.";
   });
+}
+
+/** Inline workspace action: same existing audited services, with a locked revision check.
+ * A failed/ambiguous reply never advances the viewer. No user-selected redirect URL. */
+export async function workspaceDocumentAction(formData: FormData): Promise<{ok:boolean}> {
+  const result = await actionResultPath("/admin/documents", async () => {
+    const user = await requireUser();
+    if (user.agencyId || !DOCUMENT_REVIEW_ROLES.includes(user.role)) throw new AppError("FORBIDDEN","Only ESSAFARIA staff can review documents.");
+    requirePermission(user,"documents.review");
+    requirePermission(user,"applications.review");
+    const data=z.object({
+      applicationId:idSchema,checklistItemId:idSchema,documentId:idSchema,
+      version:z.coerce.number().int().positive(),updatedAt:z.string().refine(v=>{try{return new Date(v).toISOString()===v}catch{return false}}),
+      operation:z.enum(["accept","replacement"]),reason:z.string().trim().max(1000),
+    }).parse(Object.fromEntries(formData));
+    const workspaceExpected={applicationId:data.applicationId,checklistItemId:data.checklistItemId,documentId:data.documentId,version:data.version,updatedAt:data.updatedAt};
+    const ipAddress=clientIp(await headersOf());
+    if(data.operation==="accept") await reviewDocument({documentId:data.documentId,actor:user,status:"ACCEPTED",workspaceExpected,ipAddress});
+    else {
+      if(data.reason.length<5)throw new AppError("VALIDATION","Reason required (min 5 chars).");
+      await requestDocumentReplacement({applicationId:data.applicationId,checklistItemId:data.checklistItemId,reason:data.reason,actor:user,workspaceExpected,ipAddress});
+    }
+    revalidatePath("/admin/applications/"+data.applicationId);
+    revalidatePath("/admin/documents");
+    revalidatePath("/portal/applications/"+data.applicationId);
+    return "Document review saved.";
+  });
+  return {ok:new URL(result,"https://essafaria.invalid").searchParams.has("ok")};
 }

@@ -5,7 +5,7 @@ import { AppError, type AuthUser, isStaffRole } from "@/lib/types";
 import { recordAudit } from "@/lib/audit";
 import { currentOperationActor } from "@/lib/operation-identity";
 import { agencyUserIds, notifyUsers } from "@/lib/notifications";
-import { assertApplicationAccess } from "@/lib/documents";
+import { assertApplicationAccess, assertWorkspaceDocumentCurrent, type WorkspaceDocumentExpectation } from "@/lib/documents";
 
 export async function listDocumentRequests(applicationId: string) {
   return db
@@ -50,6 +50,7 @@ export async function listAgencyRequestableDocumentTypes() {
 }
 
 export interface RequestReplacementInput {
+  workspaceExpected?:WorkspaceDocumentExpectation;
   applicationId: string;
   checklistItemId: string;
   reason: string;
@@ -95,6 +96,13 @@ export async function requestDocumentReplacement(input: RequestReplacementInput)
   const reason = input.reason.trim();
   if (reason.length < 5 || reason.length > 1000) throw new AppError("VALIDATION", "Reason must be between 5 and 1000 characters.");
 
+  if(input.workspaceExpected){
+    if(input.workspaceExpected.applicationId!==input.applicationId||input.workspaceExpected.checklistItemId!==input.checklistItemId) throw new AppError("INVALID_STATE","Document context changed.");
+    await assertWorkspaceDocumentCurrent(tx,input.workspaceExpected);
+    // No silent cancellation/replacement of an outstanding request in the workspace.
+    const [existing]=await tx.select({id:documentRequests.id}).from(documentRequests).where(and(eq(documentRequests.applicationId,input.applicationId),eq(documentRequests.documentTypeId,item.documentTypeId),eq(documentRequests.status,"OPEN"))).limit(1);
+    if(existing)throw new AppError("INVALID_STATE","A document request is already open. Refresh the case.");
+  }
   // Cancel any previous open replacement for same checklist item
   await tx
     .update(documentRequests)

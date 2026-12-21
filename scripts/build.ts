@@ -17,6 +17,7 @@
  * - Configured Preview database failures fail the deployment, rather than
  *   marking a broken login/catalogue as ready.
  */
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { automaticDatabaseChangesForbidden } from "./lib/build-policy";
 import { consolidatedProductionEnabled, consolidatedPreviewEnabled } from "../src/lib/traveller-hub-policy";
@@ -86,10 +87,12 @@ function main(): void {
       console.error("[build] Staff viewer preview requires the isolated Preview schema.");
       process.exit(1);
     }
-    if (run("scripts/prepare-local-pdf.mjs", []) !== 0) process.exit(1);
+    if (!existsSync("public/document-guard/pdf-v1/bridge.mjs") && run("scripts/prepare-local-pdf.mjs", []) !== 0) process.exit(1);
+    for(const file of ["bridge.mjs","build/pdf.mjs","build/pdf.worker.mjs"]) if(!existsSync("public/document-guard/pdf-v1/"+file)) throw Error("Staff PDF asset missing: "+file);
+    console.log("[staff-document] Local PDF engine assets verified.");
   }
   if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-decision-dialog.ts"]) !== 0) process.exit(1);
-  if (run("node_modules/vitest/vitest.mjs", ["run","tests/coming-soon-editorial.test.ts","tests/portal-feature-policy.test.ts","tests/country-flag-assets.test.ts","tests/country-flag-v3.test.ts","tests/agency-growth.test.ts","tests/agency-growth-v2.test.ts","tests/agency-growth-v3.test.ts","tests/marketing-preferences.test.ts","tests/marketing-onboarding.test.ts","tests/marketing-intelligence.test.ts","tests/marketing-studio.test.ts","tests/growth-2027.test.ts","tests/partner-deployment-resilience.test.ts","tests/workspace-deployment-recovery.test.ts","tests/growth-excellence.test.ts","tests/academy-curriculum.test.ts","tests/academy-operational.test.ts","tests/academy-lms.test.ts","tests/academy-assessment.test.ts","tests/academy-final.test.ts","tests/academy-experience.test.ts","tests/academy-v5.test.ts","tests/academy-content.test.ts","tests/academy-resources.test.ts","tests/academy-engine.test.ts","tests/academy-professional.test.ts","tests/growth-v2.test.ts","tests/client-upload-resilience.test.ts","tests/document-preview-blob.test.ts","tests/staff-document-preview.test.ts","tests/upload-reliability.test.ts","tests/request-upload-retry.test.ts","tests/upload-validation.test.ts","tests/topup-decision-state.test.ts","tests/marketing-sync-v6.test.ts","tests/marketing-gmail-reader-v6.test.ts","tests/marketing-sync-recovery-v6.test.ts","tests/marketing-campaign-preflight-v6.test.ts","tests/marketing-native-scope-v62.test.ts","tests/marketing-phone-consent-v7.test.ts"]) !== 0) process.exit(1);
+  if (run("node_modules/vitest/vitest.mjs", ["run","tests/coming-soon-editorial.test.ts","tests/portal-feature-policy.test.ts","tests/country-flag-assets.test.ts","tests/country-flag-v3.test.ts","tests/agency-growth.test.ts","tests/agency-growth-v2.test.ts","tests/agency-growth-v3.test.ts","tests/marketing-preferences.test.ts","tests/marketing-onboarding.test.ts","tests/marketing-intelligence.test.ts","tests/marketing-studio.test.ts","tests/growth-2027.test.ts","tests/partner-deployment-resilience.test.ts","tests/workspace-deployment-recovery.test.ts","tests/growth-excellence.test.ts","tests/academy-curriculum.test.ts","tests/academy-operational.test.ts","tests/academy-lms.test.ts","tests/academy-assessment.test.ts","tests/academy-final.test.ts","tests/academy-experience.test.ts","tests/academy-v5.test.ts","tests/academy-content.test.ts","tests/academy-resources.test.ts","tests/academy-engine.test.ts","tests/academy-professional.test.ts","tests/growth-v2.test.ts","tests/client-upload-resilience.test.ts","tests/document-preview-blob.test.ts","tests/staff-document-preview.test.ts","tests/staff-document-workspace.test.ts","tests/upload-reliability.test.ts","tests/request-upload-retry.test.ts","tests/upload-validation.test.ts","tests/topup-decision-state.test.ts","tests/marketing-sync-v6.test.ts","tests/marketing-gmail-reader-v6.test.ts","tests/marketing-sync-recovery-v6.test.ts","tests/marketing-campaign-preflight-v6.test.ts","tests/marketing-native-scope-v62.test.ts","tests/marketing-phone-consent-v7.test.ts"]) !== 0) process.exit(1);
   process.exit(run("node_modules/next/dist/bin/next", ["build"]));
 }
 

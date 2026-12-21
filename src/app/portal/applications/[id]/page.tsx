@@ -188,7 +188,7 @@ export default async function PortalApplicationDetailPage({
   const docLink=(item?:typeof checklist[number])=>`${back}?tab=documents${returnSuffix}${item?"#item-"+item.id:""}`;
   const countPercent=(n:number)=>requiredItems.length?100*n/requiredItems.length:0;
   const existingFiles=docs.map(({doc,documentTypeName})=>({name:doc.originalFilename,size:doc.sizeBytes,sha256:doc.sha256,label:documentTypeName}));
-  const fileMeta=(doc:typeof docs[number]["doc"])=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,version:doc.version,size:bytes(doc.sizeBytes),date:caseDateTime(doc.createdAt,uiLocale)});
+  const fileMeta=(doc:typeof docs[number]["doc"])=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,version:doc.version,size:bytes(doc.sizeBytes),date:caseDateTime(doc.createdAt,uiLocale),scope:doc.applicationId,family:doc.checklistItemId??undefined});
   const entryForItem=(item:typeof checklist[number],group:"required"|"other"):DocumentWorkspaceEntry=>{
     const itemDocs=documentGroups.byItem.get(item.id)??[],latest=itemDocs[0]?.doc,requests=requestFor(item),requested=requests.length>0;
     const title=docLabel(item.documentTypeCode,item.documentTypeName);
@@ -366,3 +366,4 @@ export default async function PortalApplicationDetailPage({
     </div>
   );
 }
+

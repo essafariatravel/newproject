@@ -51,9 +51,9 @@ export default async function AdminBillingPage({
   ]);
   const canAdjust = hasPermission(staff,"wallet.adjust");
 
-  const receiptFiles = [...new Map([
-    ...topups.filter(t=>t.proofFilename).map(t=>[t.id,{id:t.id,name:t.proofFilename!,mime:null,href:`/api/topups/${t.id}/proof`}] as const),
-    ...txs.rows.flatMap(({topupRequestId,topupReference})=>topupRequestId?[[topupRequestId,{id:topupRequestId,name:topupReference??topupRequestId,mime:null,href:`/api/topups/${topupRequestId}/proof`}] as const]:[]),
+  const receiptFiles = [...new Map<string,import("@/components/staff-document-viewer").StaffPreviewFile>([
+    ...topups.filter(t=>t.proofFilename).map(t=>[t.id,{id:t.id,name:t.proofFilename!,mime:null,scope:t.id,agency:t.agencyName??undefined,href:`/api/topups/${t.id}/proof`}] as const),
+    ...txs.rows.flatMap(({topupRequestId,topupReference,agencyName})=>topupRequestId?[[topupRequestId,{id:topupRequestId,name:topupReference??topupRequestId,mime:null,scope:topupRequestId,reference:topupReference??undefined,agency:agencyName??undefined,href:`/api/topups/${topupRequestId}/proof`}] as const]:[]),
   ]).values()];
   return (
     <StaffDocumentViewer locale={uiLocale} files={receiptFiles}>

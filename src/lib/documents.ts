@@ -343,7 +343,26 @@ export async function uploadResubmission(input: UploadDocumentInput & { original
   return doc;
 }
 
+export type WorkspaceDocumentExpectation = { applicationId:string; checklistItemId:string; documentId:string; version:number; updatedAt:string };
+/** New workspace actions operate on an exact, current checklist revision. The same
+ * application row lock serializes uploads/replacements. Legacy actions are unchanged. */
+export async function assertWorkspaceDocumentCurrent(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0], expected:WorkspaceDocumentExpectation,
+) {
+  const [app] = await tx.select({statusId:applications.statusId}).from(applications).where(eq(applications.id,expected.applicationId)).for("update");
+  if(!app) throw new AppError("NOT_FOUND","Application not found.");
+  const [status] = await tx.select({code:statuses.code,terminal:statuses.isTerminal}).from(statuses).where(eq(statuses.id,app.statusId));
+  if(!status || status.terminal || ["APPROVED","REJECTED","CANCELLED","COMPLETED","REFUSED"].includes(status.code)) throw new AppError("INVALID_STATE","Application is closed.");
+  const [item] = await tx.select({id:checklistItems.id}).from(checklistItems).where(and(eq(checklistItems.id,expected.checklistItemId),eq(checklistItems.applicationId,expected.applicationId)));
+  if(!item) throw new AppError("NOT_FOUND","Checklist item not found.");
+  const [latest]=await tx.select({id:documents.id,version:documents.version,updatedAt:documents.updatedAt,status:documents.status}).from(documents)
+    .where(and(eq(documents.applicationId,expected.applicationId),eq(documents.checklistItemId,expected.checklistItemId)))
+    .orderBy(desc(documents.version),desc(documents.createdAt),desc(documents.id)).limit(1).for("update");
+  if(!latest||latest.id!==expected.documentId||latest.version!==expected.version||latest.updatedAt.toISOString()!==expected.updatedAt) throw new AppError("INVALID_STATE","Document changed. Refresh the case before reviewing.");
+  return latest;
+}
 export interface ReviewInput {
+  workspaceExpected?:WorkspaceDocumentExpectation;
   documentId: string;
   actor: AuthUser;
   status: Extract<DocumentStatus, "UNDER_REVIEW" | "ACCEPTED" | "REJECTED" | "RESUBMISSION_REQUIRED">;
@@ -386,6 +405,11 @@ export async function reviewDocument(input: ReviewInput) {
   await db.transaction(async (tx) => {
   input = { ...input, actor: await currentOperationActor(tx,input.actor) };
   await assertAgencyOperational(tx, row.appAgencyId,row.doc.applicationId);
+  if(input.workspaceExpected){
+    if(input.workspaceExpected.applicationId!==row.doc.applicationId||input.workspaceExpected.documentId!==input.documentId||input.workspaceExpected.checklistItemId!==row.doc.checklistItemId) throw new AppError("INVALID_STATE","Document context changed.");
+    const latest=await assertWorkspaceDocumentCurrent(tx,input.workspaceExpected);
+    if(latest.status==="ACCEPTED") throw new AppError("INVALID_STATE","Document already accepted.");
+  }
   await tx
     .update(documents)
     .set({

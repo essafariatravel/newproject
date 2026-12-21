@@ -1,140 +1,92 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { supportsDocumentPreview } from "../../app/portal/applications/document-preview-blob";
-import { isDialogBackdrop, ownsClosedDialog } from "../../app/portal/applications/dialog-lifecycle";
-import { staffPreviewBlob, staffPreviewUrl } from "./preview-policy";
-import { PdfCanvas } from "./pdf-canvas";
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {useRouter} from "next/navigation";
+import {isDialogBackdrop,ownsClosedDialog} from "../../app/portal/applications/dialog-lifecycle";
+import {workspaceDocumentAction} from "../../app/actions/documents";
+import {staffPreviewUrl,type PreviewFailure} from "./preview-policy";
+import {MediaViewer,type MediaReport} from "./media-viewer";
+import {usePreview,hrefFor} from "./use-preview";
+import {workspaceCopy,errors,type Locale} from "./copy";
+import {needsAttention,scopedFiles,previousVersion,nextAttention,type StaffPreviewFile} from "./workspace-policy";
+import {passportMatch} from "./intelligence";
 import "./viewer.css";
+export type {StaffPreviewFile} from "./workspace-policy";
 
-type Locale = "fr" | "en" | "ar";
-export type StaffPreviewFile = { id: string; name: string; mime: string | null; href?: string; label?: string };
-const hrefFor = (file: StaffPreviewFile) => file.href ?? "/api/documents/" + encodeURIComponent(file.id);
-const copy = {
-  fr: { preview: "Aperçu", download: "Télécharger", close: "Fermer", previous: "Document précédent", next: "Document suivant", busy: "Chargement du document…", error: "Aperçu indisponible. Vous pouvez télécharger le fichier original.", unsupported: "Ce format est disponible au téléchargement uniquement.", retry: "Réessayer", fit: "Ajuster", zoom: "Zoom", rotate: "Rotation 90°", page: "Page", backPage: "Page précédente", nextPage: "Page suivante" },
-  en: { preview: "Preview", download: "Download", close: "Close", previous: "Previous document", next: "Next document", busy: "Loading document…", error: "Preview unavailable. You can download the original file.", unsupported: "This format is available for download only.", retry: "Retry", fit: "Fit", zoom: "Zoom", rotate: "Rotate 90°", page: "Page", backPage: "Previous page", nextPage: "Next page" },
-  ar: { preview: "معاينة", download: "تنزيل", close: "إغلاق", previous: "الوثيقة السابقة", next: "الوثيقة التالية", busy: "جارٍ تحميل الوثيقة…", error: "المعاينة غير متاحة. يمكنك تنزيل الملف الأصلي.", unsupported: "هذا التنسيق متاح للتنزيل فقط.", retry: "إعادة المحاولة", fit: "ملاءمة", zoom: "تكبير", rotate: "تدوير 90°", page: "صفحة", backPage: "الصفحة السابقة", nextPage: "الصفحة التالية" },
-} as const;
-
-const PreviewContext = createContext<{ open: (id: string) => void; files: StaffPreviewFile[]; locale: Locale } | null>(null);
-
-export function StaffPreviewButton({ id, children, text = false }: { id: string; children?: ReactNode; text?: boolean }) {
-  const context = useContext(PreviewContext);
-  if (!context) return null;
-  return <button type="button" className={text ? "staff-doc-name" : "btn-secondary btn-sm"} onClick={() => context.open(id)}>{children ?? copy[context.locale].preview}</button>;
+const PreviewContext=createContext<{open:(id:string)=>void;files:StaffPreviewFile[];locale:Locale}|null>(null);
+export function StaffPreviewButton({id,children,text=false,className}:{id:string;children?:ReactNode;text?:boolean;className?:string}){
+ const c=useContext(PreviewContext);if(!c||!c.files.some(f=>f.id===id&&staffPreviewUrl(hrefFor(f))))return null;
+ return <button type="button" className={className??(text?"staff-doc-name":"btn-secondary btn-sm")} onClick={()=>c.open(id)}>{children??workspaceCopy[c.locale].preview}</button>;
 }
-export function StaffDocumentActions({ id, previewLabel }: { id: string; previewLabel?: string }) {
-  const context = useContext(PreviewContext);
-  const file = context?.files.find(f => f.id === id);
-  if (!context || !file || !staffPreviewUrl(hrefFor(file))) return null;
-  return <span className="staff-doc-actions">
-    <StaffPreviewButton id={id}>{previewLabel}</StaffPreviewButton>
-    <a className="btn-secondary btn-sm" href={hrefFor(file)} download>{copy[context.locale].download}</a>
-  </span>;
+export function StaffDocumentActions({id,previewLabel}:{id:string;previewLabel?:string}){
+ const c=useContext(PreviewContext),file=c?.files.find(f=>f.id===id);if(!c||!file||!staffPreviewUrl(hrefFor(file)))return null;
+ return <span className="staff-doc-actions"><StaffPreviewButton id={id}>{previewLabel}</StaffPreviewButton><a className="btn-secondary btn-sm" href={hrefFor(file)} download>{workspaceCopy[c.locale].download}</a></span>;
 }
-
-export function StaffDocumentViewer({ files, locale, children }: { files: StaffPreviewFile[]; locale: Locale; children: ReactNode }) {
-  const t = copy[locale];
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLElement | null>(null);
-  const [id, setId] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const [loaded, setLoaded] = useState<{ key: string; blob: Blob; url: string } | null>(null);
-  const [failed, setFailed] = useState("");
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [rotation, setRotation] = useState(0);
-  const [zoom, setZoom] = useState<number | null>(null);
-  const index = files.findIndex(f => f.id === id);
-  const file = files[index];
-  const path = file ? hrefFor(file) : "";
-  const mime = file?.mime ?? null;
-  const key = file ? path + ":" + retry : "";
-  const supported = Boolean(file && staffPreviewUrl(path) && (mime === null ? path.startsWith("/api/topups/") : supportsDocumentPreview(mime)));
-  const data = loaded?.key === key ? loaded : null;
-  const hasError = key !== "" && failed === key;
-  const markError = useCallback(() => setFailed(key), [key]);
-  const resetView = () => { setPage(1); setTotal(0); setRotation(0); setZoom(null); setFailed(""); };
-  function select(next: string) { resetView(); setLoaded(null); setId(next); setRetry(v => v + 1); }
-  function open(next: string) {
-    if (!files.some(f => f.id === next && staffPreviewUrl(hrefFor(f)))) return;
-    const node = dialog.current;
-    if (!node) return;
-    if (!node.open) {
-      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      node.showModal();
-    }
-    select(next);
-  }
-  function move(step: number) {
-    const next = files[index + step];
-    if (next) select(next.id);
-  }
-
-  useEffect(() => {
-    if (!key || !supported) return;
-    const controller = new AbortController();
-    let url = "";
-    const timer = setTimeout(() => { controller.abort(); setFailed(key); }, 30000);
-    void (async () => {
-      try {
-        const response = await fetch(path, { cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal, headers: { "X-Document-Intent": "preview" } });
-        const blob = await staffPreviewBlob(response, mime);
-        if (controller.signal.aborted) return;
-        // Only images need a URL. PDFs are rendered from the verified bytes.
-        if (blob.type !== "application/pdf") url = URL.createObjectURL(blob);
-        setLoaded({ key, blob, url });
-      } catch {
-        if (!controller.signal.aborted) setFailed(key);
-      } finally { clearTimeout(timer); }
-    })();
-    return () => { clearTimeout(timer); controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [key, path, mime, supported]);
-  useEffect(() => { if (id && !file) dialog.current?.close(); }, [id, file]);
-
-  return <PreviewContext.Provider value={{ open, files, locale }}>
-    {children}
-    <dialog ref={dialog} className="staff-doc-dialog" dir={locale === "ar" ? "rtl" : "ltr"} aria-label={t.preview}
-      onClick={e => { if (isDialogBackdrop(e.target, e.currentTarget, e.clientX, e.clientY)) e.currentTarget.close(); }}
-      onClose={e => {
-        e.stopPropagation(); if (!ownsClosedDialog(e.target, e.currentTarget)) return;
-        setId(null); setLoaded(null); resetView();
-        if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
-        trigger.current = null;
-      }}
-      onKeyDown={e => {
-        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
-        const step = e.key === "ArrowRight" ? (locale === "ar" ? -1 : 1) : e.key === "ArrowLeft" ? (locale === "ar" ? 1 : -1) : 0;
-        if (step) { e.preventDefault(); move(step); }
-      }}>
-      <header className="staff-doc-header">
-        <div><span className="staff-doc-caption">{t.preview}</span><h2><bdi>{file?.label ?? file?.name ?? t.preview}</bdi></h2>{file?.label && <p><bdi>{file.name}</bdi></p>}</div>
-        <button type="button" className="staff-doc-close" aria-label={t.close} onClick={() => dialog.current?.close()}>×</button>
-      </header>
-      {file && <>
-        <div className="staff-doc-toolbar">
-          {files.length > 1 && <div className="staff-doc-controls">
-            <button type="button" className="btn-secondary btn-sm" disabled={index <= 0} onClick={() => move(-1)} aria-label={t.previous}>{locale === "ar" ? "→" : "←"}</button>
-            <span aria-live="polite"><bdi>{index + 1}/{files.length}</bdi></span>
-            <button type="button" className="btn-secondary btn-sm" disabled={index >= files.length - 1} onClick={() => move(1)} aria-label={t.next}>{locale === "ar" ? "←" : "→"}</button>
-          </div>}
-          {data && !hasError && <div className="staff-doc-controls">
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setZoom(null)} aria-pressed={zoom === null}>{t.fit}</button>
-            <label className="staff-doc-zoom">{t.zoom}<input type="range" min={50} max={200} step={25} value={zoom ?? 100} onChange={e => setZoom(Number(e.target.value))} />{zoom !== null && <bdi>{zoom}%</bdi>}</label>
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setRotation(r => (r + 90) % 360)}>{t.rotate}</button>
-          </div>}
-          <a className="btn-primary btn-sm staff-doc-download" href={path} download>{t.download}</a>
-        </div>
-        <section className="staff-doc-stage" aria-busy={supported && !data && !hasError}>
-          {!supported ? <p>{t.unsupported}</p> : hasError ? <div role="alert"><p>{t.error}</p><button type="button" className="btn-secondary btn-sm" onClick={() => select(file.id)}>{t.retry}</button></div> : !data ? <p role="status">{t.busy}</p> : data.blob.type === "application/pdf" ?
-            <PdfCanvas key={key} blob={data.blob} name={file.name} page={page} rotation={rotation} zoom={zoom} onTotal={setTotal} onError={markError} busyLabel={t.busy} /> :
-            <img src={data.url} alt={file.name} className={zoom === null ? "staff-doc-fit" : "staff-doc-scaled"} style={{ ...(zoom === null ? {} : {width: zoom + "%"}), transform: rotation ? "rotate(" + rotation + "deg)" : undefined }} onError={markError} />}
-        </section>
-        {data?.blob.type === "application/pdf" && !hasError && total > 0 && <footer className="staff-doc-page">
-          <button type="button" className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>{t.backPage}</button>
-          <span aria-live="polite">{t.page} <bdi>{page}/{total}</bdi></span>
-          <button type="button" className="btn-secondary btn-sm" disabled={page >= total} onClick={() => setPage(p => p + 1)}>{t.nextPage}</button>
-        </footer>}
-      </>}
-    </dialog>
-  </PreviewContext.Provider>;
+const ignoreReport=()=>{};
+const issueNames=["blank","resolution","blur","exposure","contrast"] as const;
+export function StaffDocumentViewer({files,locale,children,surface="staff"}:{files:StaffPreviewFile[];locale:Locale;children:ReactNode;surface?:"staff"|"agency"}){
+ const t=workspaceCopy[locale],router=useRouter(),dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLElement|null>(null),pending=useRef(false);
+ const [id,setId]=useState<string|null>(null),[attempt,setAttempt]=useState(0),[compare,setCompare]=useState(false),[filter,setFilter]=useState(false);
+ const [panel,setPanel]=useState<"list"|"view"|"detail">("view"),[report,setReport]=useState<{key:string;value:MediaReport}|null>(null),[renderError,setRenderError]=useState<{key:string;error:PreviewFailure}|null>(null);
+ const [compareError,setCompareError]=useState<{key:string;error:PreviewFailure}|null>(null),[completed,setCompleted]=useState<ReadonlySet<string>>(new Set());
+ const [working,setWorking]=useState(false),[reasonOpen,setReasonOpen]=useState(false),[reason,setReason]=useState(""),[feedback,setFeedback]=useState<"saved"|"error"|null>(null);
+ const validFiles=files.filter(f=>staffPreviewUrl(hrefFor(f))),file=validFiles.find(f=>f.id===id),scope=file?scopedFiles(validFiles,file):[],list=filter?scope.filter(f=>needsAttention(f)&&!completed.has(f.id)):scope;
+ const earlier=file?previousVersion(scope,file):undefined;
+ const primary=usePreview(file,attempt),secondary=usePreview(compare?earlier:undefined,attempt);
+ const onReport=useCallback((value:MediaReport)=>setReport({key:primary.key,value}),[primary.key]);
+ const onError=useCallback((error:PreviewFailure)=>setRenderError({key:primary.key,error}),[primary.key]);
+ const onCompareError=useCallback((error:PreviewFailure)=>setCompareError({key:secondary.key,error}),[secondary.key]);
+ const result=report?.key===primary.key?report.value:undefined,err=primary.error??(renderError?.key===primary.key?renderError.error:undefined);
+ const err2=secondary.error??(compareError?.key===secondary.key?compareError.error:undefined);
+ function select(next:string){if(pending.current)return;setId(next);setAttempt(a=>a+1);setCompare(false);setReport(null);setRenderError(null);setCompareError(null);setReasonOpen(false);setReason("");setFeedback(null);setPanel("view")}
+ function open(next:string){if(!validFiles.some(f=>f.id===next)||pending.current)return;const node=dialog.current;if(!node)return;if(!node.open){trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setFilter(false);node.showModal()}select(next)}
+ function close(){if(!pending.current)dialog.current?.close()}
+ useEffect(()=>{if(id&&!file&&!pending.current)dialog.current?.close()},[id,file]);
+ const review=surface==="staff"?file?.review:undefined,canAct=Boolean(review&&result?.ready&&!err&&!working&&!completed.has(file?.id??"")&&feedback!=="error");
+ async function act(operation:"accept"|"replacement"){
+  if(!file||!review||!canAct||pending.current||(operation==="accept"?!review.canAccept:!review.canReplace||reason.trim().length<5))return;
+  pending.current=true;setWorking(true);setFeedback(null);
+  const data=new FormData();for(const [k,v] of Object.entries({documentId:file.id,applicationId:review.applicationId,checklistItemId:review.checklistItemId,version:String(review.version),updatedAt:review.updatedAt,operation,reason:operation==="replacement"?reason.trim():""}))data.set(k,v);
+  let ok=false;try{ok=(await workspaceDocumentAction(data)).ok}catch{}
+  pending.current=false;setWorking(false);
+  if(!ok){setFeedback("error");return}
+  const done=new Set(completed);done.add(file.id);setCompleted(done);
+  const next=operation==="accept"?nextAttention(scope,file,done):undefined;
+  if(next)select(next.id);setReasonOpen(false);setReason("");setFeedback("saved");router.refresh();
+ }
+ const currentIndex=scope.findIndex(f=>f.id===id);
+ const matches=result?.passport&&file?.passport?passportMatch(result.passport,file.passport):undefined;
+ function failure(error:PreviewFailure,onRetry:()=>void){return <div className="staff-doc-message" role="alert"><p>{errors[locale][error]}</p>{!["unsupported","denied","missing","large","protected","session"].includes(error)&&<button type="button" className="staff-doc-tool" onClick={onRetry}>{t.retry}</button>}</div>}
+ return <PreviewContext.Provider value={{open,files:validFiles,locale}}>{children}
+  <dialog ref={dialog} className="staff-doc-dialog" dir={locale==="ar"?"rtl":"ltr"} aria-label={t.preview}
+   onKeyDown={e=>{if(working||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||!(e.target instanceof HTMLElement)||e.target.closest("input,textarea,select,button,a,[contenteditable]"))return;const step=e.key==="ArrowRight"?(locale==="ar"?-1:1):e.key==="ArrowLeft"?(locale==="ar"?1:-1):0;const next=scope[currentIndex+step];if(step&&next){e.preventDefault();select(next.id)}}}
+   onCancel={e=>{if(pending.current)e.preventDefault()}} onClick={e=>{if(isDialogBackdrop(e.target,e.currentTarget,e.clientX,e.clientY))close()}}
+   onClose={e=>{e.stopPropagation();if(!ownsClosedDialog(e.target,e.currentTarget))return;setId(null);setCompare(false);setReport(null);setRenderError(null);setCompareError(null);setReason("");setReasonOpen(false);setFeedback(null);setCompleted(new Set());if(trigger.current?.isConnected)trigger.current.focus({preventScroll:true});trigger.current=null}}>
+   <header className="staff-doc-header"><div className="staff-doc-heading"><span className="staff-doc-caption">{file?.reference??t.preview}</span><h2><bdi>{file?.label??file?.name??t.preview}</bdi></h2>{file?.label&&<p><bdi>{file.name}</bdi></p>}</div>
+   <div className="staff-doc-actions">{file&&<a className="btn-primary btn-sm" href={hrefFor(file)} download>{t.download}</a>}<button type="button" className="staff-doc-close" aria-label={t.close} disabled={working} onClick={close}>×</button></div></header>
+   {file&&<>
+    <div className="staff-doc-mobile-tabs" role="group" aria-label={t.documents}>{(["list","view","detail"] as const).map(p=><button key={p} type="button" aria-pressed={panel===p} onClick={()=>setPanel(p)}>{p==="list"?t.documents:p==="view"?t.preview:t.details}</button>)}</div>
+    <div className="staff-doc-layout" data-panel={panel}>
+     <aside className="staff-doc-rail"><div className="staff-doc-rail-title"><h3>{t.documents} <bdi>{scope.length}</bdi></h3>{surface==="staff"&&<div className="staff-doc-filters"><button type="button" aria-pressed={!filter} onClick={()=>setFilter(false)}>{t.all}</button><button type="button" aria-pressed={filter} onClick={()=>setFilter(true)}>{t.attention}</button></div>}</div>
+      <div className="staff-doc-list">{!list.length&&<p>{t.empty}</p>}{list.map(f=><button type="button" key={f.id} disabled={working} aria-current={f.id===id?"true":undefined} onClick={()=>select(f.id)}><strong><bdi>{f.label??f.name}</bdi></strong><span><bdi>{f.subject??f.reference??f.name}</bdi>{f.version!==undefined&&<bdi> · V{f.version}</bdi>}</span>{f.statusLabel&&<small>{completed.has(f.id)?"✓ ":null}{f.statusLabel}</small>}</button>)}</div>
+     </aside>
+     <div className="staff-doc-center"><div className="staff-doc-nav"><div className="staff-doc-controls"><button className="staff-doc-tool" type="button" disabled={working||currentIndex<=0} onClick={()=>select(scope[currentIndex-1]!.id)} aria-label={t.previous}>{locale==="ar"?"→":"←"}</button><bdi>{currentIndex+1}/{scope.length}</bdi><button className="staff-doc-tool" type="button" disabled={working||currentIndex>=scope.length-1} onClick={()=>select(scope[currentIndex+1]!.id)} aria-label={t.next}>{locale==="ar"?"←":"→"}</button></div>{earlier&&<button type="button" className="staff-doc-tool" disabled={working} aria-pressed={compare} onClick={()=>{setCompare(v=>!v);setCompareError(null)}}>{compare?t.stopCompare:t.compare}</button>}</div>
+      <div className={compare&&earlier?"staff-doc-comparison":"staff-doc-single"}>
+       <div className="staff-doc-media-wrap">{compare&&<div className="staff-doc-version-label">{t.currentVersion} <bdi>V{file.version}</bdi></div>}{err?failure(err,()=>select(file.id)):primary.blob?<MediaViewer key={primary.key} blob={primary.blob} file={file} locale={locale} onReport={onReport} onError={onError} comparison={compare}/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>
+       {compare&&earlier&&<div className="staff-doc-media-wrap"><div className="staff-doc-version-label">{t.previousVersion} <bdi>V{earlier.version}</bdi></div>{err2?failure(err2,()=>setAttempt(a=>a+1)):secondary.blob?<MediaViewer key={secondary.key} blob={secondary.blob} file={earlier} locale={locale} onReport={ignoreReport} onError={onCompareError} comparison/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>}
+      </div>
+     </div>
+     <aside className="staff-doc-detail"><section><h3>{t.context}</h3><dl>{([[t.reference,file.reference],[t.traveller,file.subject],[t.agency,file.agency],[t.version,file.version===undefined?null:"V"+file.version],[t.date,file.date],[t.size,file.sizeLabel??(file.sizeBytes===undefined?undefined:new Intl.NumberFormat(locale,{style:"unit",unit:"megabyte",maximumFractionDigits:2}).format(file.sizeBytes/1_000_000))],[t.status,file.statusLabel],[t.passportNumber,file.passport?.number],[t.expiry,file.passport?.expiry]] as const).filter(([,v])=>v!==null&&v!==undefined&&v!=="").map(([k,v])=><div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl></section>
+      {surface==="staff"&&<><section className="staff-doc-check"><h3>{t.quality}</h3><p className="staff-doc-note">{t.qualityNote}</p>{file.duplicateCount!==undefined&&file.duplicateCount>1&&<p className="staff-doc-warning">{t.duplicate} ({file.duplicateCount})</p>}
+       {result?.quality?<ul>{issueNames.filter(i=>result.quality!.issues.includes(i)).map(i=><li className="staff-doc-warning" key={i}>{t[i]}</li>)}{result.repeated&&<li className="staff-doc-warning">{t.repeated}</li>}{!result.quality.issues.length&&!result.repeated&&<li>{t.noWarnings}</li>}</ul>:<p>{t.analysisUnavailable}</p>}
+       {file.passport&&<div className="staff-doc-passport">{result?.passport?<><p>{t.mrzFound}</p><p>{t.passportNumber}: {t[matches?.number??"unknown"]}</p><p>{t.expiry}: {t[matches?.expiry??"unknown"]}</p></>:<p>{t.mrzUnavailable}</p>}</div>}
+      </section>
+      {review&&<section className="staff-doc-review"><h3>{t.details}</h3>{feedback&&<p role={feedback==="error"?"alert":"status"} className={feedback==="error"?"staff-doc-warning":"staff-doc-success"}>{feedback==="error"?t.actionError:t.saved}</p>}
+       {review.canAccept&&<button type="button" className="btn-primary btn-sm" disabled={!canAct} onClick={()=>void act("accept")}>{working?t.busy:t.accept}</button>}
+       {review.canReplace&&<button type="button" className="staff-doc-tool" disabled={!canAct} onClick={()=>setReasonOpen(v=>!v)}>{t.replacement}</button>}
+       {reasonOpen&&<form onSubmit={e=>{e.preventDefault();void act("replacement")}}><label>{t.reason}<textarea value={reason} onChange={e=>setReason(e.target.value)} minLength={5} maxLength={1000} required disabled={working}/></label><button className="btn-primary btn-sm" type="submit" disabled={!canAct||reason.trim().length<5}>{t.confirmReplacement}</button></form>}
+      </section>}</>}
+     </aside>
+    </div>
+   </>}
+  </dialog></PreviewContext.Provider>
 }

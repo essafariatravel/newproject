@@ -1,4 +1,4 @@
-import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton } from "@/components/staff-document-viewer";
+import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton, type StaffPreviewFile } from "@/components/staff-document-viewer";
 import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
 import { configName } from "@/lib/config-localization";
@@ -138,9 +138,27 @@ export default async function AdminApplicationDetailPage({
   const applicant = applicants[0];
   const openRequests = docRequests.filter((r) => r.req.status === "OPEN");
 
-  const previewFiles = [...new Map([
-    ...(tab === "documents" ? docs : []).map(({doc, documentTypeName, documentTypeCode}) => [doc.id, {id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:localizedDocTypeName(documentTypeCode,documentTypeName,uiLocale)}] as const),
-    ...(tab === "overview" && canReview ? decisionDocs : []).map(d => [d.id, {id:d.id,name:d.originalFilename,mime:d.mimeType,label:localizedDocTypeName(d.typeCode,d.typeName,uiLocale)}] as const),
+  const canWorkspaceReview=canReview&&hasPermission(user,"documents.review")&&!isClosed&&!user.agencyId;
+  const orderedDocs=[...checklist.flatMap(item=>documentGroups.byItem.get(item.id)??[]),...documentGroups.unassigned];
+  const duplicates=new Map<string,number>();
+  for(const {doc} of docs)if(doc.sha256)duplicates.set(doc.sha256,(duplicates.get(doc.sha256)??0)+1);
+  const previewFiles:StaffPreviewFile[] = [...new Map<string,StaffPreviewFile>([
+    ...(tab==="documents"?orderedDocs:[]).map(({doc,documentTypeName,documentTypeCode,applicantName})=>{
+      const item=checklist.find(c=>c.id===doc.checklistItemId);
+      const current=item?documentGroups.byItem.get(item.id)?.[0]?.doc.id===doc.id:undefined;
+      const traveller=doc.applicantId?applicants.find(a=>a.id===doc.applicantId):applicants.length===1?applicants[0]:undefined;
+      const passport=/^PASSPORT(?:_|$)/i.test(documentTypeCode)&&traveller?{number:traveller.passportNumber,expiry:traveller.passportExpiryDate}:undefined;
+      const review=canWorkspaceReview&&item&&current&&!documentTypeCode.startsWith("DECISION_")?{
+        applicationId:app.id,checklistItemId:item.id,version:doc.version,updatedAt:doc.updatedAt.toISOString(),
+        canAccept:doc.status!=="ACCEPTED",
+        canReplace:requestableTypes.some(t=>t.id===item.documentTypeId)&&!openRequests.some(r=>r.req.documentTypeId===item.documentTypeId),
+      }:undefined;
+      return [doc.id,{id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:localizedDocTypeName(documentTypeCode,documentTypeName,uiLocale),
+        scope:app.id,reference:app.reference,subject:traveller?.fullName??applicantName??(traveller?[traveller.firstName,traveller.lastName].join(" "):undefined),
+        agency:detail.agencyName??undefined,version:doc.version,date:formatDateTime(doc.createdAt,uiLocale),status:doc.status,statusLabel:localizedDocStatus(doc.status,uiLocale,doc.status),
+        sizeBytes:doc.sizeBytes,typeCode:documentTypeCode,family:item?.id,current,duplicateCount:doc.sha256?duplicates.get(doc.sha256):undefined,review,passport}] as const;
+    }),
+    ...(tab==="overview"&&canReview?decisionDocs:[]).map(d=>[d.id,{id:d.id,name:d.originalFilename,mime:d.mimeType,label:localizedDocTypeName(d.typeCode,d.typeName,uiLocale),scope:app.id,reference:app.reference,agency:detail.agencyName??undefined}] as const),
   ]).values()];
   return (
     <StaffDocumentViewer locale={uiLocale} files={previewFiles}>

@@ -1,3 +1,4 @@
+import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { topupRequestById } from "@/lib/topup";
@@ -19,8 +20,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const row = await topupRequestById(id, user);
     if (!row?.proofStorageKey || !row.proofFilename || !row.proofMimeType) throw new AppError("NOT_FOUND", "Receipt not found.");
-    const stored = await storageProvider().get(row.proofStorageKey);
     if (row.proofSizeBytes == null) throw new AppError("NOT_FOUND", "Receipt integrity metadata is missing.");
+    if (_request.headers.get("X-Document-Intent") === "preview" && previewExceedsLimit(row.proofSizeBytes)) {
+      return NextResponse.json({error:"PREVIEW_TOO_LARGE"}, {status:413,headers:{"Cache-Control":"private, no-store"}});
+    }
+    const stored = await storageProvider().get(row.proofStorageKey);
     assertStoredFileIntegrity({ data: stored.data, expectedSizeBytes: row.proofSizeBytes, expectedSha256: row.proofSha256 });
     await db.transaction(async tx => {
       const actor = await currentOperationActor(tx, user);

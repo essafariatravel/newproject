@@ -2,7 +2,7 @@
 import {pdfPagePlan,type GuardIssue,type GuardImage} from "./document-intelligence";
 const ROOT="/document-guard/pdf-v1";
 export type Render={promise:Promise<void>;cancel:()=>void};
-export type Page={getViewport:(o:{scale:number;rotation?:number})=>{width:number;height:number};render:(o:Record<string,unknown>)=>Render;cleanup:()=>void};
+export type Page={getTextContent:()=>Promise<{items:unknown[]}>;rotate?:number;getViewport:(o:{scale:number;rotation?:number})=>{width:number;height:number};render:(o:Record<string,unknown>)=>Render;cleanup:()=>void};
 export type Pdf={numPages:number;getPage:(n:number)=>Promise<Page>};
 export type Load={promise:Promise<Pdf>;destroy:()=>Promise<void>};
 type Api={GlobalWorkerOptions:{workerSrc:string};getDocument:(o:Record<string,unknown>)=>Load};
@@ -22,6 +22,7 @@ function createTask(api:Api,buffer:ArrayBuffer):Load {
  const root=new URL(ROOT,location.origin).href;
  return api.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,enableXfa:false,stopAtErrors:true,disableFontFace:true,useSystemFonts:false,disableRange:true,disableStream:true,disableAutoFetch:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000,cMapUrl:root+"/cmaps/",cMapPacked:true,standardFontDataUrl:root+"/standard_fonts/",wasmUrl:root+"/wasm/",useWasm:false});
 }
+export function prewarmLocalPdf():Promise<void>{return load().then(()=>{})}
 export async function openLocalPdf(buffer:ArrayBuffer, signal:AbortSignal):Promise<Load> {
  const api=await load();
  if(signal.aborted)throw new DOMException("Cancelled","AbortError");

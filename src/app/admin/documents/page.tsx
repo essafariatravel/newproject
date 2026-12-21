@@ -1,7 +1,7 @@
 import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton } from "@/components/staff-document-viewer";
 import Link from "next/link";
 import { pageUser } from "@/lib/page-auth";
-import { getUiLocale } from "@/lib/ui-i18n";
+import { getUiLocale, localizedDocStatus } from "@/lib/ui-i18n";
 import { hasPermission } from "@/lib/rbac";
 import { listAllDocuments } from "@/lib/queries";
 import { flashFrom } from "@/lib/action-helpers";
@@ -35,7 +35,7 @@ export default async function AdminDocumentsPage({
   const result = await listAllDocuments({ status, q, page });
 
   return (
-    <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName}))}>
+    <StaffDocumentViewer locale={uiLocale} files={result.rows.map(({doc, documentTypeName, applicationReference, agencyName}) => ({id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:documentTypeName,scope:doc.applicationId,reference:applicationReference??undefined,agency:agencyName??undefined,version:doc.version,family:doc.checklistItemId??undefined,date:formatDateTime(doc.createdAt,uiLocale),sizeBytes:doc.sizeBytes,status:doc.status,statusLabel:localizedDocStatus(doc.status,uiLocale,doc.status)}))}>
       <PageHeader title="Documents" subtitle="Every visa document across agencies. Review files from the application workspace." />
       <Flash {...flash} />
 

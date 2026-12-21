@@ -1,3 +1,4 @@
+import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
@@ -36,6 +37,9 @@ export async function GET(
     const doc = await getRegistrationDocument(id, docId);
     if (!doc) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });
+    }
+    if (_request.headers.get("X-Document-Intent") === "preview" && previewExceedsLimit(doc.sizeBytes)) {
+      return NextResponse.json({error:"PREVIEW_TOO_LARGE"}, {status:413,headers:{"Cache-Control":"private, no-store"}});
     }
     const { data } = await storageProvider().get(doc.storageKey);
     assertStoredFileIntegrity({ data, expectedSizeBytes: doc.sizeBytes, expectedSha256: doc.sha256 });

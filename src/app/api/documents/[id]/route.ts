@@ -1,3 +1,4 @@
+import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDocumentForUser } from "@/lib/documents";
@@ -33,6 +34,9 @@ export async function GET(
   let stage: "lookup" | "storage" | "integrity" | "response" | "audit" = "lookup";
   try {
     const row = await getDocumentForUser(id, user);
+    if (_request.headers.get("X-Document-Intent") === "preview" && previewExceedsLimit(row.doc.sizeBytes)) {
+      return NextResponse.json({error:"PREVIEW_TOO_LARGE"}, {status:413,headers:{"Cache-Control":"private, no-store"}});
+    }
     stage = "storage";
     const { data } = await storageProvider().get(row.doc.storageKey);
     stage = "integrity";
