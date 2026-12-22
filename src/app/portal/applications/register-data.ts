@@ -6,7 +6,8 @@ import { configName } from "@/lib/config-localization";
 import { agencyRegisterCompleted, searchApplications, resolvePageSize, buildApplicationConditions, type ApplicationFilters } from "@/lib/queries";
 import { checklistProgressForApplications } from "@/lib/applications";
 import { formatAmount, formatProcessingDays } from "@/lib/format";
-import { localizedStatusName, localizedDocTypeName } from "@/lib/ui-i18n";
+import { localizedStatusName } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import { countryName } from "@/lib/country-names";
 import { activeAgencyAttentionCondition } from "@/lib/attention";
 import type { AuthUser } from "@/lib/types";
@@ -46,7 +47,7 @@ export async function openRequests(user:Actor,ids:string[],locale:Locale) {
   return requests.map(item=>({
     id:item.id,applicationId:item.applicationId,replace:item.type==="REPLACEMENT",reason:item.reason,
     available:item.active&&item.available&&!item.code.startsWith("DECISION_"),
-    label:(locale==="fr"?item.fr:locale==="ar"?item.ar:null)?.trim()||localizedDocTypeName(item.code,item.name,locale)
+    label:agencyDocumentName(item.code,item.name,locale,locale==="fr"?item.fr:locale==="ar"?item.ar:null)
   }));
 }
 

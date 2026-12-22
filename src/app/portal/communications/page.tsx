@@ -1,7 +1,7 @@
 import "./communications.css";
 import { ClearSearch, PrivateSearch, SearchField } from "./private-search";
 import { listDocumentRequests } from "@/lib/document-requests";
-import { localizedDocTypeName } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import Link from "next/link";
 import { portalPageUser } from "@/lib/page-auth";
 import { getUiLocale, localizedStatusName } from "@/lib/ui-i18n";
@@ -68,7 +68,7 @@ async function ConversationInbox({user,sp,locale,q,caseQ}:{
  const detail=user.agencyId&&validThread?await getApplicationDetail(validThread,user):null;
  const openRequests=detail&&detail.app.agencyId===user.agencyId&&!detail.isTerminal&&detail.agencyNextAction==="Upload requested documents"
    ? (await listDocumentRequests(detail.app.id)).filter(({req})=>req.applicationId===detail.app.id&&req.status==="OPEN")
-     .map(({req,docTypeName,docTypeCode})=>({id:req.id,name:localizedDocTypeName(docTypeCode,docTypeName,locale),replacement:req.type==="REPLACEMENT"}))
+     .map(({req,docTypeName,docTypeCode})=>({id:req.id,name:agencyDocumentName(docTypeCode,docTypeName,locale),replacement:req.type==="REPLACEMENT"}))
    : [];
  const active:CommCase|null=detail&&detail.app.agencyId===user.agencyId?{id:detail.app.id,name:detail.applicantSummary||detail.app.reference,country:countryName({name:detail.app.countryName,iso2:detail.countryIso2},locale),reference:detail.app.reference,visa:configName({name:detail.app.visaTypeName,nameFr:detail.visaNameFr,nameAr:detail.visaNameAr},locale),status:localizedStatusName(detail.statusCode,detail.statusName,locale),requests:openRequests,requested:openRequests.length>0,terminal:detail.isTerminal,unread:selected?.unread??false,needsReply:selected?.needsReply??false,documentCount:Number(detail.documentCount??0)}:null;
  const messages=active?(await listCommunications(active.id,user,sp.messagesBefore)).filter(r=>r.message.applicationId===active.id&&r.message.visibility==="AGENCY"):[];

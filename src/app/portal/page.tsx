@@ -17,7 +17,8 @@ import { activeVisaOptions, agencyDashboard } from "@/lib/queries";
 import { listRequirementsForVisaTypes } from "@/lib/requests";
 import { formatAmount } from "@/lib/format";
 import { StatusBadge } from "@/components/badges";
-import { getUiLocale, localizedStatusName, localizedDocTypeName } from "@/lib/ui-i18n";
+import { getUiLocale, localizedStatusName } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import { contentT } from "@/lib/i18n-content";
 import { countryName } from "@/lib/country-names";
 import { configName, configDescription } from "@/lib/config-localization";
@@ -111,7 +112,7 @@ export default async function PortalDashboardPage() {
  const programmeRequirements:Record<string,{id:string;name:string;required:boolean;notes:string|null}[]|null>={};
  if(canCreate){
   const grouped=await coreTimed("agency.catalogue.requirements",()=>listRequirementsForVisaTypes(programmes.map(p=>p.id))).catch(()=>null);
-  for(const p of programmes)programmeRequirements[p.id]=grouped?(grouped[p.id]??[]).map(r=>({id:r.documentTypeId,name:(locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)?.trim()||localizedDocTypeName(r.code,r.name,locale),required:r.required,notes:r.notes??null})):null;
+  for(const p of programmes)programmeRequirements[p.id]=grouped?(grouped[p.id]??[]).map(r=>({id:r.documentTypeId,name:agencyDocumentName(r.code,r.name,locale,locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null),required:r.required,notes:r.notes??null})):null;
  }
  const decisionRows=data.recentDecisions;
  const agencyDisplay=user.name?.trim().split(/\s+/)[0]||user.agencyName;

@@ -6,10 +6,10 @@ import {agencyFileSize} from "../applications/agency-file-size";
 import { bytes, formatDateTime } from "@/lib/format";
 import { requireAgencyUser } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac";
-import { configName } from "@/lib/config-localization";
 import { PrivateDirectory, type DirectoryFilter } from "../applicants/private-directory";
 import { Flash } from "@/components/ui";
-import { getUiLocale, localizedDocStatus, localizedDocTypeName } from "@/lib/ui-i18n";
+import { getUiLocale, localizedDocStatus } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import { contentT } from "@/lib/i18n-content";
 import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { supportsDocumentPreview } from "../applications/document-preview-blob";
@@ -58,7 +58,7 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
   const page = Number.isSafeInteger(filter.page) ? Math.max(1,Math.min(999999,filter.page)) : 1;
   const status = states.find(key=>key===filter.status);
   const [result, types] = await Promise.all([listAllDocuments({status,q,page,agencyId}), listDocumentTypes()]);
-  const names = new Map(types.map(type=>[type.id,localizedDocTypeName(type.code,configName(type,locale),locale)]));
+  const names = new Map(types.map(type=>[type.id,agencyDocumentName(type.code,type.name,locale,locale==="fr"?type.nameFr:locale==="ar"?type.nameAr:null)]));
   const label = (value:string) => documentLabel(value,locale);
   const files = result.rows
     .filter(({ doc }) => supportsDocumentPreview(doc.mimeType) && !previewExceedsLimit(doc.sizeBytes))

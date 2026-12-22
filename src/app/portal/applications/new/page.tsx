@@ -15,7 +15,8 @@ import { activeVisaOptions } from "@/lib/queries";
 import { listRequirementsForVisaTypes } from "@/lib/requests";
 import { getBalance } from "@/lib/wallet";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { getUiLocale, localizedDocTypeName } from "@/lib/ui-i18n";
+import { getUiLocale } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import { contentT } from "@/lib/i18n-content";
 import { countryName } from "@/lib/country-names";
 import { NATIONALITIES, nationalityLabel } from "@/lib/nationalities";
@@ -86,7 +87,7 @@ export default async function NewApplicationPage({
   const requirementsLoaded=grouped!==null;
   const catalogueFingerprints:Record<string,string>={};
   if(grouped)for(const v of visaOptions)catalogueFingerprints[v.id]=bookingCatalogueFingerprint(v,grouped[v.id]??[]);
-  if(grouped)for(const v of visaOptions)requirementMaps[v.id]=(grouped[v.id]??[]).map(r=>({...r,name:(locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)?.trim()||localizedDocTypeName(r.code,r.name,locale)}));
+  if(grouped)for(const v of visaOptions)requirementMaps[v.id]=(grouped[v.id]??[]).map(r=>({...r,name:agencyDocumentName(r.code,r.name,locale,locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)}));
   if (!requirementsLoaded) return <div className="card"><EmptyState title={ct("Visa services are temporarily unavailable")} body={ct("Please try again. Your wallet has not been charged.")} action={<a href="/portal/applications/new" className="btn-primary">{ct("Try again")}</a>} /></div>;
 
   // ?destination=<countryId> deep link — shareable destination, and the only
@@ -143,7 +144,7 @@ export default async function NewApplicationPage({
     confirmSubmit: ct("Confirm & submit"),
     submitApplication: ct("Submit application"),
     submitting: ct("Submitting…"),
-    missingPrefix: ct("Required documents missing"),
+    missingPrefix: ({fr:"Prochaine pièce à ajouter",en:"Next required document",ar:"الوثيقة المطلوبة التالية"})[locale],
     summaryApplicant: ct("Applicant"),
     summaryDocuments: ct("Documents"),
     noDocumentsRequired: ct("This visa programme has no document requirements."),

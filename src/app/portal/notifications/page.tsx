@@ -5,7 +5,8 @@ import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import Link from "next/link";
 
 import {portalPageUser} from "@/lib/page-auth";
-import {getUiLocale,localizedDocTypeName,localizedStatusName} from "@/lib/ui-i18n";
+import { getUiLocale, localizedStatusName } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import {notificationStatusChange,notificationAgeMinutes,notificationStatusCodes} from "./notification-signature";
 import {businessLabel} from "@/lib/business-labels";
 import {countryName} from "@/lib/country-names";
@@ -77,7 +78,7 @@ async function NotificationFeed({user,sp,q,locale}:{
  function destination(n:Row){return [n.destination?countryName({name:n.destination,iso2:n.countryIso2},locale):null,n.visaName?configName({name:n.visaName,nameFr:n.visaNameFr,nameAr:n.visaNameAr},locale):null].filter(Boolean).join(" · ")}
  function identity(n:Row){return n.applicationId?<div className="sn-signature-case"><small>{t.traveller}</small><strong dir="auto">{n.travellerName||n.reference}</strong><p>{destination(n)}</p>{n.reference?<bdi className="sn-signature-reference">{n.reference}</bdi>:null}</div>:null}
  function caseSummary(n:Row,eventCount:number){if(!n.applicationId)return null;return <section className="sn-case-summary">{n.currentStatusCode&&n.currentStatusName?<div className="sn-current-status"><small>{t.currentStatus}</small><strong><span aria-hidden="true" className="sn-status-dot"/>{localizedStatusName(n.currentStatusCode,n.currentStatusName,locale,n.currentStatusFr,n.currentStatusAr)}</strong></div>:null}<dl><div><dt>{t.historyEvents}</dt><dd>{eventCount}</dd></div>{n.pendingDocumentCount!==null?<div><dt>{t.pendingDocuments}</dt><dd data-pending={n.pendingDocumentCount>0}>{n.pendingDocumentCount}</dd></div>:null}</dl></section>}
- function documentName(n:Row){if(!n.requestName)return null;const configured=locale==="fr"?n.requestNameFr:locale==="ar"?n.requestNameAr:null;return configured?.trim()||localizedDocTypeName(n.requestCode??"",n.requestName,locale)}
+ function documentName(n:Row){if(!n.requestName)return null;const configured=locale==="fr"?n.requestNameFr:locale==="ar"?n.requestNameAr:null;return agencyDocumentName(n.requestCode??"",n.requestName,locale,configured)}
  function age(n:Row){const m=notificationAgeMinutes(n.createdAt,new Date());if(m===null)return null;return m>=1440?`${Math.floor(m/1440)} ${t.days}`:m>=60?`${Math.floor(m/60)} ${t.hours}`:`${m} ${t.minutes}`}
  function transition(n:Row){const value=notificationStatusChange(n.type,n.title,n.body,n.reference);if(!value)return null;const label=(s:string)=>localizedStatusName(notificationStatusCodes[s.toLowerCase()]??"",s,locale);return <div className="sn-signature-change"><small>{t.statusChange}</small><div><span>{label(value.from)}</span><span className="directional-arrow" aria-hidden="true">→</span><strong>{label(value.to)}</strong></div></div>}
  function row(n:Row){const target=href(n),title=titleFor(n),body=(n.type.startsWith("TRAVELLER_PASSPORT_")||n.type.startsWith("TRAVELLER_VISA_"))?({fr:"Expiration déclarée : ",en:"Declared expiry: ",ar:"انتهاء الصلاحية المصرح به: "}[locale])+n.body:["MESSAGE_POSTED","DOCUMENT_REQUESTED","DOCUMENT_REJECTED","RESUBMISSION_REQUIRED","CANCELLATION_REQUESTED","CANCELLATION_APPROVED","CANCELLATION_REFUSED"].includes(n.type)?n.body:null;

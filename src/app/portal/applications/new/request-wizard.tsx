@@ -462,7 +462,7 @@ export function RequestWizard(props: Props) {
       if(autoBusy)return false;
       for (const r of requirements) {
         if (r.required && (files[r.documentTypeId] ?? []).length === 0) {
-          setClientError(`${t.missingPrefix}: ${r.name}`);
+          setClientError(`${t.missingPrefix} · ${r.name}`);
           return false;
         }
       }
@@ -576,7 +576,7 @@ export function RequestWizard(props: Props) {
   }[props.locale];
   const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubText.badPassport : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
   const missingRequirement = requiredDocs.find(r=>!(files[r.documentTypeId]??[]).length);
-  const documentsBlock = autoBusy ? guidance.reuse : batch.length ? intake.batch : missingRequirement ? t.missingPrefix+": "+missingRequirement.name : "";
+  const documentsBlock = autoBusy ? guidance.reuse : batch.length ? intake.batch : missingRequirement ? t.missingPrefix+" · "+missingRequirement.name : "";
   const paymentBlock = sessionRecovery ? guidance.session : catalogueRecovery||quoteChanged ? preflightText.changed : !reviewCheck||reviewCheck.status==="checking" ? preflightText.checking : reviewCheck.status==="unavailable" ? preflightText.unavailable : !canAfford ? guidance.balance : "";
   const checkoutGuidance = identityBlock || documentsBlock || paymentBlock;
   const nextBlock = step===1 ? (identityBlock || (checkOwner ? copy.samePerson : "")) : documentsBlock;
