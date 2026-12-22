@@ -15,9 +15,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const entry = {
-  en: { partnership: "Partner with ESSAFARIA", details: "Partnership details", contact: "Contact the visa desk", demo: "Try a sample application" },
-  fr: { partnership: "Devenez partenaire ESSAFARIA", details: "Le partenariat", contact: "Contacter le service visas", demo: "Essayer avec un dossier fictif" },
-  ar: { partnership: "انضمّوا إلى شركاء ESSAFARIA", details: "تفاصيل الشراكة", contact: "تواصلوا مع مكتب التأشيرات", demo: "جرّبوا طلباً توضيحياً" },
+  en: { partnership: "Partner with ESSAFARIA", details: "Partnership details", contact: "Contact the visa desk", demo: "Try the visa workflow" },
+  fr: { partnership: "Devenez partenaire ESSAFARIA", details: "Le partenariat", contact: "Contacter le service visas", demo: "Essayer le parcours visa" },
+  ar: { partnership: "انضمّوا إلى شركاء ESSAFARIA", details: "تفاصيل الشراكة", contact: "تواصلوا مع مكتب التأشيرات", demo: "جرّبوا مسار طلب التأشيرة" },
 } as const;
 
 export default async function HomePage() {
@@ -26,12 +26,12 @@ export default async function HomePage() {
   const labels = entry[locale];
   const registration = registrationCopy(locale);
   return (
-    <div className="platform-home editorial-public">
+    <div className="platform-home">
       <section className="platform-hero" aria-labelledby="public-hero-title">
         <div className="hero-airport" aria-hidden="true">
           <img data-hero-image src="/images/travel/dulles-terminal.webp"
             srcSet="/images/travel/dulles-terminal-small.webp 720w, /images/travel/dulles-terminal.webp 1680w"
-            sizes="(max-width: 849px) 100vw, 50vw" alt="" width="1680" height="998" fetchPriority="high" />
+            sizes="(max-width: 680px) 100vw, 78vw" alt="" width="1680" height="998" fetchPriority="high" />
         </div>
         <div className="platform-width hero-content">
           <h1 id="public-hero-title">{copy.hero}</h1>

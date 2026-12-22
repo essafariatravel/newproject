@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 import type { Metadata } from "next";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
@@ -27,16 +25,11 @@ export default async function AboutPage() {
   const { address } = publicContactDetails(settings);
   const photo = photograph[locale];
   return (
-    <section className="public-front-page info-page editorial-public" aria-labelledby="about-heading">
+    <section className="public-front-page info-page" aria-labelledby="about-heading">
       <div className="info-width info-about-hero">
         <header className="info-hero-copy">
           <h1 id="about-heading">{copy.aboutTitle}</h1>
           <p className="info-lead info-owner-copy">{ownerCopy || copy.aboutBody}</p>
-          <div className="info-actions">
-            <Link prefetch={false} className="info-link" href={seoLocalizedPublicPath("contact", locale)}>
-              {{ fr: "Contacter notre équipe", en: "Contact our team", ar: "تواصلوا مع فريقنا" }[locale]}
-            </Link>
-          </div>
         </header>
         <picture className="info-terminal">
           <source media="(max-width: 680px)" srcSet="/images/travel/alger-mobile.webp" width="800" height="600" />

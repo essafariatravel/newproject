@@ -30,17 +30,24 @@ export function RegistrationSpread({ locale, title, introduction, alreadyPartner
         <div className="registration-intro">
           <h1 id="register-title">{title}</h1>
           <p className="registration-intro-text">{introduction}</p>
-          {section === "company" && (
-            <aside className="registration-preflight">
-              <h2>{text.start}</h2>
-              <p>{text.prepare}</p>
-              <p>{text.noFiles}</p>
-            </aside>
-          )}
-          {section && section !== "company" && agencyName?.trim() && (
-            <div className="registration-preflight">
-              <h2>{text.agency}</h2>
-              <p><bdi>{agencyName.trim()}</bdi></p>
+          {section && (
+            <div className="registration-folder" aria-hidden="true" data-section={section}>
+              <div className="registration-folder-back" />
+              <div className="registration-leaf" />
+              <div className="registration-folder-cover">
+                <svg className="registration-orbit" viewBox="0 0 320 320" fill="none" focusable="false">
+                  <g transform="rotate(-35 160 160)" stroke="currentColor">
+                    <ellipse cx="159" cy="155" rx="86" ry="123" />
+                    <ellipse cx="165" cy="161" rx="61" ry="119" />
+                    <path className="registration-orbit-gold" d="M-28 174C35 110 150 89 254 103s101 64 35 103-174 52-277 29" />
+                    <path d="M-4 213c70 9 210-9 283-54" />
+                  </g>
+                </svg>
+                <div className="registration-folder-label">
+                  <span>{text.dossier}</span>
+                  <b dir="auto">{agencyName?.trim() || text.agency}</b>
+                </div>
+              </div>
             </div>
           )}
           <p className="registration-access">{alreadyPartner} <Link href={"/login?lang=" + locale}>{signIn}</Link></p>

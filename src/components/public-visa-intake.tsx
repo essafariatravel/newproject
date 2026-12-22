@@ -94,11 +94,10 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
   const [documentIndex,setDocumentIndex] = useState(0);
   const [attached,setAttached] = useState([false,false]);
   const count = attached.filter(Boolean).length;
-  const stepsDone = [country !== null, count === copy.requirements.length];
-  const complete = stepsDone.every(Boolean);
+  const complete = country !== null && count === copy.requirements.length;
   const nextIncomplete = attached.findIndex(value => !value);
   const numbers = new Intl.NumberFormat(locale);
-  const progress = numbers.format(count)+" / "+numbers.format(copy.requirements.length);
+  const progress = numbers.format(count)+" / "+numbers.format(2);
   function goTo(index:number) {
     const radio = rail.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]')[index];
     radio?.click();
@@ -117,12 +116,12 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
     </header>
     <fieldset ref={rail} className="visa-tour-rail">
       <legend className="sr-only">{copy.navigation}</legend>
-      {copy.steps.map((label,i)=><div className="visa-tour-stop" data-done={stepsDone[i] || undefined} key={i}>
+      {copy.steps.map((label,i)=><div className="visa-tour-stop" key={i}>
         <input id={"visa-chapter-"+i} name="visa-chapter" type="radio" defaultChecked={i===0}
           onChange={()=>setStep(i)} aria-controls={"visa-explanation-"+i} />
         <label htmlFor={"visa-chapter-"+i}>
           <span className="visa-tour-marker" aria-hidden="true">
-            <span className="visa-tour-number">{i < step && stepsDone[i] ? "✓" : numbers.format(i+1)}</span>
+            <span className="visa-tour-number">{i<step ? "✓" : numbers.format(i+1)}</span>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 10 21 3l-7 18-4-7-7-4Zm7 4L21 3"/></svg>
           </span>{label}
         </label>
@@ -146,9 +145,7 @@ export function PublicVisaIntake({ locale, children }: { locale: UiLocale; child
           {copy.requirements.map((label,i)=><button type="button" key={i} aria-pressed={documentIndex===i} onClick={()=>setDocumentIndex(i)}>
             <span>{label}</span><small>{attached[i]?copy.selected:copy.pending}</small>
           </button>)}
-        </div>
-          <p className="editorial-transmission">{copy.submission}</p>
-        </div>
+        </div></div>
         <div className="visa-tour-summary"><h3>{copy.requirements[documentIndex]}</h3><p>{copy.documentHints[documentIndex]}</p>
           {attached[documentIndex] && <p className="visa-tour-file"><bdi dir="ltr">{exampleFiles[documentIndex]}</bdi></p>}
           <div className="visa-tour-tools"><button className="visa-tour-text" type="button" onClick={()=>setAttached(files=>files.map((v,i)=>i===documentIndex?!v:v))}>
