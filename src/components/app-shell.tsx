@@ -33,6 +33,7 @@ export function AppShell(props: {
   surface?: "agency" | "staff";
   /** Extra controls rendered in the top header cluster (e.g. language switcher). */
   headerExtras?: ReactNode;
+  agencyNavigation?: ReactNode;
   children: ReactNode;
 }) {
   const { user } = props;
@@ -77,6 +78,7 @@ export function AppShell(props: {
             <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-4"><NavList sections={props.nav} /></nav>
             <form action={logoutAction} className="p-4"><button className="min-h-11 w-full rounded-lg border border-white/20 px-4 text-base text-white">{t("Sign out")}</button></form>
           </MobileNavigation>
+          {props.surface === "agency" ? props.agencyNavigation : null}
           <div className="workspace-header-suffix hidden items-center gap-2 lg:flex">
             {props.surface === "staff" ? <StaffTrail sections={props.nav} fallback={props.brandSuffix ?? ""} search={t("Search")} /> : <span className="text-sm font-semibold text-slate-500">
               {props.brandSuffix}
@@ -103,7 +105,7 @@ export function AppShell(props: {
             <AccountMenu user={user} locale={props.locale ?? "en"} />
           </div>
         </header>
-        {props.surface !== "staff" ? <nav className="agency-desktop-navigation" aria-label={props.brandSuffix}><NavList sections={props.nav} /></nav> : null}
+        {props.surface !== "staff" && !props.agencyNavigation ? <nav className="agency-desktop-navigation" aria-label={props.brandSuffix}><NavList sections={props.nav} /></nav> : null}
         <WorkspaceReleaseNotice version={release.deployment ?? release.commit} locale={props.locale ?? "en"} />
         <main id="workspace-main" className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-8"><div className="workspace-page">{props.children}</div></main>
       </div>

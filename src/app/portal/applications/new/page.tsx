@@ -1,4 +1,6 @@
 import {AcademyHelp} from "@/components/academy-help";
+import {RequestWorkspace} from "./request-modes";
+import "./workflow.css";
 import {GroupWizard} from "./group-wizard";
 import {canAccessGroups} from "@/lib/group-access";
 import {hubEnabled,documentIntelligenceEnabled,parallelStagingEnabled,uuid,type TravellerSource} from "@/lib/traveller-hub-policy";
@@ -77,6 +79,8 @@ export default async function NewApplicationPage({
     });
   }
 
+  // Sort once using the UI locale: ICU ordering can differ during hydration.
+  countries.sort((a,b)=>a.name.localeCompare(b.name,locale));
   const requirementMaps: Record<string, WizardRequirement[]> = {};
   const grouped=await coreTimed("agency.catalogue.requirements",()=>listRequirementsForVisaTypes(visaOptions.map(v=>v.id))).catch(()=>null);
   const requirementsLoaded=grouped!==null;
@@ -178,8 +182,8 @@ export default async function NewApplicationPage({
     }else rosterUnavailable=true;
   }
   const modeLabel = group ? ct("New visa request") : undefined;
-  if(groupedMode)return <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/><GroupWizard modeLabel={modeLabel} initialCountryId={destinationParam} initialVisaTypeId={initialVisa?.id} key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></>;
-  return (
+  const groupForm = group ? <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/><GroupWizard modeLabel={modeLabel} initialCountryId={destinationParam} initialVisaTypeId={initialVisa?.id} key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></> : null;
+  const individualForm = (
     <>
       <PageHeader
         title={ct("New visa request")}
@@ -187,6 +191,7 @@ export default async function NewApplicationPage({
       />
       <RequestWizard
         modeLabel={modeLabel}
+        recoveryKey={"essafaria-request-attempt:"+user.id}
         documentIntelligence={documentIntelligenceEnabled()}
         travellerHub={hub}
         travellerSource={source}
@@ -208,4 +213,5 @@ export default async function NewApplicationPage({
       />
     </>
   );
+  return <RequestWorkspace key={[user.id,repeatId,source?.id].join(":")} initialGroup={groupedMode} single={individualForm} group={groupForm}/>;
 }

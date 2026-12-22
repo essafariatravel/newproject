@@ -3,6 +3,8 @@ import { comingSoonLabel } from "@/lib/portal-feature-policy";
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import {hubEnabled} from "@/lib/traveller-hub-policy";
 import "./agency-v2.css";
+import "./agency-workspace.css";
+import {AgencyNavigation} from "./agency-navigation";
 import { AgencyCommand } from "./applications/agency-command";
 import { hasPermission } from "@/lib/rbac";
 import { AgencyPopoverController } from "@/components/agency-popover-controller";
@@ -82,6 +84,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   return (
     <AppShell
       surface="agency"
+      agencyNavigation={<AgencyNavigation sections={nav} locale={locale} canCreate={hasPermission(user,"applications.create")}/>}
       t={tr}
       user={user}
       locale={locale}
@@ -90,7 +93,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       agencyLogoUrl={agencyLogo}
       platformLogoUrl={platformBranding ? brandLogoUrl(platformBranding) : null}
       brandName={platformBranding?.name}
-      headerExtras={<><AgencyCommand locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
+      headerExtras={<><AgencyCommand scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
     >
       <AgencyPopoverController />
       {children}

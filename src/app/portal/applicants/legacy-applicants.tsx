@@ -1,81 +1,67 @@
 import Link from "next/link";
 import { portalPageUser } from "@/lib/page-auth";
+import { requireAgencyUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/rbac";
 import { listApplicants } from "@/lib/queries";
 import { flashFrom } from "@/lib/action-helpers";
-import { formatDate, personName } from "@/lib/format";
-import { FilterBar, Pagination } from "@/components/app-widgets";
-import { EmptyState, Flash, PageHeader, TableWrap } from "@/components/ui";
+import { personName } from "@/lib/format";
+import { Flash } from "@/components/ui";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
-import { NavigableTableRow } from "@/components/navigable-table-row";
+import { nationalityLabel } from "@/lib/nationalities";
+import { maskPassport } from "@/lib/traveller-hub-policy";
+import { algeriaToday } from "@/lib/travel-deadline";
+import { formatCivilDate } from "../civil-calendar";
+import { PrivateDirectory, type DirectoryFilter } from "./private-directory";
 
-export const dynamic = "force-dynamic";
-
-export default async function PortalApplicantsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const raw = await searchParams;
-  const sp: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(raw)) sp[k] = typeof v === "string" ? v : undefined;
-  const user = await portalPageUser();
+async function directory(agencyId: string, {q, page}: DirectoryFilter) {
   const locale = await getUiLocale();
   const ct = contentT(locale);
-  const flash = flashFrom(sp);
-  const page = Number(sp.page ?? "1") || 1;
-  const result = await listApplicants({ q: sp.q, page, agencyId: user.agencyId });
+  const result = await listApplicants({
+    agencyId, q: typeof q==="string" ? q.trim().slice(0,160) : "",
+    page: Number.isSafeInteger(page) ? Math.max(1,Math.min(999999,page)) : 1,
+  });
+  const title = ct("Applicants");
+  const labels = [ct("Name"),ct("Passport"),ct("Nationality"),ct("Application"),ct("Added")];
+  const content = !result.rows.length ? <p className="people-empty">{ct("No applicants found")}</p> :
+    <table className="people-table" aria-label={title}>
+      <thead><tr>{labels.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{result.rows.map(({applicant,applicationId,applicationReference})=>{
+        const href = "/portal/applications/"+applicationId;
+        return <tr key={applicant.id}>
+          <td><Link href={href}><bdi>{personName(applicant)}</bdi></Link></td>
+          <td><span className="mobile-label">{labels[1]}</span><bdi dir="ltr">{maskPassport(applicant.passportNumber)}</bdi>
+            {applicant.passportExpiryDate && <small>{ct("Passport expiry")} · <bdi>{formatCivilDate(applicant.passportExpiryDate,locale)}</bdi></small>}</td>
+          <td><span className="mobile-label">{labels[2]}</span><bdi>{nationalityLabel(applicant.nationality,locale)}</bdi></td>
+          <td><Link href={href}><bdi>{applicationReference}</bdi><span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link></td>
+          <td><span className="mobile-label">{labels[4]} · </span><bdi>{formatCivilDate(algeriaToday(applicant.createdAt),locale,true)}</bdi></td>
+        </tr>;
+      })}</tbody>
+    </table>;
+  return {content,page:result.page,pageCount:result.pageCount,total:result.total};
+}
 
-  return (
-    <>
-      <PageHeader title={ct("Applicants")} subtitle={ct("Travellers on your agency's applications.")} />
-      <Flash {...flash} />
+async function searchApplicants(filter: DirectoryFilter) {
+  "use server";
+  const actor = await requireAgencyUser();
+  requirePermission(actor,"applicants.view.all");
+  return directory(actor.agencyId, filter);
+}
 
-      <FilterBar locale={locale} action="/portal/applicants" fields={[{ name: "q", label: ct("Search"), type: "text", value: sp.q, placeholder: ct("Name or passport…") }]} />
-
-      {result.rows.length === 0 ? (
-        <div className="card"><EmptyState title={ct("No applicants found")} /></div>
-      ) : (
-        <>
-          <div className="agency-v2-directory-list md:hidden">
-            {result.rows.map(({ applicant, applicationReference, applicationId }) => <article key={applicant.id} className="agency-v2-directory-row">
-              <Link href={`/portal/applications/${applicationId}`} className="agency-v2-inline-link font-semibold"><span>{personName(applicant)}</span><span aria-hidden="true" className="directional-arrow">→</span></Link>
-              <p>{ct("Passport")}: <bdi>{applicant.passportNumber}</bdi></p><p>{ct("Passport expiry")} · {formatDate(applicant.passportExpiryDate, locale)}</p><p>{ct("Nationality")}: {applicant.nationality}</p><p>{ct("Added")}: {formatDate(applicant.createdAt, locale)}</p>
-              <Link href={`/portal/applications/${applicationId}`} className="agency-v2-inline-link"><bdi>{applicationReference}</bdi></Link>
-            </article>)}
-          </div>
-          <div className="hidden md:block"><TableWrap>
-            <thead className="border-b border-slate-100 bg-ivory-50/60">
-              <tr>
-                <th className="th">{ct("Name")}</th>
-                <th className="th">{ct("Passport")}</th>
-                <th className="th">{ct("Nationality")}</th>
-                <th className="th">{ct("Application")}</th>
-                <th className="th">{ct("Added")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {result.rows.map(({ applicant, applicationReference, applicationId }) => (
-                <NavigableTableRow key={applicant.id} href={`/portal/applications/${applicationId}`} className="tr-hover">
-                  <td className="td"><Link href={`/portal/applications/${applicationId}`} className="font-semibold text-navy-900 hover:underline">{personName(applicant)}</Link></td>
-                  <td className="td tabular-nums">
-                    {applicant.passportNumber}
-                    <span className="block text-xs text-slate-600">{ct("Passport expiry")} · {formatDate(applicant.passportExpiryDate, locale)}</span>
-                  </td>
-                  <td className="td">{applicant.nationality}</td>
-                  <td className="td">
-                    <Link href={`/portal/applications/${applicationId}`} className="text-navy-800 hover:underline">
-                      {applicationReference}
-                    </Link>
-                  </td>
-                  <td className="td whitespace-nowrap text-xs text-slate-500">{formatDate(applicant.createdAt, locale)}</td>
-                </NavigableTableRow>
-              ))}
-            </tbody>
-          </TableWrap></div>
-          <Pagination locale={locale} page={result.page} pageCount={result.pageCount} total={result.total} basePath="/portal/applicants" query={{ q: sp.q }} />
-        </>
-      )}
-    </>
-  );
+export default async function PortalApplicantsPage({searchParams}: {
+  searchParams: Promise<Record<string,string|string[]|undefined>>;
+}) {
+  const raw = await searchParams;
+  const sp: Record<string,string|undefined> = {};
+  for (const [key,val] of Object.entries(raw)) if(typeof val==="string") sp[key]=val;
+  const user = await portalPageUser();
+  requirePermission(user,"applicants.view.all");
+  const locale = await getUiLocale(), ct = contentT(locale);
+  const filter = {q:sp.q?.slice(0,160) ?? "",status:"",page:Number(sp.page)||1};
+  const initial = await directory(user.agencyId,filter);
+  return <>
+    <Flash {...flashFrom(sp)}/>
+    <PrivateDirectory initial={initial} filter={filter} title={ct("Applicants")} locale={locale}
+      hint={ct("Name or passport…")} searchAction={searchApplicants}/>
+  </>;
 }

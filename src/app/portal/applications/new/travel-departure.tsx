@@ -1,5 +1,6 @@
 "use client";
-import {DatePicker} from "@/components/date-picker";
+import {DatePicker} from "@/app/portal/agency-calendar";
+import {formatCivilDate} from "@/app/portal/civil-calendar";
 import {assessTravelDeadline} from "@/lib/travel-deadline";
 import {operationalCopy} from "@/lib/operational-copy";
 import {formatProcessingDays} from "@/lib/format";
@@ -13,17 +14,17 @@ const text={
 export function departureMax(today:string):string{
  return new Date(Date.parse(today+"T00:00:00Z")+730*86400000).toISOString().slice(0,10);
 }
-export function TravelDeparture({locale,today,value,onChange,programme,disabled}:{locale:Locale;today:string;value:string;onChange:(value:string)=>void;programme:Programme|null;disabled:boolean}){
+export function TravelDeparture({locale,today,value,onChange,programme,disabled,id="travel-departure"}:{id?:string;locale:Locale;today:string;value:string;onChange:(value:string)=>void;programme:Programme|null;disabled:boolean}){
  const t=text[locale],copy=operationalCopy[locale],assessment=assessTravelDeadline(value,today,programme?.minDays??0,programme?.maxDays??0);
- return <section className="ops-departure" aria-labelledby="travel-departure-label"><div className="ops-departure-heading"><label id="travel-departure-label" htmlFor="travel-departure">{t.plan}</label><span>{t.optional}</span></div>
- <DatePicker id="travel-departure" name="travelDepartureEstimate" locale={locale} displayDayFirst defaultValue={value} todayValue={today} min={today} max={departureMax(today)} placeholder={t.placeholder} ariaLabel={copy.date} disabled={disabled} invalid={assessment.state==="invalid"} onValueChange={onChange}/>
+ return <section className="ops-departure" aria-labelledby={id+"-label"}><div className="ops-departure-heading"><label id={id+"-label"} htmlFor={id}>{t.plan}</label><span>{t.optional}</span></div>
+ <DatePicker id={id} name="travelDepartureEstimate" locale={locale} displayDayFirst defaultValue={value} todayValue={today} min={today} max={departureMax(today)} placeholder={t.placeholder} ariaLabel={copy.date} disabled={disabled} invalid={assessment.state==="invalid"} onValueChange={onChange}/>
  {value&&programme?<TravelTiming locale={locale} value={value} today={today} programme={programme}/>:value&&assessment.state==="invalid"?<p className="ops-departure-error" role="status">{copy.invalid}</p>:<small>{value?t.noProgramme:t.estimate}</small>}
  </section>
 }
 export function TravelTiming({locale,value,today,programme,onEdit}:{locale:Locale;value:string;today:string;programme:Programme|null;onEdit?:()=>void}){
  const t=text[locale],copy=operationalCopy[locale],a=assessTravelDeadline(value,today,programme?.minDays??0,programme?.maxDays??0);
  if(a.state==="none")return null;
- const fmt=new Intl.NumberFormat(locale),day=a.calendarDays===null?value:new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",year:"numeric",timeZone:"UTC",calendar:"gregory"}).format(new Date(value+"T00:00:00Z"));
+ const fmt=new Intl.NumberFormat(locale),day=formatCivilDate(value,locale);
  return <div className="ops-deadline" data-state={a.state} role="status">
  {onEdit?<div className="ops-trip-heading"><strong>{t.date} · <bdi>{day}</bdi></strong><button type="button" className="booking-link" onClick={onEdit}>{copy.edit}</button></div>:null}
  <div className="ops-timing-status"><span aria-hidden="true" className="ops-status-dot"/><strong>{copy[a.state]}</strong></div>

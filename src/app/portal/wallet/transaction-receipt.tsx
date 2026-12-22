@@ -37,7 +37,9 @@ export function TransactionReceipt({ transactionId, reference, locale }: {
       if (response.status === 429) return setState("wait");
       if (response.status === 401 || response.redirected) return setState("auth");
       if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) return setState("error");
-      const url = URL.createObjectURL(await response.blob());
+      const file = await response.blob();
+      if (await file.slice(0, 5).text() !== "%PDF-") return setState("error");
+      const url = URL.createObjectURL(file);
       try {
         const anchor = document.createElement("a");
         anchor.download = "ESSAFARIA-" + reference.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) + ".pdf";

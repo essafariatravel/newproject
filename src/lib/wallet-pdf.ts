@@ -106,6 +106,29 @@ async function stationery(data: Pick<WalletStatement, "agency" | "generatedAt">,
   const line = (y: number, strong = false, from = L, to = R) =>
     page.drawLine({start:{x: from, y: A4[1] - y},end:{x: to,y: A4[1] - y},color: strong ? navy : divider,thickness: strong ? 1 : 0.55});
   const cap = (label: string, x: number, y: number, width = R - x) => text(label.toUpperCase(), x, y, 8.1, true, slate, width);
+  // For long agency names the identifier and label share the first line,
+  // leaving the full printable width for the legal name. Never cut a legal
+  // name with an ellipsis, even on continuation pages.
+  function agencyLines(value: string) {
+    if (!value || bold.widthOfTextAtSize(value, 9.5) <= 257) return null;
+    for (const size of [11, 10, 9, 8]) {
+      const lines: string[] = [];
+      let rest = value;
+      while (rest && lines.length < 3) {
+        let take = Math.min(rest.length, 260);
+        while (take > 1 && bold.widthOfTextAtSize(rest.slice(0, take), size) > R-L-4) take--;
+        if (take < rest.length) {
+          const split = rest.lastIndexOf(" ", take);
+          if (split > take * .65) take = split;
+        }
+        lines.push(rest.slice(0, take).trim());
+        rest = rest.slice(take).trim();
+      }
+      if (!rest) return { lines, size };
+    }
+    return { lines: [t("Voir le profil de l’agence", "See agency profile")], size: 10 };
+  }
+  const wrapped = agencyLines(company);
   const start = (subtitle: string, note?: string) => {
     page = doc.addPage([A4[0], A4[1]]);
     if (logo) {
@@ -120,15 +143,20 @@ async function stationery(data: Pick<WalletStatement, "agency" | "generatedAt">,
     line(91, true);
     text(title, L, 137, 30, true);
     text(subtitle, L, 160, 11.6, false, slate);
-    cap(t("Agence", "Agency"), L, 203);
-    if (nameArt) {
+    cap(t("Agence", "Agency"), L, wrapped ? 189 : 203);
+    if (wrapped) {
+      end(t("Identifiant de l’agence", "Agency identifier") + " · " + data.agency.id, R, 189, 9.5, R-L-80);
+      wrapped.lines.forEach((value, i) => text(value, L, 208 + 13 * i, wrapped.size, true));
+    } else if (nameArt) {
       const scale = Math.min(0.245, 258/nameArt.width, 29/nameArt.height);
       page.drawImage(nameArt, { x:L, y:A4[1]-222.5-nameArt.height*scale/2, width:nameArt.width*scale, height:nameArt.height*scale });
     } else {
       text(company || t("Voir le profil de l’agence", "See agency profile"), L, 223, 13.5, true, navy, 257);
     }
-    cap(t("Identifiant de l’agence", "Agency identifier"), 323, 203);
-    text(data.agency.id, 323, 223, 10.2, false, navy, 230);
+    if (!wrapped) {
+      cap(t("Identifiant de l’agence", "Agency identifier"), 323, 203);
+      text(data.agency.id, 323, 223, 10.2, false, navy, 230);
+    }
     line(244);
     if (note) text(note, L, 750, 9, true, accent);
   };

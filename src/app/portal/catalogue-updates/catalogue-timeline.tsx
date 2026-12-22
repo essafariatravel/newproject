@@ -33,14 +33,15 @@ export function CatalogueTimeline({rows,locale}:{rows:TimelineRow[];locale:"fr"|
  },[rows,country,search,copy]);
  const filtered=useMemo(()=>matching.filter(r=>filter==="all"||r.kind===filter),[matching,filter]);
  const groups=useMemo(()=>{const result:{day:string;label:string;items:TimelineRow[]}[]=[];for(const row of filtered){const group=result.at(-1);if(group?.day===row.day)group.items.push(row);else result.push({day:row.day,label:row.dayLabel,items:[row]})}return result},[filtered]);
+ if(!rows.length) return <p className="ops-feed-empty" role="status">{copy.noUpdates}</p>;
  return <div className="ops-timeline">
  <div className="ops-feed-controls"><div className="ops-feed-search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input className="input" type="search" value={search} onChange={e=>setSearch(e.target.value)} aria-label={t.search} placeholder={t.search}/></div>{countries.length>1?<select className="input ops-country" aria-label={t.country} value={country} onChange={e=>setCountry(e.target.value)}>
   <option value="">{t.country}</option>
   {countries.map(name=><option key={name} value={name}>{name}</option>)}
  </select>:null}<span className="ops-feed-period">{t.period}</span></div>
- <div className="ops-feed-tabs" role="group" aria-label={t.filter}>{kinds.map(k=><button type="button" key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t[k]} <bdi>{k==="all"?matching.length:matching.filter(r=>r.kind===k).length}</bdi></button>)}</div>
- <div className="ops-feed-count" aria-live="polite"><span><bdi>{filtered.length}</bdi> {t.count}</span>{country||search||filter!=="all"?<button type="button" onClick={()=>{setCountry("");setSearch("");setFilter("all")}}>{t.reset}</button>:null}</div>
- {!groups.length?<p className="ops-feed-empty" role="status">{rows.length?t.empty:copy.noUpdates}</p>:groups.map(group=><section key={group.day} className="ops-feed-group" aria-label={group.label}>
+ <div className="ops-feed-tabs" role="group" aria-label={t.filter}>{kinds.filter(k=>k==="all" || rows.some(r=>r.kind===k)).map(k=><button type="button" key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{t[k]} <bdi>{k==="all"?matching.length:matching.filter(r=>r.kind===k).length}</bdi></button>)}</div>
+ <div className="ops-feed-count" aria-live="polite"><span><bdi>{filtered.length}</bdi> {locale==="fr" && filtered.length===1 ? "évolution affichée" : locale==="en" && filtered.length===1 ? "update displayed" : t.count}</span>{country||search||filter!=="all"?<button type="button" onClick={()=>{setCountry("");setSearch("");setFilter("all")}}>{t.reset}</button>:null}</div>
+ {!groups.length?<p className="ops-feed-empty" role="status">{t.empty}</p>:groups.map(group=><section key={group.day} className="ops-feed-group" aria-label={group.label}>
  <h2><time dateTime={group.day}>{group.label}</time></h2>
  <ol>{group.items.map(r=><li key={r.id} className="ops-feed-row" data-kind={r.kind}>
  <div className="ops-feed-destination"><CountryFlag iso={r.iso}/><div><strong>{r.country}</strong><span><bdi>{r.programme}</bdi></span>

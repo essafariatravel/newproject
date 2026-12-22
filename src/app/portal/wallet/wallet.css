@@ -1,0 +1,59 @@
+/* One transaction, one aligned reference and amount. */
+#workspace-main .essafaria-wallet {
+  --wallet-line:#dfe4e9;
+  --wallet-muted:#526175;
+  --wallet-columns: minmax(0,1.1fr) minmax(0,1fr) minmax(160px,.65fr);
+  grid-template-columns:minmax(0,1fr);
+}
+#workspace-main .essafaria-wallet .wallet-balance strong { font-size:2rem; overflow-wrap:anywhere; }
+#workspace-main .essafaria-wallet .wallet-balance p,
+#workspace-main .essafaria-wallet .wallet-ledger-head,
+#workspace-main .essafaria-wallet .wallet-ledger-trigger small,
+#workspace-main .essafaria-wallet .wallet-smart-search input::placeholder,
+#workspace-main .essafaria-wallet .wallet-date-group { color:var(--wallet-muted); opacity:1; }
+#workspace-main .essafaria-wallet .wallet-control-top { gap:8px; }
+#workspace-main .essafaria-wallet .wallet-smart-search { min-height:46px; border-color:#a7b3c0; border-radius:10px; }
+#workspace-main .wallet-type { min-height:46px; padding-inline:12px; font-size:1rem; border:1px solid #a7b3c0; border-radius:10px; cursor:pointer; max-width:100%; background-color:white; }
+#workspace-main .wallet-control-actions { flex-wrap:wrap; min-width:0; }
+#workspace-main .wallet-control-actions > button { min-height:46px; }
+#workspace-main .essafaria-wallet .wallet-ledger-trigger {
+  grid-template-columns:30px var(--wallet-columns) 14px;
+  min-height:68px;
+  padding-inline:4px;
+  border-color:var(--wallet-line);
+}
+#workspace-main .essafaria-wallet .wallet-ledger-head {
+  grid-template-columns:var(--wallet-columns);
+  padding-inline:44px 28px;
+  font-size:.875rem;
+  padding-block:10px;
+}
+#workspace-main .essafaria-wallet .wallet-ledger-trigger strong { font-size:1rem; }
+#workspace-main .essafaria-wallet .wallet-ledger-trigger small { font-size:.875rem; }
+#workspace-main .essafaria-wallet :is(.wallet-ledger-context,.wallet-ledger-values,.wallet-ledger-title) > :is(strong,small) {
+  overflow:visible;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+#workspace-main .essafaria-wallet .wallet-money[data-credit=true]{ color:#126349; }
+#workspace-main .essafaria-wallet .wallet-drawer-head {position:sticky;top:-24px;padding-block:12px;background:white;z-index:1}
+#workspace-main .essafaria-wallet .wallet-date-group {font-size:.875rem; padding-block:8px;}
+#workspace-main .essafaria-wallet .wallet-smart-controls[aria-busy=true] .wallet-smart-search { border-color:#0b1c30; }
+@media (max-width:760px) {
+  #workspace-main .essafaria-wallet .wallet-overview .wallet-balance { gap:8px; }
+  #workspace-main .essafaria-wallet .wallet-overview .wallet-balance strong {font-size:1.625rem;}
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 12px; padding-block:12px; gap:4px 8px;}
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger .wallet-movement {display:none;}
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger :is(.wallet-ledger-title,.wallet-ledger-context){grid-column:1;}
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger .wallet-ledger-values { grid-column:2; }
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger .wallet-ledger-chevron { grid-column:3; }
+  #workspace-main .essafaria-wallet .wallet-ledger-trigger .wallet-ledger-context strong { font-size:.875rem; }
+  #workspace-main .essafaria-wallet .wallet-drawer-head {top:-16px;}
+  #workspace-main .wallet-control-actions { width:100%; }
+  #workspace-main .wallet-control-actions > :is(button,select) {flex:auto;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #workspace-main .essafaria-wallet .wallet-drawer[open] { animation:wallet-reveal 180ms cubic-bezier(.2,.8,.2,1); }
+  #workspace-main .essafaria-wallet[dir=rtl] { --wallet-shift:-12px; }
+  @keyframes wallet-reveal {from {transform:translateX(var(--wallet-shift,12px)); opacity:0}}
+}

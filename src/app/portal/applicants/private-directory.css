@@ -1,0 +1,60 @@
+.directory-v3 { min-width:0; color:#0b1c30; font-variant-numeric:tabular-nums; }
+.directory-v3 :is(.directory-top,.directory-nav,.directory-nav nav,.directory-tabs,.directory-field) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 20px;
+}
+.directory-v3 .directory-top {justify-content:space-between;margin-block-end:16px}
+.directory-v3 .directory-top h1 {font-size:2rem; font-weight:650; line-height:1.18;}
+.directory-v3 .directory-top .directory-field {flex:0 1 26rem; min-width:0; flex-wrap:nowrap; gap:8px;
+  min-height:46px; border:1px solid #a7b3c0; border-radius:10px; padding-inline:12px; color:#526175;}
+.directory-v3 .directory-field input {width:100%;min-width:0;min-height:44px;border:none;outline:none;background:white;color:#0b1c30;font-size:1rem;}
+.directory-v3 .directory-field input::placeholder {color:#526175;opacity:1;}
+.directory-v3 .directory-field input::-webkit-search-cancel-button {display:none}
+.directory-v3 .directory-field svg {flex:none}
+.directory-v3 .directory-field:has(input:focus) {outline:2px solid #1c3a56;outline-offset:2px;}
+#workspace-main .directory-v3 .directory-field input:focus-visible {outline:none;}
+.directory-v3 :is(.directory-tabs,.directory-nav) {border-block-end:1px solid #dfe4e9;color:#526175;}
+.directory-v3 :is(.directory-nav button,.directory-tabs button,.directory-field button,div[role=alert] button) {
+  cursor:pointer;min-height:44px;font-weight:500;background:none;color:inherit; padding-block:8px;
+}
+.directory-v3 .directory-tabs button {border-block-end:2px solid transparent;}
+.directory-v3 .directory-tabs button[aria-pressed=true]{border-color:currentColor;color:#0b1c30;font-weight:650;}
+.directory-v3 :is(.directory-nav button,.directory-field button) {color:#174c72;}
+.directory-v3 .directory-nav {font-size:.9375rem; min-height:46px;}
+.directory-v3 .directory-nav nav {margin-inline-start:auto;}
+.directory-v3 .directory-nav button:disabled {color:#526175;opacity:.65;cursor:default;}
+.directory-v3 .directory-nav button:enabled:hover,.directory-v3 .directory-field button:hover {text-decoration:underline}
+.directory-v3 .directory-results { min-width:0; overflow-wrap:anywhere; }
+.directory-v3 .people-table { width:100%;table-layout:fixed;border-collapse:collapse;text-align:start; }
+.directory-v3 .people-table :is(th,td) { padding:12px 12px 12px 0;text-align:start;border-block-end:1px solid #dfe4e9; }
+.directory-v3 .people-table :is(th,small) { font-size:.9rem;font-weight:450;color:#526175; }
+.directory-v3 .people-table thead {background:white;}
+.directory-v3 .people-table th:first-child {width:27%}
+.directory-v3 .people-table th:nth-child(2) {width:24%}
+.directory-v3 .people-table th:nth-child(3) {width:18%}
+.directory-v3 .people-table th:nth-child(4) {width:17%}
+.directory-v3 .people-table small {display:block;}
+.directory-v3 .people-table a {display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:600;}
+.directory-v3 .people-table a:hover {text-decoration:underline;text-underline-offset:4px}
+.directory-v3 .people-table tbody tr:hover {background:#f5f8fa}
+.directory-v3 .people-table .mobile-label {display:none}
+.directory-v3 .people-empty { padding-block:36px; }
+@media(max-width:840px) {
+  .directory-v3 .directory-top .directory-field {flex:1 1 100%; max-width:none;}
+  .directory-v3 .directory-tabs {gap:0 16px;}
+  .directory-v3 .directory-nav nav {gap:16px;}
+  .directory-v3 .people-table,.directory-v3 .people-table tbody {display:block;}
+  .directory-v3 .people-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .directory-v3 .people-table tbody tr {display:grid;gap:4px 12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-block:8px;border-block-end:1px solid #dfe4e9;}
+  .directory-v3 .people-table td {padding:0;border:0;}
+  .directory-v3 .people-table td:first-child {font-size:1.1rem;}
+  .directory-v3 .people-table td:nth-child(4) {grid-column:2;grid-row:1;font-size:.9375rem;}
+  .directory-v3 .people-table td:nth-child(4) a {gap:4px;}
+  .directory-v3 .people-table td:last-child {grid-column:1/-1;font-size:.9rem;color:#526175;}
+  .directory-v3 .people-table .mobile-label {display:block;color:#526175;font-size:.875rem;}
+  .directory-v3 .people-table td:last-child .mobile-label {display:inline;}
+}
+@media(max-width:520px) {
+  .directory-v3 .people-table tbody tr {grid-template-columns:minmax(0,1fr) minmax(154px,1fr);}
+  .directory-v3 .directory-nav nav {width:100%;justify-content:space-between;}
+  .directory-v3 .directory-top h1 {font-size:1.75rem;}
+}

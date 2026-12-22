@@ -1,0 +1,38 @@
+/* The open request and its source traveller form one link. */
+.workspace-agency #workspace-main .agency-desk-v3 .start-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.workspace-agency #workspace-main .agency-desk-v3 .home-heading{display:flex;flex-direction:column-reverse;gap:5px;align-items:flex-start;margin:0;padding:0}
+.workspace-agency #workspace-main .agency-desk-v3 .home-heading time{color:#526175;text-transform:none;letter-spacing:normal;font-size:.9375rem;font-weight:400}
+.workspace-agency #workspace-main .agency-desk-v3 .home-heading time::before{display:none}
+.workspace-agency #workspace-main .agency-desk-v3 .home-heading h1{font-size:clamp(1.8rem,2.6vw,2.25rem);margin:0;line-height:1.2}
+.workspace-agency #workspace-main .agency-desk-v3 .agency-columns{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:clamp(28px,4.5vw,75px);align-items:start}
+.workspace-agency #workspace-main .agency-desk-v3 .agency-columns[data-create=false]{grid-template-columns:minmax(0,1fr)}
+.workspace-agency #workspace-main .agency-desk-v3 .agency-opening{grid-template-columns:minmax(0,1fr);gap:14px}
+.workspace-agency #workspace-main .agency-desk-v3 .agency-featured{min-height:clamp(156px,23vh,246px);border-radius:14px;padding:20px 24px}
+.workspace-agency #workspace-main .agency-desk-v3 .agency-featured strong{font-family:inherit;font-weight:640;font-size:1.75rem;line-height:1.25;margin-bottom:4px}
+.workspace-agency #workspace-main .agency-desk-v3 .home-count{color:#b33030;background:none;font-weight:600;font-size:1rem;min-width:18px}
+.workspace-agency #workspace-main .agency-desk-v3 .home-section-heading{align-items:center;min-height:48px;border-top:none;margin-top:0}
+.workspace-agency #workspace-main .agency-desk-v3 .home-section-heading h2{font-size:1.28rem;font-weight:640;letter-spacing:-.02em}
+.workspace-agency #workspace-main .agency-desk-v3 .home-section-heading a{display:flex;align-items:center;gap:10px;min-height:44px;color:#0b1c30;font-weight:540}
+.agency-desk-v3 .agency-correction{display:grid;grid-template-columns:60px minmax(0,1fr) 32px;gap:18px;align-items:start;padding:18px 6px;border-bottom:1px solid #dfe4e9;line-height:1.45;overflow-wrap:anywhere}
+.agency-desk-v3 .agency-correction:hover{background:#f5f8fa}
+.agency-desk-v3 .agency-correction .agency-thumb{width:60px;height:54px;background-size:cover;background-position:center;border-radius:10px}
+.agency-desk-v3 .agency-correction>img{max-width:46px;max-height:36px}
+.agency-desk-v3 .agency-correction>svg{align-self:center;justify-self:center}
+.agency-desk-v3 .agency-correction strong{font-size:1.0625rem;display:block;font-weight:640}
+.agency-desk-v3 .agency-correction small{font-size:.875rem;color:#526175}
+.agency-desk-v3 .agency-correction div>span{display:block;font-size:.9375rem;color:#b33030;font-weight:600;margin-top:6px}
+.agency-desk-v3 .agency-correction p{font-size:.9375rem;color:#34485c;margin-top:2px}
+.agency-desk-v3[dir=rtl] .agency-correction>svg{transform:scaleX(-1)}
+.workspace-agency #workspace-main .agency-desk-v3 .home-wallet{border:0;padding:0;align-self:start}
+@media(min-width:1280px){.workspace-agency #workspace-main .agency-desk-v3 .start-line>.btn-primary{display:none}}
+@media(max-width:900px){
+ .workspace-agency #workspace-main .agency-desk-v3 .agency-columns{grid-template-columns:minmax(0,1fr);gap:24px}
+ .workspace-agency #workspace-main .agency-desk-v3 .agency-opening{gap:8px}
+ .workspace-agency #workspace-main .agency-desk-v3 .agency-featured{min-height:142px}
+ .agency-desk-v3 .agency-correction{grid-template-columns:40px minmax(0,1fr) 22px;gap:12px;padding:14px 0}
+ .agency-desk-v3 .agency-correction .agency-thumb{width:40px;height:42px}
+ .agency-desk-v3 .agency-correction>img{max-width:36px}
+ .workspace-agency #workspace-main .agency-desk-v3 .home-heading h1{font-size:1.45rem}
+ .workspace-agency #workspace-main .agency-desk-v3 .start-line>.btn-primary{font-size:.875rem;max-width:46%;padding:8px 10px;white-space:normal;text-align:center}
+ .workspace-agency #workspace-main .agency-desk-v3 .home-heading time{font-size:.8125rem}
+}

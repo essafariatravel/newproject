@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { queueSearch } from "./register-memory";
 import { usePathname, useRouter } from "next/navigation";
 
 type Locale = "fr" | "en" | "ar";
@@ -34,7 +35,7 @@ function safePortalHref(href: string) {
   return href === "/portal" || href.startsWith("/portal/") || href.startsWith("/portal?");
 }
 
-export function AgencyCommand({ locale, canCreate, canUpload, canWallet }: { locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean }) {
+export function AgencyCommand({ locale, canCreate, canUpload, canWallet, scope }: { scope:string; locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean }) {
   const t = strings[locale], router = useRouter(), path = usePathname(), uid = useId();
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), previous = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [active, setActive] = useState(0);
@@ -91,14 +92,19 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet }: { loc
 
   const local = commands.filter(c => fold(c.title).includes(fold(term)));
   const cases = remote?.q === term ? remote.items : [];
-  const all: Item[] = term && term.length <= 80 ? [{ id: "all-results", title: t.all + " · " + term, href: "/portal/applications?q=" + encodeURIComponent(term) }] : [];
+  const all: Item[] = term && term.length <= 80 ? [{ id: "all-results", title: t.all + " · " + term, href: "/portal/applications" }] : [];
   const items = [...local, ...cases, ...all];
   const selected = Math.min(active, Math.max(0, items.length - 1));
   const pending = open && term.length >= 3 && term.length <= 80 && remote?.q !== term;
   const hint = !term ? t.commands : term.length < 3 ? t.short : term.length > 80 ? t.long : pending ? t.loading : remote?.error ? t.error : !cases.length ? t.none : "";
   function choose(item: Item) {
     if (!safePortalHref(item.href)) return;
-    dialog.current?.close(); router.push(item.href);
+    dialog.current?.close();
+    if(item.id==="all-results"){
+      queueSearch(scope,term);
+      if(location.pathname===item.href)return;
+    }
+    router.push(item.href);
   }
   function move(index: number) {
     const next = Math.max(0, Math.min(items.length - 1, index));

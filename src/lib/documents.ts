@@ -125,6 +125,8 @@ export async function getDocumentForUser(documentId: string, user: AuthUser) {
 }
 
 export interface UploadDocumentInput {
+  /** Bind the inline agency correction to the exact staff request under the existing row lock. */
+  expectedRequestId?: string;
   applicationId: string;
   actor: AuthUser;
   file: { name: string; type: string; size: number; data: Buffer };
@@ -263,8 +265,9 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
           eq(documentRequests.applicationId, input.applicationId), eq(documentRequests.status, "OPEN"),
           eq(documentRequests.documentTypeId, documentTypeId),
         )).for("update");
-        request = open.find((r) => !r.checklistItemId || r.checklistItemId === checklistItem?.id);
-        if (!current.draft && !request) throw new AppError("UPLOAD_NOT_ALLOWED", "This document request has already been fulfilled or closed.");
+        request = open.find((r) => (!input.expectedRequestId || r.id === input.expectedRequestId) &&
+          (!r.checklistItemId || r.checklistItemId === checklistItem?.id));
+        if ((input.expectedRequestId || !current.draft) && !request) throw new AppError("UPLOAD_NOT_ALLOWED", "This document request has already been fulfilled or closed.");
       }
       const versions = await tx.select({ max: sql<number | null>`max(${documents.version})` }).from(documents)
         .where(and(eq(documents.applicationId, input.applicationId), checklistItem

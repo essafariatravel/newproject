@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { DatePicker } from "@/components/date-picker";
 
 /**
  * Wallet statement PDF — date-range picker (AGENCY_ADMIN only).
- * Submits a plain GET so the browser launches a real file download;
+ * A failed download leaves the selected interval available for retry.
  * submit is JS-guarded against inverted ranges (server validates too).
  */
 export interface WalletStatementCopy {
@@ -23,11 +23,13 @@ export function WalletStatementForm({
   defaultFrom,
   copy,
   locale = "en",
+  dateRange,
 }: {
   today: string;
   defaultFrom: string;
   copy: WalletStatementCopy;
   locale?: "en" | "fr" | "ar";
+  dateRange?: ReactNode;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,7 +55,9 @@ export function WalletStatementForm({
       if (response.status === 429) return setError(labels.wait);
       if (response.status === 400) return setError(labels.range);
       if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) return setError(labels.retry);
-      const url = URL.createObjectURL(await response.blob());
+      const file = await response.blob();
+      if (await file.slice(0, 5).text() !== "%PDF-") return setError(labels.retry);
+      const url = URL.createObjectURL(file);
       try {
         const anchor = document.createElement("a");
         anchor.href = url;
@@ -83,6 +87,7 @@ export function WalletStatementForm({
         onChange={() => setError("")}
       >
         <input type="hidden" name="lang" value={locale === "en" ? "en" : "fr"} />
+        {dateRange ?? <>
         <div>
           <label htmlFor="wallet-stmt-from" className="label">{copy.from}</label>
           <DatePicker id="wallet-stmt-from" name="from" required defaultValue={defaultFrom} max={today} locale={locale} placeholder="YYYY-MM-DD" />
@@ -91,6 +96,7 @@ export function WalletStatementForm({
           <label htmlFor="wallet-stmt-to" className="label">{copy.to}</label>
           <DatePicker id="wallet-stmt-to" name="to" required defaultValue={today} max={today} locale={locale} placeholder="YYYY-MM-DD" />
         </div>
+        </>}
         <button type="submit" className="btn-primary px-4" disabled={busy}>{busy ? labels.busy : copy.generate}</button>
       </form>
       {locale === "ar" && <p className="mt-2 text-slate-600">يصدر هذا الكشف باللغة الفرنسية.</p>}

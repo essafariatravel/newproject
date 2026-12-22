@@ -50,7 +50,9 @@ export const PAGE_SIZE = 20;
 export interface ApplicationFilters {
   q?: string;
   /** Opt-in agency case workspace ordering. */
-  caseSort?: "recent" | "submitted" | "oldest" | "priority";
+  caseSort?: "recent" | "submitted" | "oldest" | "priority" | "name" | "reverseName" | "earliest";
+  agencyRegister?: boolean;
+  agencyDestinationIds?: string[];
   caseMissing?: boolean;
   caseFocus?: "unread"|"cancellation"|"stale"|"decision";
   caseEventFrom?: Date;
@@ -123,6 +125,10 @@ const applicationSelection = {
  * call this, so an export can never drift from the filtered list on screen — and
  * the tenant scope is applied here, on the server, for every entry point.
  */
+// The agency dashboard treats an official decision as the end of processing,
+// even while Staff still has an administrative closure step.
+export const agencyRegisterCompleted=sql<boolean>`(${statuses.isTerminal} or ${statuses.code} in ('APPROVED','COMPLETED','CANCELLED','REJECTED','REFUSED'))`;
+
 export async function buildApplicationConditions(user: AuthUser, filters: ApplicationFilters) {
   const conditions = [];
 
@@ -145,11 +151,18 @@ export async function buildApplicationConditions(user: AuthUser, filters: Applic
     const p = await db.select().from(priorities).where(eq(priorities.code, filters.priorityCode)).limit(1);
     if (p[0]) conditions.push(eq(applications.priorityId, p[0].id));
   }
-  if (filters.queue === "completed") conditions.push(user.agencyId && !filters.caseSort ? inArray(statuses.code,["APPROVED","COMPLETED"]) : eq(statuses.isTerminal,true));
+  if(user.agencyId&&filters.agencyRegister&&filters.queue){
+    conditions.push(filters.queue==="completed"?agencyRegisterCompleted:sql`not ${agencyRegisterCompleted}`);
+  } else if (filters.queue === "completed") conditions.push(user.agencyId && !filters.caseSort ? inArray(statuses.code,["APPROVED","COMPLETED"]) : eq(statuses.isTerminal,true));
   else if (filters.queue) conditions.push(eq(statuses.isTerminal,false));
   if(user.agencyId&&filters.caseSort){
     const from=filters.dateFrom?caseDateBoundary(filters.dateFrom):undefined,to=filters.dateTo?caseDateBoundary(filters.dateTo,true):undefined;
-    if(from)conditions.push(gte(applications.createdAt,from));if(to)conditions.push(lt(applications.createdAt,to));
+    if(filters.agencyRegister){
+      if(from)conditions.push(sql`${agencyCaseActivity} >= ${from}`);
+      if(to)conditions.push(sql`${agencyCaseActivity} < ${to}`);
+    }else{
+      if(from)conditions.push(gte(applications.createdAt,from));if(to)conditions.push(lt(applications.createdAt,to));
+    }
     if(filters.caseFocus==="unread")conditions.push(sql`exists(select 1 from ${sql.raw(qualifiedTable("notifications"))} n where n.application_id=applications.id and n.user_id=${user.id} and n.agency_id=${user.agencyId} and n.type='MESSAGE_POSTED' and n.read_at is null)`);
     if(filters.caseFocus==="cancellation")conditions.push(sql`exists(select 1 from ${sql.raw(qualifiedTable("application_cancellation_requests"))} c where c.application_id=applications.id and c.status='PENDING')`);
     if(filters.caseFocus==="stale")conditions.push(eq(statuses.isTerminal,false),sql`${agencyCaseActivity} <= now() - interval '7 days'`);
@@ -206,6 +219,7 @@ export async function buildApplicationConditions(user: AuthUser, filters: Applic
         ilike(applications.reference, term),
         ilike(applications.visaTypeName, term),
         ilike(applications.countryName, term),
+        user.agencyId && filters.agencyDestinationIds?.length ? inArray(applications.countryId,filters.agencyDestinationIds) : undefined,
         sql`exists (select 1 from ${sql.raw(qualifiedTable("applicants"))} p where p.application_id = applications.id
               and (coalesce(nullif(p.full_name, ''), p.first_name || ' ' || p.last_name) ilike ${term}
                 or p.passport_number ilike ${term}))`,
@@ -252,10 +266,14 @@ export async function searchApplications(user: AuthUser, filters: ApplicationFil
   }
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const order = user.agencyId && filters.caseSort === "recent" ? [desc(agencyCaseActivity),desc(applications.id)]
-    : user.agencyId && filters.caseSort === "submitted" ? [desc(sql`coalesce(${applications.submittedAt},${applications.createdAt})`),desc(applications.id)]
-    : user.agencyId && filters.caseSort === "oldest" ? [asc(applications.createdAt),asc(applications.id)]
-     : user.agencyId && filters.caseSort === "priority" ? [desc(sql`case when ${activeAgencyAttentionCondition()} then 1 else 0 end`),desc(agencyCaseActivity),desc(applications.id)]
+  const tie = user.agencyId && filters.agencyRegister ? asc(applications.reference) : desc(applications.id);
+  const order = user.agencyId && filters.caseSort === "name" ? [asc(applicationSelection.applicantSummary),tie]
+    : user.agencyId && filters.caseSort === "reverseName" ? [desc(applicationSelection.applicantSummary),tie]
+    : user.agencyId && filters.caseSort === "earliest" ? [asc(agencyCaseActivity),tie]
+    : user.agencyId && filters.caseSort === "recent" ? [desc(agencyCaseActivity),tie]
+    : user.agencyId && filters.caseSort === "submitted" ? [desc(sql`coalesce(${applications.submittedAt},${applications.createdAt})`),tie]
+    : user.agencyId && filters.caseSort === "oldest" ? [asc(applications.createdAt),filters.agencyRegister?tie:asc(applications.id)]
+     : user.agencyId && filters.caseSort === "priority" ? [desc(sql`case when ${activeAgencyAttentionCondition()} then 1 else 0 end`),desc(agencyCaseActivity),tie]
     : [desc(applications.createdAt),desc(applications.id)];
   // Bound the page before evaluating dossier details. A wide OFFSET query
   // otherwise runs correlated detail reads for every discarded row.

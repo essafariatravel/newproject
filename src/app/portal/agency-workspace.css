@@ -1,0 +1,31 @@
+.workspace-agency.workspace-agency.workspace-agency{
+ --agency-ink:#0b1c30;--agency-muted:#526175;--agency-rule:#dfe4e9;--agency-hover:#f3f6f9;--agency-paper:#fff;
+ background:var(--agency-paper);color:var(--agency-ink);
+}
+.workspace-agency .agency-nav{display:none}
+.workspace-agency.workspace-agency.workspace-agency .workspace-topbar{
+ min-height:68px;background:white;border-bottom:1px solid var(--agency-rule);box-shadow:none;
+}
+.workspace-agency .agency-nav :is(a,button){min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 12px;gap:6px;border-radius:9px;cursor:pointer;font-weight:500;color:var(--agency-muted);font-size:.9375rem;line-height:1.25}
+.workspace-agency .agency-nav :is(a,button):hover{background:var(--agency-hover);color:var(--agency-ink)}
+.workspace-agency .agency-nav :is(a,button):focus-visible{outline:2px solid var(--agency-ink);outline-offset:2px}
+.workspace-agency .agency-nav>[aria-current]:not(.agency-create){border-radius:0;color:var(--agency-ink);font-weight:650;box-shadow:inset 0 -2px currentColor}
+.workspace-agency .agency-nav a.agency-create{background:var(--agency-ink);color:white;padding-inline:16px;margin-inline-start:10px;font-weight:600}
+.workspace-agency .agency-nav a.agency-create:hover{background:#203954}
+.workspace-agency #agency-more{position:fixed;inset:auto;margin:0;padding:6px;width:280px;max-height:calc(100dvh - 80px);border:1px solid var(--agency-rule);border-radius:14px;color:var(--agency-ink);background:white;box-shadow:0 12px 40px #0b1c3024}
+.workspace-agency #agency-more a{justify-content:space-between;white-space:normal;color:var(--agency-ink)}
+.workspace-agency #agency-more small{font-size:.8125rem;color:var(--agency-muted)}
+.workspace-agency.workspace-agency.workspace-agency #workspace-main{padding-block-start:clamp(18px,2vw,30px);max-width:1504px}
+@media(min-width:1280px){
+ .workspace-agency.workspace-agency.workspace-agency .workspace-topbar{padding-inline:max(24px,calc((100% - 1440px)/2));height:72px;gap:16px;justify-content:space-between}
+ .workspace-agency .agency-nav{display:flex;align-items:center;gap:clamp(0px,.42vw,10px);white-space:nowrap}
+ .workspace-agency .agency-nav>:is(button,a:not(.agency-create)){height:72px}
+ .workspace-agency.workspace-agency.workspace-agency .workspace-topbar > div:last-child > span.hidden,.workspace-agency.workspace-agency.workspace-agency .workspace-header-suffix,.workspace-agency.workspace-agency.workspace-agency .account-menu-identity{display:none}
+ .workspace-agency.workspace-agency.workspace-agency .agency-header-brand{flex:none}
+ .workspace-agency.workspace-agency.workspace-agency .agency-header-brand img{width:56px;height:44px;object-fit:contain}
+ .workspace-agency.workspace-agency.workspace-agency .agency-header-brand small{font-size:.8125rem;color:var(--agency-muted)}
+}
+@media(min-width:1280px) and (max-width:1400px){.workspace-agency .agency-nav :is(a,button){padding-inline:9px}}
+@media(max-width:767px){.workspace-agency.workspace-agency.workspace-agency .workspace-topbar{min-height:60px}}
+@media(prefers-reduced-motion:no-preference){.workspace-agency #agency-more:popover-open{animation:agency-menu 185ms cubic-bezier(.2,.8,.2,1)}}
+@keyframes agency-menu{from{opacity:0;transform:translateY(-5px)}}

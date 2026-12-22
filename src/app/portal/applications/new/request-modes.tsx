@@ -1,41 +1,82 @@
 "use client";
 
-import Link from "next/link";
+import {Activity, createContext, useContext, useRef, useState, type ReactNode} from "react";
 import {groupCopy} from "@/lib/group-copy";
 
-type Props = {
+type Preset = { countryId?: string, visaId?: string };
+type Mode = "single" | "group";
+type Workspace = {
+  preset?: Preset;
+  otherDirty: boolean;
+  switchMode: (preset: Preset, dirty: boolean) => void;
+};
+const ModeContext = createContext<Workspace | null>(null);
+export function useRequestMode() {
+  return useContext(ModeContext);
+}
+
+/** Only the first switch carries over catalogue IDs. Each traveller and every
+ * attachment stays in the original mode's component state until navigation. */
+export function RequestWorkspace({single, group, initialGroup}: {
+  single: ReactNode;
+  group: ReactNode;
+  initialGroup: boolean;
+}) {
+  const [active, setActive] = useState<Mode>(initialGroup ? "group" : "single");
+  const [presets, setPresets] = useState<Partial<Record<Mode, Preset>>>(() => ({[active]: {}}));
+  const [otherDirty, setOtherDirty] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  function switchMode(preset: Preset, dirty: boolean) {
+    const target = active === "group" ? "single" : "group";
+    if (!group) return;
+    setPresets(previous => ({ ...previous, [active]: preset, [target]: previous[target] ?? preset }));
+    setOtherDirty(dirty);
+    setActive(target);
+    const params = new URLSearchParams();
+    if (target === "group") params.set("mode", "group");
+    const selection = presets[target] ?? preset;
+    if (selection.countryId) params.set("destination", selection.countryId);
+    if (selection.visaId) params.set("programme", selection.visaId);
+    window.history.replaceState(null, "", location.pathname + (params.size ? "?" + params : ""));
+    requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(
+      '[data-request-mode="' + target + '"] button[aria-pressed=true]'
+    )?.focus({ preventScroll:true }));
+  }
+  return <div className="visa-workflow" ref={root}>
+    {(["single", "group"] as const).map(mode => presets[mode] && (
+      <Activity key={mode} mode={active === mode ? "visible" : "hidden"}>
+        <ModeContext.Provider value={{preset:presets[mode], switchMode, otherDirty}}>
+          <div data-request-mode={mode}>{mode === "group" ? group : single}</div>
+        </ModeContext.Provider>
+      </Activity>
+    ))}
+  </div>;
+}
+
+type Props = Preset & {
   locale: "fr" | "en" | "ar";
   label: string;
   group: boolean;
-  countryId?: string;
-  visaId?: string;
+  dirty: boolean;
+  disabled?: boolean;
 };
 
-/** Pass only public catalogue IDs to the other form. Never put personal fields in the URL. */
-export function RequestModes({locale,label,group,countryId,visaId}: Props) {
+export function RequestModes({locale,label,group,countryId,visaId,dirty,disabled}: Props) {
   const copy = groupCopy[locale];
-  const params = [
-    !group && "mode=group",
-    countryId && "destination=" + encodeURIComponent(countryId),
-    countryId && visaId && "programme=" + encodeURIComponent(visaId),
-  ].filter(Boolean).join("&");
-  const href = "/portal/applications/new" + (params ? "?" + params : "");
-
+  const workspace = useRequestMode();
   return (
-    <nav className="group-mode-selector" aria-label={label}>
-      {[false,true].map(isGroup => {
-        const item = <>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <div className="group-mode-selector" role="group" aria-label={label}>
+      {[false,true].map(isGroup => (
+        <button type="button" key={isGroup ? "group" : "single"} aria-pressed={isGroup===group}
+          disabled={disabled} onClick={() => { if (isGroup !== group) workspace?.switchMode({countryId, visaId}, dirty); }}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
             <circle cx={isGroup ? 9 : 12} cy="7" r="3.5"/>
-            <path d={isGroup ? "M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2" : "M5 21v-2a7 7 0 0 1 14 0v2"}/>
+            <path d={isGroup ? "M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2" : "M3 21v-2a7 7 0 0 1 14 0v2"}/>
           </svg>
           {isGroup ? copy.group : copy.single}
-        </>;
-        const key = isGroup ? "group" : "single";
-        return isGroup === group
-          ? <a key={key} aria-current="page">{item}</a>
-          : <Link key={key} href={href} prefetch={false}>{item}</Link>;
-      })}
-    </nav>
+          {isGroup!==group&&workspace?.otherDirty&&<small>{({fr:"En préparation",en:"In progress",ar:"قيد التحضير"})[locale]}</small>}
+        </button>
+      ))}
+    </div>
   );
 }

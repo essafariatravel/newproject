@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { CountryFlag } from "./dashboard-interactions";
 import { operationalCopy } from "@/lib/operational-copy";
 import { and, count, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { qualifiedTable } from "@/lib/database-schema";
 import { capacity, caseAction } from "./dashboard-smart";
 import { HomeDestinations } from "./home-destinations";
 import { readInAppPreference } from "@/lib/growth-2027-partners";
-import { HomeEditorial } from "./home-editorial";
+import { openRequests } from "./applications/register-data";
+import { requestText } from "./applications/register-copy";
 import { HomeCasePreview, HomeResume } from "./home-case-tools";
 import { caseDateTime } from "./applications/case-workspace";
 import { db } from "@/lib/db";
@@ -20,13 +22,14 @@ import { contentT } from "@/lib/i18n-content";
 import { countryName } from "@/lib/country-names";
 import { configName, configDescription } from "@/lib/config-localization";
 import { hasPermission } from "@/lib/rbac";
-import { CountryFlag } from "./dashboard-interactions";
+
 import { coreTimed } from "@/lib/core-timing";
 import { readAgencyPrefs } from "@/lib/agency-preferences";
 import { prioritizeFavorites } from "@/lib/agency-preference-values";
 import { activityLabel, destinationPhoto, DestinationThumbnail } from "./agency-destination";
 import "./dashboard.css";
 import "./home-agency.css";
+import "./agency-start.css";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +79,7 @@ export default async function PortalDashboardPage() {
  const attentionIds=new Set(data.needsAttention.map(r=>r.app.id));
  // The queue already shows requested documents. Give other live cases the remaining space.
  const recent=data.recentApplications.filter(r=>!r.isTerminal&&r.statusCode!=="DRAFT"&&
-  !attentionIds.has(r.app.id)&&r.agencyNextAction!=="Upload requested documents").slice(0,3);
+  !attentionIds.has(r.app.id)&&!data.recentDecisions.some(d=>d.app.id===r.app.id)&&r.agencyNextAction!=="Upload requested documents").slice(0,3);
  const pendingRows=recent.length?await db.select({id:applications.id,pending:sql<boolean>`exists(select 1 from ${sql.raw(qualifiedTable("application_cancellation_requests"))} r where r.application_id=${applications.id} and r.status='PENDING')`}).from(applications).where(and(eq(applications.agencyId,user.agencyId),inArray(applications.id,recent.map(r=>r.app.id)))).catch(()=>[]):[];
  const pendingIds=new Set(pendingRows.filter(r=>r.pending).map(r=>r.id));
  const walletCapacity=capacity(wallet.balance,options.map(v=>v.fee));
@@ -103,7 +106,7 @@ export default async function PortalDashboardPage() {
  });
  const canCreate=hasPermission(user,"applications.create"),canWallet=hasPermission(user,"wallet.view.own"),canUpload=hasPermission(user,"documents.upload.own");
  const h={fr:{hello:"Bonjour",workspace:"Votre espace de travail",today:"À traiter",decisions:"Décisions récentes",messages:"Notifications de messages non lues",resume:"Reprendre un dossier",draft:"Brouillon enregistré",active:"Dossiers en cours",all:"Voir tout",noAction:"Vous êtes à jour.",noCases:"Votre première demande commence par une destination.",complete:"Compléter",view:"Consulter",process:"Traiter les dossiers",campaign:"Préparer le prochain départ",programme:"Programmes disponibles",wallet:"Votre portefeuille",recent:"Derniers dossiers"},en:{hello:"Hello",workspace:"Your workspace",today:"Needs attention",decisions:"Recent decisions",messages:"Unread message notifications",resume:"Resume a case",draft:"Saved draft",active:"Active applications",all:"View all",noAction:"You’re up to date.",noCases:"Your first application starts with a destination.",complete:"Complete",view:"View",process:"Process queue",campaign:"Prepare the next departure",programme:"Available programmes",wallet:"Your wallet",recent:"Recent applications"},ar:{hello:"مرحبًا",workspace:"مساحة عملكم",today:"إجراءات مطلوبة",decisions:"القرارات الأخيرة",messages:"إشعارات رسائل غير مقروءة",resume:"متابعة الطلب",draft:"مسودة محفوظة",active:"الطلبات النشطة",all:"عرض الكل",noAction:"لا توجد إجراءات مطلوبة.",noCases:"ابدؤوا طلبكم الأول باختيار وجهة.",complete:"استكمال",view:"عرض",process:"معالجة الطلبات",campaign:"استعدوا للرحلة القادمة",programme:"البرامج المتاحة",wallet:"محفظتكم",recent:"الطلبات الأخيرة"}}[locale];
- const requestName=(doc:typeof data.needsAttention[number]["requestDocument"])=>!doc?smartCopy.review:(doc.code==="MARRIAGE_CERTIFICATE"||/^marriage certificate$/i.test(doc.name.trim()))?({fr:"Acte de mariage",en:"Marriage certificate",ar:"عقد الزواج"}[locale]):(doc.code==="TRAVEL_INSURANCE"||/^travel insurance$/i.test(doc.name.trim()))?({fr:"Assurance voyage",en:"Travel insurance",ar:"تأمين السفر"}[locale]):configName(doc,locale);
+ const reasons=await openRequests(user,[...attentionIds],locale);
  const programmes=options.map(v=>({id:v.id,code:v.code,countryId:v.countryId,name:configName(v,locale),description:configDescription(v,locale),fee:String(v.fee),minDays:Number(v.minDays??0),maxDays:Number(v.maxDays??0)}));
  const programmeRequirements:Record<string,{id:string;name:string;required:boolean;notes:string|null}[]|null>={};
  if(canCreate){
@@ -111,9 +114,8 @@ export default async function PortalDashboardPage() {
   for(const p of programmes)programmeRequirements[p.id]=grouped?(grouped[p.id]??[]).map(r=>({id:r.documentTypeId,name:(locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)?.trim()||localizedDocTypeName(r.code,r.name,locale),required:r.required,notes:r.notes??null})):null;
  }
  const decisionRows=data.recentDecisions;
- const agencyDisplay=user.agencyName?.trim().replace(/[;,]+$/u,"").trim();
+ const agencyDisplay=user.name?.trim().split(/\s+/)[0]||user.agencyName;
  const ui={fr:{news:"Nouveauté · Espace agence",newsTitle:"Vos dossiers, plus rapides à gérer.",newsBody:"Aperçus instantanés, actions ciblées et recherche universelle.",newsCta:"Découvrir les dossiers",catalog:"Programmes visa",catalogTitle:"Préparez le prochain départ.",catalogBody:"Explorez les programmes disponibles et leurs délais.",catalogCta:"Voir les programmes",follow:"Votre suivi",last:"Dernier dossier consulté",estimate:"Capacité estimée",unit:"dossiers",allClear:"Aucune action requise"},en:{news:"New · Agency workspace",newsTitle:"Manage your applications faster.",newsBody:"Quick previews, focused actions and universal search.",newsCta:"Explore applications",catalog:"Visa programmes",catalogTitle:"Prepare the next departure.",catalogBody:"Explore available programmes and processing times.",catalogCta:"View programmes",follow:"Your activity",last:"Last viewed case",estimate:"Estimated capacity",unit:"applications",allClear:"No action required"},ar:{news:"جديد · مساحة الوكالة",newsTitle:"أديروا طلباتكم بسرعة أكبر.",newsBody:"معاينة سريعة وإجراءات مباشرة وبحث شامل.",newsCta:"استكشاف الطلبات",catalog:"برامج التأشيرات",catalogTitle:"استعدوا للرحلة القادمة.",catalogBody:"استكشفوا البرامج المتاحة ومدد المعالجة.",catalogCta:"عرض البرامج",follow:"متابعة الطلبات",last:"آخر طلب تمت معاينته",estimate:"القدرة التقديرية",unit:"طلبات",allClear:"لا توجد إجراءات مطلوبة"}}[locale];
- const editorial=[{id:"workspace-20261125",label:ui.news,title:ui.newsTitle,body:ui.newsBody,cta:ui.newsCta,href:"/portal/applications"},...(canCreate&&programmes.length?[{id:"visa-programmes",label:ui.catalog,title:habitual?smartCopy.campaignTitle+habitual.name:ui.catalogTitle,body:ui.catalogBody,cta:ui.catalogCta,href:habitual?"/portal/applications/new?destination="+encodeURIComponent(habitual.id):"/portal/applications/new",image:"/images/travel/dulles-terminal.webp"}]:[])];
  const commercialConsent=canCreate&&await readInAppPreference(user).catch(()=>false);
  const favoriteRank=new Map(prefs.favorites.map((id,i)=>[id,i]));
  const suggestions=commercialConsent?destinations.filter(d=>!(usageByCountry.get(d.id)?.total??0)).sort((a,b)=>(favoriteRank.get(a.id)??999)-(favoriteRank.get(b.id)??999)||a.name.localeCompare(b.name,locale)||a.id.localeCompare(b.id)).slice(0,3):[];
@@ -129,20 +131,40 @@ export default async function PortalDashboardPage() {
    {!totals.total?<p>{h.noCases}</p>:null}
   </div>
  </header>;
- return <div className="essafaria-dashboard smart-home agency-home" dir={locale==="ar"?"rtl":"ltr"}>
- {canCreate?<HomeDestinations programmes={programmes} requirements={programmeRequirements} scope={user.id+":"+user.agencyId} balance={canWallet?String(wallet.balance):""} canTopup={canTopup} options={destinations} shortcutIds={shortlist} featuredId={featured?.id} heading={heading} locale={locale} labels={{title:searchLabel,choose:copy.choose,search:copy.destinationSearch,none:copy.none,noMatch:copy.noMatch,all:copy.all,shortcuts,opening}}/>:heading}
- <div className="agency-columns">
- <section className="home-actions" aria-labelledby="home-attention">
- <div className="home-section-heading home-attention-heading"><h2 id="home-attention">{actionRequired>0?h.today:ui.follow}{actionRequired>0?<span className="home-count">{actionRequired}</span>:null}</h2>{actionRequired>0&&canUpload?<Link href="/portal/applications?documents=requested&sort=oldest&work=1">{h.process} <span className="dash-arrow" aria-hidden="true">→</span></Link>:null}</div>
- {actionRequired>0?<div className="home-action-list">{data.needsAttention.slice(0,3).map(r=><Link key={r.app.id} className="home-action-row agency-task" href={"/portal/applications/"+r.app.id+"?tab=documents"+(r.requestId?"#request-"+r.requestId:"")}><svg className="agency-paper" width="32" height="36" viewBox="0 0 32 36" stroke="currentColor" strokeWidth="1.45" fill="none" aria-hidden="true">
-  <path d="M17 2H3v31h25V13L17 2v11h11M8 18h14M8 23h9"/><circle cx="24" cy="28" r="7" fill="#ae3029" stroke="white"/><path stroke="white" d="M24 24v8m-4-4h8"/>
- </svg><span><strong><bdi>{r.applicantSummary}</bdi></strong><small><CountryFlag iso={r.countryIso2}/>{countryName({name:r.app.countryName,iso2:r.countryIso2},locale)}</small></span>
- <span className="agency-request">{requestName(r.requestDocument)}</span><span className="home-action-cta">{canUpload?h.complete:h.view} <span className="dash-arrow" aria-hidden="true">→</span></span></Link>)}{actionRequired>3?<Link className="home-more" href="/portal/applications?documents=requested">{smartCopy.all} <span className="dash-arrow" aria-hidden="true">→</span></Link>:null}</div>:<p className="home-clear"><span aria-hidden="true">✓</span> {({fr:"Aucune pièce demandée.",en:"No documents requested.",ar:"لا توجد وثائق مطلوبة."}[locale])}</p>}
- {data.unreadMessages>0?<Link className="home-action-row" href="/portal/applications?focus=unread"><span className="home-message-dot"/><strong>{h.messages}</strong><span className="home-action-cta">{data.unreadMessages} <span className="dash-arrow" aria-hidden="true">→</span></span></Link>:null}
+
+ const creation=canCreate?<HomeDestinations programmes={programmes} requirements={programmeRequirements} scope={user.id+":"+user.agencyId} balance={canWallet?String(wallet.balance):""} canTopup={canTopup} options={destinations} shortcutIds={shortlist} featuredId={featured?.id}  locale={locale} labels={{title:searchLabel,choose:copy.choose,search:copy.destinationSearch,none:copy.none,noMatch:copy.noMatch,all:copy.all,shortcuts,opening}}/>:null;
+ const tasks=<section className="home-actions" aria-labelledby="home-attention">
+   <div className="home-section-heading home-attention-heading">
+     <h2 id="home-attention">{actionRequired?h.today:ui.follow}{actionRequired>0&&<span className="home-count">{actionRequired}</span>}</h2>
+     {actionRequired>0&&<Link href="/portal/applications?documents=requested&sort=earliest&work=1">{canUpload?h.process:h.view}<span className="dash-arrow" aria-hidden="true">→</span></Link>}
+   </div>
+   {actionRequired>0?<div className="home-action-list">
+    {data.needsAttention.slice(0,3).map(r=>{
+       const doc=reasons.find(item=>item.applicationId===r.app.id);
+       const country=countryName({name:r.app.countryName,iso2:r.countryIso2},locale);
+       return <Link key={r.app.id} className="agency-correction" href={"/portal/applications?documents=requested&sort=earliest&select="+r.app.id}>
+         <DestinationThumbnail iso={r.countryIso2}/>
+         <div><strong><bdi>{r.applicantSummary}</bdi></strong><small>{country} · <bdi dir="ltr">{r.app.reference}</bdi></small>
+           <span>{doc?requestText(doc,locale):smartCopy.review}</span>
+           {doc?.reason&&<p dir="auto">{doc.reason}</p>}
+         </div>
+         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+       </Link>;
+    })}
+    {actionRequired>3&&<Link className="home-more" href="/portal/applications?documents=requested">{smartCopy.all}</Link>}
+   </div>:<p className="home-clear">{ui.allClear}</p>}
+    {data.unreadMessages>0?<Link className="home-action-row" href="/portal/applications?focus=unread"><span className="home-message-dot"/><strong>{h.messages}</strong><span className="home-action-cta">{data.unreadMessages} <span className="dash-arrow" aria-hidden="true">→</span></span></Link>:null}
  {data.drafts[0]&&canCreate?<Link className="home-action-row" href={"/portal/applications/"+data.drafts[0].app.id}><span className="home-message-dot"/><span><strong>{h.resume}</strong><small><bdi>{data.drafts[0].applicantSummary}</bdi> · {h.draft}</small></span><span className="home-action-cta" aria-hidden="true"><span className="dash-arrow">→</span></span></Link>:null}
  <HomeResume scope={user.id+":"+user.agencyId} locale={locale} exclude={data.drafts[0]?.app.id} knownCases={data.recentApplications.map(r=>({id:r.app.id,name:r.applicantSummary}))}/>
- </section>
- <section className="agency-active" aria-labelledby="dash-recent">
+ </section>;
+
+ return <div className="essafaria-dashboard smart-home agency-home agency-desk-v3" data-urgent={actionRequired>0} dir={locale==="ar"?"rtl":"ltr"}>
+   <div className="start-line">{heading}{canCreate&&<Link href="/portal/applications/new" className="btn-primary">{{fr:"Nouvelle demande",en:"New application",ar:"طلب جديد"}[locale]}</Link>}</div>
+   <div className="agency-columns" data-create={canCreate}>
+     {actionRequired>0?<>{tasks}{creation}</>:<>{creation}{tasks}</>}
+   </div>
+   <div className="agency-columns start-secondary">
+  <section className="agency-active" aria-labelledby="dash-recent">
   <div className="home-section-heading"><h2 id="dash-recent">{h.active}</h2>
    <Link href="/portal/applications?queue=active"><bdi>{totals.active}</bdi> <span className="dash-arrow" aria-hidden="true">→</span></Link>
   </div>
@@ -151,12 +173,12 @@ export default async function PortalDashboardPage() {
    ({fr:"Aucun dossier en cours.",en:"No active applications.",ar:"لا توجد طلبات نشطة."}[locale])}</p>}
   <div className="dash-recent-actions"><Link href="/portal/applications">{ct("All applications")} <span className="dash-arrow" aria-hidden="true">→</span></Link><details className="dash-more"><summary>{moreLabel} ⌄</summary><div className="dash-more-panel"><Link href="/portal/documents">{ct("Documents")}</Link><Link href="/portal/applicants">{ct("Applicants")}</Link></div></details></div>
  </section>
- </div>
  {canWallet?<section className="home-wallet" aria-label={h.wallet}><div className="home-section-heading"><h2>{h.wallet}</h2><Link href="/portal/wallet">{h.view} <span className="dash-arrow" aria-hidden="true">→</span></Link></div><div className="dash-metric dash-wallet"><span>{{fr:"Solde disponible",en:"Available balance",ar:"الرصيد المتاح"}[locale]}</span><strong><bdi className="dash-wallet-number">{formattedBalance.replace(/ DZD$/,"")}{formattedBalance.endsWith(" DZD")?<span className="dash-currency">DZD</span>:null}</bdi></strong><div className="dash-wallet-actions">{canTopup?<Link href="/portal/wallet#topup" className="dash-topup">+ {topup}</Link>:null}</div>{lowWallet?<p className="dash-wallet-warning">{smartCopy.insufficient}</p>:null}{usualCapacity&&!lowWallet?<p className="home-wallet-estimate"><span>{ui.estimate}</span><strong><bdi>{usualCapacity.value.count} {ui.unit}</bdi> · {usualCapacity.destination.name}</strong></p>:null}{capacityRows.length>0?<details className="dash-capacity"><summary>{smartCopy.walletCapacity}</summary><div className="dash-capacity-panel"><p>{smartCopy.walletHint}</p>{capacityRows.map(({destination,value})=><div key={destination.id}><span>{destination.name} · <bdi>{formatAmount(value.minimum,"DZD",locale)}</bdi></span><strong>{value.count}</strong></div>)}</div></details>:null}</div></section>:null}
+ </div>
  {decisionRows.length?<section className="home-decisions"><div className="home-section-heading"><h2>{h.decisions}</h2><Link href="/portal/applications?focus=decision">{h.all} <span className="dash-arrow" aria-hidden="true">→</span></Link></div>{decisionRows.map(r=><Link className="home-action-row" key={r.app.id} href={"/portal/applications/"+r.app.id+"#official-decision"}><span><strong><bdi>{r.applicantSummary}</bdi></strong><small>{countryName({name:r.app.countryName,iso2:r.countryIso2},locale)}</small></span><StatusBadge code={r.statusCode} name={r.statusName}/><span className="home-action-cta">{h.view} <span className="dash-arrow" aria-hidden="true">→</span></span></Link>)}</section>:null}
 
  {/* The agency work queue and recent cases come before announcements. */}
- <HomeEditorial locale={locale} items={editorial}/>
+
  {suggestions.length?<section className="home-decisions" aria-label={growthCopy.title}><div className="home-section-heading"><h2>{growthCopy.title}</h2><Link href="/portal/profile?tab=preferences">{growthCopy.settings} <span className="dash-arrow" aria-hidden="true">→</span></Link></div><p className="text-sm text-slate-600">{growthCopy.note}</p>{suggestions.map(d=><Link key={d.id} className="home-action-row" href={"/portal/applications/new?destination="+encodeURIComponent(d.id)}><CountryFlag iso={d.iso}/><strong>{d.name}</strong><span className="home-action-cta" aria-hidden="true"><span className="dash-arrow">→</span></span></Link>)}</section>:null}
  <Link className="ops-catalogue-entry" href="/portal/catalogue-updates">{operationalCopy[locale].allUpdates} <span aria-hidden="true">→</span></Link>
 
