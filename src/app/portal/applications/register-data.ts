@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { applications, countries, documentRequests, documentTypes, statuses } from "@/db/schema";
 import { qualifiedTable } from "@/lib/database-schema";
@@ -17,6 +17,18 @@ import { activityLabel } from "../agency-destination";
 type Actor = AuthUser & {agencyId:string};
 export type Locale = "fr"|"en"|"ar";
 export type Criteria = Record<string,string|undefined>;
+// Match the agency scope of the register. Keep an explicitly requested state
+// available even if its last application has moved since the link was copied.
+export async function registerStatuses(user:Actor,locale:Locale,current?:string) {
+  const rows=await db.select({code:statuses.code,name:statuses.name}).from(statuses)
+    .where(or(
+      and(eq(statuses.active,true),notInArray(statuses.code,["DRAFT","CANCELLED"]),
+        inArray(statuses.id, db.select({id:applications.statusId}).from(applications).where(eq(applications.agencyId,user.agencyId)))),
+      current && /^[A-Z][A-Z0-9_]{0,63}$/.test(current) ? eq(statuses.code,current) : undefined
+    )).orderBy(asc(statuses.sortOrder));
+  return rows.map(s=>({value:s.code,label:localizedStatusName(s.code,s.name,locale)}));
+}
+
 export async function registerCountries(user:Actor,locale:Locale) {
   const rows=await db.selectDistinct({value:applications.countryId,name:applications.countryName,iso2:countries.iso2})
     .from(applications).leftJoin(countries,eq(countries.id,applications.countryId)).where(eq(applications.agencyId,user.agencyId));

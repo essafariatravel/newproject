@@ -20,6 +20,31 @@ export function StaffDocumentActions({id,previewLabel}:{id:string;previewLabel?:
  const c=useContext(PreviewContext),file=c?.files.find(f=>f.id===id);if(!c||!file||!staffPreviewUrl(hrefFor(file)))return null;
  return <span className="staff-doc-actions"><StaffPreviewButton id={id}>{previewLabel}</StaffPreviewButton><a className="btn-secondary btn-sm" href={hrefFor(file)} download>{workspaceCopy[c.locale].download}</a></span>;
 }
+// An agency may open the verified bytes, never an arbitrary document URL.
+// The staff renderer and review controls still require the local PDF engine.
+function AgencyPdf({blob, name, locale}:{blob:Blob; name:string; locale:Locale}) {
+ const link=useRef<HTMLAnchorElement>(null);
+ useEffect(()=>{
+   const anchor=link.current;
+   if(!anchor)return;
+   const url=URL.createObjectURL(blob);
+   anchor.href=url;
+   return ()=>{anchor.removeAttribute("href");URL.revokeObjectURL(url)};
+ },[blob]);
+ const [open,hint]={
+   fr:["Ouvrir le PDF","Le document s’ouvre dans un nouvel onglet."],
+   en:["Open PDF","The document opens in a new tab."],
+   ar:["فتح ملف PDF","سيُفتح المستند في علامة تبويب جديدة."]
+ }[locale];
+ return <div className="staff-doc-message agency-pdf">
+   <svg width="44" height="52" viewBox="0 0 44 52" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+     <path d="M6 2h21l13 13v32a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM27 2v13h13M12 26h19M12 33h19M12 40h11"/>
+   </svg>
+   <strong><bdi>{name}</bdi></strong>
+   <a className="btn-primary" ref={link} target="_blank" rel="noopener noreferrer">{open} <span aria-hidden="true">↗</span></a>
+   <small>{hint}</small>
+ </div>;
+}
 const ignoreReport=()=>{};
 const issueNames=["blank","resolution","blur","exposure","contrast"] as const;
 export function StaffDocumentViewer({files,locale,children,surface="staff"}:{files:StaffPreviewFile[];locale:Locale;children:ReactNode;surface?:"staff"|"agency"}){
@@ -69,8 +94,8 @@ export function StaffDocumentViewer({files,locale,children,surface="staff"}:{fil
      </aside>
      <div className="staff-doc-center"><div className="staff-doc-nav"><div className="staff-doc-controls"><button className="staff-doc-tool" type="button" disabled={working||currentIndex<=0} onClick={()=>select(scope[currentIndex-1]!.id)} aria-label={t.previous}>{locale==="ar"?"→":"←"}</button><bdi>{currentIndex+1}/{scope.length}</bdi><button className="staff-doc-tool" type="button" disabled={working||currentIndex>=scope.length-1} onClick={()=>select(scope[currentIndex+1]!.id)} aria-label={t.next}>{locale==="ar"?"←":"→"}</button></div>{earlier&&<button type="button" className="staff-doc-tool" disabled={working} aria-pressed={compare} onClick={()=>{setCompare(v=>!v);setCompareError(null)}}>{compare?t.stopCompare:t.compare}</button>}</div>
       <div className={compare&&earlier?"staff-doc-comparison":"staff-doc-single"}>
-       <div className="staff-doc-media-wrap">{compare&&<div className="staff-doc-version-label">{t.currentVersion} <bdi>V{file.version}</bdi></div>}{err?failure(err,()=>select(file.id)):primary.blob?<MediaViewer key={primary.key} blob={primary.blob} file={file} locale={locale} onReport={onReport} onError={onError} comparison={compare}/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>
-       {compare&&earlier&&<div className="staff-doc-media-wrap"><div className="staff-doc-version-label">{t.previousVersion} <bdi>V{earlier.version}</bdi></div>{err2?failure(err2,()=>setAttempt(a=>a+1)):secondary.blob?<MediaViewer key={secondary.key} blob={secondary.blob} file={earlier} locale={locale} onReport={ignoreReport} onError={onCompareError} comparison/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>}
+       <div className="staff-doc-media-wrap">{compare&&<div className="staff-doc-version-label">{t.currentVersion} <bdi>V{file.version}</bdi></div>}{err?failure(err,()=>select(file.id)):surface==="agency"&&primary.blob?.type==="application/pdf"?<AgencyPdf key={primary.key} blob={primary.blob} name={file.name} locale={locale}/>:primary.blob?<MediaViewer key={primary.key} blob={primary.blob} file={file} locale={locale} onReport={onReport} onError={onError} comparison={compare}/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>
+       {compare&&earlier&&<div className="staff-doc-media-wrap"><div className="staff-doc-version-label">{t.previousVersion} <bdi>V{earlier.version}</bdi></div>{err2?failure(err2,()=>setAttempt(a=>a+1)):surface==="agency"&&secondary.blob?.type==="application/pdf"?<AgencyPdf key={secondary.key} blob={secondary.blob} name={earlier.name} locale={locale}/>:secondary.blob?<MediaViewer key={secondary.key} blob={secondary.blob} file={earlier} locale={locale} onReport={ignoreReport} onError={onCompareError} comparison/>:<div className="staff-doc-message" role="status">{t.busy}</div>}</div>}
       </div>
      </div>
      <aside className="staff-doc-detail"><section><h3>{t.context}</h3><dl>{([[t.reference,file.reference],[t.traveller,file.subject],[t.agency,file.agency],[t.version,file.version===undefined?null:"V"+file.version],[t.date,file.date],[t.size,file.sizeLabel??(file.sizeBytes===undefined?undefined:new Intl.NumberFormat(locale,{style:"unit",unit:"megabyte",maximumFractionDigits:2}).format(file.sizeBytes/1_000_000))],[t.status,file.statusLabel],[t.passportNumber,file.passport?.number],[t.expiry,file.passport?.expiry]] as const).filter(([,v])=>v!==null&&v!==undefined&&v!=="").map(([k,v])=><div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl></section>

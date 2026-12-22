@@ -1,4 +1,6 @@
 "use client";
+import { CaseSelectField } from "../applications/case-select-field";
+import { StaffDocumentViewer, StaffPreviewButton } from "@/components/staff-document-viewer";
 import { AgencyDateRange } from "../agency-calendar";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
@@ -13,7 +15,7 @@ export function WalletDrawer({id,title,trigger,close,children,className="btn-pri
    check();window.addEventListener("hashchange",check);return()=>window.removeEventListener("hashchange",check);
  },[id,openFromHash]);
  return <><button ref={button} type="button" className={className} aria-haspopup="dialog" aria-controls={id+"-dialog"} onClick={open}>{trigger}</button>
- <dialog id={id+"-dialog"} ref={dialog} className="wallet-drawer" aria-labelledby={id+"-title"} onClose={()=>{if(openFromHash&&window.location.hash==="#"+id)window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);if(button.current?.isConnected)button.current.focus({preventScroll:true})}}>
+ <dialog id={id+"-dialog"} ref={dialog} className="wallet-drawer" aria-labelledby={id+"-title"} onClose={e=>{if(e.target!==e.currentTarget)return;if(openFromHash&&window.location.hash==="#"+id)window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);if(button.current?.isConnected)button.current.focus({preventScroll:true})}}>
  <div className="wallet-drawer-head"><h2 id={id+"-title"}>{title}</h2><button type="button" className="wallet-close" onClick={()=>dialog.current?.close()} aria-label={close}>×</button></div>
  <div className="wallet-drawer-body">{children}</div></dialog></>
 }
@@ -66,9 +68,9 @@ export function WalletFilters({ q, type, period, from, to, types, periods, today
         <button type="submit" className="sr-only">{labels.apply}</button>
       </form>
       <div className="wallet-control-actions">
-        <select className="wallet-type" aria-label={labels.type} value={type} onChange={e=>apply({type:e.target.value})}>
-          {types.map(row=><option key={row.value} value={row.value}>{row.value ? row.label : labels.type+" · "+row.label}</option>)}
-        </select>
+        <CaseSelectField id="wallet-filter-type" name="type" label={labels.type}
+          options={types.map(row=>({value:row.value,label:row.value?row.label:labels.type+" · "+row.label}))}
+          value={type} onChange={value=>apply({type:value})}/>
         <AgencyDateRange locale={locale} label={period==="all" || period==="custom" ? labels.period : current}
           todayValue={today} from={period==="custom" ? from : ""} to={period==="custom" ? to : ""}
           presets={periods.filter(o=>o.value!=="all" && o.value!=="custom")}
@@ -112,17 +114,14 @@ export function WalletViewport({per,page}:{per:number;page:number}){
  },[per,page,router]);
  return <div ref={anchor} className="wallet-viewport-anchor" aria-hidden="true"/>;
 }
-export function WalletReceipt({href,preview,download,loading,error,close}:{href:string;preview:string;download:string;loading:string;error:string;close:string}){
- const [asset,setAsset]=useState<{url:string;type:string}|null>(null);
- const [status,setStatus]=useState("");
- const request=useRef<AbortController|null>(null);
- const object=useRef<string|null>(null);
- const root=useRef<HTMLDivElement>(null);
- const clear=()=>{request.current?.abort();request.current=null;if(object.current)URL.revokeObjectURL(object.current);object.current=null;setAsset(null);setStatus("")};
- useEffect(()=>{const dialog=root.current?.closest("dialog");const closed=()=>clear();dialog?.addEventListener("close",closed);return()=>{dialog?.removeEventListener("close",closed);request.current?.abort();if(object.current)URL.revokeObjectURL(object.current)}},[]);
- async function open(){
-  clear();const controller=new AbortController();request.current=controller;setStatus(loading);
-  try{const response=await fetch(href,{credentials:"same-origin",cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Receipt unavailable");const blob=await response.blob();if(!["application/pdf","image/jpeg","image/png"].includes(blob.type)||blob.size===0)throw Error("Unsupported");if(blob.type==="application/pdf"){const bytes=new Uint8Array(await blob.slice(0,5).arrayBuffer());if(bytes.length!==5||![37,80,68,70,45].every((byte,index)=>bytes[index]===byte))throw Error("Invalid PDF")}if(controller.signal.aborted)return;const url=URL.createObjectURL(blob);object.current=url;setAsset({url,type:blob.type});setStatus("")}catch{if(!controller.signal.aborted)setStatus(error)}
- }
- return <div ref={root} className="wallet-receipt"><div className="wallet-export-links"><button type="button" className="btn-secondary" onClick={asset?clear:open}>{asset?close:preview}</button><a className="btn-secondary" href={href}>{download}</a></div>{status?<small role={status===error?"alert":"status"}>{status}</small>:null}{asset?asset.type==="application/pdf"?<iframe title={preview} src={asset.url} className="wallet-receipt-frame" sandbox=""/>:<img src={asset.url} alt={preview} className="wallet-receipt-image" onError={()=>{clear();setStatus(error)}}/>:null}</div>;
+export function WalletReceipt({id, name, locale, preview, download, label}: {
+  id:string; name:string; locale:"fr"|"en"|"ar"; preview:string; download:string; label:string;
+}) {
+  const href="/api/topups/"+id+"/proof";
+  return <StaffDocumentViewer locale={locale} surface="agency" files={[{id,name,href,label,mime:null}]}>
+    <div className="wallet-export-links">
+      <StaffPreviewButton id={id} className="btn-secondary">{preview}</StaffPreviewButton>
+      <a className="btn-secondary" href={href} download>{download}</a>
+    </div>
+  </StaffDocumentViewer>;
 }

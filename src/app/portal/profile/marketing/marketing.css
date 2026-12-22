@@ -1,0 +1,35 @@
+.profile-marketing {
+  color: #0b1c30;
+  width: min(100%, 820px);
+  overflow-wrap: anywhere;
+}
+.profile-marketing .marketing-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  margin-block-end: 8px;
+  font-size: 15px;
+  font-weight: 550;
+}
+.profile-marketing .marketing-back:hover { text-decoration: underline; text-underline-offset: 4px; }
+.profile-marketing .marketing-overview {
+  margin-block: 24px;
+  border-block-start: 1px solid #dfe4e9;
+}
+.profile-marketing .marketing-overview div {
+  border-block-end: 1px solid #dfe4e9;
+  padding-block: 18px;
+  display: grid;
+  gap: 6px 16px;
+  grid-template-columns: minmax(190px, 33%) minmax(0, 1fr);
+}
+.profile-marketing dt, .profile-marketing time { font-size: 15px; color: #526175; }
+.profile-marketing dd { font-size: 16px; font-weight: 550; }
+.profile-marketing form label { min-height: 44px; cursor: pointer; font-size: 16px; }
+.profile-marketing form input { width: 19px; height: 19px; flex-shrink: 0; accent-color: #0b1c30; }
+.profile-marketing form fieldset { min-width: 0; }
+.profile-marketing legend { font-size: 18px; }
+@media (max-width: 640px) {
+  .profile-marketing .marketing-overview div { grid-template-columns: minmax(0, 1fr); }
+}

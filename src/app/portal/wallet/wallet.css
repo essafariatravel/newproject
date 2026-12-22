@@ -13,7 +13,6 @@
 #workspace-main .essafaria-wallet .wallet-date-group { color:var(--wallet-muted); opacity:1; }
 #workspace-main .essafaria-wallet .wallet-control-top { gap:8px; }
 #workspace-main .essafaria-wallet .wallet-smart-search { min-height:46px; border-color:#a7b3c0; border-radius:10px; }
-#workspace-main .wallet-type { min-height:46px; padding-inline:12px; font-size:1rem; border:1px solid #a7b3c0; border-radius:10px; cursor:pointer; max-width:100%; background-color:white; }
 #workspace-main .wallet-control-actions { flex-wrap:wrap; min-width:0; }
 #workspace-main .wallet-control-actions > button { min-height:46px; }
 #workspace-main .essafaria-wallet .wallet-ledger-trigger {
@@ -56,4 +55,159 @@
   #workspace-main .essafaria-wallet .wallet-drawer[open] { animation:wallet-reveal 180ms cubic-bezier(.2,.8,.2,1); }
   #workspace-main .essafaria-wallet[dir=rtl] { --wallet-shift:-12px; }
   @keyframes wallet-reveal {from {transform:translateX(var(--wallet-shift,12px)); opacity:0}}
+}
+
+/* Keep financial choices and their consequences in the same reading order. */
+#workspace-main #wallet .wallet-tabs {gap:clamp(14px,2.2vw,30px);overflow:visible;flex-wrap:wrap}
+#workspace-main #wallet .wallet-tabs a {min-height:44px;line-height:1.25}
+#workspace-main #wallet .wallet-tabs a:not([aria-current]) {color:var(--wallet-muted)}
+#workspace-main #wallet .wallet-short-tab {display:none}
+#workspace-main #wallet .wallet-control-top {display:grid;grid-template-columns:minmax(230px,1fr) auto;gap:10px}
+#workspace-main #wallet .wallet-control-actions .case-select-field {min-width:170px;max-width:min(310px,100%)}
+#workspace-main #wallet .wallet-control-actions .case-select-trigger {min-height:46px}
+#workspace-main #wallet .wallet-smart-search input {font-size:1rem}
+#workspace-main #wallet .wallet-overview[data-pending=true]{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+#workspace-main #wallet .wallet-pending > div {min-width:0;overflow-wrap:anywhere}
+#workspace-main #wallet .wallet-pending small {font-size:.9375rem}
+#workspace-main #wallet .wallet-uncredited {color:var(--wallet-muted)}
+#workspace-main #wallet .wallet-pending .btn-primary {white-space:normal}
+#workspace-main #wallet .wallet-history-filters {min-width:0}
+#workspace-main #wallet .wallet-history-filters summary,
+#workspace-main #wallet .funding summary {cursor:pointer;min-height:44px;padding-block:10px;font-weight:550}
+#workspace-main #wallet .wallet-recharge-filters :is(label,small) {color:var(--wallet-muted);font-size:.9375rem}
+#workspace-main #wallet .wallet-recharge-dates {max-width:100%;width:fit-content;display:grid;justify-items:start}
+#workspace-main #wallet .wallet-recharge-filter-actions > * {min-height:46px}
+#workspace-main #wallet .wallet-history-empty {color:var(--wallet-muted);padding-block:22px;border-block:1px solid var(--wallet-line)}
+#workspace-main #wallet .wallet-ledger-summary {padding-block-start:10px;gap:4px 16px}
+#workspace-main #wallet .wallet-recharge-trigger :is(small,.wallet-status) {font-size:.9rem}
+#workspace-main #wallet .wallet-recharge-trigger .wallet-ledger-values {max-width:100%}
+#workspace-main #wallet .wallet-detail-hero strong {overflow-wrap:anywhere}
+#workspace-main #wallet .wallet-drawer {text-align:start;overscroll-behavior:contain;scroll-padding-block:90px 18px;padding-block-end:max(env(safe-area-inset-bottom),24px)}
+#workspace-main #wallet .wallet-drawer-head {min-height:68px;padding-block:10px;margin-block-end:16px}
+#workspace-main #wallet .wallet-drawer-head h2 {font-size:1.25rem}
+#workspace-main #wallet .wallet-export-info h3,
+#workspace-main #wallet .wallet-statement h3 {font-size:1.125rem;font-weight:600}
+#workspace-main #wallet .wallet-export-info p,
+#workspace-main #wallet .wallet-statement p:not([role=alert]) {margin-block-start:6px;color:var(--wallet-muted);font-size:1rem;line-height:1.45}
+#workspace-main #wallet .wallet-statement {border-block-start:1px solid var(--wallet-line);padding-block-start:20px;min-width:0}
+#workspace-main #wallet .wallet-statement form {align-items:center;gap:12px;min-width:0}
+#workspace-main #wallet .wallet-statement button[type=submit] {min-height:44px}
+#workspace-main #wallet .wallet-bank-empty {padding-block:16px;gap:8px}
+#workspace-main #wallet .wallet-bank-empty strong {font-size:1.125rem}
+#workspace-main #wallet .wallet-bank-empty p {color:var(--wallet-muted)}
+#workspace-main #wallet .wallet-receipt-section small {overflow-wrap:anywhere}
+#workspace-main #wallet :is(.wallet-bank-empty a,.wallet-export-links > *) {min-height:44px}
+#workspace-main #wallet .funding {display:grid;gap:10px;font-size:1rem}
+#workspace-main #wallet .funding > p {font-size:.9375rem;line-height:1.45;color:var(--wallet-muted);margin:0}
+#workspace-main #wallet .funding .funding-contact {padding-block:8px;border-block:1px solid var(--wallet-line);font-size:.9rem}
+#workspace-main #wallet .funding-contact a {text-decoration:underline;text-underline-offset:3px;color:var(--agency-ink);font-weight:550}
+#workspace-main #wallet .funding-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;padding:0;border:0;margin:4px 0 0}
+#workspace-main #wallet .funding-fields > div > label {display:block;margin-block-end:6px;font-size:.9375rem;font-weight:550}
+#workspace-main #wallet .funding-fields .input {width:100%;min-height:46px;font-size:1rem;min-width:0;border-radius:10px}
+#workspace-main #wallet .funding-fields .input::placeholder {color:var(--wallet-muted);opacity:1}
+#workspace-main #wallet .funding-fields [role=alert] {font-size:.925rem;line-height:1.45;color:#9e2424;margin-block-start:6px}
+#workspace-main #wallet .funding-fields [role=alert] button {min-height:44px;text-decoration:underline;cursor:pointer}
+#workspace-main #wallet .funding-amounts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-block-start:8px}
+#workspace-main #wallet .funding-amounts button,
+#workspace-main #wallet .funding-proof :is(button,.funding-picker) {position:relative;display:flex;align-items:center;justify-content:center;font-weight:550;min-height:44px;font-size:.9375rem;cursor:pointer;color:#0b1c30}
+#workspace-main #wallet .funding-amounts button {background:white;border:1px solid #c5ced6;border-radius:9px}
+#workspace-main #wallet .funding-amounts button[aria-pressed=true],
+#workspace-main #wallet .funding-amounts button:hover {background:#edf3f8;border-color:#0b1c30}
+#workspace-main #wallet .funding-proof {border-radius:10px;border:1px dashed #8996a5;display:flex;align-items:center;flex-wrap:wrap;gap:0 12px}
+#workspace-main #wallet .funding-proof[data-attached=true] {padding-inline:12px;border-style:solid}
+#workspace-main #wallet .funding-picker {flex:1}
+#workspace-main #wallet .funding-picker input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#workspace-main #wallet .funding-picker input::file-selector-button {cursor:pointer}
+#workspace-main #wallet .funding-picker:focus-within {outline:2px solid #1c3a56;outline-offset:2px;border-radius:8px}
+#workspace-main #wallet .funding-proof :is(button,.funding-picker):hover {text-decoration:underline;text-underline-offset:3px}
+#workspace-main #wallet .funding-proof[data-attached=true] .funding-picker {flex:0 0 auto;white-space:nowrap}
+#workspace-main #wallet .funding-file {flex:1 1 130px;min-width:0;padding-block:7px;overflow-wrap:anywhere;line-height:1.35}
+#workspace-main #wallet .funding-file small {display:block}
+#workspace-main #wallet :is(.funding-file small,#topup-proof-help) {font-size:.9rem;color:var(--wallet-muted);margin-block-start:3px}
+#workspace-main #wallet form#topup dl.funding-summary {padding:0;padding-block-start:12px;border-block-start:1px solid var(--wallet-line);background:white;display:grid;gap:6px}
+#workspace-main #wallet .funding-summary > div {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#workspace-main #wallet .funding-summary dt {font-size:.9375rem;color:var(--wallet-muted)}
+#workspace-main #wallet .funding-summary dd {font-weight:600;text-align:end}
+#workspace-main #wallet .funding-summary dd bdi {white-space:nowrap}
+#workspace-main #wallet .funding-fields button[type=submit] {min-height:46px}
+@media(max-width:1030px) {
+  #workspace-main #wallet .wallet-control-top {grid-template-columns:minmax(0,1fr)}
+  #workspace-main #wallet .wallet-control-actions {width:100%;justify-content:flex-start}
+  #workspace-main #wallet .wallet-control-actions .case-select-field {flex:1;max-width:100%}
+}
+@media(max-width:860px){
+  #workspace-main #wallet .wallet-overview[data-pending=true] {grid-template-columns:minmax(0,1fr);gap:10px}
+  #workspace-main #wallet .wallet-overview .wallet-pending {border-inline-start:none;border-block-start:1px solid var(--wallet-line);padding:8px 0 0;gap:8px}
+  #workspace-main #wallet .wallet-pending-amount {font-size:1.375rem}
+}
+@media(max-width:600px) {
+  #workspace-main #wallet .wallet-tabs {justify-content:space-between;gap:0 8px}
+  #workspace-main #wallet .wallet-full-tab {display:none}
+  #workspace-main #wallet .wallet-short-tab {display:inline}
+  #workspace-main #wallet .wallet-list-toolbar {gap:4px 8px}
+  #workspace-main #wallet .wallet-list-toolbar > small {font-size:.875rem}
+  #workspace-main #wallet .wallet-list-toolbar .wallet-ledger-pagination {gap:6px}
+  #workspace-main #wallet .wallet-control-actions .case-select-field {flex:1 1 100%}
+  #workspace-main #wallet .wallet-control-actions > button {flex:1 1 auto}
+  #workspace-main #wallet .wallet-recharge-trigger {grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) 10px;gap:4px 8px}
+  #workspace-main #wallet .wallet-recharge-trigger .wallet-movement {display:none}
+  #workspace-main #wallet .wallet-recharge-trigger :is(.wallet-ledger-title,.wallet-status) {grid-column:1}
+  #workspace-main #wallet .wallet-recharge-trigger .wallet-ledger-values {grid-column:2}
+  #workspace-main #wallet .wallet-recharge-trigger .wallet-ledger-chevron {grid-column:3}
+  #workspace-main #wallet .wallet-overview .wallet-pending .btn-primary {padding-inline:10px;line-height:1.3}
+  #workspace-main #wallet .wallet-overview .wallet-pending > div:last-child {max-width:45%}
+  #workspace-main #wallet .wallet-statement form > button {width:100%}
+  #workspace-main #wallet .wallet-detail-hero strong {font-size:1.75rem}
+  #workspace-main #wallet .funding-amounts button {font-size:.875rem;white-space:nowrap}
+  #workspace-main #wallet .funding-file {flex-basis:100%}
+  #workspace-main #wallet .funding-proof[data-attached=true] .funding-picker {justify-content:flex-start}
+  #workspace-main #wallet .funding-summary dd bdi {white-space:normal}
+}
+
+#workspace-main #wallet .funding-contact > a {display:inline-flex;align-items:center;min-height:44px}
+#workspace-main #wallet .funding .funding-contact {padding-block:3px}
+#workspace-main #wallet[dir="rtl"] #topup-note:placeholder-shown {text-align:right}
+@media(max-width:760px) {
+  #workspace-main #wallet .wallet-capacity summary {flex-direction:row;align-items:center;gap:4px 8px;min-height:44px;padding-block:6px}
+  #workspace-main #wallet .wallet-capacity summary strong {padding-inline-start:0}
+}
+@media(max-width:600px) {
+  #workspace-main #wallet .wallet-control-actions {display:grid;grid-template-columns:minmax(0,1fr) auto 46px;align-items:center;gap:6px}
+  #workspace-main #wallet .wallet-control-actions:has(.wallet-clear) .case-select-field {grid-column:1/-1}
+  #workspace-main #wallet .wallet-control-actions .case-select-field {min-width:0}
+  #workspace-main #wallet .wallet-control-actions > [aria-controls=wallet-exports-dialog] {padding:0;width:46px;min-width:0}
+  #workspace-main #wallet .wallet-export-name {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #workspace-main #wallet .wallet-control-actions:has(> button bdi) {grid-template-columns:minmax(0,1fr) 46px}
+  #workspace-main #wallet .wallet-control-actions:has(> button bdi) .wallet-clear {grid-column:1/-1;grid-row:3}
+  #workspace-main #wallet .wallet-control-actions > button {min-width:0}
+  #workspace-main #wallet .wallet-control-actions > button:has(bdi) {padding-inline:8px}
+}
+
+/* A transfer receipt has exactly one attachment, with its details in the parent drawer. */
+.workspace-agency .wallet-receipt-section .staff-doc-dialog{
+  width:min(900px,calc(100vw - 24px));height:min(780px,calc(100dvh - 24px));
+  max-height:calc(100dvh - 24px);border-radius:16px;box-shadow:0 14px 44px #0b1c3026;
+}
+.workspace-agency .wallet-receipt-section .staff-doc-dialog:not(:has(.staff-doc-media)){
+  width:min(560px,calc(100vw - 24px));height:min(368px,calc(100dvh - 24px));
+}
+.workspace-agency .wallet-receipt-section .staff-doc-layout{display:flex}
+.workspace-agency .wallet-receipt-section :is(.staff-doc-rail,.staff-doc-detail,.staff-doc-mobile-tabs,.staff-doc-nav,.staff-doc-caption,.agency-pdf strong){display:none}
+.workspace-agency .wallet-receipt-section .staff-doc-header{gap:8px;padding:16px}
+.workspace-agency #workspace-main .wallet-receipt-section .staff-doc-header a[download]{background:white;color:#0b1c30;border:1px solid #b9c6d1}
+.workspace-agency #workspace-main .wallet-receipt-section .staff-doc-header a[download]:hover{background:#f2f6fa}
+.workspace-agency .wallet-receipt-section .staff-doc-header p{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;margin:4px 0 0;
+}
+.workspace-agency .wallet-receipt-section .staff-doc-message{overflow:auto;align-content:safe center}
+.workspace-agency .wallet-receipt-section .staff-doc-message .staff-doc-tool{min-height:44px}
+@media(max-width:540px){
+ .workspace-agency .wallet-receipt-section .staff-doc-header{display:grid;grid-template-columns:minmax(0,1fr) 44px;position:relative;padding:14px}
+ .workspace-agency .wallet-receipt-section .staff-doc-header .staff-doc-actions{grid-column:1/-1}
+ .workspace-agency .wallet-receipt-section .staff-doc-close{position:absolute;inset-inline-end:8px;top:6px}
+ .workspace-agency .wallet-receipt-section .staff-doc-header a{width:100%;justify-content:center}
+}
+@media(max-height:420px){
+ .workspace-agency .wallet-receipt-section .agency-pdf svg{display:none}
+ .workspace-agency .wallet-receipt-section .staff-doc-message{padding:10px}
 }

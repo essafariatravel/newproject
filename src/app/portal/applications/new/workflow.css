@@ -117,6 +117,7 @@
   }
   & .booking-line { flex-wrap: nowrap; }
   & .booking-line > strong { text-align: end; }
+  & .booking-mobile-programme { display: none; }
   & .booking-selected-country > p { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items:center; font-size: 1.16rem; }
   & .booking-selected-country > p > span:first-child { display: none; }
   & :is(.booking-choice > div,.booking-product,.booking-rule,.booking-empty,.route-terms,.booking-doc-progress,.identity-confirm,.recovery-check) { display: grid; gap: 7px; }
@@ -138,7 +139,9 @@
   & .booking-doc-head { justify-content: flex-start; }
   & .intake-preview > bdi:last-child { white-space: nowrap; }
   & .booking-doc-head > div:first-of-type { flex: 1 1 230px; }
-  & .booking-doc-progress { display: flex; flex-wrap: wrap; align-items: center; max-inline-size: 320px; font-size: .925rem; }
+  & .booking-doc-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; max-inline-size: 320px; font-size: .925rem; }
+  & .booking-doc-progress progress { grid-column: 1 / -1; width: 100%; }
+  & .intake-row { scroll-margin-block: 88px 210px; }
   & progress { display: block; height: 5px; inline-size: 100%; accent-color: var(--ink); border: none; overflow: hidden; border-radius: 5px; }
   & progress::-webkit-progress-value { background: var(--ink); }
   & progress::-webkit-progress-bar { background: #e7ecf2; }
@@ -233,6 +236,16 @@
       & button { flex-direction: column; align-items: flex-start; gap: 6px; font-size: .875rem; }
     }
     & .booking-grid[data-route=empty] .identity-fields, & .identity-fields, & .di-date-grid { grid-template-columns: 1fr; gap: 12px; }
+    & .booking-mobile-programme { display: block; flex-basis: 100%; }
+    & .booking-selected-country > p { display: flex; flex: 1; gap: 4px; }
+    & .booking-docs { gap: 12px; }
+    & .booking-doc-head { gap: 8px; }
+    & .intake-tools { gap: 4px; }
+    & .intake-tools small, & .intake-local { line-height: 1.35; }
+    & .booking-doc-progress { gap: 4px 8px; }
+    & .booking-doc-progress strong { font-size: 1rem; }
+    & .booking-doc-progress progress { height: 4px; }
+    & .booking-doc-head > div:first-of-type { flex-basis: 100%; }
     & [data-testid=wizard-popular-destinations] > div { gap: 0 12px; }
     & .wizard-choice { gap: 6px; padding-inline: 2px; grid-template-columns: auto 1fr; font-size: .95rem; }
     & .route-arrow, & .route-thumb { display: none; }
@@ -241,18 +254,19 @@
     & .booking-footer[data-step="1"] { position: static; }
     & .booking-footer[data-step="1"] .btn-primary { inline-size: 100%; }
     & .booking-footer[data-step="2"] .wizard-step-guidance { flex-basis: 100%; order: -1; }
-    & .booking-footer[data-step="2"] { background: #fff; box-shadow: 0 16px #fff; }
+    & .booking-footer[data-step="2"] { position: static; gap: 8px; }
     & .booking-footer[data-step="2"] .btn-primary { flex: 1; }
     & .group-mode-selector { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
     & .group-mode-selector button { padding-inline: 8px; flex-wrap: wrap; font-size: .9rem; }
     & .checkout-document { grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
     & .checkout-document-preview, & .checkout-missing { grid-column: 1/-1; }
     & .checkout-replace { grid-column: 2; }
-    & .intake-head[data-present=true] { padding-inline-end: 0; display: grid; justify-content: stretch; }
-    & .intake-head[data-present=true] .intake-added { padding-inline-end: 6rem; }
-    & .intake-manage > summary { inset-block-start: auto; inset-block-end: 2px; }
+    & .intake-head[data-present=true] { padding-inline-end: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 0 10px; }
+    & .intake-head[data-present=true] .intake-added { padding-inline-end: 0; font-size: .9rem; }
+    & .intake-manage > summary { inset-block-start: auto; inset-block-end: 10px; min-inline-size: 44px; justify-content: end; }
     & .intake-manage[open] { padding-block-end: 42px; }
-    & .intake-head[data-present=true] .intake-info { display: grid; gap: 4px; }
+    & .intake-head[data-present=true] .intake-info { display: grid; gap: 0; }
+    & .intake-head .intake-preview > bdi:first-child { max-inline-size: min(43vw, 16rem); }
     & .intake-line { align-items: start; gap: 8px 16px; }
     & .intake-line > :first-child { flex-basis: 100%; }
     & .group-footer { position: static; }

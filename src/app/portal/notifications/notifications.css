@@ -139,3 +139,23 @@
   .essafaria-notifications .sn-preview[dir=rtl] { --offset:-14px; }
   @keyframes sn-arrive { from { opacity: .65; transform: translateX(var(--offset)); } }
 }
+
+@media (max-width: 760px) {
+  /* Override the common workspace's single-row tab strip. */
+  .essafaria-notifications .sn-tabs { flex-wrap: wrap !important; gap: 0 18px !important; }
+  .essafaria-notifications .sn-header > div { min-width: 0; }
+  .essafaria-notifications .sn-header h1 { white-space: nowrap; }
+  .essafaria-notifications .sn-header .sn-read { line-height: 1.25; }
+}
+@media (max-width: 359px) {
+  .essafaria-notifications .sn-header { flex-wrap: wrap; row-gap: 4px !important; }
+}
+
+@media (max-width: 520px) {
+  .essafaria-notifications .sn-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(3,minmax(max-content,1fr));
+    column-gap: 12px !important;
+    justify-items: start;
+  }
+}

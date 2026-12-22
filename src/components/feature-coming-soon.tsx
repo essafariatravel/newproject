@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { UiLocale } from "@/lib/ui-i18n";
 import type { PortalFeature } from "@/lib/portal-feature-policy";
-const common={fr:{status:"COMING SOON",back:"Retour à l’accueil",note:"À découvrir prochainement dans votre espace professionnel."},en:{status:"COMING SOON",back:"Back to home",note:"Coming to your professional workspace."},ar:{status:"قريبًا",back:"العودة إلى الرئيسية",note:"متاح قريبًا في فضائكم المهني."}};
+const common={fr:{status:"Bientôt disponible",back:"Retour à l’accueil",note:"À découvrir prochainement dans votre espace professionnel."},en:{status:"COMING SOON",back:"Back to home",note:"Coming to your professional workspace."},ar:{status:"قريبًا",back:"العودة إلى الرئيسية",note:"متاح قريبًا في فضائكم المهني."}};
 const copy={
  academy:{
  fr:{name:"ESSAFARIA Academy",title:"Votre expertise mérite d’aller plus loin.",intro:"Un espace de formation conçu pour les professionnels du voyage.",items:["Formations professionnelles","Expertise visas et tourisme","Développement des compétences"]},

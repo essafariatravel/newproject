@@ -98,7 +98,7 @@ async function NotificationFeed({user,sp,q,locale}:{
  const empty=q?t.noResults:filter==="action"?t.noAction:filter==="unread"?t.noUnreadTitle:t.empty;
  return <section className="essafaria-notifications" dir={locale==="ar"?"rtl":"ltr"}><header className="sn-header"><div><h1>{t.title}</h1><NotificationCount initial={unread} label={t.unread} actionTotal={actionTotal} locale={locale}/></div>{unread>0?<NotificationRead back={back} label={t.markAll} locale={locale} all/>:null}</header>{flash.error?<Flash error={flash.error}/>:null}
  <div className="sn-tools">
-  <SearchField className="sn-search" locale={locale} label={t.search} placeholder={t.searchHint}/>
+  <SearchField className="sn-search" locale={locale} label={t.search} placeholder={{fr:"Nom, référence ou montant",en:"Name, reference or amount",ar:"الاسم أو المرجع أو المبلغ"}[locale]}/>
   <Link className="sn-catalogue" href="/portal/catalogue-updates">{c.catalogue}
    <svg className="directional-arrow" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
   </Link></div>

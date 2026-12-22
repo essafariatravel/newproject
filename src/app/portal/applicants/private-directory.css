@@ -11,7 +11,13 @@
 .directory-v3 .directory-field input::-webkit-search-cancel-button {display:none}
 .directory-v3 .directory-field svg {flex:none}
 .directory-v3 .directory-field:has(input:focus) {outline:2px solid #1c3a56;outline-offset:2px;}
-#workspace-main .directory-v3 .directory-field input:focus-visible {outline:none;}
+/* The field's outer outline identifies the whole search group. */
+@layer base {
+  .workspace-agency #workspace-main .directory-v3 .directory-field input:is(:focus,:focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
 .directory-v3 :is(.directory-tabs,.directory-nav) {border-block-end:1px solid #dfe4e9;color:#526175;}
 .directory-v3 :is(.directory-nav button,.directory-tabs button,.directory-field button,div[role=alert] button) {
   cursor:pointer;min-height:44px;font-weight:500;background:none;color:inherit; padding-block:8px;
@@ -57,4 +63,19 @@
   .directory-v3 .people-table tbody tr {grid-template-columns:minmax(0,1fr) minmax(154px,1fr);}
   .directory-v3 .directory-nav nav {width:100%;justify-content:space-between;}
   .directory-v3 .directory-top h1 {font-size:1.75rem;}
+}
+
+.directory-v3 .directory-nav[tabindex] {
+  scroll-margin-block-start: 88px;
+  padding-block: 4px;
+}
+.directory-v3 .directory-nav[tabindex]:focus-visible { outline: 2px solid #0b1c30; outline-offset: 1px; }
+.directory-v3 .directory-end { padding-block: 8px; border: none; }
+.directory-v3 .directory-field button { padding-inline: 6px; }
+.directory-v3 .directory-top { row-gap: 14px; }
+@media(max-width:520px) {
+  .directory-v3 .directory-nav { row-gap: 2px; }
+  .directory-v3 .directory-nav > span { padding-block: 6px; }
+  .directory-v3 .directory-tabs { gap: 0 16px; }
+  .directory-v3 .directory-tabs > button { font-size: 15px; }
 }

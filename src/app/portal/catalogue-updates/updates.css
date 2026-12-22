@@ -50,3 +50,26 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+#workspace-main .ops-catalogue .ops-back,
+.ops-catalogue .catalogue-state a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  color: #18486f;
+  font-weight: 550;
+  font-size: 15px;
+}
+.ops-catalogue .catalogue-state {
+  padding-block: 22px;
+  border-block-start: 1px solid #dfe4e9;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.ops-catalogue .catalogue-state h2 { font-size: 20px; line-height: 1.3; font-weight: 600; }
+.ops-catalogue .catalogue-state p { max-width: 65ch; font-size: 16px; color: #526175; }
+.ops-catalogue .catalogue-state a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ops-catalogue .ops-current summary { min-height: 44px; padding-block: 12px; }

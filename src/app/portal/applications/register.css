@@ -104,8 +104,37 @@
 .reg .reg-menu:popover-open{opacity:1;transform:none;transition-duration:185ms;transition-timing-function:var(--ease)}
 @starting-style{.reg .reg-menu:popover-open{opacity:0;transform:translateY(-4px)}.reg .reg-menu[data-above=true]:popover-open{transform:translateY(4px)}}
 .reg .reg-menu :is(a,button){display:flex;gap:12px;width:100%;align-items:center;text-align:start;padding:6px 12px;border-radius:8px}
-.reg .reg-dialog{margin:auto;width:min(430px,calc(100% - 24px));max-height:92dvh}
-.reg .reg-dialog form{padding:16px 24px 20px;display:grid;gap:14px}
+.reg .reg-dialog{margin:auto;width:min(476px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
+.reg .reg-dialog form{padding:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:min(672px,calc(100dvh - 24px))}
+.reg .reg-dialog header{padding:12px 16px 12px 24px;border-bottom:1px solid var(--line)}
+.reg .reg-dialog:dir(rtl) header{padding-inline:24px 16px}
+.reg .reg-dialog footer{padding:15px 24px;gap:10px;border-top:1px solid var(--line)}
+.reg .reg-dialog footer button:first-child{font-size:.9375rem;text-decoration:underline;text-underline-offset:4px}
+.reg .reg-dialog footer button:disabled{text-decoration:none;opacity:1;color:#617185}
+.reg .reg-dialog footer .reg-primary{min-width:124px}
+.reg .reg-criteria{display:grid;grid-template-columns:minmax(0,1fr);gap:17px;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 10px;scrollbar-width:thin;scroll-padding-block:18px}
+.reg .reg-criterion{display:grid;gap:7px;min-width:0}
+.reg .reg-criterion label{color:#34475b;font-size:.875rem;font-weight:590;cursor:pointer}
+.reg .reg-dialog label.reg-check{min-height:44px;cursor:pointer;gap:12px;font-size:.9375rem}
+.reg .reg-dialog .reg-check input{width:19px;height:19px;accent-color:var(--ink);cursor:pointer}
+.reg .reg-tools .reg-button b{font-variant-numeric:tabular-nums;font-weight:650}
+.reg .reg-tools .reg-button:has(b){border-color:#526a80;background:#f2f6f9}
+.reg .reg-summary button:not(:last-child){border-radius:8px;background:#f2f5f8;padding-inline:12px;gap:8px;min-height:40px;max-width:100%;overflow-wrap:anywhere}
+.reg .reg-summary button:not(:last-child):hover{background:#e6eef4;text-decoration:none}
+.reg .reg-summary button:last-child{padding-inline:10px;text-decoration:underline;text-underline-offset:4px}
+.reg .reg-summary{gap:6px 8px;margin-block:12px 14px}
+@media(max-width:560px){
+  .reg .reg-dialog{width:100%;max-width:100%;max-height:calc(100dvh - 12px);margin:auto 0 0;border-radius:19px 19px 0 0}
+  .reg .reg-dialog form{max-height:calc(100dvh - 12px)}
+  .reg .reg-dialog .reg-criteria{padding-inline:18px;gap:14px}
+  .reg .reg-dialog header{padding-inline:18px 10px}
+  .reg .reg-dialog footer{padding:12px 18px max(16px,env(safe-area-inset-bottom))}
+  .reg .reg-dialog footer .reg-primary{min-width:0;flex:0 1 47%}
+}
+@media(max-height:480px){
+  .reg .reg-dialog :is(header,footer){padding-block:5px}
+  .reg .reg-dialog .reg-criteria{padding-block:12px}
+}
 .reg .reg-dialog h2{font-size:1.375rem;font-weight:650}
 .reg .reg-dialog :is(header,footer){justify-content:space-between}
 .reg .reg-dialog label{display:grid;gap:5px;font-size:.875rem}

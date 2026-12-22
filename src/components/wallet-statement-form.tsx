@@ -34,7 +34,7 @@ export function WalletStatementForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const labels = {
-    fr: { period: "Le relevé couvre toutes les opérations de la période en UTC, sans les filtres de la liste.", busy: "Préparation du PDF…", retry: "Le relevé est indisponible. Réessayez dans un instant.", wait: "Veuillez patienter une minute avant de réessayer.", range: "Vérifiez les dates ou choisissez une période plus courte.", login: "Reconnectez-vous pour télécharger ce relevé." },
+    fr: { period: "Le PDF inclut toutes les opérations de la période choisie en UTC, sans les filtres de la liste.", busy: "Préparation du PDF…", retry: "Le relevé est indisponible. Réessayez dans un instant.", wait: "Veuillez patienter une minute avant de réessayer.", range: "Vérifiez les dates ou choisissez une période plus courte.", login: "Reconnectez-vous pour télécharger ce relevé." },
     en: { period: "All transactions in the selected UTC date range are included, regardless of the list filters.", busy: "Preparing PDF…", retry: "Statement unavailable. Please try again shortly.", wait: "Please wait a minute before trying again.", range: "Check the dates or choose a shorter period.", login: "Sign in again to download this statement." },
     ar: { period: "يشمل الكشف جميع العمليات خلال الفترة المحددة بالتوقيت العالمي دون تطبيق فلاتر القائمة.", busy: "جارٍ إعداد الملف…", retry: "تعذر إعداد الكشف. حاول مجددًا بعد قليل.", wait: "انتظر دقيقة قبل المحاولة مجددًا.", range: "تحقق من التاريخين أو اختر فترة أقصر.", login: "سجّل الدخول مجددًا لتنزيل الكشف." },
   }[locale];
@@ -73,7 +73,7 @@ export function WalletStatementForm({
     }
   }
   return (
-    <section className="py-4" aria-labelledby="wallet-statement-title">
+    <section className="wallet-statement" aria-labelledby="wallet-statement-title">
       <h3 id="wallet-statement-title" className="text-lg font-semibold text-navy-800">{copy.title}</h3>
       <p className="mt-2 text-base text-slate-600">
         {labels.period}

@@ -1,9 +1,10 @@
 import { portalFeatureOpen } from "@/lib/portal-feature-access";
 import { comingSoonLabel } from "@/lib/portal-feature-policy";
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
-import {hubEnabled} from "@/lib/traveller-hub-policy";
+
 import "./agency-v2.css";
 import "./agency-workspace.css";
+import "./agency-choice.css";
 import {AgencyNavigation} from "./agency-navigation";
 import { AgencyCommand } from "./applications/agency-command";
 import { hasPermission } from "@/lib/rbac";
@@ -58,10 +59,12 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     {
       title: tr("Your agency"),
       items: [
-        { href: "/portal", label: tr("Dashboard")},
+        { href: "/portal", label: ({fr:"Accueil",en:"Home",ar:"الرئيسية"})[locale]},
         { href: "/portal/applications", label: tr("Applications")},
-        ...(hubEnabled()&&hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:tr("Applicants")}]:[]),
-        { href: "/portal/applications/new", label: tr("New Application")},
+        ...(hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:({fr:"Voyageurs",en:"Travellers",ar:"المسافرون"})[locale]}]:[]),
+        ...(hasPermission(user,"documents.view.all")?[{href:"/portal/documents",label:({fr:"Documents",en:"Documents",ar:"الوثائق"})[locale]}]:[]),
+        {href:"/portal/catalogue-updates",label:({fr:"Actualités visas",en:"Visa updates",ar:"مستجدات التأشيرات"})[locale]},
+        ...(hasPermission(user,"applications.create")?[{ href: "/portal/applications/new", label: tr("New Application")}]:[]),
       ],
     },
     {
@@ -72,7 +75,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       title: tr("Workspace"),
       items: [
         { href: "/portal/notifications", label: tr("Notifications"), badge: unread },
-        { href: "/portal/communications", label: tr("Communications")},
+        { href: "/portal/communications", label: ({fr:"Messages",en:"Messages",ar:"الرسائل"})[locale]},
         { href: "/portal/profile", label: tr("Profile")},
         { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale],comingSoon:academyOpen?undefined:comingSoonLabel[locale]},
         { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale],comingSoon:partnersOpen?undefined:comingSoonLabel[locale]},

@@ -14,6 +14,9 @@ import { algeriaToday } from "@/lib/travel-deadline";
 import { formatCivilDate } from "../civil-calendar";
 import { PrivateDirectory, type DirectoryFilter } from "./private-directory";
 
+const directoryTitle = {fr:"Voyageurs", en:"Travellers", ar:"المسافرون"} as const;
+const searchHint = {fr:"Nom ou numéro de passeport", en:"Name or passport number", ar:"الاسم أو رقم جواز السفر"} as const;
+
 async function directory(agencyId: string, {q, page}: DirectoryFilter) {
   const locale = await getUiLocale();
   const ct = contentT(locale);
@@ -21,7 +24,7 @@ async function directory(agencyId: string, {q, page}: DirectoryFilter) {
     agencyId, q: typeof q==="string" ? q.trim().slice(0,160) : "",
     page: Number.isSafeInteger(page) ? Math.max(1,Math.min(999999,page)) : 1,
   });
-  const title = ct("Applicants");
+  const title = directoryTitle[locale];
   const labels = [ct("Name"),ct("Passport"),ct("Nationality"),ct("Application"),ct("Added")];
   const content = !result.rows.length ? <p className="people-empty">{ct("No applicants found")}</p> :
     <table className="people-table" aria-label={title}>
@@ -56,12 +59,12 @@ export default async function PortalApplicantsPage({searchParams}: {
   for (const [key,val] of Object.entries(raw)) if(typeof val==="string") sp[key]=val;
   const user = await portalPageUser();
   requirePermission(user,"applicants.view.all");
-  const locale = await getUiLocale(), ct = contentT(locale);
+  const locale = await getUiLocale();
   const filter = {q:sp.q?.slice(0,160) ?? "",status:"",page:Number(sp.page)||1};
   const initial = await directory(user.agencyId,filter);
   return <>
     <Flash {...flashFrom(sp)}/>
-    <PrivateDirectory initial={initial} filter={filter} title={ct("Applicants")} locale={locale}
-      hint={ct("Name or passport…")} searchAction={searchApplicants}/>
+    <PrivateDirectory initial={initial} filter={filter} title={directoryTitle[locale]} locale={locale}
+      hint={searchHint[locale]} searchAction={searchApplicants}/>
   </>;
 }

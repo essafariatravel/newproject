@@ -1,4 +1,5 @@
 "use client";
+import {CaseSelectField} from "./case-select-field";
 import {useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import {CASE_FOCUSES,CASE_SORTS,caseTabLink} from "./case-workspace";
@@ -26,24 +27,28 @@ type Text=ReturnType<typeof registerCopy>;
 export function CriteriaDialog({t,criteria,update,statuses,countries,count}:{t:Text;criteria:Criteria;update:(changes:Criteria)=>void;statuses:Option[];countries:Option[];count:number}){
   const [draft,setDraft]=useState<Criteria>({});
   const ref=useRef<HTMLDialogElement>(null);
-  const select=(key:string,label:string,choices:Option[],any=true)=><label>{label}
-    <select value={draft[key]||""} onChange={e=>setDraft({...draft,[key]:e.currentTarget.value})}>
-      {any&&<option value="">{t.all}</option>}
-      {choices.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
-    </select></label>;
+  const select=(key:string,label:string,choices:Option[],empty?:string)=><div className="reg-criterion">
+    <label htmlFor={"filter-"+key}>{label}</label>
+    <CaseSelectField name={key} id={"filter-"+key} label={label}
+      options={empty?[{value:"",label:empty},...choices]:choices} value={draft[key]??(key==="sort"?"recent":"")}
+      onChange={value=>setDraft(d=>({...d,[key]:value||undefined}))}/>
+  </div>;
+  const dirty=Boolean(draft.country||draft.status||draft.focus||draft.missing||(draft.sort&&draft.sort!=="recent"));
   return <>
-    <button type="button" className="reg-button" aria-haspopup="dialog" onClick={()=>{setDraft(criteria);ref.current?.showModal()}}>
+    <button type="button" className="reg-button" aria-haspopup="dialog" onClick={()=>{setDraft(criteria);ref.current?.showModal();ref.current?.querySelector(".reg-criteria")?.scrollTo(0,0)}}>
       <Mark name="filters"/>{t.filters}{count>0&&<b>{count}</b>}
     </button>
     <dialog className="reg-dialog" ref={ref} aria-label={t.filters} onClick={e=>{if(e.target===ref.current)ref.current?.close()}}>
       <form onSubmit={e=>{e.preventDefault();ref.current?.close();update({status:draft.status,country:draft.country,focus:draft.focus,missing:draft.missing,sort:draft.sort||"recent"})}}>
         <header><h2>{t.filters}</h2><button type="button" className="reg-icon" aria-label={t.close} onClick={()=>ref.current?.close()}><Mark name="close"/></button></header>
-        {select("country",t.country,countries)}
-        {select("status",t.status,statuses)}
-        {select("focus",t.views,CASE_FOCUSES.map(value=>({value,label:t[value]})))}
-        {select("sort",t.sort,CASE_SORTS.map(value=>({value,label:t[value]})),false)}
+        <div className="reg-criteria">
+        {select("country",t.country,countries,t.allCountries)}
+        {select("status",t.status,statuses,t.allStatuses)}
+        {select("focus",t.views,CASE_FOCUSES.map(value=>({value,label:t[value]})),t.allViews)}
+        {select("sort",t.sort,CASE_SORTS.map(value=>({value,label:t[value]})))}
         <label className="reg-check"><input type="checkbox" checked={draft.missing==="1"} onChange={e=>setDraft({...draft,missing:e.target.checked?"1":undefined})}/>{t.missing}</label>
-        <footer><button type="button" onClick={()=>setDraft({})}>{t.clear}</button><button className="reg-button reg-primary">{t.apply}</button></footer>
+        </div>
+        <footer><button type="button" disabled={!dirty} onClick={()=>setDraft({})}>{t.resetFilters}</button><button className="reg-button reg-primary">{t.apply}</button></footer>
       </form>
     </dialog>
   </>;

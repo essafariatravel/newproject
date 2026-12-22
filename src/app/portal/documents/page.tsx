@@ -2,6 +2,7 @@ import Link from "next/link";
 import { portalPageUser } from "@/lib/page-auth";
 import { listAllDocuments, listDocumentTypes } from "@/lib/queries";
 import { flashFrom } from "@/lib/action-helpers";
+import {agencyFileSize} from "../applications/agency-file-size";
 import { bytes, formatDateTime } from "@/lib/format";
 import { requireAgencyUser } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac";
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 const states = ["RESUBMISSION_REQUIRED", "UPLOADED", "UNDER_REVIEW", "ACCEPTED", "REJECTED"] as const;
 const copy = {
   fr: {
-    title: "Documents", search: "Rechercher", hint: "Fichier ou référence du dossier",
+    title: "Documents", search: "Rechercher", hint: "Fichier ou référence",
     all: "Tous", clear: "Effacer la recherche", status: "État de la pièce",
     uploaded: "Reçu", again: "À remplacer", opened: "Voir les pièces", case: "Dossier",
     download: "Télécharger", preview: "Aperçu", received: "Reçu le", version: "Version",
@@ -28,7 +29,7 @@ const copy = {
     start: "Les fichiers transmis avec vos demandes apparaîtront ici.", results: "Résultats",
   },
   en: {
-    title: "Documents", search: "Search", hint: "File name or application reference",
+    title: "Documents", search: "Search", hint: "File or case reference",
     all: "All", clear: "Clear search", status: "Document status",
     uploaded: "Received", again: "Replacement requested", opened: "View documents", case: "Application",
     download: "Download", preview: "Preview", received: "Received on", version: "Version",
@@ -64,7 +65,7 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
     .map(({ doc, documentTypeName }) => ({
       id: doc.id, name: doc.originalFilename, mime: doc.mimeType, label: names.get(doc.documentTypeId) || documentTypeName,
       version: doc.version, scope: doc.applicationId, family: doc.checklistItemId ?? undefined,
-      date: formatDateTime(doc.createdAt, locale), size: bytes(doc.sizeBytes), status: label(doc.status),
+      date: formatDateTime(doc.createdAt, locale), size: agencyFileSize(bytes(doc.sizeBytes),locale), status: label(doc.status),
     }));
   const previews = new Set(files.map(item => item.id));
   const content = result.rows.length === 0 ? (
@@ -81,7 +82,7 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
                 <li className="adr-row" key={doc.id}>
                   <div className="adr-file">
                     <strong><bdi>{names.get(doc.documentTypeId) || documentTypeName}</bdi></strong>
-                    <span><bdi>{doc.originalFilename}</bdi> · <bdi>{bytes(doc.sizeBytes)}</bdi>
+                    <span><bdi>{doc.originalFilename}</bdi> · <bdi>{agencyFileSize(bytes(doc.sizeBytes),locale)}</bdi>
                       {doc.version > 1 && <> · {c.version} <bdi>{doc.version}</bdi></>}
                     </span>
                   </div>

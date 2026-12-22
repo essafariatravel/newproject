@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "./private-directory.css";
 
 export type DirectoryPage = { content: ReactNode; page: number; total: number; pageCount: number };
@@ -19,6 +19,8 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
 }) {
   const t = copy[locale];
   const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLDivElement>(null);
+  const pageChanged = useRef(false);
   const [current, setCurrent] = useState(filter);
   const [result, setResult] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -27,6 +29,13 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const number = new Intl.NumberFormat(locale);
   useEffect(() => () => { generation.current++; if (timer.current) clearTimeout(timer.current); }, []);
+  useLayoutEffect(() => {
+    if (!pageChanged.current) return;
+    pageChanged.current = false;
+    if (document.activeElement === input.current) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [result]);
   function update(next: Partial<DirectoryFilter>, wait = 0) {
     const request = ++generation.current;
     if (timer.current) clearTimeout(timer.current);
@@ -37,7 +46,10 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
     timer.current = setTimeout(async () => {
       try {
         const data = await searchAction(criteria);
-        if (request === generation.current) setResult(data);
+        if (request === generation.current) {
+          pageChanged.current = Boolean(next.page && next.page !== result.page);
+          setResult(data);
+        }
       } catch {
         if (request === generation.current) setFailed(true);
       } finally {
@@ -45,6 +57,11 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
       }
     }, wait);
   }
+  const pager = result.pageCount > 1 && <nav aria-label={title}>
+    <button type="button" disabled={busy || result.page <= 1} onClick={()=>update({page:result.page-1})}>{t.prev}</button>
+    <bdi dir="ltr">{number.format(result.page)} / {number.format(result.pageCount)}</bdi>
+    <button type="button" disabled={busy || result.page >= result.pageCount} onClick={()=>update({page:result.page+1})}>{t.next}</button>
+  </nav>;
   return <section className="directory-v3" dir={locale==="ar"?"rtl":"ltr"}>
     <div className="directory-top">
       <h1>{title}</h1>
@@ -52,7 +69,8 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
         </svg>
-        <input ref={input} type="search" maxLength={160} placeholder={hint} aria-label={hint} value={current.q} autoComplete="off"
+        <input ref={input} type="search" maxLength={160} placeholder={hint} aria-label={hint} value={current.q} autoComplete="off" spellCheck={false}
+          onKeyDown={e=>{if(e.key==="Escape" && !e.nativeEvent.isComposing && current.q){e.preventDefault();update({q:""});}}}
           onChange={e=>update({q:e.target.value},250)} dir="auto"/>
         {current.q && <button type="button" onClick={()=>{update({q:""});input.current?.focus();}}>{t.clear}</button>}
       </form>
@@ -61,16 +79,13 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
       {tabs.map(tab=><button key={tab.key} type="button" aria-pressed={current.status===tab.key}
         onClick={()=>update({status:tab.key})}>{tab.label}</button>)}
     </div>}
-    <div className="directory-nav">
+    <div className="directory-nav" ref={heading} tabIndex={-1}>
       <span role="status">{busy ? t.loading : <>{t.count} · <bdi>{number.format(result.total)}</bdi></>}</span>
-      {current.status || current.q || result.page > 1 ? <button type="button" onClick={()=>update({status:"",q:""})}>{t.reset}</button> : null}
-      {result.pageCount>1 && <nav aria-label={title}>
-        <button type="button" disabled={busy || result.page<=1} onClick={()=>update({page:result.page-1})}>{t.prev}</button>
-        <bdi>{number.format(result.page)} / {number.format(result.pageCount)}</bdi>
-        <button type="button" disabled={busy || result.page>=result.pageCount} onClick={()=>update({page:result.page+1})}>{t.next}</button>
-      </nav>}
+      {current.status || result.page > 1 ? <button type="button" onClick={()=>update({status:"",q:""})}>{t.reset}</button> : null}
+      {pager}
     </div>
     {failed && <div role="alert">{t.error} <button type="button" onClick={()=>update(current)}>{t.retry}</button></div>}
     <div className="directory-results" aria-busy={busy}>{result.content}</div>
+    {pager&&<div className="directory-nav directory-end">{pager}</div>}
   </section>;
 }

@@ -1,4 +1,6 @@
-import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
+import { CancellationPanel } from "@/components/cancellation-panel";
+import { CancellationRequest } from "./cancellation-request";
+import { CountryFlag } from "@/components/country-flag";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
 import { configName } from "@/lib/config-localization";
 import Link from "next/link";
@@ -24,7 +26,7 @@ import { ReconciliationWarning } from "@/components/reconciliation-warning";
 import { formatAmount, formatProcessingDays, bytes } from "@/lib/format";
 import { nationalityLabel } from "@/lib/nationalities";
 import { buildProgress } from "@/lib/progress";
-import { Card, CardHeader, Flash, PageHeader } from "@/components/ui";
+import { Card, CardHeader, Flash } from "@/components/ui";
 import { StatusBadge } from "@/components/badges";
 import {
   CommunicationsPanel,
@@ -36,7 +38,7 @@ import { safeCaseReturn, caseTabLink, processingDuration, caseDateTime, usableCa
 import { CopyCaseReference } from "../copy-case-reference";
 import { hasPermission } from "@/lib/rbac";
 import { DocumentViewerProvider, DocumentPreviewButton } from "../document-viewer";
-import { DocumentWorkspace, type DocumentWorkspaceEntry } from "../document-workspace";
+import { DocumentWorkspace, ArchivedPdf, type DocumentWorkspaceEntry } from "../document-workspace";
 import { LiveCaseDuration } from "../live-case-duration";
 import { readCaseVfsReference } from "@/lib/case-vfs-reference";
 import { CaseMessagesRead } from "../case-messages-read";
@@ -49,6 +51,7 @@ import { notifications } from "@/db/schema";
 import { and, count, eq, isNull } from "drizzle-orm";
 import "../cases.css";
 import "./dossier.css";
+import "./case-review.css";
 
 export const dynamic = "force-dynamic";
 
@@ -176,7 +179,7 @@ export default async function PortalApplicationDetailPage({
   const latestMillis=typeof latestKnown==="string"?Date.parse(latestKnown):latestKnown.getTime();
   const latestEvent=activityEvents.find(e=>e.at.getTime()===latestMillis);
   const overviewUi={
-    fr:{elapsed:"Temps écoulé (calendaire)",duration:"Durée réelle (calendaire)",pending:"en attente de validation",accepted:"acceptées",missing:"non reçues",view:"Consulter"},
+    fr:{elapsed:"Temps écoulé",duration:"Durée réelle (calendaire)",pending:"en attente de validation",accepted:"acceptées",missing:"non reçues",view:"Consulter"},
     en:{elapsed:"Elapsed time (calendar)",duration:"Actual duration (calendar)",pending:"awaiting review",accepted:"accepted",missing:"not received",view:"View"},
     ar:{elapsed:"الوقت المنقضي (تقويمي)",duration:"المدة الفعلية (تقويمية)",pending:"بانتظار التحقق",accepted:"مقبولة",missing:"غير مستلمة",view:"عرض"}
   }[uiLocale];
@@ -195,7 +198,7 @@ export default async function PortalApplicationDetailPage({
       required:item.active&&item.required,uploadable:isDraft&&canUpload&&item.active&&!requested,content:<div className="r09-inspector-extra"><span id={`checklist-document-label-${item.id}`} className="sr-only">{title}</span>
       {!item.active?<p>{dc.inactive}</p>:null}
       {item.notes&&!requested?<details className="r08-details"><summary>{ct("Reason")}</summary><p>{item.notes}</p></details>:null}
-      {itemDocs.length>1?<details className="r08-details"><summary>{dc.versions} ({itemDocs.length-1})</summary>{itemDocs.slice(1).map(({doc})=><div className="r09-version" key={doc.id}><span><bdi>v{doc.version} · {caseDateTime(doc.createdAt,uiLocale)}</bdi><br/><bdi>{doc.originalFilename}</bdi></span><DocumentPreviewButton id={doc.id} locale={uiLocale}/></div>)}</details>:null}
+      {itemDocs.length>1?<details className="r08-details"><summary>{dc.versions} ({itemDocs.length-1})</summary>{itemDocs.slice(1).map(({doc})=><div className="r09-version" key={doc.id}><span><bdi>v{doc.version} · {caseDateTime(doc.createdAt,uiLocale)}</bdi><br/><bdi>{doc.originalFilename}</bdi></span>{doc.mimeType==="application/pdf"?<ArchivedPdf id={doc.id} name={doc.originalFilename} locale={uiLocale}/>:<DocumentPreviewButton id={doc.id} locale={uiLocale}/>}</div>)}</details>:null}
       {isDraft && canUpload && item.active && !requested ? (
                       <form action={uploadDocumentAction} encType="multipart/form-data" className="r08-upload">
                         <input type="hidden" name="applicationId" value={id} />
@@ -236,20 +239,23 @@ export default async function PortalApplicationDetailPage({
     <div className={"essafaria-cases fluid-cases fluid-case-detail dossier-workspace"+(tab==="documents"?" dossier-r09":"")} dir={uiLocale==="ar"?"rtl":"ltr"}>
       <HomeCaseVisit scope={user.id+":"+user.agencyId} id={id} tab={tab} />
       <div className="dossier-navigation"><Link href={returnTo} className="dossier-back"><span className="directional" aria-hidden="true">←</span> {copy.back}</Link><CaseNavigation scope={user.id} context={returnTo} id={id} tab={tab} locale={uiLocale}/></div>
-      <div className="dossier-masthead"><PageHeader
-        title={applicantName}
-        subtitle={`${countryName({ name: app.countryName, iso2: detail.countryIso2 }, uiLocale)} · ${visaDisplayName}`}
-        actions={
-          <>
-            <span className="case-state" data-status={detail.statusCode}><StatusBadge code={detail.statusCode} name={detail.statusName} /></span>
-            <CancellationActions id={id} rows={cancellations} eligible={Boolean(app.submittedAt) && !["APPROVED","REJECTED","CANCELLED","COMPLETED","REFUSED"].includes(detail.statusCode)} staff={false} netPaid={pricing?.effectivePrice??null} locale={uiLocale} reference={app.reference} summary={`${applicantName} · ${visaDisplayName}`}/>
-            
-          </>
-        }
-      /><CopyCaseReference reference={app.reference} label={copy.copy} copied={copy.copied} failed={copy.failed}/></div>
+      <header className="case-identity">
+        <div className="case-identity-subject">
+          <h1><bdi>{applicantName}</bdi></h1>
+          <div className="case-identity-meta">
+            <span><CountryFlag iso={detail.countryIso2}/>{countryName({name:app.countryName,iso2:detail.countryIso2},uiLocale)} · {visaDisplayName}</span>
+            <CopyCaseReference reference={app.reference} label={copy.copy} copied={copy.copied} failed={copy.failed}/>
+          </div>
+        </div>
+        <div className="case-identity-actions">
+          <span className="case-state" data-status={detail.statusCode}><StatusBadge code={detail.statusCode} name={detail.statusName} /></span>
+          {app.submittedAt&&!isDraft&&!terminal&&!cancellationPending&&<CancellationRequest key={id} id={id} locale={uiLocale} reference={app.reference}
+            summary={applicantName+" · "+visaDisplayName} netPaid={pricing?.effectivePrice!=null?formatAmount(pricing.effectivePrice,"DZD",uiLocale):null}/>}
+        </div>
+      </header>
       <ReconciliationWarning applicationId={id} user={user} locale={uiLocale}/>
       {tab==="documents"?<><Flash error={flash.error}/>{flash.success?<DocumentUploadNotice key={flash.success+docs.map(r=>r.doc.id).join(",")} message={flash.success}/>:null}</>:<Flash {...flash}/>}
-      {sp.submitted === "1" && app.submittedAt && charge && !flash.error ? <section className="agency-v2-submission-receipt"><div className="submission-identity" role="status"><span className="submission-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><div><h2>{({fr:"Demande enregistrée.",en:"Application registered.",ar:"تم تسجيل الطلب."}[uiLocale])}</h2><p><bdi>{app.reference}</bdi> · {({fr:"Montant débité",en:"Amount charged",ar:"المبلغ المخصوم"}[uiLocale])} <bdi>{formatAmount(charge.amount,"DZD",uiLocale)}</bdi></p></div></div><div className="flex flex-wrap items-center gap-3"><Link href={`${back}?tab=documents${returnSuffix}`} className="btn-secondary">{ct("Documents")}</Link><Link href={`/portal/applications/new?destination=${encodeURIComponent(app.countryId)}&programme=${encodeURIComponent(app.visaTypeId)}`} className="btn-primary">{({fr:"Autre voyageur · même visa",en:"Another traveller · same visa",ar:"مسافر آخر · نفس التأشيرة"}[uiLocale])}</Link><Link href="/portal/applications/new" className="btn-secondary">{({fr:"Nouvelle demande",en:"New application",ar:"طلب جديد"}[uiLocale])}</Link></div></section> : null}
+      {sp.submitted === "1" && app.submittedAt && charge && !flash.error && !cancellationPending && !terminal ? <section className="agency-v2-submission-receipt"><div className="submission-identity" role="status"><span className="submission-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><div><h2>{({fr:"Demande enregistrée.",en:"Application registered.",ar:"تم تسجيل الطلب."}[uiLocale])}</h2><p><bdi>{app.reference}</bdi> · {({fr:"Montant débité",en:"Amount charged",ar:"المبلغ المخصوم"}[uiLocale])} <bdi>{formatAmount(charge.amount,"DZD",uiLocale)}</bdi></p></div></div><div className="flex flex-wrap items-center gap-3"><Link href={`/portal/applications/new?destination=${encodeURIComponent(app.countryId)}&programme=${encodeURIComponent(app.visaTypeId)}`} className="btn-primary">{({fr:"Même visa pour un autre voyageur",en:"Another traveller · same visa",ar:"مسافر آخر · نفس التأشيرة"}[uiLocale])}</Link><Link href="/portal/applications/new" className="btn-secondary">{({fr:"Nouvelle demande",en:"New application",ar:"طلب جديد"}[uiLocale])}</Link></div></section> : null}
       <CancellationPanel rows={cancellations} staff={false} locale={uiLocale}/>
 
       {focusQueue?<section className="smart-focus-bar"><div><strong>{({fr:"Traitement continu",en:"Continuous processing",ar:"المعالجة المتتابعة"}[uiLocale])}</strong><span>{({fr:focusQueue.total+" dossiers encore à traiter",en:focusQueue.total+" cases remaining",ar:focusQueue.total+" طلبات متبقية"}[uiLocale])}</span></div><Link href={focusNext} className="btn-primary btn-sm" prefetch={false}>{focusQueue.nextId?(openRequests.length?({fr:"Passer au suivant",en:"Skip to next",ar:"تجاوز إلى التالي"}[uiLocale]):({fr:"Dossier suivant",en:"Next case",ar:"الطلب التالي"}[uiLocale])):({fr:"Revenir à la file",en:"Back to queue",ar:"العودة إلى القائمة"}[uiLocale])} →</Link></section>:null}
@@ -265,8 +271,8 @@ export default async function PortalApplicationDetailPage({
       {tab === "overview" ? (
         <div className="dossier-overview">
           <div className="dossier-main">
-            {decisionDocs.length>0?<DocumentViewerProvider locale={uiLocale} files={decisionDocs.map(doc=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType}))}><section id="official-decision" className="dossier-delivery"><h2>{copy.official}</h2>{decisionDocs.map(doc=><div key={doc.id} className="dossier-delivery-row"><div><strong>{localizedDocTypeName(doc.typeCode,doc.typeName,uiLocale)}</strong><p>{caseDateTime(doc.createdAt,uiLocale)}</p></div><DocumentPreviewButton id={doc.id} variant="primary" locale={uiLocale}/></div>)}</section></DocumentViewerProvider>:null}
-            {vfsReference?<section className="dossier-vfs"><h2>{({fr:"Référence VFS Chine",en:"VFS China reference",ar:"مرجع VFS للصين"}[uiLocale])}</h2><CopyCaseReference reference={vfsReference} label={copy.copy} copied={copy.copied} failed={copy.failed}/></section>:null}<section className="dossier-tracking"><h2>{adaptive.journey}</h2>{!terminal&&openRequests.length>0?<p className="adaptive-pending-note">{({fr:"Les étapes retracent l’historique du dossier ; des pièces restent demandées.",en:"Steps show the case history; additional documents are still requested.",ar:"تعرض المراحل سجل الطلب؛ لا تزال هناك وثائق مطلوبة."}[uiLocale])}</p>:null}{!terminal&&!cancellationPending&&!isDraft&&openRequests.length===0?<p className="dossier-no-action">{copy.noAction}</p>:null}<div className="dossier-metrics"><div><span>{elapsed?.terminal?overviewUi.duration:overviewUi.elapsed}</span><strong>{elapsed?<LiveCaseDuration submitted={app.submittedAt?.toISOString()??""} initialMinutes={elapsed.minutes} terminal={elapsed.terminal} locale={uiLocale}/>:"—"}</strong></div><div><span>{copy.estimate}</span><strong>{formatProcessingDays(app.processingMinDays,app.processingMaxDays,uiLocale)}</strong></div><div><span>{adaptive.activityDate}</span><strong><Link className="overview-value-link" href={activityLink(latestEvent?.key)}>{caseDateTime(latestKnown??app.updatedAt,uiLocale)}<span className="directional" aria-hidden="true"> ↗</span></Link></strong></div></div></section>
+            {decisionDocs.length>0?<DocumentViewerProvider locale={uiLocale} files={decisionDocs.map(doc=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType}))}><section id="official-decision" className="dossier-delivery"><h2>{copy.official}</h2>{decisionDocs.map(doc=><div key={doc.id} className="dossier-delivery-row"><div><strong>{localizedDocTypeName(doc.typeCode,doc.typeName,uiLocale)}</strong><p>{caseDateTime(doc.createdAt,uiLocale)}</p></div>{doc.mimeType==="application/pdf"?<ArchivedPdf id={doc.id} name={doc.originalFilename} locale={uiLocale}/>:<DocumentPreviewButton id={doc.id} variant="primary" locale={uiLocale}/>}</div>)}</section></DocumentViewerProvider>:null}
+            {vfsReference?<section className="dossier-vfs"><h2>{({fr:"Référence VFS Chine",en:"VFS China reference",ar:"مرجع VFS للصين"}[uiLocale])}</h2><CopyCaseReference reference={vfsReference} label={copy.copy} copied={copy.copied} failed={copy.failed}/></section>:null}<section className="dossier-tracking"><h2>{adaptive.journey}</h2>{!terminal&&openRequests.length>0?<p className="adaptive-pending-note">{({fr:"Des pièces restent à fournir.",en:"Additional documents are required.",ar:"لا تزال هناك وثائق مطلوبة."}[uiLocale])}</p>:null}{!terminal&&!cancellationPending&&!isDraft&&openRequests.length===0?<p className="dossier-no-action">{copy.noAction}</p>:null}<div className="dossier-metrics"><div><span>{elapsed?.terminal?overviewUi.duration:overviewUi.elapsed}</span><strong>{elapsed?<LiveCaseDuration submitted={app.submittedAt?.toISOString()??""} initialMinutes={elapsed.minutes} terminal={elapsed.terminal} locale={uiLocale}/>:"—"}</strong></div><div><span>{copy.estimate}</span><strong>{formatProcessingDays(app.processingMinDays,app.processingMaxDays,uiLocale)}</strong></div><div><span>{adaptive.activityDate}</span><strong><Link className="overview-value-link" href={activityLink(latestEvent?.key)}>{caseDateTime(latestKnown??app.updatedAt,uiLocale)}<span className="directional" aria-hidden="true"> ↗</span></Link></strong></div></div></section>
                 {app.submittedAt ? <section className="case-journey-rail essafaria-trajectory" aria-label={journeyUi.title} data-outcome={terminal?detail.statusCode:"ACTIVE"} data-attention={!terminal&&openRequests.length>0}>
                   <div className="trajectory-top">
                     <div className="trajectory-identity"><h3>{journeyUi.title}</h3>{progress.length===0?<p>{localizedStatusName(detail.statusCode,detail.statusName,uiLocale)}</p>:null}</div>

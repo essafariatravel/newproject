@@ -36,8 +36,19 @@ export default async function CatalogueUpdates(){
    href:mayStart?"/portal/applications/new?destination="+encodeURIComponent(p.countryId)+"&programme="+encodeURIComponent(p.id):""
   });
  }
+ const labels={
+   fr:{none:"Aucun changement ces 30 derniers jours",body:"Les tarifs, délais et pièces demandées sont indiqués pour chaque visa au début de la demande.",start:"Consulter les visas disponibles",retry:"Réessayer"},
+   en:{none:"No changes in the last 30 days",body:"You can check the fees, processing times and documents for each visa when you start an application.",start:"Browse available visas",retry:"Try again"},
+   ar:{none:"لا تغييرات خلال آخر 30 يومًا",body:"يمكنكم الاطلاع على الأسعار والآجال والوثائق المطلوبة لكل تأشيرة عند بدء الطلب.",start:"تصفح التأشيرات المتاحة",retry:"إعادة المحاولة"},
+ }[locale];
  return <section className="ops-catalogue" dir={locale==="ar"?"rtl":"ltr"}>
- <header className="ops-catalogue-header"><Link className="ops-back" href="/portal"><span aria-hidden="true" className="ops-direction">←</span> {copy.back}</Link><h1>{copy.updates}</h1><p>{copy.history}</p></header>
- {!data?<p className="ops-feed-empty" role="status">{copy.unavailable}</p>:<CatalogueTimeline rows={rows} locale={locale}/>}
+ <header className="ops-catalogue-header"><Link className="ops-back" href="/portal"><span aria-hidden="true" className="ops-direction">←</span> {copy.back}</Link><h1>{copy.updates}</h1>{rows.length>0&&<p>{copy.history}</p>}</header>
+ {!data?<div className="catalogue-state"><p role="alert">{copy.unavailable}</p>
+   <a href="/portal/catalogue-updates">{labels.retry}</a></div>
+  :rows.length?<CatalogueTimeline rows={rows} locale={locale}/>
+  :<div className="catalogue-state">
+    <h2>{labels.none}</h2>
+    {mayStart?<><p>{labels.body}</p><Link href="/portal/applications/new" prefetch={false}>{labels.start} <span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link></>:<p>{copy.history}</p>}
+  </div>}
  </section>
 }

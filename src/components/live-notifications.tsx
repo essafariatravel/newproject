@@ -71,7 +71,10 @@ export function LiveNotifications({ initialCount, href, label, soundLabel, close
       try { localStorage.setItem("essafaria.notification-sound", next ? "on" : "off"); } catch { /* Optional preference. */ }
       if(agencyLocale)window.dispatchEvent(new Event("essafaria-sound-changed"));
       if (next) { try { audio.current ??= new AudioContext(); void audio.current.resume().catch(() => {}); } catch { /* Browser audio restrictions. */ } }
-    }}>{sound ? "♪" : "♪̸"}</button>
+    }}>{agencyLocale?<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M3 9h4l5-4v14l-5-4H3z"/>
+      <path d={sound?"M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14":"m16 10 5 5m0-5-5 5"}/>
+    </svg>:sound ? "♪" : "♪̸"}</button>
     {toast ? <div role="status" className="fixed bottom-6 end-6 z-50 max-w-[calc(100vw-3rem)] rounded-lg border border-line bg-white p-4 text-base text-navy-900 shadow-lg">
       <Link href={toast.link || href}>{toast.title}</Link><button type="button" aria-label={closeLabel} className="ms-4 inline-flex h-11 w-11 items-center justify-center rounded-md" onClick={() => setToast(null)}>×</button>
     </div> : null}

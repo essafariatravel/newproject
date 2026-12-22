@@ -73,8 +73,8 @@ export function AppShell(props: {
       <div className="flex min-w-0 flex-1 flex-col lg:ps-64">
         <header className="workspace-topbar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-white px-4 sm:px-6 lg:px-8">
           {props.surface !== "staff" ? <Link href="/portal" className="agency-header-brand" aria-label={props.brandName ?? "ESSAFARIA"}><img src={props.platformLogoUrl ?? "/images/essafaria-logo.png"} alt="" width="64" height="46" /><span>{props.brandName ?? "ESSAFARIA"}<small>{props.brandSuffix}</small></span></Link> : null}
-          <MobileNavigation openLabel={t("Menu")} closeLabel={t("Close menu")}>
-            <SidebarBrand suffix={props.brandSuffix} platformLogoUrl={props.platformLogoUrl} brandName={props.brandName} />
+          <MobileNavigation agency={props.surface==="agency"} openLabel={t("Menu")} closeLabel={t("Close menu")}>
+            <SidebarBrand agency={props.surface==="agency"} suffix={props.brandSuffix} platformLogoUrl={props.platformLogoUrl} brandName={props.brandName} />
             <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-4"><NavList sections={props.nav} /></nav>
             <form action={logoutAction} className="p-4"><button className="min-h-11 w-full rounded-lg border border-white/20 px-4 text-base text-white">{t("Sign out")}</button></form>
           </MobileNavigation>
@@ -121,17 +121,19 @@ export function AppShell(props: {
  * Otherwise keep the built-in monogram + wordmark fallback.
  */
 function SidebarBrand({
+  agency,
   suffix,
   platformLogoUrl,
   brandName,
 }: {
+  agency?: boolean;
   suffix: string;
   platformLogoUrl?: string | null;
   brandName?: string;
 }) {
   if (platformLogoUrl) {
     return (
-      <Link href="/" className="flex flex-col gap-2 border-b border-white/10 px-4 py-4">
+      <Link href={agency?"/portal":"/"} className="flex flex-col gap-2 border-b border-white/10 px-4 py-4">
         <img
           src={platformLogoUrl}
           alt={brandName ?? "ESSAFARIA"}
@@ -142,7 +144,7 @@ function SidebarBrand({
     );
   }
   return (
-    <Link href="/" className="flex items-center gap-4 border-b border-white/10 px-4 py-4">
+    <Link href={agency?"/portal":"/"} className="flex items-center gap-4 border-b border-white/10 px-4 py-4">
       <img src="/images/essafaria-logo.png" alt="" width="64" height="46" className="h-12 w-16 shrink-0 rounded bg-white p-1 object-contain" />
       <span className="leading-tight">
         <span className="block text-base font-semibold text-white">{brandName ?? "ESSAFARIA"}</span>

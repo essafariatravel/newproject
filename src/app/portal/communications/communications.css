@@ -235,3 +235,23 @@
   .essafaria-communication .comm-template-menu, .essafaria-communication .comm-context-dialog[open] { animation: comm-arrive .18s cubic-bezier(.2,.8,.2,1); }
   @keyframes comm-arrive { from { transform: translateY(5px); opacity: 0; } }
 }
+
+/* Keep the heading intact even with the French action at narrow widths. */
+@media (max-width: 640px) {
+  .essafaria-communication .comm-title { flex-wrap: wrap; row-gap: 8px !important; }
+  .essafaria-communication .comm-title h1 { white-space: nowrap; }
+  #workspace-main .essafaria-communication .comm-title .comm-new {
+    min-height: 44px; padding-inline: 12px; font-size: 15px; white-space: nowrap;
+  }
+  .essafaria-communication .comm-picker-filters {
+    flex-wrap: wrap; gap: 0 16px;
+  }
+}
+@media (max-width: 385px) {
+  .essafaria-communication .comm-title .comm-new svg { display: none; }
+}
+@media (max-width: 348px) {
+  #workspace-main .essafaria-communication .comm-title .comm-new {
+    font-size: 14px; padding-inline: 8px;
+  }
+}

@@ -37,8 +37,9 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
   const active=receipt?.row??rows.find(row=>row.id===selected)??rows[0];
   const filters=[["country",countries.find(c=>c.value===query.country)?.label],["status",statuses.find(s=>s.value===query.status)?.label],
     ["focus",query.focus?t[query.focus]:undefined],["missing",query.missing?t.missing:undefined]] as const;
-  const count=filters.filter(([,label])=>label).length;
-  const hasFilter=Boolean(count||text||query.from||query.to);
+  const criteriaCount=filters.filter(([,label])=>label).length;
+  const count=criteriaCount+Number(query.sort!=="recent");
+  const hasFilter=Boolean(criteriaCount||text||query.from||query.to);
   const options=["all","attention","active","completed"] as const;
 
   function choose(id:string){
@@ -203,9 +204,9 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
       <button className="reg-density" aria-label={density==="compact"?t.normal:t.compact} type="button" onClick={changeDensity}><Mark name={density==="compact"?"normal":"compact"}/><span>{density==="compact"?t.normal:t.compact}</span></button>
     </nav>
     {(hasFilter||query.sort!=="recent")&&<div className="reg-summary">
-      {filters.map(([key,label])=>label?<button key={key} type="button" onClick={()=>update({[key]:undefined})}>{label}<Mark name="close"/></button>:null)}
-      {query.sort!=="recent"&&<button type="button" onClick={()=>update({sort:"recent"})}>{t[query.sort]}<Mark name="close"/></button>}
-      {(query.from||query.to)&&<button type="button" onClick={()=>update({from:undefined,to:undefined})}><bdi>{[query.from,query.to].map(d=>d?formatCivilDate(d,locale):"…").join(" – ")}</bdi><Mark name="close"/></button>}
+      {filters.map(([key,label])=>label?<button key={key} aria-label={t.removeFilter+" · "+label} type="button" onClick={()=>update({[key]:undefined})}>{label}<Mark name="close"/></button>:null)}
+      {query.sort!=="recent"&&<button type="button" aria-label={t.removeFilter+" · "+t[query.sort]} onClick={()=>update({sort:"recent"})}>{t[query.sort]}<Mark name="close"/></button>}
+      {(query.from||query.to)&&<button type="button" title={t.removeFilter} onClick={()=>update({from:undefined,to:undefined})}><bdi>{[query.from,query.to].map(d=>d?formatCivilDate(d,locale):"…").join(" – ")}</bdi><Mark name="close"/></button>}
       <button type="button" onClick={reset}>{t.reset}</button>
     </div>}
     <div className="reg-loading" role="status">{busy&&t.loading}</div>

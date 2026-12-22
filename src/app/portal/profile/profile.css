@@ -110,3 +110,33 @@ html[lang="ar"] .workspace-agency.workspace-agency:has(.agency-profile-r01){font
   .agency-profile-r01 .profile-logo-editor .profile-logo-controls {width:100%;}
   .agency-profile-r01 .profile-logo-controls #profile-logo-upload {display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;}
 }
+
+.agency-profile-r01 .profile-device-history summary {
+  cursor: pointer;
+  min-height: 46px;
+  padding-block: 12px;
+  line-height: 1.45;
+  color: var(--profile-ink);
+  font-weight: 550;
+}
+.agency-profile-r01 .profile-device-history summary::marker { color: var(--profile-muted); }
+.agency-profile-r01 .profile-device-history summary:focus-visible { outline: 2px solid #0b1c30; outline-offset: 2px; }
+.agency-profile-r01 .profile-device-history summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.agency-profile-r01 .profile-contact-channels a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 740px) {
+  /* Keep every section discoverable, including the two longest French labels. */
+  .agency-profile-r01 .profile-tabs { flex-wrap: wrap !important; gap: 0 18px !important; }
+  .agency-profile-r01 .profile-identity:not(:has(.profile-logo-editor)) {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; text-align: start;
+  }
+  .agency-profile-r01 .profile-identity .profile-name { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 475px) {
+  .agency-profile-r01 .profile-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(3,minmax(max-content,1fr));
+    column-gap: 12px !important;
+    justify-items: start;
+  }
+}
