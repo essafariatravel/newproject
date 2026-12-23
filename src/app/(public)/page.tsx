@@ -6,9 +6,6 @@ import { registrationCopy } from "@/lib/i18n";
 import { buildPublicMetadata } from "@/lib/seo";
 import { PublicActionLabel } from "@/components/public-action-label";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
-import { panoramaPreview } from "@/app/portal/panorama-03-6/preview";
-import { Cover } from "@/components/public-panorama/cover";
-import "@/components/public-panorama/cover.css";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +21,6 @@ const entry = {
 
 export default async function HomePage() {
   const locale = await getUiLocale();
-  if (panoramaPreview()) return <Cover locale={locale} />;
-
   const copy = publicBrandCopy(locale);
   const labels = entry[locale];
   const registration = registrationCopy(locale);
