@@ -763,7 +763,7 @@ export function RequestWizard(props: Props) {
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
 
-      {step===1&&!visa&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa?.id}/>:null}
+      {step===1&&!visa&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id}/>:null}
       <div tabIndex={-1} className="sr-only" ref={stepHeadingRef}>{step===3?ui.confirm:ui.travel+" · "+ui.documents}</div>
 
       {props.serverError ? (
