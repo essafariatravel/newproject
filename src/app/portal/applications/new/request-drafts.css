@@ -1,0 +1,6 @@
+.workspace-agency .p36-tab-drafts,.workspace-agency .p36-park{display:grid;justify-items:start;gap:4px;color:#0b1c30;text-align:start;width:100%}
+.workspace-agency .p36-tab-drafts>div{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border-bottom:1px solid #e1e7ed;padding-block:8px}
+.workspace-agency .p36-tab-drafts>div>a{display:grid;min-height:44px;align-content:center;overflow-wrap:anywhere}
+.workspace-agency .p36-tab-drafts button,.workspace-agency .p36-park button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding-inline:0;font-size:.95rem;cursor:pointer;font-weight:630}
+.workspace-agency .p36-tab-drafts button:hover,.workspace-agency .p36-park button:enabled:hover{text-decoration:underline;text-underline-offset:4px}
+.workspace-agency .p36-tab-drafts small,.workspace-agency .p36-park small{font-size:.89rem;color:#526175}

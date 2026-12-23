@@ -65,5 +65,16 @@ export function PreferencesForm({prefs,nationalities,destinations,c}:{prefs:Agen
  <div className="profile-setting-row"><div><strong>{c.sound}</strong><p>{c.soundHint}</p></div><button type="button" className="profile-switch" role="switch" aria-label={c.sound} aria-checked={sound} onClick={()=>window.dispatchEvent(new CustomEvent("essafaria-sound-request",{detail:!sound}))}><span/></button></div></>
 }
 export function SessionDisconnect({target,c,all=false}:{target:string;c:ProfileCopy;all?:boolean}){
- return <form action={revokeOwnOtherSessions} onSubmit={e=>{if(!window.confirm(c.confirmSession))e.preventDefault()}}><input type="hidden" name="session" value={target}/><SubmitButton className="profile-text-action profile-revoke" pendingLabel="…">{all?c.disconnectAll:c.disconnect}</SubmitButton></form>
+ const dialog=useRef<HTMLDialogElement>(null),title=all?c.disconnectAll:c.disconnect;
+ return <>
+   <button type="button" className="profile-text-action profile-revoke" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>{title}</button>
+   <dialog ref={dialog} aria-label={title} className="p36-panel p36-confirm">
+     <h2>{title}</h2><p>{c.confirmSession}</p>
+     <form action={revokeOwnOtherSessions} onSubmit={()=>dialog.current?.close()}>
+       <input type="hidden" name="session" value={target}/>
+       <footer><button type="button" className="btn-secondary" onClick={()=>dialog.current?.close()}>{c.cancel}</button>
+       <SubmitButton className="btn-primary" pendingLabel="…">{title}</SubmitButton></footer>
+     </form>
+   </dialog>
+ </>
 }

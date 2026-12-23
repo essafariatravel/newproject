@@ -67,6 +67,7 @@ function FundingFields({balance,locale,onProof}: {
   const input=useRef<HTMLInputElement>(null), generation=useRef(0);
   const [file,setFile]=useState<File|null>(null);
   const [checking,setChecking]=useState(false);
+  const [drag,setDrag]=useState(false);
   const [issue,setIssue]=useState("");
   const [raw,setAmount]=useState("");
   const [blurred,setBlurred]=useState(false);
@@ -103,13 +104,23 @@ function FundingFields({balance,locale,onProof}: {
         onBlur={()=>setBlurred(true)}/>
       {amountIssue && <p id="funding-amount-error" role="alert">{amountIssue}</p>}
       <div className="funding-amounts" role="group" aria-label={t.quick}>
-        {[10000,25000,50000,100000].map(n=><button key={n} type="button" aria-pressed={valid&&amount===n}
+        {[10000,20000,25000,50000,100000].map(n=><button key={n} type="button" aria-pressed={valid&&amount===n}
           aria-label={formatAmount(n)} onClick={()=>setAmount(String(n))}><bdi dir="ltr">{formatAmount(n).replace(" DZD","")}</bdi></button>)}
       </div>
     </div>
     <div>
       <label htmlFor="topup-proof">{t.file}</label>
-      <div className="funding-proof" data-attached={!!file}>
+      <div className="funding-proof" data-attached={!!file} data-drag={drag}
+        onDragOver={e=>{e.preventDefault();if(!pending)setDrag(true)}}
+        onDragLeave={e=>{if(!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))setDrag(false)}}
+        onDrop={e=>{
+          e.preventDefault();setDrag(false);if(pending)return;
+          const files=e.dataTransfer.files,candidate=files[0];
+          if(!candidate||files.length!==1){
+            ++generation.current;setChecking(false);setIssue({fr:"Déposez un seul justificatif.",en:"Drop only one receipt.",ar:"أرفقوا إيصالاً واحداً فقط."}[locale]);return;
+          }
+          void select(candidate);
+        }}>
         {file && <div className="funding-file"><bdi>{file.name}</bdi><small><bdi>{bytes(file.size)}</bdi></small></div>}
         <label className="funding-picker">
           {file?t.replace:t.choose}

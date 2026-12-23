@@ -101,7 +101,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       agencyLogoUrl={agencyLogo}
       platformLogoUrl={platformBranding ? brandLogoUrl(platformBranding) : null}
       brandName={platformBranding?.name}
-      headerExtras={<><AgencyCommand canGroup={groups} scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
+      headerExtras={<><AgencyCommand canDirectory={hasPermission(user,"applicants.view.all")} canTopup={financial&&user.role==="AGENCY_ADMIN"} key={user.id+":"+agencyId} draftScope={user.id+":"+agencyId} canGroup={groups} scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
     >
       <AgencyPopoverController />
       {children}

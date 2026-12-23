@@ -136,3 +136,101 @@
     transform:scale(.97);
   }
 }
+
+/* Shared work controls, with the same touch targets and contrast in all three languages. */
+.workspace-agency #workspace-main .p36-command,
+.workspace-agency #workspace-main #wallet .p36-calculate,
+.workspace-agency #workspace-main #wallet .p36-quantity button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;
+  padding:8px 14px;border:none;border-radius:12px;background:#eef4f8;color:#092843;
+  font:inherit;font-size:.94rem;font-weight:660;cursor:pointer;text-decoration:none;
+}
+.workspace-agency #workspace-main .p36-profile-actions,
+.workspace-agency #workspace-main .p36-panel :is(footer,header),
+.workspace-agency #workspace-main .p36-capacity,
+.workspace-agency #workspace-main .p36-net {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+}
+.workspace-agency #workspace-main .p36-panel {
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;max-width:calc(100vw - 24px);width:480px;
+  max-height:90dvh;border:0;background:#fff;color:#0b243d;border-radius:20px;padding:clamp(18px,3vw,28px);
+  box-shadow:0 16px 60px #071d3530;overflow:auto;overscroll-behavior:contain;
+}
+.workspace-agency #workspace-main .p36-panel::backdrop {background:rgb(7 30 50 / 35%)}
+.workspace-agency #workspace-main .p36-panel[open] {display:grid;gap:18px}
+.workspace-agency #workspace-main .p36-panel :is(h2,p,small) {margin:0;line-height:1.45;overflow-wrap:anywhere}
+.workspace-agency #workspace-main .p36-panel h2 {font-size:1.28rem;font-weight:740}
+.workspace-agency #workspace-main .p36-panel :is(p,small),
+.workspace-agency #workspace-main #wallet .p36-estimate small {font-size:.94rem;font-weight:500;line-height:1.5;color:#455c71}
+.workspace-agency #workspace-main .p36-panel textarea.input {height:auto;min-height:9rem;resize:vertical}
+.workspace-agency #workspace-main .p36-panel [aria-disabled=true] {opacity:.52;cursor:default}
+.workspace-agency #workspace-main .p36-panel p:empty {display:none}
+.workspace-agency #workspace-main .p36-panel label,
+.workspace-agency #workspace-main #wallet .p36-estimate label {display:grid;gap:8px;font-size:.96rem;font-weight:640;min-width:0}
+.workspace-agency #workspace-main .p36-panel .input,
+.workspace-agency #workspace-main #wallet .p36-estimate select {width:100%;min-width:0;box-sizing:border-box;border:1px solid #b2c1cf;border-radius:12px;background:#fff;padding:11px;color:#092843;font-size:1rem;font-weight:520}
+.workspace-agency #workspace-main .p36-travel-split {display:grid;grid-template-columns:minmax(218px,26%) minmax(0,1fr);gap:clamp(18px,3vw,46px);align-items:start}
+.workspace-agency #workspace-main .p36-travel-split aside {position:sticky;inset-block-start:94px;display:grid;gap:14px;min-width:0}
+.workspace-agency #workspace-main .p36-travel-split aside nav {display:grid;gap:4px;max-height:calc(100dvh - 180px);overflow:auto;min-width:0}
+.workspace-agency #workspace-main .p36-travel-split nav .td-person-link {display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;text-decoration:none;overflow-wrap:anywhere}
+.workspace-agency #workspace-main .p36-travel-split nav .td-person-link[aria-current] {background:#e2f0f6}
+.workspace-agency #workspace-main .p36-travel-split nav small {display:block;color:#405970;font-size:.9rem;margin-top:4px}
+.workspace-agency #workspace-main .p36-travel-split .th-back {display:none}
+.workspace-agency #workspace-main .p36-travel-tabs {display:flex;align-items:center;gap:18px;border-bottom:1px solid #dce5ec;overflow-x:auto;margin-block:16px;}
+.workspace-agency #workspace-main .p36-travel-tabs button {display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font:inherit;font-weight:620;font-size:.96rem;padding:12px 2px;background:white;color:#435b72;min-height:46px;cursor:pointer;border:0;border-bottom:3px solid transparent}
+.workspace-agency #workspace-main .p36-travel-tabs button[aria-selected=true] {border-color:#0b243d;color:#0b243d;font-weight:720}
+.workspace-agency #workspace-main .p36-travel-tabs bdi {font-weight:550;color:#52697c}
+.workspace-agency #workspace-main .p36-travel-panel[hidden] {display:none}
+.workspace-agency #workspace-main .p36-travel-panel .p36-rebook {display:flex;gap:12px;align-items:center;border-bottom:1px solid #dce5ec}
+.workspace-agency #workspace-main .p36-rebook .th-history {flex:1;border:0;min-width:0;overflow-wrap:anywhere}
+.workspace-agency #workspace-main .p36-expiries small {display:block;color:#455c71;margin-top:4px}
+.workspace-agency #workspace-main .p36-expiries .th-history {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;min-height:72px;border-bottom:1px solid #dce5ec;overflow-wrap:anywhere}
+.workspace-agency #workspace-main .p36-net {padding:10px 0}
+.workspace-agency #workspace-main #wallet .p36-capacity {justify-content:flex-start;gap:8px 16px;margin-block:8px}
+.workspace-agency #workspace-main #wallet .p36-capacity small {font-size:.94rem;font-weight:520;color:#455c71}
+.workspace-agency #workspace-main #wallet .p36-estimate {display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.workspace-agency #workspace-main #wallet .p36-estimate .p36-quantity {display:flex;align-items:center;gap:10px}
+.workspace-agency #workspace-main #wallet .p36-quantity strong {margin-inline-end:auto}
+.workspace-agency #workspace-main #wallet .p36-quantity :disabled {opacity:.5;cursor:default}
+.workspace-agency #workspace-main #wallet .p36-estimate dl {margin:0}
+.workspace-agency #workspace-main #wallet .p36-estimate dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding-block:11px;border-bottom:1px solid #dce5ec}
+.workspace-agency #workspace-main #wallet .p36-estimate dd {margin:0;font-weight:680}
+.workspace-agency #workspace-main #wallet .p36-estimate dl>div:last-child {font-weight:660;color:#006349}
+.workspace-agency #workspace-main #wallet .p36-estimate dl>div[data-low=true] {color:#98440a}
+.workspace-agency #workspace-main #wallet .funding-proof[data-drag=true] {background:#e4f3f8;outline:2px dashed #14628f}
+.workspace-agency #workspace-main .essafaria-communication .comm-title {gap:10px;flex-wrap:wrap}
+.workspace-agency #workspace-main .p36-drafts {margin-inline-start:auto}
+.workspace-agency #workspace-main .p36-drafts ul {list-style:none;padding:0;margin:0}
+.workspace-agency #workspace-main .p36-drafts li a {display:grid;gap:6px;padding-block:14px;border-bottom:1px solid #dce5ec}
+.workspace-agency #workspace-main .p36-drafts li span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#435b72}
+.workspace-agency #workspace-main .essafaria-notifications .sn-tools {flex-wrap:wrap;gap:10px}
+@media (max-width:880px) {
+  .workspace-agency #workspace-main .p36-travel-split {display:flex;flex-direction:column}
+  .workspace-agency #workspace-main .p36-travel-split> * {width:100%;min-width:0}
+  .workspace-agency #workspace-main .p36-travel-split aside {position:static;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .workspace-agency #workspace-main .p36-travel-split aside nav {display:flex;overflow-x:auto}
+  .workspace-agency #workspace-main .p36-travel-split nav .td-person-link {min-width:max-content;padding:10px 12px}
+  .workspace-agency #workspace-main .p36-travel-split nav :is(.td-avatar,small){display:none}
+  .workspace-agency #workspace-main .p36-travel-panel .p36-rebook {display:block;padding-bottom:10px}
+  .workspace-agency #workspace-main .p36-panel footer>* {flex:1 1 auto;white-space:normal}
+  .workspace-agency #workspace-main .p36-panel > header h2 {flex:1}
+  .workspace-agency #workspace-main .p36-panel .input {max-width:100%}
+}
+@media (hover:hover){
+  .workspace-agency #workspace-main .p36-command:hover,.workspace-agency #workspace-main .p36-travel-split nav .td-person-link:hover {background:#dfedf5}
+}
+@media (prefers-reduced-motion:no-preference){
+  .workspace-agency #workspace-main :is(.p36-panel[open],.p36-travel-panel:not([hidden]),.p36-estimate,.p36-travel-split>.th-hub) {animation:p36service-enter 165ms ease-out}
+  .workspace-agency #workspace-main :is(.p36-command,.p36-travel-tabs button,.p36-travel-split nav .td-person-link) {transition:background-color 145ms ease,color 145ms ease}
+  @keyframes p36service-enter {from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
+
+
+.workspace-agency #workspace-main #wallet .p36-estimate select {
+  height:48px;line-height:1.35;padding:0 12px;overflow:hidden;text-overflow:ellipsis;
+}
+.workspace-agency #workspace-main #wallet .p36-quantity output {padding:0 7px;font-weight:650}
+.workspace-agency #workspace-main #wallet .p36-estimate dl>div {padding:12px 0}
+.workspace-agency #workspace-main #wallet .funding-amounts {grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
+.workspace-agency #workspace-main .p36-travel-split > div {min-width:0}
+

@@ -26,10 +26,10 @@ function CommIcon({name}:{name:"refresh"|"zap"|"trash"|"lock"|"folder"|"message"
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name==="refresh"?<><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></>:name==="zap"?<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>:name==="trash"?<><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></>:name==="lock"?<><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>:name==="folder"?<path d="M3 6h7l2 2h9v12H3z"/>:<path d="M21 11a9 9 0 0 1-9 9H4l2-4a9 9 0 1 1 15-5Z"/>}</svg>;
 }
 // Drafts stay in the current browser tab's memory, scoped by user and case.
-const drafts=new Map<string,{body:string;at:number}>();
+const drafts=new Map<string,{body:string;at:number;reference:string}>();
 const outgoing=new Map<string,number>();
 const ttl=10*60*1000;
-function ComposerFields({locale,scope,posted,latest,requested=false,terminal=false}:{locale:Locale;scope:string;posted:boolean;latest:string;requested?:boolean;terminal?:boolean}){
+function ComposerFields({locale,scope,reference,posted,latest,requested=false,terminal=false}:{locale:Locale;scope:string;reference:string;posted:boolean;latest:string;requested?:boolean;terminal?:boolean}){
  const t=translations[locale], labels=signature[locale], [replacement,setReplacement]=useState<string|null>(null), template=useRef<string|null>(null), items=requested?[t.items[1],t.items[0],t.items[2],t.items[3],t.items[4]]:terminal?[t.items[3],t.items[4],t.items[0]]:t.items,{pending}=useFormStatus(),[body,setBody]=useState(""),input=useRef<HTMLTextAreaElement>(null),[open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),keep=useRef<HTMLButtonElement>(null),lastPosted=useRef("");
  useEffect(()=>{for(const [k,v] of drafts)if(Date.now()-v.at>ttl){drafts.delete(k);outgoing.delete(k)}setBody(drafts.get(scope)?.body??"")},[scope]);
  useEffect(()=>{if(!posted||!latest||lastPosted.current===latest||!outgoing.has(scope)||outgoing.get(scope)!==drafts.get(scope)?.at)return;outgoing.delete(scope);lastPosted.current=latest;drafts.delete(scope);window.dispatchEvent(new Event("comm-drafts"));setBody("");const url=new URL(window.location.href);url.searchParams.delete("ok");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)},[scope,posted,latest]);
@@ -47,20 +47,20 @@ function ComposerFields({locale,scope,posted,latest,requested=false,terminal=fal
    if(replacement!==null) keep.current?.focus({preventScroll:true});
  },[open,replacement]);
  useEffect(()=>{const el=input.current;if(el){el.style.height="auto";el.style.height=Math.min(el.scrollHeight,108)+"px"}},[body]);
- function change(v:string){setReplacement(null);setBody(v);if(!v.trim()){drafts.delete(scope);outgoing.delete(scope);}else{if(drafts.size>=20&&!drafts.has(scope)){const first=drafts.keys().next().value;if(first){drafts.delete(first);outgoing.delete(first)}}drafts.set(scope,{body:v,at:Date.now()})}window.dispatchEvent(new Event("comm-drafts"))}
+ function change(v:string){setReplacement(null);setBody(v);if(!v.trim()){drafts.delete(scope);outgoing.delete(scope);}else{if(drafts.size>=20&&!drafts.has(scope)){const first=drafts.keys().next().value;if(first){drafts.delete(first);outgoing.delete(first)}}drafts.set(scope,{body:v,at:Date.now(),reference})}window.dispatchEvent(new Event("comm-drafts"))}
  function choose(message:string){setOpen(false);if(body.trim()&&body!==template.current){setReplacement(message);return}template.current=message;change(message);input.current?.focus()}
  return <><div className="comm-compose-footer"><small><CommIcon name="lock"/> {t.privacy}</small>{body.trim()&&!pending?<small>{t.draft}</small>:null}</div>
  {replacement!==null?<div className="comm-replace-confirm" onKeyDown={event=>{if(event.key==="Escape"){setReplacement(null);input.current?.focus()}}} role="group" aria-label={replacement?labels.replace:labels.clearQuestion}><span>{replacement?labels.replace:labels.clearQuestion}</span><button ref={keep} type="button" onClick={()=>{setReplacement(null);input.current?.focus()}}>{labels.keep}</button><button type="button" onClick={()=>{template.current=replacement;change(replacement);input.current?.focus()}}>{replacement?labels.confirm:labels.clear}</button></div>:null}
- <div className="comm-compose-input comm-signature-compose"><textarea ref={input} name="body" dir="auto" value={body} onChange={e=>change(e.target.value)} aria-label={t.write} placeholder={t.write} rows={1} minLength={2} maxLength={4000} required readOnly={pending} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&!e.repeat&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!pending&&body.trim().length>=2){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><div className="comm-compose-tools"><div ref={root} className="comm-template-anchor"><button type="button" ref={trigger} className="comm-text-action" aria-expanded={open} disabled={pending} onClick={()=>setOpen(v=>!v)}><CommIcon name="message"/> {labelsByLocale[locale].templates}</button>{open?<div role="group" aria-label={t.templates} className="comm-template-menu" onKeyDown={event=>{
+ <div className="comm-compose-input comm-signature-compose"><textarea ref={input} name="body" dir="auto" value={body} onChange={e=>change(e.target.value)} aria-label={t.write} placeholder={t.write} rows={1} minLength={2} maxLength={4000} required readOnly={pending} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&!e.repeat&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"&&replacement===null&&!pending&&body.trim().length>=2){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><div className="comm-compose-tools"><div ref={root} className="comm-template-anchor"><button type="button" ref={trigger} className="comm-text-action" aria-expanded={open} disabled={pending} onClick={()=>setOpen(v=>!v)}><CommIcon name="message"/> {labelsByLocale[locale].templates}</button>{open?<div role="group" aria-label={t.templates} className="comm-template-menu" onKeyDown={event=>{
   const buttons=Array.from(event.currentTarget.querySelectorAll("button"));
   const index=buttons.findIndex(button=>button===document.activeElement);
   if(event.key==="ArrowDown"||event.key==="ArrowUp"){
     event.preventDefault();buttons[(index+(event.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
   }
- }}>{items.map(([label,message])=><button key={label} type="button" disabled={pending} onClick={()=>choose(message)}>{label}</button>)}</div>:null}</div><div className="comm-send-actions">{body.trim()?<button type="button" className="comm-icon-button" aria-label={labels.clear} title={labels.clear} disabled={pending} onClick={()=>{setOpen(false);setReplacement("")}}><CommIcon name="trash"/></button>:null}<button className="comm-send" type="submit" disabled={pending||body.trim().length<2}>{pending?t.sending:t.send}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="directional"><path d="m3 3 18 9-18 9 4-9-4-9Zm4 9h14"/></svg></button></div></div></div><div className="comm-compose-footer"><small className="comm-shortcut">{labels.shortcut}</small>{body.length>3600?<small>{body.length}/4000</small>:null}</div></>;
+ }}>{items.map(([label,message])=><button key={label} type="button" disabled={pending} onClick={()=>choose(message)}>{label}</button>)}</div>:null}</div><div className="comm-send-actions">{body.trim()?<button type="button" className="comm-icon-button" aria-label={labels.clear} title={labels.clear} disabled={pending} onClick={()=>{setOpen(false);setReplacement("")}}><CommIcon name="trash"/></button>:null}<button className="comm-send" type="submit" disabled={pending||replacement!==null||body.trim().length<2}>{pending?t.sending:t.send}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="directional"><path d="m3 3 18 9-18 9 4-9-4-9Zm4 9h14"/></svg></button></div></div></div><div className="comm-compose-footer"><small className="comm-shortcut">{labels.shortcut}</small>{body.length>3600?<small>{body.length}/4000</small>:null}</div></>;
 
 }
-export function ConversationComposer({locale,applicationId,userId,back,posted,latest,requested=false,terminal=false}:{locale:Locale;applicationId:string;userId:string;back:string;posted:boolean;latest:string;requested?:boolean;terminal?:boolean}){
+export function ConversationComposer({locale,applicationId,userId,reference="",back,posted,latest,requested=false,terminal=false}:{locale:Locale;applicationId:string;userId:string;reference?:string;back:string;posted:boolean;latest:string;requested?:boolean;terminal?:boolean}){
  return <form className="comm-composer" action={postMessageAction} onSubmit={event=>{
   const scope=userId+":"+applicationId;
   const draft=drafts.get(scope);
@@ -68,12 +68,12 @@ export function ConversationComposer({locale,applicationId,userId,back,posted,la
     if(outgoing.size>=20)outgoing.clear();
     outgoing.set(scope,draft.at);
   }
- }}><input type="hidden" name="applicationId" value={applicationId}/><input type="hidden" name="back" value={back}/><ComposerFields key={userId+":"+applicationId} scope={userId+":"+applicationId} locale={locale} posted={posted} latest={latest} requested={requested} terminal={terminal}/></form>;
+ }}><input type="hidden" name="applicationId" value={applicationId}/><input type="hidden" name="back" value={back}/><ComposerFields reference={reference} key={userId+":"+applicationId} scope={userId+":"+applicationId} locale={locale} posted={posted} latest={latest} requested={requested} terminal={terminal}/></form>;
 }
 
 export type CommMessage={id:string;applicationId:string;body:string;author:string;side:"staff"|"agency";day:string;dayKey:string;time:string;iso:string};
 export type CommCase={id:string;name:string;country:string;reference:string;visa:string;status:string;requested:boolean;requests:{id:string;name:string;replacement:boolean}[];terminal:boolean;unread:boolean;needsReply:boolean;documentCount:number};
-type PaneProps={selected:CommCase|null;messages:CommMessage[];locale:Locale;userId:string;q:string;older:boolean;olderHref:string|null;latestHref:string;back:string;posted:boolean;canPost:boolean;outsideFilter?:boolean};
+type PaneProps={selected:CommCase|null;messages:CommMessage[];locale:Locale;userId:string;q:string;older:boolean;olderHref:string|null;latestHref:string;back:string;posted:boolean;canPost:boolean;outsideFilter?:boolean;nextHref?:string};
 const paneCopy={
  fr:{choose:"Sélectionnez une conversation",empty:"Aucun message sur ce dossier.",context:"Dossier associé",open:"Voir le dossier",docs:"Documents",status:"Statut du dossier",visa:"Type de visa",action:"Documents complémentaires demandés",reply:"Réponse attendue de votre agence",older:"Messages précédents",back:"Conversations",close:"Fermer",search:"Correspondances dans cette page",next:"Correspondance suivante",newThread:"Commencez un échange depuis Nouveau message.",none:"Aucune correspondance dans les messages affichés",privacy:"Conversation privée"},
  en:{choose:"Select a conversation",empty:"No messages on this case.",context:"Linked case",open:"View case",docs:"Documents",status:"Case status",visa:"Visa type",action:"Additional documents requested",reply:"Reply expected from your agency",older:"Older messages",back:"Conversations",close:"Close",search:"Matches on this page",next:"Next match",newThread:"Start a conversation using New message.",none:"No match in displayed messages",privacy:"Private conversation"},
@@ -95,7 +95,7 @@ export function DraftIndicator({scope,locale,body,q}:{scope:string;locale:Locale
 export function WorkspaceFit(){
  useLayoutEffect(()=>{const el=document.querySelector<HTMLElement>(".essafaria-communication .comm-workspace");if(!el)return;const fit=()=>{const top=el.getBoundingClientRect().top;const vv=window.visualViewport;const main=el.closest("main");const pad=main?parseFloat(getComputedStyle(main).paddingBottom)||0:0;const bottom=Math.min(window.innerHeight,(vv?.height??window.innerHeight)+(vv?.offsetTop??0));const available=bottom-top-pad-8;el.style.setProperty("--comm-height",Math.max(240,Math.floor(available))+"px")};fit();window.addEventListener("resize",fit);window.visualViewport?.addEventListener("resize",fit);window.visualViewport?.addEventListener("scroll",fit);const observer=new ResizeObserver(fit);const section=el.parentElement;if(section)for(const child of Array.from(section.children))if(child!==el&&child instanceof HTMLElement&&child.tagName!=="STYLE")observer.observe(child);return()=>{window.removeEventListener("resize",fit);window.visualViewport?.removeEventListener("resize",fit);window.visualViewport?.removeEventListener("scroll",fit);observer.disconnect()}},[]);return null;
 }
-export function ConversationPane({selected,messages,locale,userId,q,older,olderHref,latestHref,back,posted,canPost,outsideFilter=false}:PaneProps){
+export function ConversationPane({selected,messages,locale,userId,q,older,olderHref,latestHref,back,posted,canPost,outsideFilter=false,nextHref}:PaneProps){
  const lc=labelsByLocale[locale],t=paneCopy[locale],u=translations[locale],labels=signature[locale],router=useRouter(),id=selected?.id??"";
  const safe=activeMessages(id,messages),latest=safe.at(-1)?.id??"",root=useRef<HTMLDivElement>(null),near=useRef(true),prev=useRef(""),[atEnd,setAtEnd]=useState(true),[newBelow,setNewBelow]=useState(false),lastSeen=useRef(""),[pending,startTransition]=useTransition(),dialog=useRef<HTMLDialogElement>(null),contextTrigger=useRef<HTMLButtonElement>(null),matchIndex=useRef(-1),[matchPosition,setMatchPosition]=useState(0);
  const matches=q.trim()?safe.filter(m=>m.body.toLowerCase().includes(q.trim().toLowerCase())):[];
@@ -113,14 +113,52 @@ export function ConversationPane({selected,messages,locale,userId,q,older,olderH
  return <div className="comm-active-pane" data-active-thread={id}>
  <header className="comm-header"><Link href={back} scroll={false} className="comm-back" aria-label={lc.back}><svg className="directional" width="20" height="20" viewBox="0 0 24 24" strokeWidth="1.75" stroke="currentColor" fill="none" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></Link><div className="comm-identity"><h2><Link href={base}><bdi>{selected.name}</bdi></Link></h2><p><bdi>{selected.country}</bdi> · <bdi dir="ltr">{selected.reference}</bdi></p>
  {requests.length===1?requests:requests.length?<Link className="comm-request-link" href={base+"?tab=documents"}>{lc.all}</Link>:null}
- </div><div className="comm-context-actions"><button ref={contextTrigger} className="comm-text-action" type="button" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}><CommIcon name="folder"/> {lc.details}</button><button type="button" className="comm-refresh" title={u.refresh} aria-label={u.refresh} disabled={pending} onClick={()=>startTransition(()=>router.refresh())}><CommIcon name="refresh"/></button></div></header>
+ </div><div className="comm-context-actions">
+ {nextHref&&<Link className="p36-command" href={nextHref} scroll={false} prefetch={false}>{{fr:"Suivant",en:"Next",ar:"التالي"}[locale]} <span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link>}
+ <button ref={contextTrigger} className="comm-text-action" type="button" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}><CommIcon name="folder"/> {lc.details}</button><button type="button" className="comm-refresh" title={u.refresh} aria-label={u.refresh} disabled={pending} onClick={()=>startTransition(()=>router.refresh())}><CommIcon name="refresh"/></button></div></header>
  <div className="comm-stream-shell"><div ref={root} className="comm-stream" tabIndex={0} data-thread-id={id} onScroll={()=>{const el=root.current;if(el){near.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;setAtEnd(near.current);if(near.current)setNewBelow(false)}}}>
  {outsideFilter?<div className="comm-filter-notice" role="status">{labels.outside}</div>:null}<div className="comm-history-nav">{olderHref?<Link href={olderHref} scroll={false}>{t.older} ↑</Link>:null}{older?<Link href={latestHref} scroll={false}>{u.bottom} ↓</Link>:null}</div>
  {q.trim()?<div className="comm-match-bar">{matches.length?<><span role="status">{t.search}: <bdi>{matchPosition||"–"} / {matches.length}</bdi></span><button type="button" onClick={()=>jump(-1)} aria-label={({fr:"Correspondance précédente",en:"Previous match",ar:"النتيجة السابقة"}[locale])}>↑</button><button type="button" onClick={()=>jump(1)} aria-label={t.next}>↓</button></>:<span>{t.none}</span>}</div>:null}
  <div className="comm-message-stack" role="log" aria-label={selected.name}>{safe.length?safe.map((m,i)=>{const previous=safe[i-1],next=safe[i+1];const newDay=!previous||previous.dayKey!==m.dayKey;const first=newDay||previous?.author!==m.author||previous?.side!==m.side;const last=!next||next.dayKey!==m.dayKey||next.author!==m.author||next.side!==m.side||next.time!==m.time;return <div key={m.id} className="comm-message-group" data-message-id={m.id} tabIndex={-1}>{newDay?<div className="comm-day">{m.day}</div>:null}<article className="comm-message" data-side={m.side} data-continued={!first}>{first?<div className="comm-message-author"><bdi>{m.author}</bdi></div>:null}<div className="comm-bubble" dir="auto"><Highlight value={m.body} q={q}/></div>{last?<time dateTime={m.iso}>{m.time}</time>:null}</article></div>}):<p className="comm-no-messages">{t.empty}</p>}</div></div>
  {selected.unread&&!older&&atEnd&&safe.length?<CaseMessagesRead key={id+":"+latest} id={id}/>:null}
  {!atEnd&&!older?<div className="comm-stream-actions"><button type="button" onClick={bottom}>{newBelow?labels.newMessages:u.bottom} ↓</button></div>:null}</div>
- {canPost?<ConversationComposer key={id} locale={locale} applicationId={id} userId={userId} back={latestHref} posted={posted} latest={latest} requested={selected.requested} terminal={selected.terminal}/>:null}
+ {canPost?<ConversationComposer reference={selected.reference} key={id} locale={locale} applicationId={id} userId={userId} back={latestHref} posted={posted} latest={latest} requested={selected.requested} terminal={selected.terminal}/>:null}
  <dialog ref={dialog} className="comm-context-dialog" aria-label={t.context} onClose={()=>{if(contextTrigger.current?.isConnected)contextTrigger.current.focus({preventScroll:true})}} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><div className="comm-context-panel"><header><h2>{t.context}</h2><button type="button" aria-label={t.close} onClick={()=>dialog.current?.close()}>×</button></header><div className="comm-context-identity"><h3><bdi>{selected.name}</bdi></h3><p><bdi>{selected.country}</bdi> · <bdi dir="ltr">{selected.reference}</bdi></p><span className="comm-context-status">{selected.status}</span></div><dl><div><dt>{t.visa}</dt><dd>{selected.visa}</dd></div><div><dt>{t.docs}</dt><dd>{selected.documentCount}</dd></div></dl><section className="comm-context-attention"><h3>{labels.actions}</h3>{requests}{selected.needsReply?<p className="comm-context-alert">{lc.received}</p>:null}{!selected.requested&&!selected.needsReply?<p>{labels.noAction}</p>:null}{safe.length&&!older&&!selected.needsReply?<small>{labels.lastOut}</small>:null}</section><Link className={selected.requested?"btn-secondary":"btn-primary"} href={base+"?tab=overview"} onClick={()=>dialog.current?.close()}>{t.open}</Link><Link className={selected.requested?"btn-primary":"btn-secondary"} href={base+"?tab=documents"} onClick={()=>dialog.current?.close()}>{t.docs}</Link></div></dialog>
+ </div>;
+}
+
+function ownDrafts(userId:string,now:number){
+ const prefix=userId+":";
+ return [...drafts.entries()].filter(([key,d])=>key.startsWith(prefix)&&now-d.at<ttl)
+  .map(([key,d])=>({id:key.slice(prefix.length),...d})).sort((a,b)=>b.at-a.at);
+}
+export function MessageDrafts({locale,userId}:{locale:Locale;userId:string}){
+ const [list,setList]=useState<ReturnType<typeof ownDrafts>>([]);
+ const panel=useRef<HTMLDialogElement>(null);
+ const title={fr:"Brouillons",en:"Drafts",ar:"المسودات"}[locale];
+ useEffect(()=>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  function read(){
+   clearTimeout(timer);
+   const now=Date.now(), visible=ownDrafts(userId,now);
+   setList(visible);
+   const oldest=visible.at(-1);
+   if(oldest)timer=setTimeout(read,oldest.at+ttl-now+1);
+  }
+  read();window.addEventListener("comm-drafts",read);
+  return()=>{clearTimeout(timer);window.removeEventListener("comm-drafts",read)};
+ },[userId]);
+ if(!list.length)return null;
+ return <div className="p36-drafts">
+   <button type="button" className="p36-command" aria-haspopup="dialog" onClick={()=>panel.current?.showModal()}>{title} · {list.length}</button>
+   <dialog ref={panel} className="comm-context-dialog" aria-label={title} onClick={e=>{if(e.target===e.currentTarget)panel.current?.close()}}>
+     <div className="comm-context-panel">
+       <header><h2>{title}</h2><button type="button" aria-label={paneCopy[locale].close} onClick={()=>panel.current?.close()}>×</button></header>
+       <p>{{fr:"Brouillons conservés 10 minutes dans cet onglet, jusqu’à son actualisation.",en:"Drafts stay in this tab for 10 minutes or until you reload.",ar:"تُحفظ المسودات هنا لمدة عشر دقائق أو حتى إعادة تحميل الصفحة."}[locale]}</p>
+       <ul>{list.map(d=><li key={d.id}><Link href={"/portal/communications?thread="+encodeURIComponent(d.id)} prefetch={false} scroll={false} onClick={()=>panel.current?.close()}>
+         <strong><bdi>{d.reference||translations[locale].draft}</bdi></strong><span dir="auto">{d.body}</span>
+       </Link></li>)}</ul>
+     </div>
+   </dialog>
  </div>;
 }

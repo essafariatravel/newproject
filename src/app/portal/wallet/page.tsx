@@ -1,3 +1,8 @@
+import { BookingEstimate } from "./booking-estimate";
+import { configName } from "@/lib/config-localization";
+import { countryName } from "@/lib/country-names";
+import { canAccessGroups } from "@/lib/group-access";
+import { GROUP_MAX } from "@/lib/group-policy";
 import { AgencyDateRange } from "../agency-calendar";
 import "./wallet.css";
 import {AcademyHelp} from "@/components/academy-help";
@@ -117,6 +122,7 @@ export default async function PortalWalletPage({
   const timeLabel=(value:Date|string)=>new Intl.DateTimeFormat(uiLocale,{timeZone:"Africa/Algiers",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(value));
   const dateLabel=(value:Date|string)=>{const key=dateKey(value);return key===dateKey(new Date())?smart.today:key===dateKey(new Date(Date.now()-86400000))?smart.yesterday:new Intl.DateTimeFormat(uiLocale,{timeZone:"Africa/Algiers",day:"numeric",month:"long",year:"numeric"}).format(new Date(value))};
   const pageLink=(value:number)=>walletUrl({page:value>1?String(value):undefined});
+  const netCents=ledger.rows.reduce((sum,{tx})=>sum+Math.round(Number(tx.balanceAfter)*100)-Math.round(Number(tx.balanceBefore)*100),0);
   const firstResult=ledger.rows.length?(ledger.page-1)*per+1:0;
   const lastResult=firstResult?firstResult+ledger.rows.length-1:0;
   const finish={fr:{local:"Heure d’Alger (UTC+1)",utc:"Les exports conservent les horodatages UTC et les bornes de période comptables existantes.",requested:"Montant demandé",received:"Demande reçue",review:"Confirmation des fonds",credited:"Crédit du portefeuille",waiting:"En attente",after:"Après confirmation",notDone:"Non crédité",closed:"Demande clôturée",processed:"Traitée",processedDate:"Date de traitement",note:"Note de la demande",decision:"Motif de traitement",receipt:"Justificatif de virement",preview:"Aperçu",download:"Télécharger",loading:"Chargement…",error:"Aperçu indisponible. Vous pouvez essayer le téléchargement.",closePreview:"Fermer l’aperçu",topup:"Recharge du portefeuille",help:"Aide sur le portefeuille",linkedCredit:"Transaction associée",amount:"Montant / solde après",creditLinked:"Crédit associé",noCredit:"Aucun crédit associé",recent:"Dernières demandes"},
@@ -149,7 +155,16 @@ export default async function PortalWalletPage({
       </WalletDrawer>:<small>{copy.adminOnly}</small>}
     </div>
     {pendingTopup?<div id="topup" className="wallet-pending"><div><small className="wallet-warning">● {copy.pending}</small><strong className="wallet-pending-amount"><bdi>{formatAmount(pendingTopup.amount,"DZD",uiLocale)}</bdi></strong><small><bdi>{pendingTopup.reference}</bdi> · {localDateTime(pendingTopup.createdAt)}</small></div><div><small className="wallet-uncredited">{copy.notCredited}</small><WalletDrawer id={"pending-"+pendingTopup.id} title={copy.track} trigger={copy.track} close={copy.close}>{rechargeDetail(pendingTopup)}</WalletDrawer></div></div>:null}</div>
-    {bookingCapacity?<details className="wallet-capacity"><summary><span>{fundingCopy.capacity}</span><strong><bdi>{new Intl.NumberFormat(uiLocale).format(bookingCapacity.count)}</bdi> {fundingCopy.count}</strong></summary><div><p><span>{fundingCopy.minimum}</span><strong><bdi>{formatAmount(String(bookingCapacity.minimum),"DZD",uiLocale)}</bdi></strong></p>{bookingCapacity.shortfall>0?<p><span>{fundingCopy.shortfall}</span><strong><bdi>{formatAmount(String(bookingCapacity.shortfall),"DZD",uiLocale)}</bdi></strong></p>:null}<small>{fundingCopy.note}</small>{freeProgramme?<small>{fundingCopy.free}</small>:null}</div></details>:freeProgramme?<p className="wallet-muted">{fundingCopy.free}</p>:null}
+    {availableProgrammes?.length?<div className="p36-capacity">
+      <WalletDrawer id="wallet-estimate" openFromHash title={fundingCopy.capacity} close={copy.close} className="p36-calculate"
+        trigger={<>{fundingCopy.capacity}<svg width="18" height="18" className="directional" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></>}>
+        <BookingEstimate locale={uiLocale} note={fundingCopy.note} balance={balance.balance} limit={canAccessGroups(user)?GROUP_MAX:1}
+          canCreate={hasPermission(user,"applications.create")}
+          funding={pendingTopup?{id:"pending-"+pendingTopup.id,label:copy.track}:user.role==="AGENCY_ADMIN"?{id:"topup",label:copy.fund}:null}
+          offers={availableProgrammes.map(p=>({countryId:p.countryId,country:countryName({name:p.countryName,iso2:p.countryIso2},uiLocale),id:p.id,name:configName(p,uiLocale),fee:String(p.fee)})).sort((a,b)=>Number(a.fee)-Number(b.fee))}/>
+      </WalletDrawer>
+      {bookingCapacity?<small>{fundingCopy.minimum} · <bdi>{formatAmount(bookingCapacity.minimum)}</bdi></small>:freeProgramme?<small>{fundingCopy.free}</small>:null}
+    </div>:null}
     <nav className="wallet-tabs" aria-label={copy.title}>{tabs.map(([key,label])=><Link key={key} href={walletUrl({tab:key==="transactions"?undefined:key})} aria-current={tab===key?"page":undefined}>{key==="bank"?<><span className="wallet-full-tab">{label}</span><span className="wallet-short-tab">{funds.bank}</span></>:label}</Link>)}</nav>
     {tab==="transactions"?<>
       <WalletFilters q={q??""} type={typeFilter??""} today={today} period={range.period} from={sp.from??""} to={sp.to??""} types={[{value:"",label:ct("All")},...typeFilterOptions(ct,uiLocale)]} periods={periodOptions} locale={uiLocale} labels={{search:copy.search,type:ct("Type"),period:copy.period,reset:ct("Reset"),from:ct("From"),to:ct("To"),apply:ct("Filter"),loading:smart.loading,all:copy.all,more:smart.more}} exportControl={<WalletDrawer id="wallet-exports" title={copy.export} trigger={<><span className="wallet-export-name">{copy.export}</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></>} close={copy.close} className="btn-secondary">
@@ -174,6 +189,9 @@ export default async function PortalWalletPage({
       <h2 className="sr-only">{copy.history}</h2>
       <WalletViewport per={per} page={ledger.page}/>
       {ledger.rows.length===0?<EmptyState title={filtered?copy.noResults:ct("No transactions yet")} body={filtered?undefined:ct("Wallet credits and application charges will appear here. DZD only.")}/>:<>
+        {filtered&&Number.isSafeInteger(netCents)?<div className="p36-net" role="status">
+          <span>{ledger.pageCount>1?{fr:"Variation nette sur cette page",en:"Net change on this page",ar:"صافي التغيير في هذه الصفحة"}[uiLocale]:{fr:"Variation nette",en:"Net change",ar:"صافي التغيير"}[uiLocale]}</span>
+          <strong><bdi>{netCents>0?"+":""}{formatAmount(netCents/100)}</bdi></strong></div>:null}
         <div className="wallet-list-toolbar"><small><span className="wallet-full-tab">{finish.local}</span><bdi className="wallet-short-tab" dir="ltr" aria-label={finish.local}>UTC+1</bdi></small>{pager}</div><div className="wallet-ledger-list" aria-label={copy.history}><div className="wallet-ledger-head"><span>{ct("Type")}</span><span>{smart.linked}</span><span>{finish.amount}</span></div>
         {ledger.rows.map(({tx,applicationReference,topupRequestId,topupReference},index)=>{
           const creditEffect=Number(tx.balanceAfter)>Number(tx.balanceBefore);

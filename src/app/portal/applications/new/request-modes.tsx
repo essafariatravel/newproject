@@ -1,11 +1,17 @@
 "use client";
 
-import {Activity, createContext, useContext, useRef, useState, type ReactNode} from "react";
+import {Activity, createContext, useContext, useEffect, useRef, useState, type ReactNode} from "react";
+import {readDraft,draftCopy,type DraftData} from "./request-drafts";
 import {groupCopy} from "@/lib/group-copy";
 
 type Preset = { countryId?: string, visaId?: string };
 type Mode = "single" | "group";
+type RecentProfile={id:string; name:string; reference:string};
 type Workspace = {
+  scope:string;
+  suggestions:RecentProfile[];
+  draft?:DraftData;
+  draftId?:string;
   preset?: Preset;
   otherDirty: boolean;
   switchMode: (preset: Preset, dirty: boolean) => void;
@@ -17,7 +23,14 @@ export function useRequestMode() {
 
 /** Only the first switch carries over catalogue IDs. Each traveller and every
  * attachment stays in the original mode's component state until navigation. */
-export function RequestWorkspace({single, group, initialGroup}: {
+export function RequestWorkspace({single,group,initialGroup,scope,suggestions,resume,locale,initialCountryId,initialVisaId,fingerprint}: {
+  scope:string;
+  suggestions:RecentProfile[];
+  locale:"fr"|"en"|"ar";
+  resume?:string;
+  initialVisaId?:string;
+  initialCountryId?:string;
+  fingerprint?:string;
   single: ReactNode;
   group: ReactNode;
   initialGroup: boolean;
@@ -25,6 +38,13 @@ export function RequestWorkspace({single, group, initialGroup}: {
   const [active, setActive] = useState<Mode>(initialGroup ? "group" : "single");
   const [presets, setPresets] = useState<Partial<Record<Mode, Preset>>>(() => ({[active]: {}}));
   const [otherDirty, setOtherDirty] = useState(false);
+  const [restored,setRestored]=useState<DraftData|null|undefined>(resume?undefined:null);
+  useEffect(()=>{
+    if(!resume)return;
+    const d=readDraft(scope,resume);
+    setRestored(d&&d.countryId===initialCountryId&&d.visaId===initialVisaId&&d.fingerprint===fingerprint&&
+      d.mode===(initialGroup?"group":"single")?d:null);
+  },[scope,resume,initialCountryId,initialVisaId,initialGroup,fingerprint]);
   const root = useRef<HTMLDivElement>(null);
   function switchMode(preset: Preset, dirty: boolean) {
     const target = active === "group" ? "single" : "group";
@@ -43,9 +63,11 @@ export function RequestWorkspace({single, group, initialGroup}: {
     )?.focus({ preventScroll:true }));
   }
   return <div className="visa-workflow" ref={root}>
-    {(["single", "group"] as const).map(mode => presets[mode] && (
+    {resume&&restored===null&&<p role="status" className="booking-warning">{draftCopy[locale].absent}</p>}
+    {restored!==undefined&&(["single", "group"] as const).map(mode => presets[mode] && (
       <Activity key={mode} mode={active === mode ? "visible" : "hidden"}>
-        <ModeContext.Provider value={{preset:presets[mode], switchMode, otherDirty}}>
+        <ModeContext.Provider value={{scope,suggestions,preset:presets[mode], switchMode, otherDirty,
+          draft:restored?.mode===mode?restored:undefined,draftId:restored?.mode===mode?resume:undefined}}>
           <div data-request-mode={mode}>{mode === "group" ? group : single}</div>
         </ModeContext.Provider>
       </Activity>

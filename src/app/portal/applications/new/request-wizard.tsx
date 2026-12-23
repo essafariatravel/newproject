@@ -6,7 +6,7 @@ import {readReceiptOnce,requestTimeout} from "./receipt-recovery";
 import {requestReceipt} from "./request-receipt";
 import {ProgrammePhoto,ProgrammeTerms} from "./programme-details";
 import {RequestModes,useRequestMode} from "./request-modes";
-import {BookingStepRail} from "./booking-step-rail";
+import {SavePreparation,discardDraft} from "./request-drafts";
 import { CountryFlag } from "@/components/country-flag";
 import { useAgencyPopover } from "@/components/agency-popover-controller";
 
@@ -184,6 +184,12 @@ function normalize(value: string): string {
 export function RequestWizard(props: Props) {
   const { labels: t } = props;
   const mode=useRequestMode();
+  const draft=mode?.draft;
+  const saved=draft?.people[0];
+  const initialSource=saved?saved.source:(props.travellerSource??null);
+  const [identityOpen,setIdentityOpen]=useState(false);
+  const [notes,setNotes]=useState(draft?.notes??"");
+  const [manual,setManual]=useState(Boolean(saved||initialSource));
   const copy=workflowCopy[props.locale];
   const initialCountryId=mode?.preset?.countryId??props.initialCountryId;
   const initialVisaId=mode?.preset?.visaId??props.initialVisaTypeId;
@@ -193,7 +199,7 @@ export function RequestWizard(props: Props) {
   const [interrupted,setInterrupted]=useState(false);
   const [checking,setChecking]=useState(false);
   const [undo,setUndo]=useState<{id:string; file:File; index:number}|null>(null);
-  const [owner,setOwner]=useState<string|null>(null);
+  const [owner,setOwner]=useState<string|null>(draft?.owner??null);
   useEffect(()=>{
     try {
       const id=sessionStorage.getItem(props.recoveryKey);
@@ -243,7 +249,7 @@ export function RequestWizard(props: Props) {
     window.visualViewport?.addEventListener("scroll",measure);
     return()=>{window.removeEventListener("resize",measure);window.removeEventListener("scroll",onScroll,true);window.visualViewport?.removeEventListener("resize",measure);window.visualViewport?.removeEventListener("scroll",measure);};
   },[nationalityOpen]);
-  const [batch,setBatch]=useState<File[]>([]);
+  const [batch,setBatch]=useState<File[]>(draft?.batch??[]);
   const [zoom,setZoom]=useState(false);
   const [programmeCategory,setProgrammeCategory]=useState("");
   const [programmeSort,setProgrammeSort]=useState<"catalogue"|"price"|"time">("catalogue");
@@ -260,20 +266,20 @@ export function RequestWizard(props: Props) {
   const keyboardSelectionRef=useRef(false);
   const [fileError, setFileError] = useState("");
   const [dragTarget, setDragTarget] = useState("");
-  const [travellerSource,setTravellerSource]=useState(props.travellerSource??null);
+  const [travellerSource,setTravellerSource]=useState(initialSource);
   const [pickerRevision,setPickerRevision]=useState(0);
-  const [nameDraft,setNameDraft]=useState(props.travellerSource?.name??"");
-  const [passportDraft,setPassportDraft]=useState(props.travellerSource?.passport??"");
+  const [nameDraft,setNameDraft]=useState(saved?.name??initialSource?.name??"");
+  const [passportDraft,setPassportDraft]=useState(saved?.passport??initialSource?.passport??"");
   const hubText=hubCopy[props.locale];
-  const [departure,setDeparture]=useState("");
-  const [passportExpiry,setPassportExpiry]=useState(props.travellerSource?.expiry??"");
+  const [departure,setDeparture]=useState(draft?.departure??"");
+  const [passportExpiry,setPassportExpiry]=useState(saved?.expiry??initialSource?.expiry??"");
   // The directory can be enabled independently of optional document analysis.
   // A manual application still needs an editable expiry date in that configuration.
   const today = props.today ?? algeriaToday();
   const directoryExpiry = props.travellerHub && !props.documentIntelligence;
   const hubPassportBlocked=Boolean(props.travellerHub&&!validApplicationPassport(passportDraft,passportExpiry,today));
   const ops=operationalCopy[props.locale];
-  const [nationalityDraft,setNationalityDraft]=useState(()=>props.travellerSource&&props.nationalities.some(n=>n.code===props.travellerSource!.nationality)?props.travellerSource.nationality:props.travellerSource?"":props.defaultNationality);
+  const [nationalityDraft,setNationalityDraft]=useState(()=>saved?.nationality??(initialSource&&props.nationalities.some(n=>n.code===initialSource.nationality)?initialSource.nationality:initialSource?"":props.defaultNationality));
   // Controlled state is the single source of truth for the gate and the submitted payload.
   const applicantReady = Boolean(nameDraft.trim() && props.nationalities.some(n => n.code === nationalityDraft));
   const checkout = {
@@ -296,17 +302,17 @@ export function RequestWizard(props: Props) {
     en:{nationality:"Search nationality",batch:"Add multiple files",batchHint:"Select a requirement and assign the matching file.",assign:"Assign",unassigned:"Unassigned files",fit:"Fit",leave:"Leave this application without saving?",noNationality:"No results.",ready:"All required documents are selected.",download:"Open file"},
     ar:{nationality:"البحث عن الجنسية",batch:"إضافة عدة ملفات",batchHint:"اختاروا الوثيقة ثم خصصوا الملف المناسب.",assign:"تخصيص",unassigned:"ملفات غير مخصصة",fit:"ملاءمة",leave:"مغادرة الطلب دون حفظ؟",noNationality:"لا نتائج.",ready:"تم تحديد جميع الوثائق الإلزامية.",download:"فتح الملف"}
   }[props.locale];
-  const [files, setFiles] = useState<Record<string, File[]>>({});
-  const autoAttempt=useRef("");const autoSuppress=useRef(new Set<string>());const [autoBusy,setAutoBusy]=useState(false);const [autoFailed,setAutoFailed]=useState(false);
+  const [files, setFiles] = useState<Record<string, File[]>>(saved?.files??{});
+  const autoAttempt=useRef("");const autoSuppress=useRef(new Set<string>(draft?.suppressed));const [autoBusy,setAutoBusy]=useState(false);const [autoFailed,setAutoFailed]=useState(false);
   const [retrievalRevision,retryRetrieval]=useState(0);
   const attachment=attachmentCopy[props.locale];
   const identity=attachmentOwner(nameDraft,nationalityDraft,passportDraft,passportExpiry);
   const hasFiles=batch.length>0||Object.values(files).some(list=>list.length);
   const checkOwner=hasFiles&&owner!==null&&owner!==identity;
-  const reused=useRef(new WeakSet<File>());
+  const reused=useRef(new WeakSet<File>(draft?.reused));
   const sourceMatches=Boolean(travellerSource&&identityMatches({name:nameDraft,nationality:nationalityDraft,passport:passportDraft,expiry:passportExpiry},travellerSource));
   const profileMismatch=Boolean(travellerSource&&!sameDeclaredIdentity({name:nameDraft,nationality:nationalityDraft,passport:passportDraft,expiry:passportExpiry},travellerSource));
-  function clearReused(){autoSuppress.current.clear();autoAttempt.current="";if(Object.values(files).some(list=>list.some(f=>reused.current.has(f)))){setFiles(prev=>Object.fromEntries(Object.entries(prev).map(([id,list])=>[id,list.filter(f=>!reused.current.has(f))])));setFileError(hubText.reuseChanged)}}
+  function clearReused(){setUndo(null);autoSuppress.current.clear();autoAttempt.current="";if(Object.values(files).some(list=>list.some(f=>reused.current.has(f)))){setFiles(prev=>Object.fromEntries(Object.entries(prev).map(([id,list])=>[id,list.filter(f=>!reused.current.has(f))])));setFileError(hubText.reuseChanged)}}
   function requiredCountLabel(count:number){
     const label={fr:count===1?"pièce requise":"pièces requises",en:count===1?"required document":"required documents",ar:"وثائق مطلوبة"}[props.locale];
     return count+" "+label;
@@ -314,7 +320,7 @@ export function RequestWizard(props: Props) {
   const [pending, setPending] = useState(false);
   const submittingRef = useRef(false);
   const leavingAfterSuccess = useRef(false);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(Boolean(draft));
   useEffect(() => {
     if (!dirty && !pending && !mode?.otherDirty) return;
     const protect = (event: BeforeUnloadEvent) => {
@@ -333,7 +339,7 @@ export function RequestWizard(props: Props) {
   const [transferItems,setTransferItems]=useState<Record<string,number>>({});
   const [transfer, setTransfer] = useState<{done:number;total:number;phase:"files"|"confirm"} | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
-  const stepHeadingRef = useRef<HTMLOListElement>(null);
+  const stepHeadingRef = useRef<HTMLDivElement>(null);
   const previousStep = useRef(1);
   const progressCopy = { ...copy, notice:({fr:"Gardez cette page ouverte jusqu’à la confirmation.",en:"Keep this page open until confirmation.",ar:"أبقوا هذه الصفحة مفتوحة حتى التأكيد."})[props.locale] };
   const [clientError, setClientError] = useState("");
@@ -359,13 +365,13 @@ export function RequestWizard(props: Props) {
   const requirements = useMemo(() => (visaTypeId ? (props.requirementsByVisaType[visaTypeId] ?? []) : []), [props.requirementsByVisaType, visaTypeId]);
 
   useEffect(()=>{
-    if(step!==2||!props.travellerHub||!sourceMatches||!travellerSource||!visaTypeId)return;
+    if(step!==1||checkOwner||!props.travellerHub||!sourceMatches||!travellerSource||!visaTypeId)return;
     const key=travellerSource.id+":"+visaTypeId;if(autoAttempt.current===key)return;autoAttempt.current=key;
     const chosen=autoPlan(travellerSource.reusable,requirements.filter(r=>r.required).map(r=>r.documentTypeId),[...autoSuppress.current,...Object.keys(files).filter(k=>files[k]?.length)]);
-    if(!chosen.length){setAutoBusy(false);setAutoFailed(false);return;}const c=new AbortController();setAutoBusy(true);setAutoFailed(false);
+    if(!chosen.length){setAutoBusy(false);setAutoFailed(false);return;}setOwner(identity);const c=new AbortController();setAutoBusy(true);setAutoFailed(false);
     void (async()=>{let failed=false;for(const d of chosen){if(c.signal.aborted)break;try{const file=await fetchTravellerFile(travellerSource.id,visaTypeId,d,c.signal);if(c.signal.aborted)break;reused.current.add(file);setFiles(prev=>prev[d.typeId]?.length||autoSuppress.current.has(d.typeId)?prev:{...prev,[d.typeId]:[file]})}catch{if(!c.signal.aborted)failed=true}}if(!c.signal.aborted){setAutoFailed(failed);setAutoBusy(false);setDirty(true)}})();
     return()=>{c.abort();autoAttempt.current="";setAutoBusy(false)};
-  },[step,props.travellerHub,sourceMatches,travellerSource,visaTypeId,requirements,retrievalRevision]);
+  },[step,checkOwner,props.travellerHub,sourceMatches,travellerSource,visaTypeId,requirements,retrievalRevision]);
   const guardText=passportCopy[props.locale];
   const expiry=expiryAssessment(passportExpiry,props.today??algeriaToday(),departure);
   const hubIssue = passportDraft.trim()&&!passportKey(passportDraft)
@@ -385,10 +391,11 @@ export function RequestWizard(props: Props) {
   const checkoutCategory=/^(tourist|tourism|tourisme|touristique|سياحة)$/i.test(visa?.categoryName.trim()??"")?checkout.tourist:visa?.categoryName;
   const genericProgramme=Boolean(visa&&country&&[normalize(country.name),normalize("Visa "+country.name),normalize(country.name+" Visa"),normalize("تأشيرة "+country.name)].includes(normalize(visa.name)));
 
-  function chooseTraveller(source:TravellerSource){if(pending||step!==1)return false;if(hasFiles&&!window.confirm(hubText.selectWarning))return false;setUndo(null);setOwner(null);autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles({});setBatch([]);setDragTarget("");setFileError("");setClientError("");setTravellerSource(source);setNameDraft(source.name);setNationalityDraft(props.nationalities.some(n=>n.code===source.nationality)?source.nationality:"");setPassportDraft(source.passport);setPassportExpiry(source.expiry);setPickerRevision(n=>n+1);setDirty(true);return true;}
+  function chooseTraveller(source:TravellerSource){if(pending||step!==1)return false;if(hasFiles&&!window.confirm(hubText.selectWarning))return false;setUndo(null);setOwner(null);autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles({});setBatch([]);setDragTarget("");setFileError("");setClientError("");setTravellerSource(source);setIdentityOpen(false);setManual(true);setNameDraft(source.name);setNationalityDraft(props.nationalities.some(n=>n.code===source.nationality)?source.nationality:"");setPassportDraft(source.passport);setPassportExpiry(source.expiry);setPickerRevision(n=>n+1);setDirty(true);return true;}
   function clearForProgrammeChange(){if(hasFiles&&!window.confirm(ui.changeWarning))return false;setUndo(null);autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles({});setBatch([]);setDragTarget("");setFileError("");return true;}
   function changeProgramme(id:string){if(id===visaTypeId){setShowCatalogue(false);return;}if(!props.travellerHub){if(!clearForProgrammeChange())return;setVisaTypeId(id);setShowCatalogue(false);setDirty(true);return;}const next=props.requirementsByVisaType[id]??[];const compatible=new Set(next.filter(r=>requirements.some(old=>old.documentTypeId===r.documentTypeId)&&personalCode(r.code)).map(r=>r.documentTypeId));const retained=Object.fromEntries(Object.entries(files).filter(([k])=>compatible.has(k)));if((Object.keys(files).some(k=>files[k]?.length&&!compatible.has(k))||batch.length)&&!window.confirm(ui.changeWarning))return;autoSuppress.current.clear();autoAttempt.current="";setAutoFailed(false);setFiles(retained);setShowCatalogue(false);setUndo(null);setBatch([]);setDragTarget("");setFileError("");setVisaTypeId(id);setDirty(true);}
-  function editStep(n:number){if(submittingRef.current||pending||uncertain||n>=step)return;setUndo(null);setInterrupted(false);setClientError("");setWizardDirection("back");setStep(n);}
+  function editStep(n:number){if(submittingRef.current||pending||uncertain||n>=step)return;setUndo(null);setInterrupted(false);setClientError("");setWizardDirection("back");setStep(1);
+    if(n===2)requestAnimationFrame(()=>formRef.current?.querySelector<HTMLElement>(".booking-docs")?.focus());}
   // All destinations with a bookable programme remain visible without typing.
   const availableDestinations = useMemo(() =>
     props.countries.filter((c) => c.visaTypes.length > 0),
@@ -497,23 +504,23 @@ export function RequestWizard(props: Props) {
   }, [clientError,pending]);
 
   function goNext() {
-    if (submittingRef.current || checkOwner || !validateStep(step)) return;
+    if (submittingRef.current || checkOwner || !validateStep(1) || !validateStep(2)) return;
     setOwner(identity);setUndo(null);setInterrupted(false);
     setDirty(true);
     setWizardDirection("forward");
-    setStep(Math.min(3, step + 1));
+    setStep(3);
   }
 
   function goBack() {
     if (submittingRef.current||uncertain) return;
     setUndo(null);setInterrupted(false);setClientError("");
     setWizardDirection("back");
-    setStep((s) => Math.max(1, s - 1));
+    setStep(1);
   }
 
   function onFileChange(documentTypeId: string, list: FileList | File[] | null): boolean {
     try{
-    if (!list) return false;
+    if (!list || autoBusy || checkOwner || submittingRef.current || pending || uncertain) return false;
     const incoming = Array.from(list);
     const kept=files[documentTypeId]?.length?" "+attachment.kept:"";
     if(!incoming.length)return false;
@@ -530,7 +537,7 @@ export function RequestWizard(props: Props) {
     }
     setFileError("");
     setDirty(true);
-    setUndo(null);setInterrupted(false);setFiles((prev) => ({ ...prev, [documentTypeId]: incoming }));
+    setOwner(identity);setUndo(null);setInterrupted(false);setFiles((prev) => ({ ...prev, [documentTypeId]: incoming }));
     setClientError("");
     return true;
     }catch(error){reportClientUploadError(error);setFileError({fr:"Sélection impossible. Vos fichiers précédents sont conservés. Réessayez.",en:"Selection failed. Existing files are retained. Try again.",ar:"تعذر تحديد الملف. تم الاحتفاظ بالملفات السابقة. أعيدوا المحاولة."}[props.locale]);return false;}
@@ -593,8 +600,37 @@ export function RequestWizard(props: Props) {
   const documentsBlock = autoBusy ? guidance.reuse : batch.length ? intake.batch : missingRequirement ? t.missingPrefix+" · "+missingRequirement.name : "";
   const paymentBlock = sessionRecovery ? guidance.session : catalogueRecovery||quoteChanged ? preflightText.changed : !reviewCheck||reviewCheck.status==="checking" ? preflightText.checking : reviewCheck.status==="unavailable" ? preflightText.unavailable : !canAfford ? guidance.balance : "";
   const checkoutGuidance = identityBlock || documentsBlock || paymentBlock;
-  const nextBlock = step===1 ? (identityBlock || (checkOwner ? copy.samePerson : "")) : documentsBlock;
+  const nextBlock = identityBlock || (checkOwner ? copy.samePerson : "") || documentsBlock;
+  const useShortIdentity = Boolean(travellerSource&&sourceMatches&&applicantReady&&!expiryBlocked&&!hubPassportBlocked&&!identityOpen);
+  const showIdentity = manual||!props.travellerHub||!mode?.suggestions.length;
 
+  const nextAction = {
+    fr:{choose:"Choisir un voyageur",identity:"Compléter le voyageur",files:"Ajouter les pièces",assign:"Attribuer les fichiers",check:"Vérifier les pièces",date:"Corriger le départ"},
+    en:{choose:"Select traveller",identity:"Complete traveller details",files:"Add documents",assign:"Assign files",check:"Check documents",date:"Correct departure"},
+    ar:{choose:"اختيار مسافر",identity:"استكمال بيانات المسافر",files:"إضافة الوثائق",assign:"تعيين الملفات",check:"التحقق من الوثائق",date:"تصحيح تاريخ السفر"}
+  }[props.locale];
+  const actionTitle=!applicantReady?(nameDraft.trim()?nextAction.identity:nextAction.choose):deadline.state==="invalid"?nextAction.date:
+    identityBlock?nextAction.identity:checkOwner?nextAction.check:autoBusy?guidance.reuse:batch.length?nextAction.assign:
+    missingRequirement?nextAction.files:ui.review;
+  function continuePreparation(){
+    if(!nextBlock){goNext();return}
+    if(autoBusy||pending)return;
+    const root=formRef.current;
+    if(!root)return;
+    if(!identityBlock&&!checkOwner&&!batch.length&&missingRequirement){
+      const file=root.querySelector<HTMLInputElement>('.intake-tools input[type=file]')&&requiredDocs.length-completedDocs>1
+        ?root.querySelector<HTMLInputElement>('.intake-tools input[type=file]')
+        :root.querySelector<HTMLInputElement>('.intake-row input[data-required="1"]');
+      file?.closest<HTMLElement>('.intake-row,.intake-tools')?.scrollIntoView({block:"center"});
+      file?.click();return;
+    }
+    const selector=!showIdentity?".p36-recent button, .th-lookup input":
+      !nameDraft.trim()?"#t0_fullName":!applicantReady?"#wizard-nationality-trigger":deadline.state==="invalid"?"#travel-departure":
+      profileMismatch?".th-note .booking-link":hubPassportBlocked&&passportDraft.trim()&&!passportKey(passportDraft)?".booking-passport-fields input":
+      identityBlock?"#passport-expiry":checkOwner?".identity-confirm button":".intake-assign";
+    const item=root.querySelector<HTMLElement>(selector);
+    item?.focus({preventScroll:true});item?.scrollIntoView({block:"center"});
+  }
   function processingLabel(v: { minDays: number; maxDays: number }): string {
     return formatProcessingDays(v.minDays,v.maxDays,props.locale);
   }
@@ -606,13 +642,14 @@ export function RequestWizard(props: Props) {
   function openReceipt(id:string) {
     if (!uuid(id)) throw new Error("Invalid receipt");
     forgetAttempt();
+    if(mode)discardDraft(mode.scope,mode.draftId);
     leavingAfterSuccess.current = true;
     window.location.assign("/portal/applications/"+id+"?submitted=1");
   }
   async function submit(form: HTMLFormElement, explicitRetry=false) {
     if (step !== 3 || submittingRef.current || (uncertain && !explicitRetry)) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
-    if (!reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
+    if (checkOwner || !reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
     if(mode?.otherDirty&&!uncertain&&!window.confirm(copy.otherDraft)) return;
     submittingRef.current = true;
     setClientError("");
@@ -726,8 +763,8 @@ export function RequestWizard(props: Props) {
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
 
-      {step===1&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa?.id}/>:null}
-      <BookingStepRail labels={[ui.travel,ui.documents,ui.confirm]} step={step} pending={pending||uncertain} onStep={editStep} headingRef={stepHeadingRef}/>
+      {step===1&&!visa&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa?.id}/>:null}
+      <div tabIndex={-1} className="sr-only" ref={stepHeadingRef}>{step===3?ui.confirm:ui.travel+" · "+ui.documents}</div>
 
       {props.serverError ? (
         <p role="alert" className="form-feedback rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-base text-rose-700">{props.serverError}</p>
@@ -737,12 +774,12 @@ export function RequestWizard(props: Props) {
       ) : null}
 
       {/* STEP 1 — destination search, then programmes, then applicant */}
-      <section data-wizard-section="1" hidden={step !== 1} className="wizard-panel booking-grid" data-route={country?"selected":"empty"} data-direction={wizardDirection}>
+      <section data-wizard-section="1" hidden={step !== 1} className="wizard-panel booking-grid" data-route="panorama" data-direction={wizardDirection}>
         <div className="booking-main"><div className="booking-destination relative z-10 space-y-4">
           {!country?<h2 className="font-serif text-lg text-navy-900">{t.destinationQuestion}</h2>:null}
 
           {country ? (
-            <div className="booking-selected-country">
+            <div className="booking-selected-country" data-has-programme={!!visa}>
               <p className="text-base">
                 <span className="text-slate-500">{t.destination}: </span>
                 <span className="font-semibold text-navy-900 inline-flex items-center gap-2" data-testid="wizard-destination-selected">
@@ -904,7 +941,7 @@ export function RequestWizard(props: Props) {
             <>
             <div className="booking-choice">
               {visa ? <>
-              <div><strong>{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
+              <div><strong className="p36-programme">{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
               <button type="button" className="booking-link" id="programme-edit" aria-controls="agency-programmes"
                 aria-expanded={showCatalogue} onClick={()=>setShowCatalogue(open=>!open)}>
                 {showCatalogue ? {fr:"Masquer les programmes",en:"Hide programmes",ar:"إخفاء البرامج"}[props.locale] : ui.edit}
@@ -931,9 +968,21 @@ export function RequestWizard(props: Props) {
         </div>
 
         {/* Applicant — one traveler, minimal data (§12) */}
-        <div className="booking-traveller space-y-4">
-          <h2>{ux.traveller}</h2>
-          {props.travellerHub&&step===1?<div className="th-wizard-fields"><TravellerLookup locale={props.locale} onChoose={chooseTraveller} disabled={pending}/></div>:null}
+        <div className="booking-traveller" hidden={!visa}>
+          <div className="p36-who"><h2>{ux.traveller}</h2>
+          {step===1&&visa&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa.id}/>:null}
+          </div>
+          {useShortIdentity&&travellerSource&&<button type="button" className="p36-person" onClick={()=>setIdentityOpen(true)}>
+            <span><strong><bdi>{nameDraft}</bdi></strong><small>{props.nationalities.find(n=>n.code===nationalityDraft)?.label??nationalityDraft} · {guardText.expiry} <bdi>{formatCivilDate(passportExpiry,props.locale)}</bdi></small></span>
+            <CheckoutIcon kind="edit"/>{ui.edit}
+          </button>}
+          {props.travellerHub&&step===1?<div className="th-wizard-fields p36-person-tools">
+            <TravellerLookup locale={props.locale} selected={!!travellerSource} suggestions={mode?.suggestions} onChoose={chooseTraveller} disabled={pending}/>
+            {!showIdentity&&<button type="button" className="btn-secondary" onClick={()=>{setManual(true);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLInputElement>("#t0_fullName")?.focus())}}>
+              + {{fr:"Nouveau voyageur",en:"New traveller",ar:"مسافر جديد"}[props.locale]}
+            </button>}
+          </div>:null}
+          <div className="p36-identity" hidden={useShortIdentity||!showIdentity}>
           <div className="identity-fields">
             <div>
               <label className="label" htmlFor="t0_fullName">{t.fullName} *</label>
@@ -960,7 +1009,7 @@ export function RequestWizard(props: Props) {
               </div>
             </div>
           </div>
-          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setDirty(true)}}>{hubText.detach}</button></div>:null}
+          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setIdentityOpen(false);setManual(true);setDirty(true)}}>{hubText.detach}</button></div>:null}
             <div className={directoryExpiry?"booking-passport-fields":undefined}>
               <label>{hubText.number}
                 <input className="input" autoComplete="off" autoCapitalize="characters" spellCheck={false} dir="ltr"
@@ -977,11 +1026,13 @@ export function RequestWizard(props: Props) {
               </div>}
             </div>
           </div>:null}
-          <div className={props.documentIntelligence?"di-date-grid":undefined}>
+          <div>
           {props.documentIntelligence?<PassportValidity key={pickerRevision} locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry} onChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}} disabled={pending||step!==1}/>:null}
-          <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
+
           </div>
-          <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" maxLength={1000} rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
+          {travellerSource&&sourceMatches&&identityOpen&&!hubPassportBlocked&&!expiryBlocked&&<button type="button" className="booking-link" onClick={()=>setIdentityOpen(false)}>{hubText.choose}</button>}
+          </div>
+          <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" value={notes} onChange={e=>setNotes(e.currentTarget.value)} maxLength={1000} rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
           {checkOwner&&<div className="identity-confirm" role="status">
             <strong>{copy.samePerson}</strong>
             <div>
@@ -990,33 +1041,26 @@ export function RequestWizard(props: Props) {
             </div>
           </div>}
         </div>
-        </div>
-        {country&&<aside className="booking-side">
-          {visa?<><div className="selected-route"><ProgrammePhoto country={country}/><div className="booking-product"><h3>{visa.name}</h3><span>{checkoutCategory} · {processingLabel(visa)}</span><strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></div></div>
-          <div className="booking-rule"><h3>{t.summaryDocuments}</h3>{requirements.length?requirements.map(r=><p className="booking-line" key={r.documentTypeId}><span>{r.name}</span><small>{r.required?t.required:ui.optional}</small></p>):<p>{t.noDocumentsRequired}</p>}</div>
-          <div className="booking-rule"><p className="booking-line"><span>{t.walletBalance}</span><strong><bdi>{formatDZD(props.walletBalance)}</bdi></strong></p>{canAfford?<><p className="booking-line"><span>{ui.estimate}</span><strong><bdi>{formatDZD(afterNum)}</bdi></strong></p></>:<><p className="booking-warning">{ui.missing}: <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-secondary" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a></>}</div><ProgrammeTerms visa={visa} locale={props.locale}/></>:<div className="booking-empty"><h3>{country.name}</h3><p>{ux.hint}</p></div>}
-        </aside>}
-      </section>
-
+        <fieldset className="p36-papers" hidden={!visa} disabled={checkOwner||pending||step===3||autoBusy}>
       {/* STEP 2 — document workspace */}
-      <section data-wizard-section="2" hidden={step!==2} className="wizard-panel booking-docs" data-direction={wizardDirection}>
-        <div className="booking-doc-head"><ProgrammePhoto country={country} small/><div><h2>{t.summaryDocuments}</h2><small><bdi>{nameDraft}</bdi> · {country?.name} · {visa?.name} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></small></div>{requiredDocs.length>0?<div className="booking-doc-progress" role="status"><strong key={completedDocs}>{completedDocs}/{requiredDocs.length}</strong> <span>{intake.count}</span><progress value={completedDocs} max={requiredDocs.length} aria-label={intake.count}/></div>:null}</div>
-        {requirements.length>0&&<p className="booking-muted intake-local">{ux.local}</p>}
+      <section data-wizard-section="2" hidden={!visa} tabIndex={-1} className="booking-docs" data-direction={wizardDirection}>
+        <div className="booking-doc-head"><div><h2>{t.summaryDocuments}</h2><small><bdi>{nameDraft}</bdi></small></div>{requiredDocs.length>0?<div className="booking-doc-progress" role="status"><strong key={completedDocs}>{completedDocs}/{requiredDocs.length}</strong> <span>{intake.count}</span><progress value={completedDocs} max={requiredDocs.length} aria-label={intake.count}/></div>:null}</div>
+        {requirements.length>0&&<small className="booking-muted intake-local">{ux.local}</small>}
         {fileError?<p role="alert" className="booking-warning" data-testid="wizard-file-error">{fileError}</p>:null}
-        {step===2&&props.travellerHub&&(autoBusy||autoFailed&&missingRequirement)&&<div className="th-note">
+        {step===1&&props.travellerHub&&(autoBusy||autoFailed&&missingRequirement)&&<div className="th-note">
           <p role="status">{autoBusy?guidance.reuse:({fr:"Certaines pièces sont indisponibles. Vous pouvez les ajouter ici.",en:"Some files are unavailable. You can add them here.",ar:"بعض الوثائق غير متاحة. يمكنكم إضافتها هنا."}[props.locale])}</p>
           {!autoBusy&&<button type="button" className="booking-link" disabled={pending}
             onClick={()=>{autoAttempt.current="";retryRetrieval(n=>n+1)}}>{attachment.retry}</button>}
         </div>}
         {requirements.length===0 ? <p>{t.noDocumentsRequired}</p> : <>
-          {requirements.length?<div className="intake-tools" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const incoming=Array.from(e.dataTransfer.files);if(!incoming.length)return;setDirty(true);setBatch(prev=>[...prev,...incoming])}}>
+          {requirements.length?<div className="intake-tools" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const incoming=Array.from(e.dataTransfer.files);if(!incoming.length||checkOwner||autoBusy||pending)return;setDirty(true);setOwner(identity);setBatch(prev=>[...prev,...incoming])}}>
             <small>{t.uploadHint}<span className="intake-paste-hint"> · {attachment.paste}</span></small>
             {requirements.length>1&&<label className="booking-link intake-picker">
               {assist.batch}
               <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" disabled={pending}
                 className="sr-only" onChange={e=>{
                   const incoming=Array.from(e.currentTarget.files??[]);
-                  if(incoming.length){setBatch(prev=>[...prev,...incoming]);setDirty(true)}
+                  if(incoming.length){setOwner(identity);setBatch(prev=>[...prev,...incoming]);setDirty(true)}
                   e.currentTarget.value="";
                 }}/>
             </label>}
@@ -1037,7 +1081,7 @@ export function RequestWizard(props: Props) {
                 onClick={()=>{setBatch(prev=>prev.filter((_,j)=>j!==i));setFileError("");setClientError("")}}>{t.remove}</button>
             </div>)}
           </div>}
-          {undo&&step===2&&<div className="attachment-undo" role="status">
+          {undo&&step===1&&<div className="attachment-undo" role="status">
             <span>{copy.remove} · <bdi>{undo.file.name}</bdi></span>
             <button type="button" className="booking-link" onClick={()=>{
               const restored=[...(files[undo.id]??[])];
@@ -1059,6 +1103,15 @@ export function RequestWizard(props: Props) {
                 onDragLeave={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))setDragTarget("")}}
                 onDrop={e=>{e.preventDefault();setDragTarget("");append(e.dataTransfer.files)}}>
                 <div className="intake-head" data-present={list.length>0}>
+                  <span className="p36-paper" aria-hidden="true">
+                    <svg width="24" height="28" viewBox="0 0 24 28" stroke="currentColor" strokeWidth="1.65" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                      {/passport|passeport|جواز/i.test(r.code+" "+r.name)
+                       ?<><rect x="3" y="2" width="18" height="24" rx="3"/><circle cx="12" cy="12" r="5.5"/><path d="M7 12h10M8 21h8M12 6q-5 6 0 12q5-6 0-12"/></>
+                       :/photo|picture|image|صورة/i.test(r.code+" "+r.name)
+                       ?<><rect x="2" y="4" width="20" height="20" rx="3"/><circle cx="15" cy="10" r="2"/><path d="m3 20 6-7 5 5 3-3 5 6"/></>
+                       :<path d="M4 2h10l6 6v18H4ZM14 2v7h6M8 14h8M8 19h5"/>}
+                    </svg>
+                  </span>
                   <div className="intake-info">
                     <strong>{r.name}</strong>
                     {!r.required&&<small>{ui.optional}</small>}
@@ -1070,7 +1123,7 @@ export function RequestWizard(props: Props) {
                     </button>)}
                   </div>
                   {list.length>0 ? <span className="intake-added" role="status" aria-label={r.name+" · "+intake.attached}>{intake.attached}</span> :
-                    <label className="btn-secondary intake-picker">{checkout.add}
+                    <label className="btn-secondary intake-picker"><span aria-hidden="true">+</span>{checkout.add}
                       <input type="file" name={"file_"+id} multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
                         className="sr-only" disabled={pending} data-required={r.required?"1":"0"} aria-label={checkout.add+" · "+r.name}
                         onChange={e=>{
@@ -1106,7 +1159,7 @@ export function RequestWizard(props: Props) {
                       onChange={e=>{append(e.currentTarget.files);e.currentTarget.value=""}}/>
                   </label>}
                 </details>}
-                {props.travellerHub&&step===2&&sourceMatches&&!list.length&&travellerSource&&
+                {props.travellerHub&&step===1&&sourceMatches&&!list.length&&travellerSource&&
                   travellerSource.reusable.some(d=>d.typeId===id&&(!d.tripSpecific||d.programmeId===visaTypeId))?
                   <TravellerReuse key={travellerSource.id+":"+id} sourceId={travellerSource.id} programmeId={visaTypeId}
                     locale={props.locale} options={travellerSource.reusable.filter(d=>d.typeId===id&&(!d.tripSpecific||d.programmeId===visaTypeId))}
@@ -1116,6 +1169,33 @@ export function RequestWizard(props: Props) {
           </div>
 
         </>}
+      </section>
+        </fieldset>
+        </div>
+        {country&&<aside className="booking-side p36-quote">
+          <div className="p36-view"><ProgrammePhoto country={country}/><h2>{country.name}</h2></div>
+          {visa?<><div className="booking-product"><h3><bdi>{nameDraft.trim()||visa.name}</bdi></h3><span>{checkoutCategory} · {processingLabel(visa)}</span>
+            {visa.description?.trim()&&<details><summary>{copy.terms}</summary><ProgrammeTerms visa={visa} locale={props.locale}/></details>}
+          </div>
+          <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
+          <div className="booking-rule">
+            <p className="booking-line"><span>{t.walletBalance}</span><strong><bdi>{formatDZD(props.walletBalance)}</bdi></strong></p>
+            {canAfford?<p className="booking-line"><span>{t.balanceAfter}</span><strong><bdi>{formatDZD(afterNum)}</bdi></strong></p>
+            :<><p className="booking-warning">{ui.missing} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-secondary" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a></>}
+            <p className="booking-line"><strong>{ux.payment}</strong><strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></p>
+          </div>
+          <div className="p36-intent">
+            <button type="button" onClick={continuePreparation} disabled={pending||autoBusy} aria-describedby="wizard-step-guidance" className="btn-primary">{actionTitle} <span className="directional" aria-hidden>→</span></button>
+            <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance">{nextBlock}</small>
+          </div>
+          {mode&&expectedCatalogue&&<SavePreparation scope={mode.scope} priorId={mode.draftId} locale={props.locale}
+            disabled={pending||autoBusy||uncertain||step===3} otherDirty={mode.otherDirty} prepare={()=>({
+              mode:"single",countryId,visaId:visaTypeId,country:country.name,programme:visa.name,fingerprint:expectedCatalogue,
+              people:[{key:1,name:nameDraft,nationality:nationalityDraft,passport:passportDraft,expiry:passportExpiry,source:travellerSource,files}],
+              notes,departure,owner,suppressed:Array.from(autoSuppress.current),reused:checkoutFiles.filter(f=>reused.current.has(f)),batch,active:1
+            })}/>}
+          </>:<p>{ux.hint}</p>}
+        </aside>}
       </section>
 
       {/* STEP 3 — review & submit */}
@@ -1179,17 +1259,11 @@ export function RequestWizard(props: Props) {
       </section>
 
 
-      <div className="booking-footer" data-step={step}>
-        <button type="button" onClick={goBack} hidden={step===1} disabled={step === 1 || pending || uncertain} className="btn-secondary">
+      {step===3&&<div className="booking-footer" data-step={step}>
+        <button type="button" onClick={goBack} disabled={pending||uncertain} className="btn-secondary">
           <span className="directional" aria-hidden>←</span> {t.back}
         </button>
-        <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance" data-ready={!nextBlock}>{step<3?nextBlock:""}</small>
-        {step < 3 ? (
-          <button type="button" onClick={goNext} disabled={pending||autoBusy||Boolean(nextBlock)} aria-describedby="wizard-step-guidance" className="btn-primary">
-            {step===1?ui.continue:intake.summary} <span className="directional" aria-hidden>→</span>
-          </button>
-        ) : null}
-      </div>
+      </div>}
       <dialog ref={reviewDialog} className="booking-review-dialog" onClose={()=>setReviewFile(null)} onCancel={()=>setReviewFile(null)} aria-label={ui.preview}>
         {reviewFile?<><div className="booking-dialog-head"><strong dir="auto">{reviewFile.name}</strong>{step===3&&checkoutFileIndex>=0&&checkoutFiles.length>1?<div className="checkout-dialog-navigation"><button type="button" className="btn-secondary" disabled={checkoutFileIndex===0} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex-1]??null)}>{checkout.previous}</button><small><bdi>{checkoutFileIndex+1}/{checkoutFiles.length}</bdi></small><button type="button" className="btn-secondary" disabled={checkoutFileIndex===checkoutFiles.length-1} onClick={()=>setReviewFile(checkoutFiles[checkoutFileIndex+1]??null)}>{checkout.next}</button></div>:null}{reviewFile.type.startsWith("image/")?<button type="button" className="btn-secondary" onClick={()=>setZoom(v=>!v)}>{zoom?assist.fit:ux.full}</button>:null}<button type="button" className="btn-secondary" onClick={()=>{try{reviewDialog.current?.close()}catch{reviewDialog.current?.removeAttribute("open")}setReviewFile(null)}}>{ux.close}</button></div><div className="booking-dialog-body" data-zoom={zoom}><DocumentCrashBoundary key={checkoutFileIndex+":"+reviewFile.lastModified} locale={props.locale} fallback={ui.unavailable}><SafeDocumentPreview file={reviewFile} locale={props.locale}/></DocumentCrashBoundary></div></>:null}
       </dialog>

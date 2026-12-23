@@ -1,4 +1,8 @@
 const paths={
+  star:"M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9L12 3Z",
+  ledger:"M4 4h16v16H4zM4 9h16m-12 5h3m4 0h1",
+  download:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+
   approved:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6",
   declined:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9l6 6m0-6-6 6",
   required:"M6 3h8l5 5v13H5V3h1Zm6 5v5m0 3v.5",

@@ -5,9 +5,9 @@ import {safeLookupTerm,type TravellerMatch,type TravellerSource} from "@/lib/tra
 
 type Lookup = {action:"search";q:string} | {action:"select";id:string};
 
-export function TravellerLookup({locale,disabled,onChoose}:{locale:"fr"|"en"|"ar";disabled:boolean;onChoose:(s:TravellerSource)=>boolean}){
+export function TravellerLookup({locale,disabled,onChoose,suggestions=[],selected=false}:{suggestions?:{id:string;name:string;reference:string}[];selected?:boolean;locale:"fr"|"en"|"ar";disabled:boolean;onChoose:(s:TravellerSource)=>boolean}){
  const t=hubCopy[locale];
- const [open,setOpen]=useState(true),[term,setTerm]=useState(""),[rows,setRows]=useState<TravellerMatch[]>([]);
+ const [open,setOpen]=useState(!selected&&!suggestions.length),[term,setTerm]=useState(""),[rows,setRows]=useState<TravellerMatch[]>([]);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const active=useRef<AbortController|null>(null);
  const delay=useRef<number|undefined>(undefined);
@@ -89,14 +89,24 @@ export function TravellerLookup({locale,disabled,onChoose}:{locale:"fr"|"en"|"ar
    else buttons[Math.min(i,buttons.length-1)]?.focus();
  }
 
+ const recentLabel={fr:"Voyageurs récents",en:"Recent travellers",ar:"مسافرون حديثون"}[locale];
+ const lookupLabel={fr:"Autre voyageur",en:"Another traveller",ar:"مسافر آخر"}[locale];
  return <div className="th-lookup" onKeyDown={e=>{
    if(e.key==="Escape"&&open&&!e.nativeEvent.isComposing){e.preventDefault();collapse()}
  }}>
-   <button type="button" ref={toggle} className="booking-link" aria-expanded={open} disabled={disabled}
+   {!open&&!selected&&suggestions.length>0&&<div className="p36-recent" role="group" aria-label={recentLabel}>
+     {suggestions.map(r=><button type="button" disabled={busy||disabled} key={r.id} title={r.name+" · "+r.reference}
+       onClick={()=>void request({action:"select",id:r.id})}>
+       <span aria-hidden="true">{r.name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]).join("").toUpperCase()}</span>
+       <bdi>{r.name}</bdi><small>{r.reference}</small>
+     </button>)}
+   </div>}
+   {!open&&(busy||message)&&<small role="status">{busy?t.searchBusy:message}</small>}
+   <button type="button" ref={toggle} className="booking-link" aria-expanded={open} disabled={disabled||(!open&&busy)}
      onClick={()=>{
        if(open)collapse();
        else{setOpen(true);requestAnimationFrame(()=>field.current?.focus())}
-     }}>{t.lookup} <span aria-hidden="true">{open?"−":"+"}</span></button>
+     }}>{!open&&(selected||suggestions.length)?lookupLabel:t.lookup} <span aria-hidden="true">{open?"−":"+"}</span></button>
    {open&&<div className="th-lookup-body">
      <div className="th-search">
        <input ref={field} type="search" autoComplete="off" dir="auto" value={term} disabled={disabled}

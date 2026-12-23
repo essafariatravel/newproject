@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { hasPermission } from "@/lib/rbac";
 import { db } from "@/lib/db";
 import { applications, countries, documentRequests, documentTypes, statuses } from "@/db/schema";
 import { qualifiedTable } from "@/lib/database-schema";
@@ -99,6 +100,9 @@ export async function registerData(user:Actor,locale:Locale,sp:Criteria) {
       estimate:formatProcessingDays(r.app.processingMinDays,r.app.processingMaxDays,locale),elapsed:duration?durationLabel(duration.minutes,locale):null,
       fee:formatAmount(r.app.effectivePrice??r.app.fee,"DZD",locale),progress:p?`${p.requiredComplete}/${p.requiredTotal}`:null,
       action,actionHref:requested?caseTabLink(id,context,"documents","request-"+needs[0]!.id):action==="cancellation"||action==="cancelled"?href+"#cancellation":href,
+      showFiles:hasPermission(user,"documents.view.all"),
+      showLedger:hasPermission(user,"wallet.view.own")&&hasPermission(user,"transactions.view.own"),
+      canCancel:Boolean(r.app.submittedAt&&!r.isTerminal&&pending.some(p=>p.id===id&&!p.pending)&&!["DRAFT","APPROVED","REJECTED","REFUSED","COMPLETED","CANCELLED"].includes(r.statusCode)),
       actionText:null,official:["APPROVED","REJECTED"].includes(r.statusCode)};
   });
   return {rows,counts,page,pageCount:result.pageCount,per,context,queue,query};

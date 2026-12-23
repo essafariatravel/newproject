@@ -23,7 +23,7 @@ export function caseTone(row:RecordRow) {
 
 type Option={value:string;label:string};
 type Text=ReturnType<typeof registerCopy>;
-export function CriteriaDialog({t,criteria,update,statuses,countries,count}:{t:Text;criteria:Criteria;update:(changes:Criteria)=>void;statuses:Option[];countries:Option[];count:number}){
+export function CriteriaDialog({t,criteria,update,statuses,countries,count,onSave,onRemove}:{onSave:(draft:Criteria)=>void;onRemove?:(()=>void);t:Text;criteria:Criteria;update:(changes:Criteria)=>void;statuses:Option[];countries:Option[];count:number}){
   const [draft,setDraft]=useState<Criteria>({});
   const ref=useRef<HTMLDialogElement>(null);
   const select=(key:string,label:string,choices:Option[],empty?:string)=><div className="reg-criterion">
@@ -46,6 +46,10 @@ export function CriteriaDialog({t,criteria,update,statuses,countries,count}:{t:T
         {select("focus",t.views,CASE_FOCUSES.map(value=>({value,label:t[value]})),t.allViews)}
         {select("sort",t.sort,CASE_SORTS.map(value=>({value,label:t[value]})))}
         <label className="reg-check"><input type="checkbox" checked={draft.missing==="1"} onChange={e=>setDraft({...draft,missing:e.target.checked?"1":undefined})}/>{t.missing}</label>
+        <div className="reg-view-actions">
+          <button type="button" onClick={()=>{ref.current?.close();onSave(draft)}}><Mark name="star"/>{onRemove?t.replaceView:t.saveView}</button>
+          {onRemove&&<button type="button" onClick={()=>{ref.current?.close();onRemove()}}>{t.removeView}</button>}
+        </div>
         </div>
         <footer><button type="button" disabled={!dirty} onClick={()=>setDraft({})}>{t.resetFilters}</button><button className="reg-button reg-primary">{t.apply}</button></footer>
       </form>

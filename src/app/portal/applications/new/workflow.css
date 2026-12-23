@@ -338,3 +338,101 @@
     & .th-lookup-body .th-search button span { display: none; }
   }
 }
+
+/* Panorama 03.6 — destination, traveller and intake stay in the same workspace. */
+#workspace-main .visa-workflow {
+  & :is(.booking-grid[data-route=panorama],.group-grid) { column-gap:clamp(24px,5vw,72px); }
+  & .booking-grid[data-route=panorama]:not(:has(.p36-quote)) {grid-template-columns:minmax(0,1fr);max-width:880px;margin-inline:auto;width:100%}
+  & .booking-grid[data-route=panorama] :is(.booking-main,.booking-traveller,.booking-docs) { min-inline-size:0;gap:12px; }
+  & .booking-traveller { display:grid; }
+  & .p36-identity { display:grid;gap:12px; }
+  & .p36-identity>div:empty,& .p36-identity .th-wizard-fields:has(.booking-passport-fields) { margin-block-start:0; }
+  & .p36-who {display:flex;align-items:center;gap:8px 16px;justify-content:space-between;flex-wrap:wrap}
+  & .p36-programme {display:block;font-size:clamp(1.32rem,2vw,1.8rem);letter-spacing:-.025em;font-weight:720;line-height:1.22}
+  & .p36-programme+small {display:none}
+  & .booking-destination .booking-choice {flex-wrap:nowrap}
+  & .booking-selected-country[data-has-programme=true] {gap:12px}
+  & .booking-selected-country .booking-mobile-programme {display:none}
+  & :is(.booking-destination,.p36-person-tools,.booking-notes,.p36-view,.booking-product,.p36-quote) {overflow-wrap:anywhere}
+  & .p36-view {position:relative;border-radius:16px;overflow:hidden;isolation:isolate}
+  & .p36-view img {inline-size:100%;block-size:clamp(130px,12vw,185px);border-radius:0;display:block;object-fit:cover}
+  & .p36-view:has(img) h2 {position:absolute;inset:auto 0 0;padding:36px 20px 16px;background:linear-gradient(transparent,#001830bd);color:white;font-size:1.5rem;font-weight:720;letter-spacing:-.03em}
+  & :is(.p36-quote,.group-summary) {gap:14px;border-inline-start:0;padding-inline-start:0}
+  & .p36-quote .booking-line {gap:12px}
+  & .p36-quote .booking-line strong {white-space:nowrap}
+  & .p36-quote .booking-product summary {display:inline-flex;align-items:center;cursor:pointer;gap:8px;min-block-size:36px;font-weight:600}
+  & .p36-quote .booking-product summary::after {content:"⌄"}
+  & .p36-quote .route-terms h3 {display:none}
+  & .p36-quote .booking-price {font-size:1.42rem}
+  & .p36-intent {display:grid;gap:8px}
+  & .p36-intent .btn-primary {display:flex;inline-size:100%;border-radius:12px;min-height:50px;font-size:1rem;font-weight:680}
+  & .p36-intent .wizard-step-guidance {text-align:center;font-size:.91rem;color:var(--secondary)}
+  & .p36-park {border-top:1px solid var(--line);padding-top:6px}
+  & .p36-papers {margin:0;padding:0;border:0;min-inline-size:0}
+  & .booking-docs {scroll-margin-block-start:100px}
+  & .booking-docs .booking-doc-progress {font-size:.91rem}
+  & .booking-docs .intake-tools {gap:8px}
+  & .booking-docs .intake-tools small {flex:1 1 210px}
+  & .booking-docs .intake-head {gap:8px 12px}
+  & .booking-docs :is(.intake-info,.intake-preview) {min-inline-size:0;overflow-wrap:anywhere}
+  & .booking-docs .intake-picker.btn-secondary {border:0;background:#eef3f6;color:var(--ink);border-radius:10px;padding:8px 13px;gap:6px}
+  & .booking-docs .intake-picker.btn-secondary:hover {background:#e1ebf2}
+  & .p36-paper {display:grid;place-items:center;flex:none;color:#224764;inline-size:35px;block-size:42px;border-radius:7px;background:#edf3f7}
+  & .intake-head[data-present=true] .p36-paper {color:#0f6d50;background:#e7f7f1}
+  & .booking-docs .intake-head[data-present=true] .intake-info {min-width:0;flex-basis:150px}
+  & .p36-person-tools {display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+  & .p36-person-tools :is(.th-lookup,.th-lookup-body) {min-inline-size:0}
+  & .p36-person-tools .th-lookup:has(.th-search) {flex:1 1 100%}
+  & .p36-person {display:flex;align-items:center;gap:16px;text-align:start;justify-self:start;max-width:100%;border:0;border-radius:12px;color:var(--ink);background:#edf4f8;padding:11px 15px;font-weight:620}
+  & .p36-person > span {display:grid;gap:2px;overflow-wrap:anywhere}
+  & .p36-person > svg {flex:none}
+  & .p36-person small {color:#45596b;font-weight:520}
+  & .p36-recent {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  & .p36-recent button {display:grid;grid-template-columns:30px auto;align-items:center;gap:1px 9px;min-block-size:48px;padding:8px 12px;background:#edf3f7;border:0;border-radius:12px;text-align:start;max-inline-size:100%;color:var(--ink)}
+  & .p36-recent button>span {grid-row:span 2;display:grid;place-items:center;border-radius:50%;width:30px;height:30px;color:white;background:#123552;font-size:.85rem;font-weight:660}
+  & .p36-recent button>bdi {font-weight:660;line-height:1.35;font-size:.97rem;max-width:17ch;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  & .p36-recent button>small {font-size:.85rem;color:var(--secondary);line-height:1.3}
+  & :is(.p36-recent button,.p36-person):enabled:hover {background:#dcebf4}
+  & .group-wizard .group-rail-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  & .p36-group-status {font-weight:640;scroll-margin-block-start:90px}
+  & .group-wizard :is(.group-member-grid,.p36-group-files) {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  & .group-wizard .group-member-grid>nav {display:flex;flex-wrap:wrap;gap:6px;position:static;overflow:visible}
+  & .group-wizard .group-member-grid>nav button {padding:8px 12px;min-block-size:50px;inline-size:auto;max-inline-size:100%;border:0;border-radius:10px;background:#f3f6f8;overflow-wrap:anywhere}
+  & .group-wizard .group-member-grid>nav button[aria-current=true] {box-shadow:inset 0 0 0 2px #123552;background:#eaf2f8}
+  & .group-wizard .group-member-grid>nav .group-index {display:none}
+  & .group-wizard .group-person {border:0;padding-inline:0}
+  & .group-wizard .group-person .group-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  & .p36-group-files .group-doc {border-top:1px solid var(--line);padding-block:12px}
+  & .p36-group-files .group-doc .group-heading {flex-wrap:wrap;gap:4px 12px}
+  & .p36-group-files .group-doc .group-heading strong {display:block}
+  & .p36-group-files .group-doc .group-heading small {font-size:.91rem}
+  & .group-summary dl {font-size:1rem}
+  & .booking-choice .booking-link, & .group-country-selected button {display:inline-flex;flex:none;align-items:center;justify-content:center;background:#eff4f7;border:0;border-radius:10px;text-decoration:none;padding:8px 14px;font-weight:600}
+  & :is(.p36-who,.p36-intent) .directional:dir(rtl){transform:scaleX(-1)}
+  @media(min-width:876px) and (min-height:810px){
+    & :is(.p36-quote,.group-summary):not(:has(details[open],.ops-deadline)) {position:sticky;top:90px}
+  }
+  @media(max-width:875px) {
+    & .p36-view:has(img) {display:none}
+    & .p36-programme+small {display:block;color:var(--secondary);font-size:.94rem}
+    & .p36-quote .booking-product h3 {display:none}
+    & .p36-quote .booking-line strong {white-space:normal}
+  }
+  @media(max-width:625px){
+    & .group-wizard .group-person .group-fields {grid-template-columns:minmax(0,1fr)}
+    & .p36-who .group-mode-selector {width:100%}
+    & .booking-docs .intake-head .intake-info {flex-basis:130px}
+    & .booking-docs .intake-head[data-present=true] {padding-inline-end:0}
+    & .booking-docs .intake-manage > summary {position:static}
+    & .booking-docs .intake-manage[open] {padding-block-end:0}
+    & .p36-recent {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+    & .p36-recent button {grid-template-columns:24px minmax(0,1fr);gap:4px;padding:8px}
+    & .p36-recent button>span {width:24px;height:24px;font-size:.8rem}
+    & .p36-recent button>bdi {font-size:.92rem;max-width:100%}
+    & .p36-person {flex-wrap:wrap;gap:6px 12px}
+  }
+  @media(prefers-reduced-motion:no-preference){
+    & :is(.p36-person,.p36-identity,.p36-recent,.p36-intent .btn-primary,.p36-group-files,.p36-quote,.booking-review,.booking-docs) {animation:visa-receipt 180ms ease-out}
+    & :is(.p36-recent button,.p36-person,.intake-picker.btn-secondary) {transition:background-color .14s ease}
+  }
+}

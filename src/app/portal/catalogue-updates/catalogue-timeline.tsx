@@ -43,7 +43,7 @@ export function CatalogueTimeline({rows,locale}:{rows:TimelineRow[];locale:"fr"|
  <div className="ops-feed-count" aria-live="polite"><span><bdi>{filtered.length}</bdi> {locale==="fr" && filtered.length===1 ? "évolution affichée" : locale==="en" && filtered.length===1 ? "update displayed" : t.count}</span>{country||search||filter!=="all"?<button type="button" onClick={()=>{setCountry("");setSearch("");setFilter("all")}}>{t.reset}</button>:null}</div>
  {!groups.length?<p className="ops-feed-empty" role="status">{t.empty}</p>:groups.map(group=><section key={group.day} className="ops-feed-group" aria-label={group.label}>
  <h2><time dateTime={group.day}>{group.label}</time></h2>
- <ol>{group.items.map(r=><li key={r.id} className="ops-feed-row" data-kind={r.kind}>
+ <ol>{group.items.map(r=><li key={r.id} id={"change-"+r.id} className="ops-feed-row" data-kind={r.kind}>
  <div className="ops-feed-destination"><CountryFlag iso={r.iso}/><div><strong>{r.country}</strong><span><bdi>{r.programme}</bdi></span>
  <p className="ops-current"><span>{t.current}</span><bdi dir="ltr">{r.currentPrice}</bdi> · <bdi>{r.currentTime}</bdi></p></div></div>
  <div className="ops-feed-change"><div className="ops-feed-event"><ChangeIcon kind={r.kind}/><strong>{copy[r.kind]}</strong></div>

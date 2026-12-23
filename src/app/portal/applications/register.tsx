@@ -21,6 +21,13 @@ type Option={value:string;label:string};
 type Props={scope:string;locale:Locale;initial:RegisterData;term:string;selectedId:string;preset:"standard"|"compact";help:ReactNode;canCreate:boolean;canUpload:boolean;countries:Option[];statuses:Option[]};
 type Memory={scope:string;context:string;path:string;criteria:Criteria;term:string;id:string;focus:string;top:number};
 let memory:Memory|undefined;
+// Like the prototype, keep the named view in tab memory only. No search
+// string, traveller detail or identifier is copied to the URL or storage.
+type View={scope:string;criteria:Criteria;density:Props["preset"]};
+let savedView:View|undefined;
+function signature(view:View){
+  return JSON.stringify([view.scope,view.density,Object.entries(view.criteria).filter(([k,v])=>v&&k!=="page").sort(([a],[b])=>a.localeCompare(b))]);
+}
 const breakpoint="(min-width: 1200px)";
 
 export function Register({initial,locale,scope,term,selectedId,preset,help,canUpload,canCreate,countries,statuses}:Props){
@@ -28,7 +35,9 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
   const [data,setData]=useState(initial),[text,setText]=useState(term),[busy,setBusy]=useState(false),[error,setError]=useState(false);
   const [density,setDensity]=useState(preset),[wide,setWide]=useState(true),[open,setOpen]=useState(!!selectedId);
   const [selected,select]=useState(selectedId||initial.rows[0]?.id||"");
-  const [receipt,setReceipt]=useState<{row:RecordRow;index:number}|null>(null);
+  const [receipt,setReceipt]=useState<{row:RecordRow;index:number;sent:number}|null>(null);
+  const [automatic,setAutomatic]=useState(false);
+  const acknowledged=useRef(new Set<string>());
   const [files,setFiles]=useState<Record<string,Attachment>>({}),[notice,notify]=useState(""),[paused,pause]=useState(false);
   const wanted=useRef<Criteria>({...initial.query,q:term,page:String(initial.page)}),serial=useRef(0),timer=useRef<number>(undefined);
   const current=useRef(selected),inFlight=useRef(new Set<string>()),trigger=useRef<HTMLElement|null>(null),search=useRef<HTMLInputElement>(null);
@@ -41,12 +50,38 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
   const criteriaCount=filters.filter(([,label])=>label).length;
   const count=criteriaCount+Number(query.sort!=="recent");
   const hasFilter=Boolean(criteriaCount||text||query.from||query.to);
+  const [saved,setSaved]=useState<View>();
+  const restoreView=useRef<View|undefined>(undefined),removed=useRef<View|undefined>(undefined);
+  useEffect(()=>{
+    if(savedView?.scope!==scope)savedView=undefined;
+    setSaved(savedView);removed.current=restoreView.current=undefined;
+  },[scope]);
+  const snapshot:View={scope,criteria:{...query,q:text},density};
+  const isMine=Boolean(saved?.scope===scope&&signature(saved)===signature(snapshot));
+  function applyView(view:View){
+    setDensity(view.density);setText(view.criteria.q??"");load({...view.criteria,page:"1"});
+  }
+  function saveView(draft:Criteria){
+    const criteria={...query,q:text,status:draft.status,country:draft.country,focus:draft.focus,missing:draft.missing,sort:draft.sort||"recent"};
+    savedView={scope,criteria,density};setSaved(savedView);restoreView.current=undefined;removed.current=undefined;
+    notify(t.savedView);applyView(savedView);
+  }
+  function removeView(){
+    removed.current=savedView;savedView=undefined;setSaved(undefined);restoreView.current=undefined;notify(t.removedView);
+  }
+  function toggleView(){
+    if(!saved||saved.scope!==scope)return;
+    if(isMine){
+      applyView(restoreView.current??{scope,criteria:{sort:"recent",per:String(per)},density:preset});
+      restoreView.current=undefined;
+    }else{restoreView.current=snapshot;applyView(saved)}
+  }
   const options=["all","attention","active","completed"] as const;
 
   function choose(id:string){
     current.current=id;select(id);setReceipt(null);
   }
-  function load(params:Criteria,mode:"change"|"refresh"|"restore"="change",delay=0,restore?:Memory){
+  function load(params:Criteria,mode:"change"|"refresh"|"restore"="change",delay=0,restore?:Memory,advanceFrom?:{id:string;index:number}){
     pendingFocus.current=undefined;
     wanted.current=params;
     const ticket=++serial.current;
@@ -65,6 +100,16 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
           current.current=id;select(id);
         }
         if(mode!=="refresh"&&table.current)table.current.scrollTop=restore?.top||0;
+        if(advanceFrom&&current.current===advanceFrom.id){
+          const following=nextOutstanding(next.rows,advanceFrom.id,advanceFrom.index);
+          if(following){
+            choose(following.id);
+            requestAnimationFrame(()=>{
+              document.getElementById("reg-"+following.id)?.scrollIntoView({block:"nearest"});
+              document.getElementById("reg-name")?.focus({preventScroll:true});
+            });
+          }
+        }
         pendingFocus.current=restore;
       }catch{if(ticket===serial.current)setError(true)}
       finally{if(ticket===serial.current)setBusy(false)}
@@ -126,6 +171,7 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
 
   function show(row:RecordRow,source:HTMLElement){
     trigger.current=source;
+    if(current.current!==row.id)main.current?.querySelector(".reg-side")?.scrollTo({top:0});
     choose(row.id);setOpen(!matchMedia(breakpoint).matches);
   }
   function close(){
@@ -145,22 +191,36 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
   function change(id:string,value?:Attachment){
     setFiles(previous=>{const next={...previous};if(value)next[id]=value;else delete next[id];return next});
   }
-  async function submit(row:RecordRow,item:RequestRow,file:File){
-    if(inFlight.current.has(item.id))return;
-    inFlight.current.add(item.id);change(item.id,{file,state:"sending"});
-    const form=new FormData();
-    form.set("applicationId",row.id);form.set("requestId",item.id);form.set("file",file);
+  async function submit(row:RecordRow,pairs:{item:RequestRow;file:File}[]){
+    if(!pairs.length||inFlight.current.has(row.id))return;
+    inFlight.current.add(row.id);
+    const pending=pairs.filter(({item})=>!acknowledged.current.has(item.id));
+    const index=rows.findIndex(r=>r.id===row.id);
+    let sent=0;
+    for(const {item,file} of pending)change(item.id,{file,state:"sending"});
     try{
-      const result=await sendRequestedFile(form);
-      if(result!=="received"){change(item.id,{file,state:result});return}
-      change(item.id);
-      if(current.current===row.id){
-        setReceipt({row,index:rows.findIndex(r=>r.id===row.id)});
+      for(const {item,file} of pending){
+        const form=new FormData();
+        form.set("applicationId",row.id);form.set("requestId",item.id);form.set("file",file);
+        const result=await sendRequestedFile(form).catch(()=>"interrupted" as const);
+        if(result!=="received"){
+          change(item.id,{file,state:result});
+          // Leave the rest for the agent to review. Never retry automatically.
+          for(const other of pending.slice(sent+1))change(other.item.id,{file:other.file,state:"added"});
+          break;
+        }
+        acknowledged.current.add(item.id);
+        sent++;
+        change(item.id);
+      }
+      const complete=row.needs.every(request=>acknowledged.current.has(request.id));
+      if(!sent&&!complete)return;
+      if(current.current===row.id&&complete){
+        setReceipt({row,index,sent:row.needs.length});
         requestAnimationFrame(()=>main.current?.querySelector<HTMLElement>(".reg-task button")?.focus({preventScroll:true}));
-      }else notify(t.received+" · "+row.reference);
-      load(wanted.current,"refresh");
-    }catch{change(item.id,{file,state:"interrupted"})}
-    finally{inFlight.current.delete(item.id)}
+      }else notify((sent>1?t.sentBatch+" · "+sent:t.received)+" · "+row.reference);
+      load(wanted.current,"refresh",0,undefined,automatic&&complete?{id:row.id,index}:undefined);
+    }finally{inFlight.current.delete(row.id)}
   }
   function next(){
     if(!receipt||busy)return;
@@ -183,6 +243,7 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
     requestAnimationFrame(()=>{
       if(current.current!==row.id)return;
       if(wide&&button&&table.current){
+        main.current?.querySelector(".reg-side")?.scrollTo({top:0});
         const scroller=table.current, box=scroller.getBoundingClientRect();
         const target=(button.closest("tr")??button).getBoundingClientRect();
         const top=box.top+(scroller.querySelector("thead")?.offsetHeight??0);
@@ -193,7 +254,10 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
     });
   }
   const toast=notice?<div role="status" className="reg-toast" onMouseEnter={()=>pause(true)} onMouseLeave={()=>pause(false)} onFocus={()=>pause(true)} onBlur={()=>pause(false)}>
-    <bdi>{notice}</bdi><button className="reg-icon" aria-label={t.close} onClick={()=>{notify("");pause(false)}}><Mark name="close"/></button>
+    <bdi>{notice}</bdi>{notice===t.removedView&&<button type="button" onClick={()=>{
+      if(removed.current?.scope===scope){savedView=removed.current;setSaved(savedView);removed.current=undefined}
+      notify("");pause(false);
+    }}>{t.undo}</button>}<button className="reg-icon" aria-label={t.close} onClick={()=>{notify("");pause(false)}}><Mark name="close"/></button>
   </div>:null;
   const detail=active?<>
     {!wide&&<span className="sr-only" role="status">{active.traveller} · {active.status}</span>}
@@ -209,8 +273,10 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
         onClick={()=>stepTo(index+1)}><Mark name="next"/></button>
     </div>}
     </div>
-    <RegisterDetail key={active.id} row={active} locale={locale} context={context} received={!!receipt}
-    next={next} refreshing={busy} canUpload={canUpload} attachments={files} change={change} submit={(request,file)=>submit(active,request,file)}/></>:null;
+    <RegisterDetail key={active.id+active.updated+active.statusCode+active.needs.length} row={active} locale={locale} context={context} received={!!receipt}
+    next={next} refreshing={busy} canUpload={canUpload} attachments={files} change={change} submit={pairs=>void submit(active,pairs)}
+    sent={receipt?.sent??0} more={rows.some(r=>r.id!==active.id&&r.needs.length>0)}
+    automatic={automatic} setAutomatic={setAutomatic}/></>:null;
   const sort=(name:boolean)=>{
     const desc=name?"reverseName":"recent",asc=name?"name":"earliest",value=query.sort;
     const direction=value===asc?"ascending":value===desc?"descending":"none";
@@ -229,6 +295,8 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
     <CaseListMemory scope={scope} context={context} rows={rows.map(r=>({id:r.id,href:r.href}))}/>
     <header className="reg-head">
       <h1>{t.title}</h1>{help}
+      {saved?.scope===scope&&<button className="reg-view" aria-pressed={isMine} type="button" disabled={busy}
+        onClick={toggleView} title={isMine?t.exitView:t.myView}><Mark name="star"/>{t.myView}</button>}
       <div className="reg-filterbar">
       <form className="reg-search" role="search" onSubmit={e=>{e.preventDefault();find(text)}}>
         <Mark name="search"/><input data-directory-shortcut value={text} ref={search} autoComplete="off" spellCheck={false} maxLength={160} aria-label={t.search} placeholder={t.search}
@@ -245,7 +313,7 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
       </div>
       <div className="reg-tools">
         <AgencyDateRange locale={locale} from={query.from} to={query.to} onChange={(from,to)=>update({from,to})}/>
-        <CriteriaDialog t={t} criteria={query} update={update} countries={countries} statuses={statuses} count={count}/>
+        <CriteriaDialog onSave={saveView} onRemove={saved?.scope===scope?removeView:undefined} t={t} criteria={query} update={update} countries={countries} statuses={statuses} count={count}/>
       </div>
       </div>
     </header>

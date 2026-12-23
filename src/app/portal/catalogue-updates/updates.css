@@ -73,3 +73,6 @@
 .ops-catalogue .catalogue-state p { max-width: 65ch; font-size: 16px; color: #526175; }
 .ops-catalogue .catalogue-state a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .ops-catalogue .ops-current summary { min-height: 44px; padding-block: 12px; }
+.ops-feed-row[id]{scroll-margin-block-start:105px}
+.ops-feed-row:target{box-shadow:inset 3px 0 #175f78;background:#f4f9fb}
+.ops-catalogue:dir(rtl) .ops-feed-row:target{box-shadow:inset -3px 0 #175f78}

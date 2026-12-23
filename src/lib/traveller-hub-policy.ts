@@ -7,8 +7,8 @@ export const FEATURE_INTEGRITY_BRANCH="codex/urgent-hotfix-feature-integrity-202
 export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH||ref===FEATURE_INTEGRITY_BRANCH}
 export function consolidatedProductionEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="production"&&env.DATABASE_SCHEMA==="visa_os"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="production")}
 export function consolidatedPreviewEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF)}
-/** Only this agency Preview needs the directory and group workflow. Keep the
- * consolidated switches (document analysis, vault and build jobs) unchanged. */
+/** Only this agency Preview needs the directory, vault and group workflow.
+ * Leave document intelligence, notifications and build job switches unchanged. */
 export function panoramaAgencyPreview(env:Record<string,string|undefined>=process.env){
  return env.VERCEL_ENV==="preview"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="preview")&&
    env.DATABASE_SCHEMA==="visa_os_preview"&&
@@ -70,7 +70,7 @@ export function renewalStage(expiry:string|null,today:string):"RENEW"|"URGENT"|"
 }
 
 /** The independent vault is only activated on the consolidated branch. */
-export function vaultEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}
+export function vaultEnabled(env:Record<string,string|undefined>=process.env){return panoramaAgencyPreview(env)||consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}
 export const PERSONAL_CODES=["PASSPORT","PHOTO","BANK_STATEMENT","EMPLOYMENT_CERT","MARRIAGE_CERT"] as const;
 export function personalCode(code:string){return PERSONAL_CODES.some(c=>c===canonicalPersonalCode(code))}
 export function autoEligible(input:Parameters<typeof reusablePassport>[0]&{issuedAt:string|null;uploadedAt:string;vault:boolean}){

@@ -1,14 +1,18 @@
+import {commonAliases} from "./destination-aliases";
 import Link from "next/link";
 import { and, count, eq, isNotNull, max } from "drizzle-orm";
 import { HomeDestinations } from "./home-destinations";
-import { HomeResume } from "./home-case-tools";
+import { TrackingPanel,type FollowCase } from "./home-tracking";
+import { readCatalogueChanges } from "@/lib/catalogue-changes";
+import { operationalCopy } from "@/lib/operational-copy";
+import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { applications } from "@/db/schema";
 import { portalPageUser } from "@/lib/page-auth";
 import { activeVisaOptions, agencyDashboard } from "@/lib/queries";
 import { listRequirementsForVisaTypes } from "@/lib/requests";
 import { formatAmount } from "@/lib/format";
-import { getUiLocale } from "@/lib/ui-i18n";
+import { getUiLocale,localizedStatusName } from "@/lib/ui-i18n";
 import { agencyDocumentName } from "./agency-document-name";
 import { countryName } from "@/lib/country-names";
 import { configName, configDescription } from "@/lib/config-localization";
@@ -42,7 +46,6 @@ export default async function PortalDashboardPage() {
     .groupBy(applications.countryId).catch(()=>{console.warn("Dashboard destination ranking unavailable");return [];})
  ]));
  const regionAliases=new Map<string,string[]>();
- const commonAliases:Record<string,string[]>={AE:["Dubai","Dubaï","Abu Dhabi","UAE","EAU","دبي","أبو ظبي"],TR:["Turkey","Türkiye","Turkiye","Istanbul","Antalya","إسطنبول"],FR:["Paris","باريس","Marseille","Lyon"],QA:["Doha","الدوحة"],ID:["Bali","Jakarta","بالي"],EG:["Cairo","Le Caire","القاهرة","Sharm El Sheikh"],GB:["UK","United Kingdom","Royaume-Uni","Grande-Bretagne"],US:["USA","États-Unis","United States"],CN:["China","PRC","Beijing","Pékin","Shanghai","Guangzhou","Canton","بكين"],KR:["South Korea","Corée du Sud"]};
  const destinations=[...new Map(options.map(o=>[o.countryId,o])).values()].map(o=>{
   const iso=(o.countryIso2??"").toUpperCase();
   if(!regionAliases.has(iso))regionAliases.set(iso,/^[A-Z]{2}$/.test(iso)?(["fr","en","ar"] as const).map(lang=>countryName({name:o.countryName,iso2:iso},lang)).concat(commonAliases[iso]??[]):[]);
@@ -59,6 +62,11 @@ export default async function PortalDashboardPage() {
  const actionRequired=Number(totals.actionRequired??0);
  const draft=data.drafts[0]?.app;
  const scope=user.id+":"+user.agencyId;
+ function card(r:typeof data.drafts[number]):FollowCase{
+   return {id:r.app.id,name:r.applicantSummary??"—",reference:r.app.reference,
+     country:countryName({name:r.app.countryName,iso2:r.countryIso2},locale),
+     code:r.statusCode,status:localizedStatusName(r.statusCode,r.statusName,locale),href:"/portal/applications/"+encodeURIComponent(r.app.id)};
+ }
  const follow=<nav className="p36-follow" aria-label={t.follow}>
    {actionRequired>0&&<Link data-kind="attention" href="/portal/applications?documents=requested&sort=earliest&work=1">
      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3H5v18h9M13 3l5 5v2m-5-7v5h5M9 12h3m-3 4h2m3 1 6-6 2 2-6 6-3 1z"/></svg>
@@ -69,7 +77,11 @@ export default async function PortalDashboardPage() {
    </Link>}
    {draft&&canCreate&&<Link href={"/portal/applications/"+encodeURIComponent(draft.id)}>{t.continue}</Link>}
    {data.unreadMessages>0&&<Link href="/portal/applications?focus=unread">{t.messages} · {data.unreadMessages}</Link>}
-   <Link className="p36-end" href="/portal/applications">{t.follow}<span aria-hidden="true">→</span></Link>
+   <TrackingPanel scope={scope} locale={locale} total={actionRequired} unread={data.unreadMessages}
+     canCreate={canCreate} canRead={hasPermission(user,"documents.view.all")}
+     due={data.needsAttention.map(r=>({...card(r),href:card(r).href+"?tab=documents"+(r.requestId?"#request-"+encodeURIComponent(r.requestId):"")}))}
+     stored={data.drafts.map(card)} decisions={data.recentDecisions.map(card)}
+     known={data.recentApplications.map(r=>({id:r.app.id,name:r.applicantSummary}))}/>
  </nav>;
  const programmes=options.map(v=>({id:v.id,code:v.code,countryId:v.countryId,name:configName(v,locale),description:configDescription(v,locale),fee:String(v.fee),minDays:Number(v.minDays??0),maxDays:Number(v.maxDays??0)}));
  const programmeRequirements:Record<string,{id:string;name:string;required:boolean;notes:string|null}[]|null>={};
@@ -90,12 +102,11 @@ export default async function PortalDashboardPage() {
  });
  return <div className="p36-home" dir={locale==="ar"?"rtl":"ltr"} lang={locale}>
    {canCreate?<HomeDestinations programmes={programmes} requirements={programmeRequirements} scope={scope}
-     balance={canWallet?String(wallet.balance):""} canTopup={canTopup} options={destinations} shortcutIds={shortlist}
+     balance={canWallet?String(wallet.balance):""} canTopup={canTopup} options={destinations} shortcutIds={shortlist} favorites={prefs.favorites.filter(id=>destinations.some(o=>o.id===id))}
      previousId={previous?.app.visaTypeId??undefined} limit={canAccessGroups(user)?GROUP_MAX:1}
      locale={locale} labels={t} follow={follow}/>:<><h1>{t.home}</h1>{follow}</>}
    <div className="p36-lower">
-     <Link href="/portal/catalogue-updates">{t.news} <span aria-hidden="true">→</span></Link>
-     <HomeResume scope={scope} locale={locale} exclude={draft?.id} knownCases={data.recentApplications.map(r=>({id:r.app.id,name:r.applicantSummary}))}/>
+     <Suspense fallback={<Link href="/portal/catalogue-updates">{t.news} →</Link>}><LatestUpdate locale={locale}/></Suspense>
      {canWallet&&<div className="p36-money">
        <Link href="/portal/wallet">{t.wallet} <bdi>{formatAmount(wallet.balance,wallet.currency,locale)}</bdi></Link>
        {canTopup&&<Link href="/portal/wallet#topup">{t.fund}</Link>}
@@ -107,4 +118,15 @@ export default async function PortalDashboardPage() {
      </div>}
    </div>
  </div>;
+}
+
+async function LatestUpdate({locale}:{locale:keyof typeof text}){
+ const data=await readCatalogueChanges().catch(()=>null);
+ const update=data?.changes[0];
+ const p=update&&data?.programmes.find(o=>o.id===update.programmeId);
+ return <Link className="pt-news" href={"/portal/catalogue-updates"+(p&&update?"#change-"+encodeURIComponent(update.id):"")}>
+   <strong>{text[locale].news}</strong>
+   {p&&update&&<span>{countryName({name:p.countryName,iso2:p.countryIso2},locale)} · {operationalCopy[locale][update.kind]}</span>}
+   <span aria-hidden="true">→</span>
+ </Link>;
 }

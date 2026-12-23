@@ -9,6 +9,8 @@ import { readAgencyPrefs } from "@/lib/agency-preferences";
 import { registerStatuses,registerCountries,registerData,type Criteria } from "./register-data";
 import { Register } from "./register";
 import "./cases.css";
+import "./[id]/case-review.css";
+import "../communications/communications.css";
 import "./register.css";
 
 export const dynamic="force-dynamic";
