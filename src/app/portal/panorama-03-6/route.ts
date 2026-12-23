@@ -21,18 +21,30 @@ export async function GET() {
   // Route handlers do not inherit the portal layout. Enforce the same page gate
   // before reading the artifact, including agency membership and password policy.
   await portalPageUser();
-  const html = await readFile(join(process.cwd(), "src/app/portal/panorama-03-6/ESSAFARIA-Panorama-03.6.html"));
+  const [html, fields] = await Promise.all([
+    readFile(join(process.cwd(), "src/app/portal/panorama-03-6/ESSAFARIA-Panorama-03.6.html")),
+    readFile(join(process.cwd(), "src/app/portal/panorama-03-6/fields.css"), "utf8"),
+  ]);
   if (createHash("sha256").update(html).digest("hex") !== approved) {
     return new Response(null, { status: 503, headers });
   }
 
-  // Original bytes, no hydration or user data. The document supplies its own CSP.
-  return new Response(new Uint8Array(html), {
+  // Preserve the signed-off artifact. Only inject versioned local presentation rules.
+  // Escape must dismiss an open picker before the enclosing agency drawer.
+  const patch = `<style id="panorama-fields">${fields}</style><script id="panorama-picker-keys">
+    if (CSS.supports("selector(select:open)")) {
+      window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && document.querySelector("select:open")) event.stopPropagation();
+      }, true);
+    }
+  </script>`;
+  const response = html.toString("utf8").replace("</head>", () => patch + "</head>");
+  return new Response(response, {
     headers: {
       ...headers,
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "sandbox allow-scripts allow-downloads allow-modals; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'",
-      "X-Panorama-SHA256": approved,
+      "X-Panorama-SHA256": createHash("sha256").update(response).digest("hex"),
     },
   });
 }

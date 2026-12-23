@@ -1,0 +1,192 @@
+/* A composite field draws its own focus indicator, including inside #fly and #overlay. */
+.search3 input:focus,
+.find input:focus,
+.cxSearch input:focus,
+.location32 #place32:focus,
+.writer3 textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.search3:focus-within,
+.find:focus-within,
+.cxSearch:focus-within,
+.location32:focus-within,
+.writer3:focus-within,
+input.field:focus,
+textarea.field:focus,
+.vsFilters input:focus,
+.typed34 input:focus {
+  --field-ring: var(--focus34, #1d6594);
+  /* Supersede the different #view, sheet and popup shadows without changing sizes. */
+  border-color: transparent !important;
+  box-shadow: 0 0 0 2px var(--field-ring) !important;
+  outline: none;
+}
+input.field[aria-invalid=true]:focus,
+textarea.field[aria-invalid=true]:focus {
+  --field-ring: #a13a26;
+}
+.location32:has(#place32[aria-invalid=true]:focus) {
+  --field-ring: #a13a26;
+}
+/* Keep the focus indicator on the actual button while tabbing through secondary actions. */
+.find:has(button:focus),
+.location32:has(button:focus),
+.writer3:has(button:focus) {
+  box-shadow: none !important;
+  border-color: var(--line) !important;
+  outline: none;
+}
+/* Windows high contrast suppresses author shadows. */
+@media (forced-colors: active) {
+  .search3:focus-within, .find:focus-within, .cxSearch:focus-within,
+  .location32:focus-within, .writer3:focus-within,
+  input.field:focus, textarea.field:focus,
+  .vsFilters input:focus, .typed34 input:focus {
+    outline: 2px solid Highlight !important;
+    outline-offset: 0;
+  }
+  .find:has(button:focus), .location32:has(button:focus), .writer3:has(button:focus) {
+    outline: none !important;
+  }
+}
+
+/* Keep the original form controls, option values, language and keyboard handling. */
+body select:not([multiple]):not([size]) {
+  --choice-border: #bdcdd8;
+  --choice-active: #eaf3f8;
+  --choice-hover: #f2f6f9;
+  --choice-ink: #102c45;
+  --choice-ring: var(--focus34, #1d6594);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+body select:not([multiple]):not([size]):focus {
+  outline: none !important;
+  box-shadow: 0 0 0 2px var(--choice-ring) !important;
+  border-color: transparent !important;
+}
+body select[aria-invalid=true]:focus { --choice-ring: #a13a26; }
+body select:disabled { cursor: default; }
+body .cxWF #cxkind { min-inline-size: min(192px, 100%); }
+body .cxWF .cxField { min-inline-size: 0; max-inline-size: 100%; }
+@media(max-width: 520px) {
+  body .cxWF #cxkind { min-inline-size: 0; }
+}
+/* Opening the popup stays a browser operation. Retain platform selection for
+   multiple/size controls, forced colors and browsers without styled pickers. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) {
+    body select:not([multiple]):not([size]),
+    body select:not([multiple]):not([size])::picker(select) {
+      appearance: base-select !important;
+    }
+    body select:not([multiple]):not([size]) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-inline-end: 14px;
+      gap: 10px;
+      color: var(--choice-ink);
+      font-weight: 545;
+      border: 1px solid var(--choice-border);
+      border-radius: 11px;
+      background-color: #fff;
+      line-height: 1.35;
+      white-space: nowrap;
+      vertical-align: middle;
+      overflow: hidden;
+      transition: background-color .14s, border-color .14s, box-shadow .14s;
+    }
+    body select:not([multiple]):not([size]):hover:not(:disabled) {
+      border-color: #8ba8bc;
+      background-color: #f8fbfc;
+    }
+    body select:not([multiple]):not([size]):open {
+      background: #f5f9fc;
+      outline: none !important;
+      box-shadow: 0 0 0 2px var(--choice-ring) !important;
+      border-color: transparent !important;
+    }
+    body select:not([multiple]):not([size])::picker-icon {
+      content: "";
+      flex: 0 0 16px;
+      inline-size: 16px;
+      block-size: 16px;
+      margin-inline-start: auto;
+      background-color: #36546b;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    body select:not([multiple]):not([size]):open::picker-icon { transform: rotate(180deg); }
+    .vsPicker .vsFilters .vsFilter select + svg { display:none; }
+    .vsPicker .vsFilters .vsFilter select { padding-inline-end: 10px; }
+    .pr3 .prFav label select.field { padding-inline-end: 12px; }
+    body select:not([multiple]):not([size])::picker(select) {
+      box-sizing: border-box;
+      padding: 7px;
+      margin-block: 7px;
+      border-radius: 16px;
+      border: 1px solid #dbe5eb;
+      background: #fff;
+      color: var(--choice-ink);
+      box-shadow: 0 12px 36px #0b21391c, 0 2px 7px #0b21390a;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      max-block-size: min(378px, 50dvh);
+      max-inline-size: calc(100vw - 24px);
+      scroll-padding-block: 7px;
+      scrollbar-width: thin;
+      scrollbar-color: #b8cbd6 transparent;
+    }
+    body select:not([multiple]):not([size]) option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      min-block-size: 45px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-weight: 520;
+      font-size: 16px;
+      line-height: 1.4;
+      letter-spacing: -.012em;
+      color: var(--choice-ink);
+      background-color: white;
+      text-align: start;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    body select:not([multiple]):not([size]) option:hover { background-color: var(--choice-hover); }
+    body select:not([multiple]):not([size]) option:checked {
+      background-color: var(--choice-active);
+      color:#103952;
+      font-weight:655;
+    }
+    body select:not([multiple]):not([size]) option:focus-visible {
+      outline: 2px solid var(--choice-ring);
+      outline-offset: -2px;
+    }
+    body select:not([multiple]):not([size]) option:disabled { color:#687a88; cursor:default; }
+    body select:not([multiple]):not([size]) option::checkmark {
+      content:"";
+      order: 1;
+      flex: 0 0 18px;
+      inline-size: 18px;
+      block-size: 18px;
+      margin-inline-start: auto;
+      background-color: #174d6a;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4 10-10'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      body select:not([multiple]):not([size])::picker-icon { transition: transform .16s var(--ease); }
+      select:open::picker(select) { animation: open-choices .15s var(--ease); }
+      @keyframes open-choices { from { opacity: 0; translate: 0 -3px; } }
+    }
+  }
+}
+@media(forced-colors: active) {
+  body select:not([multiple]):not([size]):focus { outline: 2px solid Highlight !important; outline-offset: 2px; }
+}

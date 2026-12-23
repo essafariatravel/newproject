@@ -22,7 +22,7 @@ it("checks the agency session before serving the document", async () => {
   await expect(GET()).rejects.toThrow("redirect");
 });
 
-it("delivers the exact offline Panorama 03.6 without a shared cache", async () => {
+it("preserves the offline Panorama 03.6 under the scoped field styles without a shared cache", async () => {
   vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", preview);
   gate.mockResolvedValueOnce({ agencyId: "demo" });
   const response = await GET();
@@ -31,5 +31,10 @@ it("delivers the exact offline Panorama 03.6 without a shared cache", async () =
   expect(response.headers.get("Cache-Control")).toContain("no-store");
   expect(response.headers.get("Content-Security-Policy")).toContain("connect-src 'none'");
   const bytes = Buffer.from(await response.arrayBuffer());
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe("62134f9239e78c271ff8819dddd481d9b5b7e6043bc85b9c61f29d3591dece77");
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(response.headers.get("X-Panorama-SHA256"));
+  const content = bytes.toString("utf8");
+  expect(content).toContain("::picker(select)");
+  expect(content).toContain(".search3:focus-within");
+  const source = content.replace(/<style id="panorama-fields">[\s\S]*?<\/style><script id="panorama-picker-keys">[\s\S]*?<\/script>/, "");
+  expect(createHash("sha256").update(source).digest("hex")).toBe("62134f9239e78c271ff8819dddd481d9b5b7e6043bc85b9c61f29d3591dece77");
 });
