@@ -42,7 +42,7 @@ export default async function PortalDashboardPage() {
     .groupBy(applications.countryId).catch(()=>{console.warn("Dashboard destination ranking unavailable");return [];})
  ]));
  const regionAliases=new Map<string,string[]>();
- const commonAliases:Record<string,string[]>={AE:["Dubai","Dubaï","Abu Dhabi","UAE","EAU","دبي","أبو ظبي"],TR:["Turkey","Türkiye","Turkiye"],GB:["UK","United Kingdom","Royaume-Uni","Grande-Bretagne"],US:["USA","États-Unis","United States"],CN:["China","PRC"],KR:["South Korea","Corée du Sud"]};
+ const commonAliases:Record<string,string[]>={AE:["Dubai","Dubaï","Abu Dhabi","UAE","EAU","دبي","أبو ظبي"],TR:["Turkey","Türkiye","Turkiye","Istanbul","Antalya","إسطنبول"],FR:["Paris","باريس","Marseille","Lyon"],QA:["Doha","الدوحة"],ID:["Bali","Jakarta","بالي"],EG:["Cairo","Le Caire","القاهرة","Sharm El Sheikh"],GB:["UK","United Kingdom","Royaume-Uni","Grande-Bretagne"],US:["USA","États-Unis","United States"],CN:["China","PRC","Beijing","Pékin","Shanghai","Guangzhou","Canton","بكين"],KR:["South Korea","Corée du Sud"]};
  const destinations=[...new Map(options.map(o=>[o.countryId,o])).values()].map(o=>{
   const iso=(o.countryIso2??"").toUpperCase();
   if(!regionAliases.has(iso))regionAliases.set(iso,/^[A-Z]{2}$/.test(iso)?(["fr","en","ar"] as const).map(lang=>countryName({name:o.countryName,iso2:iso},lang)).concat(commonAliases[iso]??[]):[]);

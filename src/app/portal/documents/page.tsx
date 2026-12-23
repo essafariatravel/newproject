@@ -24,7 +24,7 @@ const copy = {
   fr: {
     title: "Documents", search: "Rechercher", hint: "Fichier ou référence",
     all: "Tous", clear: "Effacer la recherche", status: "État de la pièce",
-    uploaded: "Reçu", again: "À remplacer", opened: "Voir les pièces", case: "Dossier",
+    uploaded: "Reçu", again: "À remplacer", opened: "Voir les pièces", case: "Dossier", replace: "Voir la demande",
     download: "Télécharger", preview: "Aperçu", received: "Reçu le", version: "Version",
     missing: "Aucun fichier dans cette vue", reset: "Voir tous les documents",
     start: "Les fichiers transmis avec vos demandes apparaîtront ici.", results: "Résultats",
@@ -32,7 +32,7 @@ const copy = {
   en: {
     title: "Documents", search: "Search", hint: "File or case reference",
     all: "All", clear: "Clear search", status: "Document status",
-    uploaded: "Received", again: "Replacement requested", opened: "View documents", case: "Application",
+    uploaded: "Received", again: "Replacement requested", opened: "View documents", case: "Application", replace: "View request",
     download: "Download", preview: "Preview", received: "Received on", version: "Version",
     missing: "No files in this view", reset: "View all documents",
     start: "Files sent with your applications will appear here.", results: "Results",
@@ -40,7 +40,7 @@ const copy = {
   ar: {
     title: "الوثائق", search: "بحث", hint: "اسم الملف أو مرجع الطلب",
     all: "الكل", clear: "مسح البحث", status: "حالة الوثيقة",
-    uploaded: "تم الاستلام", again: "مطلوب استبدالها", opened: "عرض الوثائق", case: "الطلب",
+    uploaded: "تم الاستلام", again: "مطلوب استبدالها", opened: "عرض الوثائق", case: "الطلب", replace: "عرض الطلب",
     download: "تنزيل", preview: "معاينة", received: "تاريخ الاستلام", version: "النسخة",
     missing: "لا توجد ملفات في هذا العرض", reset: "عرض كل الوثائق",
     start: "ستظهر هنا الملفات المرسلة مع طلباتكم.", results: "النتائج",
@@ -80,7 +80,7 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
           <DocumentViewerProvider files={files} locale={locale}>
             <ul className="adr-list" aria-label={c.results}>
               {result.rows.map(({ doc, applicationReference, documentTypeName }) => (
-                <li className="adr-row" key={doc.id}>
+                <li className="adr-row" key={doc.id} data-needs-file={doc.status==="RESUBMISSION_REQUIRED"}>
                   <div className="adr-file">
                     <strong><bdi>{names.get(doc.documentTypeId) || documentTypeName}</bdi></strong>
                     <span><bdi>{doc.originalFilename}</bdi> · <bdi>{agencyFileSize(bytes(doc.sizeBytes),locale)}</bdi>
@@ -89,7 +89,7 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
                   </div>
                   <Link className="adr-case" href={"/portal/applications/" + encodeURIComponent(doc.applicationId) + "?tab=documents"}>
                     <span className="sr-only">{c.case} </span><bdi dir="ltr">{applicationReference}</bdi>
-                    <span>{c.opened} <span aria-hidden="true">{locale === "ar" ? "←" : "→"}</span></span>
+                    <span>{doc.status==="RESUBMISSION_REQUIRED" ? c.replace : c.opened} <span aria-hidden="true">{locale === "ar" ? "←" : "→"}</span></span>
                   </Link>
                   <div className="adr-review">
                     <span data-state={doc.status}>

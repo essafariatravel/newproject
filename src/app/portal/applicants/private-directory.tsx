@@ -26,6 +26,7 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
+  const composing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const number = new Intl.NumberFormat(locale);
   useEffect(() => () => { generation.current++; if (timer.current) clearTimeout(timer.current); }, []);
@@ -71,7 +72,17 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
         </svg>
         <input ref={input} type="search" maxLength={160} placeholder={hint} aria-label={hint} value={current.q} autoComplete="off" spellCheck={false}
           onKeyDown={e=>{if(e.key==="Escape" && !e.nativeEvent.isComposing && current.q){e.preventDefault();update({q:""});}}}
-          onChange={e=>update({q:e.target.value},250)} dir="auto"/>
+          onCompositionStart={()=>{
+            composing.current=true;
+            generation.current++;
+            if(timer.current)clearTimeout(timer.current);
+            setBusy(false);
+          }}
+          onCompositionEnd={e=>{composing.current=false;update({q:e.currentTarget.value},250);}}
+          onChange={e=>{
+            if(composing.current)setCurrent({...current,q:e.currentTarget.value});
+            else update({q:e.currentTarget.value},250);
+          }} dir="auto"/>
         {current.q && <button type="button" onClick={()=>{update({q:""});input.current?.focus();}}>{t.clear}</button>}
       </form>
     </div>
@@ -85,7 +96,7 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
       {pager}
     </div>
     {failed && <div role="alert">{t.error} <button type="button" onClick={()=>update(current)}>{t.retry}</button></div>}
-    <div className="directory-results" aria-busy={busy}>{result.content}</div>
+    <div className="directory-results" aria-busy={busy} data-stale={failed}>{result.content}</div>
     {pager&&<div className="directory-nav directory-end">{pager}</div>}
   </section>;
 }

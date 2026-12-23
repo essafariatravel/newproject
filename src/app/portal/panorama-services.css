@@ -1,0 +1,138 @@
+/* The agency's operational pages use the same type scale and feedback as the start page. */
+.workspace-agency #workspace-main :is(.th-hub,.directory-v3,.agency-profile-r01,.essafaria-wallet,.essafaria-communication,.essafaria-notifications,.ops-catalogue) {
+  --one-weight:680;
+  --one-title:clamp(1.75rem,2.8vw,2.375rem);
+  --one-secondary:.9375rem;
+  --one-radius:12px;
+  --one-muted:#465e74;
+  --one-rule:#dce5ec;
+  --one-ink:#0b243d;
+  --one-hit:44px;
+  font-variant-numeric:tabular-nums;
+}
+.workspace-agency #workspace-main :is(.td-person-link,.adr-file,.profile-fields dd,.comm-row-line,.sn-event-title,.ops-feed-destination) strong {
+  font-size:1rem;
+  font-weight:680;
+  line-height:1.38;
+}
+.workspace-agency #workspace-main :is(.profile-note,.profile-fields dt,.sn-detail,.sn-signature-time,.comm-preview,.adr-review,.ops-feed-destination span,.td-passport-main,.wallet-list-toolbar small) {
+  font-size:.9375rem;
+  line-height:1.48;
+  font-weight:500;
+  color:#465e74;
+}
+.workspace-agency #workspace-main :is(.profile-fields dd,.profile-setting-row,.sn-body,.comm-bubble,.td-person,.adr-file) {
+  overflow-wrap:anywhere;
+  min-inline-size:0;
+}
+.workspace-agency #workspace-main :is(.profile-tabs a,.sn-tabs a,.th-tabs a,.ops-feed-tabs button,.comm-filters a) {
+  min-height:44px;
+  font-size:.9375rem;
+  font-weight:620;
+}
+.workspace-agency #workspace-main :is(.td-actions .td-repeat,.td-retry button,.ops-feed-action) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding-inline:12px;
+  border:0;
+  border-radius:12px;
+  background:#eef4f8;
+  color:#0b243d;
+  font-size:.9375rem;
+  font-weight:660;
+  min-height:44px;
+  text-decoration:none;
+  cursor:pointer;
+}
+.workspace-agency #workspace-main .td-directory .td-actions .td-icon-action {
+  height:44px;
+  width:44px;
+  flex:none;
+}
+.workspace-agency #workspace-main .td-directory .td-actions .td-repeat {
+  opacity:1;
+  width:auto;
+  min-width:44px;
+  white-space:nowrap;
+}
+.workspace-agency #workspace-main .td-retry {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+}
+.workspace-agency #workspace-main .td-retry small {flex:1 1 12rem}
+.workspace-agency #workspace-main .directory-results[data-stale="true"] {box-shadow:inset 0 2px #bc6e20}
+.workspace-agency #workspace-main .agency-doc-register .adr-row[data-needs-file="true"] .adr-case>span:last-child {
+  color:#92470b;
+  font-weight:660;
+}
+@media(min-width:761px) {
+  .workspace-agency #workspace-main .td-directory .td-row {
+    --actions-width:186px;
+    grid-template-columns:minmax(0,1.32fr) minmax(0,1.13fr) minmax(0,1.08fr) 74px minmax(0,1.24fr) var(--actions-width);
+  }
+  .workspace-agency #workspace-main .td-directory .td-no-vault .td-row {
+    grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) 74px minmax(0,1.3fr) var(--actions-width);
+  }
+}
+@media(min-width:761px) and (max-width:1100px) {
+  .workspace-agency #workspace-main .td-directory .td-row {--actions-width:94px}
+  .workspace-agency #workspace-main .td-directory .td-actions .td-repeat span {display:none}
+}
+@media(max-width:760px) {
+  .workspace-agency #workspace-main .td-directory .td-row .td-actions {position:static;grid-column:1/-1;justify-content:flex-start;gap:8px}
+  .workspace-agency #workspace-main .td-directory .td-row .td-person {padding-inline-end:0}
+  .workspace-agency #workspace-main .td-actions .td-profile {margin-inline-start:auto}
+  .workspace-agency #workspace-main :is(.ops-feed-search,.wallet-smart-search,.td-search,.adr-search,.sn-search,.comm-search) input {font-size:1rem}
+}
+.workspace-agency #workspace-main #wallet .wallet-drawer-head {flex-wrap:wrap;gap:4px}
+.workspace-agency #workspace-main #wallet .wallet-drawer-head h2 {flex:1 1 8rem;min-width:0;overflow-wrap:anywhere}
+.workspace-agency #workspace-main #wallet .wallet-step-controls {display:flex;gap:2px;margin-inline-start:auto}
+.workspace-agency #workspace-main #wallet :is(.wallet-step-controls button,.wallet-search-remove) {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  border:0;
+  border-radius:50%;
+  padding:0;
+  background:#eef4f8;
+  color:#0b243d;
+  cursor:pointer;
+}
+.workspace-agency #workspace-main #wallet .wallet-step-controls button:disabled {opacity:.42;cursor:default;background:transparent}
+.workspace-agency #workspace-main #wallet .wallet-smart-search {gap:6px;min-height:46px;border-radius:12px}
+.workspace-agency #workspace-main #wallet .wallet-smart-search input::-webkit-search-cancel-button {display:none}
+.workspace-agency #workspace-main #wallet .wallet-smart-search .wallet-search-remove {margin-inline-end:-8px;background:transparent}
+.workspace-agency #workspace-main .essafaria-notifications .sn-unread {
+  color:#0a5678;
+  background:#e6f4fa;
+  font-weight:660;
+  padding:3px 7px;
+  border-radius:7px;
+}
+.workspace-agency #workspace-main .essafaria-notifications .sn-day {font-size:1rem;font-weight:660}
+.workspace-agency #workspace-main .essafaria-communication .comm-bubble {font-size:1rem;line-height:1.5}
+.workspace-agency #workspace-main .ops-catalogue .ops-current {margin-block:6px 0;font-size:.9rem;color:#405c76;line-height:1.46}
+.workspace-agency #workspace-main .ops-catalogue .ops-current bdi {font-weight:620}
+.workspace-agency #workspace-main .ops-catalogue .ops-current span {display:block}
+@media (hover:hover) {
+  .workspace-agency #workspace-main :is(.td-actions .td-repeat,.td-retry button,.ops-feed-action):hover,
+  .workspace-agency #workspace-main #wallet :is(.wallet-step-controls button,.wallet-smart-search .wallet-search-remove):enabled:hover {
+    background:#dceaf3;
+    color:#0b243d;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .workspace-agency #workspace-main :is(.td-repeat,.td-retry button,.wallet-step-controls button,.wallet-search-remove,.ops-feed-action) {
+    transition:background-color 140ms ease,transform 140ms ease;
+  }
+  .workspace-agency #workspace-main :is(.td-repeat,.td-retry button,.wallet-step-controls button:enabled,.wallet-search-remove,.ops-feed-action):active {
+    transform:scale(.97);
+  }
+}

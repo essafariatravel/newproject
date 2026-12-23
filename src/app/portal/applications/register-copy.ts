@@ -1,6 +1,17 @@
 import type { Locale, RequestRow } from "./register-data";
 
 const labels={
+  prevCase:["Dossier précédent","Previous application","الطلب السابق"],
+  nextCase:["Dossier suivant","Next application","الطلب التالي"],
+  onPage:["Sur cette page","On this page","في هذه الصفحة"],
+  pendingCancel:["Annulation en attente","Cancellation pending","طلب الإلغاء قيد المراجعة"],
+  receivedByTeam:["ESSAFARIA a reçu le dossier et va vérifier les pièces.","ESSAFARIA received the application and will check the documents.","استلمت ESSAFARIA الطلب وستراجع الوثائق."],
+  reviewing:["ESSAFARIA vérifie les pièces. Aucune action requise pour le moment.","ESSAFARIA is checking the documents. No action is needed right now.","تراجع ESSAFARIA الوثائق. لا يلزمكم اتخاذ أي إجراء حاليًا."],
+  processing:["ESSAFARIA suit la demande. Votre agence n’a aucune pièce à fournir pour le moment.","ESSAFARIA is following up. No further documents are requested at this time.","تتابع ESSAFARIA الطلب. لا توجد وثائق أخرى مطلوبة حاليًا."],
+  embassy:["En attente de la réponse de l’ambassade.","Waiting for a response from the embassy.","بانتظار رد السفارة."],
+  cancelReview:["ESSAFARIA examine votre demande d’annulation.","ESSAFARIA is reviewing your cancellation request.","تراجع ESSAFARIA طلب الإلغاء."],
+  checkDecision:["Consulter la décision","View decision","عرض القرار"],
+  viewAll:["Voir tous les dossiers","View all applications","عرض جميع الطلبات"],
   title:["Dossiers","Applications","الطلبات"],search:["Voyageur, référence ou pays","Traveller, reference or country","المسافر أو المرجع أو البلد"],
   all:["Tous","All","الكل"],attention:["À compléter","To complete","للاستكمال"],active:["En cours","Active","النشطة"],completed:["Terminés","Completed","المنتهية"],
   traveller:["Voyageur","Traveller","المسافر"],country:["Destination","Destination","الوجهة"],status:["État du dossier","Case status","حالة الطلب"],activity:["Activité","Activity","النشاط"],
@@ -12,7 +23,7 @@ const labels={
   close:["Fermer","Close","إغلاق"],more:["Actions pour","Actions for","إجراءات"],copy:["Copier la référence","Copy reference","نسخ المرجع"],copied:["Référence copiée","Reference copied","تم نسخ المرجع"],copyError:["Copie impossible","Could not copy","تعذر النسخ"],
   docs:["Documents","Documents","الوثائق"],messages:["Messages","Messages","الرسائل"],history:["Historique","History","السجل"],open:["Ouvrir le dossier","Open application","فتح الطلب"],byCountry:["Filtrer par destination","Filter by destination","تصفية حسب الوجهة"],
   received:["Fichier reçu","File received","تم استلام الملف"],review:["L’équipe ESSAFARIA vérifiera cette pièce.","The ESSAFARIA team will review this file.","سيراجع فريق ESSAFARIA هذه الوثيقة."],next:["Poursuivre","Continue","متابعة"],upload:["Confirmer l’envoi","Confirm upload","تأكيد الإرسال"],failed:["Envoi interrompu","Upload interrupted","توقف الإرسال"],retry:["Réessayer","Try again","إعادة المحاولة"],sending:["Envoi en cours…","Uploading…","جارٍ الإرسال…"],added:["Ajouté","Added","تمت الإضافة"],replace:["Remplacer","Replace","استبدال"],add:["Ajouter","Add","إضافة"],remove:["Retirer","Remove","إزالة"],preview:["Aperçu","Preview","معاينة"],
-  hint:["Déposez ou collez un fichier ici","Drop or paste a file here","اسحب ملفًا أو الصقه هنا"],size:["2 Mo max.","Up to 2 MB","حتى ٢ م.ب"],invalid:["Choisissez un fichier valide de 2 Mo maximum.","Choose a valid file up to 2 MB.","اختر ملفًا صالحًا لا يتجاوز ٢ م.ب."],closed:["Cette demande n’est plus accessible. Consultez le dossier.","This request is no longer available. Open the case.","هذا الطلب لم يعد متاحًا. راجع الملف."],
+  hint:["Déposez ou collez un fichier ici","Drop or paste a file here","اسحب ملفًا أو الصقه هنا"],size:["2 Mo max.","Up to 2 MB","حتى ٢ م.ب"],invalid:["Sélectionnez un seul fichier valide de 2 Mo maximum.","Choose a valid file up to 2 MB.","اختر ملفًا صالحًا لا يتجاوز ٢ م.ب."],closed:["Cette demande n’est plus accessible. Consultez le dossier.","This request is no longer available. Open the case.","هذا الطلب لم يعد متاحًا. راجع الملف."],
   done:["Tout est à jour","You’re all caught up","كل شيء محدّث"],none:["Aucun dossier à compléter.","There are no outstanding files.","لا توجد طلبات لاستكمالها."],empty:["Aucun dossier trouvé","No matching applications","لا توجد طلبات مطابقة"],newCase:["Nouvelle demande","New application","طلب جديد"],prev:["Précédent","Previous","السابق"],forward:["Suivant","Next","التالي"],page:["Par page","Per page","في الصفحة"],loading:["Mise à jour…","Updating…","جارٍ التحديث…"],unavailable:["Actualisation impossible. Les résultats précédents restent affichés.","Could not update. Previous results are still shown.","تعذر التحديث. ما زالت النتائج السابقة معروضة."],
   estimate:["Délai indicatif","Estimated time","المدة التقديرية"],elapsed:["Durée","Duration","المدة"],fee:["Frais","Fees","الرسوم"],waiting:["À ajouter","To add","للإضافة"],stats:["Détails du dossier","Case details","تفاصيل الطلب"],cancel:["Suivre l’annulation","Track cancellation","متابعة الإلغاء"],request:["À fournir","Requested","مطلوب"],ackHint:["Le fichier reste ajouté. Vérifiez sa réception en réessayant.","Your file is still here. Retry to check its receipt.","الملف محفوظ هنا. أعد المحاولة للتحقق من الاستلام."],
 } as const;

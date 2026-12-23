@@ -11,6 +11,7 @@ const paths={
   compact:"M3 5h18M3 10h18M3 15h18M3 20h18",normal:"M3 5h18M3 12h18M3 19h18",
   copy:"M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM3 15V5a2 2 0 0 1 2-2h10",
   close:"M6 6l12 12M6 18 18 6",upload:"M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
+  back:"M20 12H4m6-6-6 6 6 6",
   next:"M4 12h16m-6-6 6 6-6 6",check:"m4 12 5 5L20 6",more:"M5 12h.1M12 12h.1M19 12h.1",
   file:"M6 3h8l5 5v13H5V3h1Zm7 0v6h6M9 13h6m-6 4h4",
   history:"M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5m4-2v6l3 2",open:"M6 18 18 6M7 6h11v11",

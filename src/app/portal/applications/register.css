@@ -25,7 +25,7 @@
 .reg .reg-button{justify-content:center;padding:9px 16px;font-weight:570}
 .reg .reg-button.reg-primary,.reg .reg-task .case-preview-trigger{background:var(--ink);border-color:var(--ink);color:var(--paper);border-radius:10px}
 .reg .reg-button.reg-primary:hover{background:#203954}
-.reg .reg-search{margin-inline-start:auto;width:clamp(300px,27vw,460px);padding-inline:14px 3px;color:var(--muted)}
+.reg .reg-search{flex:1 1 270px;min-width:0;padding-inline:14px 3px;color:var(--muted)}
 .reg-search input{flex:1;min-width:0;border:0;background:none;color:var(--ink);height:42px;font-size:1rem;outline:0!important;box-shadow:none}
 .reg .reg-search input::placeholder{color:var(--muted);font-size:.9375rem}
 .reg .reg-search:focus-within{outline:2px solid var(--ink);outline-offset:1px}
@@ -40,7 +40,7 @@
 .reg .reg-summary{flex-wrap:wrap;gap:4px 16px;font-size:.875rem;margin-block:-8px 8px}
 .reg-summary button:hover,.reg-link:hover,.reg-person nav a:hover,.reg-filetools button:hover{text-decoration:underline;text-underline-offset:4px}
 .reg-summary svg{width:15px}
-.reg .reg-loading{position:absolute;inset-inline-end:0;margin-top:-17px;color:var(--muted);font-size:.8rem}
+.reg .reg-loading{position:absolute;inset-inline-end:0;margin-top:-16px;color:var(--muted);font-size:.86rem}
 .reg .reg-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(20px,2.5vw,40px);align-items:start}
 @media(min-width:1200px){.reg .reg-grid[data-detail=true]{grid-template-columns:clamp(390px,33vw,510px) minmax(0,1fr)}}
 .reg .reg-list{min-width:0}
@@ -99,7 +99,7 @@
 .reg .reg-side{min-width:0;border-inline-start:1px solid var(--line);padding-inline-start:clamp(20px,2.25vw,34px);position:sticky;top:92px}
 .reg .reg-person{overflow-wrap:anywhere;animation:reg-in 185ms var(--ease);font-size:.9375rem}
 .reg .reg-landscape{height:clamp(90px,14.7vh,158px);background-position:center;background-size:cover;border-radius:13px;margin-block-end:6px}
-.reg .reg-ref{color:var(--muted);font-size:.875rem;gap:0}
+.reg .reg-ref{color:var(--muted);font-size:.94rem;font-weight:590;gap:8px;padding-inline:3px;overflow-wrap:anywhere}
 .reg .reg-ref svg{width:16px}
 .reg .reg-person h2,.reg .reg-empty h2{font-size:1.5rem;letter-spacing:-.025em;font-weight:660;line-height:1.22}
 .reg .reg-destination{margin-block-start:5px;color:var(--muted)}
@@ -183,7 +183,7 @@
 @media(max-width:1199px){.reg .reg-side{display:none}.reg .reg-scroll{max-height:none;overflow:visible}}
 @media(max-width:800px){
   .reg .reg-head{gap:10px}
-  .reg .reg-search{width:100%;order:3}
+  .reg .reg-search{min-width:0}
   .reg .reg-tools{order:2;margin-inline-start:auto;gap:6px}
   .reg .reg-tools .reg-button{padding-inline:10px}
   .reg .reg-tabs{justify-content:space-between;gap:4px;margin-block:12px 6px;font-size:.875rem}
@@ -237,7 +237,6 @@
   .reg .reg-person h2{font-size:1.85rem}
   .reg .reg-side .reg-person .reg-landscape{height:clamp(90px,12dvh,148px)}
   .reg .reg-side .reg-person[data-attached=true] .reg-landscape{height:50px}
-  .reg .reg-side .reg-ref{float:inline-end;margin-inline-start:10px}
   .reg .reg-side .reg-task{clear:both}
   .reg .reg-person .reg-destination{font-size:1rem}
   .reg .reg-side .reg-person nav{gap:20px;font-size:1rem}
@@ -251,10 +250,10 @@
 @media(max-width:560px){
   .reg .reg-tabs{display:grid;grid-template-columns:auto auto auto auto;gap:3px}
   .reg .reg-tabs button[data-queue]{display:grid;gap:0!important;line-height:1.35;justify-items:center;min-height:54px;padding-block:3px 5px}
-  .reg .reg-head{padding-inline-end:44px}
+  .reg .reg-head h1{max-inline-size:calc(100% - 48px)}
   .reg .reg-tabs .reg-density{position:absolute;inset-inline-end:0;top:0;min-width:44px}
-  .reg .reg-search{flex:0 0 calc(100% + 44px);order:2}
-  .reg .reg-tools{margin-inline:0;order:3;flex:0 0 calc(100% + 44px);max-width:calc(100% + 44px)}
+  .reg .reg-filterbar .reg-search{flex:0 0 100%;order:2}
+  .reg .reg-tools{margin-inline:0;order:3;flex:0 0 100%;max-width:100%}
   .reg .reg-tools button[aria-haspopup=dialog]{flex:auto}
   @supports not (inset-inline-end:0){
     .reg[dir=ltr] .reg-tabs .reg-density{right:0}
@@ -292,3 +291,67 @@
 .reg-cold .reg-placeholder span,.reg-cold .reg-landscape{background:var(--hover);border-radius:7px}
 .reg-cold .reg-placeholder span{height:17px}
 @keyframes reg-cold{from{opacity:0}}
+
+/* Panorama. Keep common filters in reach on a wide desk. On smaller screens
+   the same choices remain available inside the filter dialog. */
+.reg .reg-filterbar,.reg .reg-recordbar,.reg .reg-browse{
+  display:flex;align-items:center;min-inline-size:0;gap:10px;flex-wrap:wrap
+}
+.reg .reg-filterbar{flex:1 1 740px;margin-inline-start:clamp(0px,1vw,18px)}
+.reg .reg-direct{display:none}
+.reg .reg-filterbar .reg-search{min-height:46px}
+.reg .reg-filterbar .reg-search input:focus-visible{outline:none!important}
+.reg .reg-filterbar .reg-search:focus-within{outline-color:#186587}
+.reg .reg-filterbar .reg-tools>button{min-height:46px;font-weight:600}
+.reg .reg-tabs button[data-queue]{font-size:1rem;font-weight:600;letter-spacing:-.01em}
+.reg .reg-tabs button[data-queue][aria-current]{font-weight:705}
+.reg[dir=rtl] .reg-tabs button[data-queue]{letter-spacing:normal}
+.reg .reg-tabs [data-queue=attention] span:not(:empty){font-weight:670}
+.reg .reg-loading>span:not(.sr-only){animation:reg-cold 160ms 225ms both}
+.reg .reg-list[aria-busy=true] tbody{animation:reg-refresh 160ms 230ms both}
+@keyframes reg-refresh{to{opacity:.58}}
+.reg .reg-recordbar{justify-content:space-between;margin-block-end:6px;color:var(--muted);gap:0 8px}
+.reg .reg-browse{gap:3px;flex-wrap:nowrap;font-size:.92rem;font-weight:580}
+.reg .reg-browse [aria-disabled=true]{opacity:.45;cursor:default;background:none}
+.reg[dir=rtl] .reg-toast{transform:translateX(50%)}
+.reg .reg-ref:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.reg[dir=rtl] [data-mark=back]{transform:scaleX(-1)}
+.reg .reg-person h2{font-weight:715;line-height:1.21}
+.reg .reg-person .reg-destination{font-weight:540;line-height:1.45}
+.reg .reg-person .reg-task .reg-instruction{margin:6px 0 12px;font-size:.97rem;max-inline-size:60ch;font-weight:475}
+.reg .reg-task .reg-indicator,.reg .reg-task .reg-required{gap:9px}
+.reg .reg-task :is(.reg-indicator,.reg-required) svg{width:22px;height:22px}
+.reg .reg-task .case-preview-trigger{display:flex;align-items:center;justify-content:center;min-inline-size:0;max-width:100%;padding:9px 16px;font-size:1rem;font-weight:650}
+.reg .reg-person .reg-task :is(.reg-button,.case-preview-trigger){font-weight:640}
+.reg .reg-person .reg-task dl div{gap:10px 18px;flex-wrap:wrap;padding-block:6px}
+.reg .reg-person .reg-task dd{margin-inline-start:auto}
+.reg .reg-person .reg-link{font-size:1rem;font-weight:660;border-radius:9px}
+.reg .reg-person nav{gap:0 16px}
+.reg .reg-person nav a{font-size:.95rem;line-height:1.35;min-width:0}
+.reg .reg-scroll tbody td:not(:first-child){cursor:pointer}
+.reg .reg-scroll .reg-status{font-size:.975rem;font-weight:630}
+.reg .reg-scroll .reg-country small,.reg .reg-scroll .reg-pick small{font-weight:510}
+.reg .reg-browse .reg-icon:focus-visible,.reg .reg-ref:focus-visible{outline-offset:-2px}
+@media(min-width:1100px){
+  .reg .reg-direct{display:flex;align-items:center;gap:10px;min-inline-size:0}
+  .reg .reg-direct .case-select-field{width:clamp(148px,13.5vw,200px)}
+  .reg .reg-direct .case-select-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .workspace-agency #workspace-main .reg .reg-filterbar .reg-direct .case-select-trigger{min-height:46px;font-weight:580}
+}
+@media(max-width:1099px){
+  .reg .reg-filterbar{margin-inline-start:0;flex-basis:560px}
+}
+@media(max-width:800px){
+  .reg .reg-filterbar{flex-basis:100%}
+  .reg .reg-tools{margin-inline-start:0}
+  .reg .reg-tabs button[data-queue]{font-size:.94rem}
+}
+@media(max-width:560px){
+  .reg .reg-filterbar{gap:8px}
+  .reg .reg-tabs button[data-queue]{font-size:.91rem;overflow-wrap:anywhere}
+  .reg .reg-person nav{gap:0 13px}
+  .reg .reg-person nav a{font-size:.94rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .reg .reg-list[aria-busy=true] tbody,.reg .reg-loading>span:not(.sr-only){animation:none}
+}

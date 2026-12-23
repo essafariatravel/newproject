@@ -1,5 +1,5 @@
 import {fileNameProblem} from "@/lib/filename";
-import {groupWithinBudget} from "@/lib/group-policy";
+import {groupWithinBudget,sharedDocumentCode} from "@/lib/group-policy";
 
 export function groupFileIssue(files: File[]) {
   if (files.length > 3 || files.some(f => f.size < 1 || f.size > 2097152)) return "limit";
@@ -33,5 +33,22 @@ export function assignGroupFiles<T extends Owner>(members:T[], type:string, rows
     const file = plan.get(member.key);
     return file ? {...member, files:{...member.files, [type]:[file]}} : member;
   });
+  return {members:next} as const;
+}
+
+// A file selected explicitly for the whole group is safe to distribute only
+// into empty slots of a shared requirement. Count every copy in the upload budget.
+export function addCommonFiles<T extends Owner>(members:T[], requirement:{code:string; documentTypeId:string}, files:File[]) {
+  const type=requirement.documentTypeId;
+  if (!sharedDocumentCode(requirement.code) || !files.length || members.some(m=>m.files[type]?.length)) {
+    return {error:"occupied"} as const;
+  }
+  const issue=groupFileIssue(files);
+  if(issue)return {error:issue} as const;
+  const next=members.map(m=>({...m,files:{...m.files,[type]:files}}));
+  const attachments=next.flatMap(m=>Object.values(m.files).flat());
+  if(!groupWithinBudget(next.length,attachments.length,attachments.reduce((n,f)=>n+f.size,0))) {
+    return {error:"bounds"} as const;
+  }
   return {members:next} as const;
 }

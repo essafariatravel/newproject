@@ -12,9 +12,10 @@ export { Mark };
 // A decision can be positive or negative. Availability alone cannot convey approval.
 export function caseTone(row:RecordRow) {
   if (row.needs.length) return "required";
+  if (row.action==="cancellation") return "waiting";
   if (["REJECTED","REFUSED"].includes(row.statusCode)) return "declined";
   if (row.statusCode==="APPROVED") return "approved";
-  if (row.responsibility==="embassy") return "embassy";
+  if (row.responsibility==="embassy" || row.statusCode==="EMBASSY_SUBMISSION") return "embassy";
   if (row.responsibility==="checking") return "checking";
   if (row.responsibility==="processing" || row.responsibility==="verification") return "waiting";
   return "file";

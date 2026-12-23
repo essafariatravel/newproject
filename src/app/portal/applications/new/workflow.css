@@ -276,3 +276,65 @@
   from { opacity: .5; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Compact directory lookup and passport details on the same application screen. */
+#workspace-main .visa-workflow {
+  & .th-wizard-fields { padding-block: 0; }
+  & .th-wizard-fields:has(.booking-passport-fields) { margin-block-start: 16px; }
+  & .booking-passport-fields {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1.28fr);
+    gap: 12px 16px;
+    align-items: start;
+  }
+  & .booking-passport-fields > :is(label,div) { display: grid; gap: 6px; align-self: start; }
+  & .booking-passport-fields label, & .identity-fields .label, & .group-fields label {
+    color: var(--ink); font-size: .965rem; line-height: 1.35; font-weight: 610;
+  }
+  & .booking-passport-fields input { inline-size: 100%; font-variant-numeric: tabular-nums; }
+  & .booking-passport-fields small { line-height: 1.5; }
+  & .th-lookup { gap: 4px; max-inline-size: 100%; }
+  & .th-lookup > button.booking-link { font-weight: 620; text-decoration: none; }
+  & .th-lookup > button.booking-link span { font-size: 1.15rem; }
+  & .th-lookup-body { padding-block: 0 12px; border-block-start: 0; }
+  & .th-lookup-body .th-search { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+  & .th-lookup-body .th-search button { background: #edf3f7; color: var(--ink); border-color: transparent; }
+  & .th-lookup-body .th-search button:disabled { color: var(--secondary); opacity: 1; }
+  & .th-lookup-body small { color: var(--secondary); font-size: .925rem; }
+  & .th-lookup-body small:empty { display: none; }
+  & .traveller-matches {
+    display: grid; max-block-size: min(36vh,240px); overflow-y: auto;
+    overscroll-behavior: contain; scrollbar-gutter: stable;
+  }
+  & .traveller-match {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    inline-size: 100%; text-align: start; min-block-size: 58px; padding: 8px 10px;
+    border: 0; border-radius: 8px; color: var(--ink); background: white; font-size: 1rem;
+  }
+  & .traveller-match:focus-visible { outline-offset: -3px; }
+  & .traveller-match > span:first-child { display: grid; gap: 2px; }
+  & .traveller-match strong { font-size: 1rem; font-weight: 660; }
+  & .traveller-match > span:last-child { flex: none; font-weight: 600; font-size: .925rem; }
+  & .traveller-match:is(:hover,:focus-visible):enabled, & .th-search button.btn-secondary:hover:enabled {
+    background: #e2edf6; cursor: pointer;
+  }
+  & :is(.traveller-match,.group-wizard) .directional { display: inline-block; }
+  & :is(.traveller-match,.group-wizard) .directional:dir(rtl) { transform: scaleX(-1); }
+  & .group-doc[data-attached=true] > .group-heading > small[role=status] { color: var(--confirmed); font-weight: 620; }
+  & .group-doc .group-batch-tools .group-batch-open { background: #edf3f7; color: var(--ink); padding: 8px 12px; }
+  & :is(.booking-footer,.group-footer,.group-batch-tools) .btn-primary { font-size: 1rem; font-weight: 650; border-radius: 12px; }
+  & :is(.booking-traveller, .group-person) input { scroll-margin-block: 112px; }
+  @media (prefers-reduced-motion:no-preference) {
+    & .traveller-matches, & .group-person, & .group-doc[data-attached=true] > .group-heading > small[role=status] {
+      animation: visa-receipt .16s ease-out;
+    }
+    & :is(.traveller-match,.th-search button,.group-file-picker) { transition: background-color .15s ease-out; }
+  }
+  @media (min-width:876px) and (max-width:1199px), (max-width:625px) {
+    & .booking-passport-fields { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width:620px), (min-width:876px) and (max-width:1150px) {
+    & .th-lookup-body .th-search button { inline-size: 46px; padding-inline: 0; }
+    & .th-lookup-body .th-search button span { display: none; }
+  }
+}

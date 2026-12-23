@@ -12,7 +12,7 @@ const labels={
  en:{current:"Current price and processing time",country:"All countries",all:"All",published:"Programmes",price:"Prices",duration:"Processing",requirements:"Documents",details:"Information",search:"Search a destination or visa",count:"updates displayed",old:"Before",next:"After",open:"Start application",empty:"No matching updates.",reset:"Reset",period:"Last 30 days",filter:"Change type",lower:"Price decreased",higher:"Price increased"},
  ar:{current:"السعر والمدة الحاليان",country:"كل البلدان",all:"الكل",published:"البرامج",price:"الأسعار",duration:"المدد",requirements:"الوثائق",details:"المعلومات",search:"ابحثوا عن وجهة أو تأشيرة",count:"تحديثات معروضة",old:"قبل",next:"بعد",open:"بدء طلب",empty:"لا توجد نتائج مطابقة.",reset:"إعادة ضبط",period:"آخر 30 يوماً",filter:"نوع التغيير",lower:"انخفاض السعر",higher:"ارتفاع السعر"}
 } as const;
-function normalize(s:string){return s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim()}
+function normalize(s:string){return s.normalize("NFD").replace(/\p{M}/gu,"").replace(/[ٱ]/gu,"ا").replace(/ى/gu,"ي").replace(/[٠-٩۰-۹]/gu,d=>String(d.charCodeAt(0)&15)).toLowerCase().trim()}
 function ChangeIcon({kind}:{kind:ChangeKind}){
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
  {kind==="published"?<><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></>:kind==="price"?<><path d="M3 5h9l9 9-7 7-9-9V5Z"/><circle cx="8.5" cy="8.5" r="1"/></>:kind==="duration"?<><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>:kind==="requirements"?<><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 17h6"/></>:<><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></>}
@@ -45,10 +45,7 @@ export function CatalogueTimeline({rows,locale}:{rows:TimelineRow[];locale:"fr"|
  <h2><time dateTime={group.day}>{group.label}</time></h2>
  <ol>{group.items.map(r=><li key={r.id} className="ops-feed-row" data-kind={r.kind}>
  <div className="ops-feed-destination"><CountryFlag iso={r.iso}/><div><strong>{r.country}</strong><span><bdi>{r.programme}</bdi></span>
- <details className="ops-current">
-  <summary>{t.current}</summary>
-  <p><bdi dir="ltr">{r.currentPrice}</bdi> · <bdi>{r.currentTime}</bdi></p>
- </details></div></div>
+ <p className="ops-current"><span>{t.current}</span><bdi dir="ltr">{r.currentPrice}</bdi> · <bdi>{r.currentTime}</bdi></p></div></div>
  <div className="ops-feed-change"><div className="ops-feed-event"><ChangeIcon kind={r.kind}/><strong>{copy[r.kind]}</strong></div>
  {r.kind==="price"||r.kind==="duration"?<div className="ops-feed-values"><div><small>{t.old}</small><bdi>{r.before}</bdi></div><span className="ops-direction" aria-hidden="true">→</span><div><small>{t.next}</small><strong><bdi>{r.after}</bdi></strong></div></div>:null}</div>
  {r.href?<Link className="ops-feed-action" href={r.href} aria-label={t.open+" · "+r.country+" · "+r.programme}>{t.open}<span aria-hidden="true" className="ops-direction">→</span></Link>:null}

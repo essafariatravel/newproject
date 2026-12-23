@@ -11,6 +11,12 @@ const labels={
  ar:["الرئيسية","الطلبات","المحفظة","الرسائل","المزيد","طلب جديد","تصفح الوكالة"]
 } as const;
 
+const navPaths:Record<string,string>={
+ "/portal":"M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5H15v-7H9v7H4.5A1.5 1.5 0 0 1 3 19.5Z",
+ "/portal/applications":"M3 8V5a1.5 1.5 0 0 1 1.5-1.5H10L13 7h6.5A1.5 1.5 0 0 1 21 8.5v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Zm0 2h18",
+ "/portal/applicants":"M14.5 7.7a4.2 4.2 0 1 1-8.4 0 4.2 4.2 0 1 1 8.4 0ZM2.7 20.5a7.6 6.8 0 0 1 15.2 0M17 4.2a4.2 4.2 0 0 1 0 7.3m1 2.7a6.5 6.5 0 0 1 3.5 6.3",
+ "/portal/communications":"M5 17a9 9 0 1 1 3.6 3L3 21Z"
+};
 export function AgencyNavigation({sections,locale,canCreate}:{sections:NavSection[];locale:keyof typeof labels;canCreate:boolean}){
  const path=usePathname(),more=useRef<HTMLDivElement>(null),button=useRef<HTMLButtonElement>(null);
  const [home,cases,wallet,messages,other,create,title]=labels[locale];
@@ -48,7 +54,9 @@ export function AgencyNavigation({sections,locale,canCreate}:{sections:NavSectio
  }
 
  return <nav aria-label={title} className="agency-nav">
-   {links.map(({href,label})=><Link key={href} prefetch={false} href={href} aria-current={href===active?"page":undefined}>{label}</Link>)}
+   {links.map(({href,label})=><Link key={href} prefetch={false} href={href} aria-current={href===active?"page":undefined}>
+      <svg className="p36-nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" width="18" height="18"><path d={navPaths[href]}/></svg>{label}
+    </Link>)}
    <button type="button" ref={button} popoverTarget="agency-more" aria-current={extra.some(l=>l.href===active)?"true":undefined}
     onKeyDown={navigate} onClick={position}>{other}<svg height="16" width="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
    <div id="agency-more" popover="auto" ref={more} onKeyDown={navigate}

@@ -30,7 +30,9 @@ import { assessTravelDeadline,algeriaToday } from "@/lib/travel-deadline";
 import { operationalCopy } from "@/lib/operational-copy";
 import { TravelDeparture,TravelTiming } from "./travel-departure";
 import {hubCopy} from "@/lib/traveller-hub-copy";
-import {uuid,passportKey,identityMatches,sameDeclaredIdentity,validApplicationPassport,type TravellerSource} from "@/lib/traveller-hub-policy";
+import {DatePicker} from "@/app/portal/agency-calendar";
+import {formatCivilDate} from "@/app/portal/civil-calendar";
+import {minimumExpiry,expiryState,uuid,passportKey,identityMatches,sameDeclaredIdentity,validApplicationPassport,type TravellerSource} from "@/lib/traveller-hub-policy";
 import {fetchTravellerFile,travellerFileReference} from "./traveller-file-fetch";
 import {autoPlan,personalCode} from "@/lib/traveller-hub-policy";
 import {TravellerReuse} from "./traveller-reuse";
@@ -265,7 +267,11 @@ export function RequestWizard(props: Props) {
   const hubText=hubCopy[props.locale];
   const [departure,setDeparture]=useState("");
   const [passportExpiry,setPassportExpiry]=useState(props.travellerSource?.expiry??"");
-  const hubPassportBlocked=Boolean(props.travellerHub&&!validApplicationPassport(passportDraft,passportExpiry,props.today??algeriaToday()));
+  // The directory can be enabled independently of optional document analysis.
+  // A manual application still needs an editable expiry date in that configuration.
+  const today = props.today ?? algeriaToday();
+  const directoryExpiry = props.travellerHub && !props.documentIntelligence;
+  const hubPassportBlocked=Boolean(props.travellerHub&&!validApplicationPassport(passportDraft,passportExpiry,today));
   const ops=operationalCopy[props.locale];
   const [nationalityDraft,setNationalityDraft]=useState(()=>props.travellerSource&&props.nationalities.some(n=>n.code===props.travellerSource!.nationality)?props.travellerSource.nationality:props.travellerSource?"":props.defaultNationality);
   // Controlled state is the single source of truth for the gate and the submitted payload.
@@ -362,6 +368,10 @@ export function RequestWizard(props: Props) {
   },[step,props.travellerHub,sourceMatches,travellerSource,visaTypeId,requirements,retrievalRevision]);
   const guardText=passportCopy[props.locale];
   const expiry=expiryAssessment(passportExpiry,props.today??algeriaToday(),departure);
+  const hubIssue = passportDraft.trim()&&!passportKey(passportDraft)
+    ? hubText.badPassport
+    : !passportExpiry ? guardText.missing
+    : expiryState(passportExpiry,today)==="unknown" ? guardText.invalid : guardText.insufficient;
   const expiryBlocked=Boolean(props.documentIntelligence&&expiry.state!=="valid");
   const requiredDocs=requirements.filter(r=>r.required);
   const completedDocs=requiredDocs.filter(r=>(files[r.documentTypeId]??[]).length>0).length;
@@ -452,7 +462,7 @@ export function RequestWizard(props: Props) {
         return false;
       }
       if(deadline.state==="invalid"){setClientError(ops.invalid);return false;}
-      if(hubPassportBlocked){setClientError(hubText.badPassport);return false;}if(profileMismatch){setClientError(hubText.profileChanged);return false;}
+      if(hubPassportBlocked){setClientError(hubIssue);return false;}if(profileMismatch){setClientError(hubText.profileChanged);return false;}
       if(expiryBlocked){setClientError(expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block);return false;}
       if (!applicantReady) {
         setClientError(t.validationApplicant);
@@ -578,7 +588,7 @@ export function RequestWizard(props: Props) {
     en:{choose:"Choose a destination and programme.",identity:"Enter the traveller’s name and nationality.",reuse:"Retrieving traveller documents…",ready:"You can confirm your application.",readyNext:"You can continue to the next step.",balance:"Top up your wallet in the new tab, then refresh your balance here.",session:"Sign in again to start a new application.",progress:"Checks before confirmation",fix:"Correct",refresh:"Refresh",remaining:"To complete",keep:"Information and files stay on this page while it remains open.",editFiles:"Review documents"},
     ar:{choose:"اختاروا وجهة وبرنامجاً.",identity:"أدخلوا اسم المسافر وجنسيته.",reuse:"جارٍ استرجاع وثائق المسافر…",ready:"يمكنكم تأكيد الطلب.",readyNext:"يمكنكم الانتقال إلى الخطوة التالية.",balance:"اشحنوا المحفظة في علامة التبويب الجديدة، ثم حدّثوا الرصيد هنا.",session:"سجلوا الدخول مجدداً لبدء طلب جديد.",progress:"التحقق قبل التأكيد",fix:"تصحيح",refresh:"تحديث",remaining:"مطلوب استكماله",keep:"تبقى المعلومات والملفات في هذه الصفحة ما دامت مفتوحة.",editFiles:"مراجعة الوثائق"}
   }[props.locale];
-  const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubText.badPassport : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
+  const identityBlock = !countryId||!visa ? guidance.choose : !applicantReady ? guidance.identity : deadline.state==="invalid" ? ops.invalid : hubPassportBlocked ? hubIssue : profileMismatch ? hubText.profileChanged : expiryBlocked ? (expiry.state==="missing"?guardText.missing:expiry.state==="invalid"?guardText.invalid:guardText.block) : "";
   const missingRequirement = requiredDocs.find(r=>!(files[r.documentTypeId]??[]).length);
   const documentsBlock = autoBusy ? guidance.reuse : batch.length ? intake.batch : missingRequirement ? t.missingPrefix+" · "+missingRequirement.name : "";
   const paymentBlock = sessionRecovery ? guidance.session : catalogueRecovery||quoteChanged ? preflightText.changed : !reviewCheck||reviewCheck.status==="checking" ? preflightText.checking : reviewCheck.status==="unavailable" ? preflightText.unavailable : !canAfford ? guidance.balance : "";
@@ -711,7 +721,7 @@ export function RequestWizard(props: Props) {
   }
 
   return (
-    <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
+    <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={e=>{if(!(e.target instanceof Element && e.target.closest(".th-lookup")))setDirty(true)}} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
@@ -950,7 +960,23 @@ export function RequestWizard(props: Props) {
               </div>
             </div>
           </div>
-          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setDirty(true)}}>{hubText.detach}</button></div>:null}<label>{hubText.number}<input className="input" autoComplete="off" maxLength={20} value={passportDraft} disabled={pending||step!==1} onChange={e=>{clearReused();setPassportDraft(e.target.value);setDirty(true)}}/></label></div>:null}
+          {props.travellerHub?<div className="th-wizard-fields">{travellerSource?<div className="th-note"><p>{hubText.prefilled} · <bdi>{travellerSource.reference}</bdi></p>{profileMismatch?<p role="alert" className="booking-warning">{hubText.profileChanged} <a href={"/portal/applicants/"+travellerSource.id} target="_blank" rel="noopener noreferrer">{hubText.editProfile}</a></p>:null}<button type="button" className="booking-link" onClick={()=>{clearReused();setTravellerSource(null);setDirty(true)}}>{hubText.detach}</button></div>:null}
+            <div className={directoryExpiry?"booking-passport-fields":undefined}>
+              <label>{hubText.number}
+                <input className="input" autoComplete="off" autoCapitalize="characters" spellCheck={false} dir="ltr"
+                  maxLength={20} value={passportDraft} disabled={pending||step!==1}
+                  onChange={e=>{clearReused();setPassportDraft(e.target.value);setDirty(true)}}/>
+              </label>
+              {directoryExpiry&&<div>
+                <label htmlFor="passport-expiry">{guardText.expiry} *</label>
+                <DatePicker id="passport-expiry" key={pickerRevision} name="passportExpiry" locale={props.locale}
+                  ariaLabel={guardText.expiry} required displayDayFirst todayValue={today} defaultValue={passportExpiry}
+                  min={minimumExpiry(today)??undefined} max="2100-12-31" disabled={pending||step!==1}
+                  onValueChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}}/>
+                {expiryState(passportExpiry,today)!=="valid" && <small>{guardText.minimum} · <bdi>{formatCivilDate(minimumExpiry(today),props.locale,true)}</bdi></small>}
+              </div>}
+            </div>
+          </div>:null}
           <div className={props.documentIntelligence?"di-date-grid":undefined}>
           {props.documentIntelligence?<PassportValidity key={pickerRevision} locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry} onChange={v=>{clearReused();setPassportExpiry(v);setDirty(true)}} disabled={pending||step!==1}/>:null}
           <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
@@ -1104,6 +1130,7 @@ export function RequestWizard(props: Props) {
             <div className="checkout-traveller-info" data-testid="wizard-applicant-summary"><small>{t.sectionApplicant}</small><strong><bdi>{nameDraft||"—"}</bdi></strong><span>{t.nationality}: {props.nationalities.find(n=>n.code===nationalityDraft)?.label??nationalityDraft}</span></div>
             <button type="button" className="checkout-edit" disabled={pending||uncertain} onClick={()=>editStep(1)} aria-label={ui.edit+" · "+t.sectionApplicant}><CheckoutIcon kind="edit"/><span>{ui.edit}</span></button>
           </div>
+          {directoryExpiry&&passportExpiry&&<small>{guardText.expiry} · <bdi>{formatCivilDate(passportExpiry,props.locale)}</bdi></small>}
           {props.documentIntelligence?<PassportValiditySummary locale={props.locale} today={props.today??algeriaToday()} departure={departure} value={passportExpiry}/>:null}
           {departure?<TravelTiming locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} onEdit={pending||uncertain?undefined:()=>editStep(1)}/>:null}
           {reviewReady&&reviewCheck?.status==="ready"&&reviewCheck.possibleDuplicate?<div className="booking-duplicate-note" role="status"><div><strong>{({fr:"Dossier similaire détecté",en:"Similar application found",ar:"تم العثور على طلب مشابه"}[props.locale])}</strong><p>{({fr:"Vérifiez s’il s’agit du même voyageur ou d’un homonyme.",en:"Check whether this is the same traveller or a different person with the same name.",ar:"تحققوا مما إذا كان المسافر نفسه أو شخصاً آخر يحمل الاسم نفسه."}[props.locale])}</p></div>{typeof reviewCheck.similarApplicationId==="string"&&/^[0-9a-f-]{36}$/i.test(reviewCheck.similarApplicationId)?<a className="booking-link" href={`/portal/applications/${encodeURIComponent(reviewCheck.similarApplicationId)}`} target="_blank" rel="noopener noreferrer">{({fr:"Consulter le dossier ↗",en:"View application ↗",ar:"عرض الطلب ↗"}[props.locale])}</a>:null}</div>:null}

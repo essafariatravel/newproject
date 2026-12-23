@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatCivilDate } from "../civil-calendar";
 import { AgencyDateRange } from "../agency-calendar";
 import { DestinationThumbnail } from "../agency-destination";
+import { CaseSelectField } from "./case-select-field";
 import { CaseQuickViewProvider } from "./case-quick-view";
 import { CaseSelectionProvider,CaseSelect,CaseSelectAll,CaseSelectionToolbar } from "./case-selection";
 import { CaseListMemory } from "./case-navigation";
@@ -130,7 +131,12 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
   function close(){
     setOpen(false);setReceipt(null);current.current="";
     const back=trigger.current?.isConnected?trigger.current:document.getElementById("reg-"+selected)??search.current;
-    requestAnimationFrame(()=>back?.focus({preventScroll:true}));
+    requestAnimationFrame(()=>{
+      back?.focus({preventScroll:true});
+      if(back&&(back.getBoundingClientRect().bottom>innerHeight||back.getBoundingClientRect().top<78)){
+        back.scrollIntoView({block:"center"});
+      }
+    });
   }
   async function copy(row:RecordRow){
     try{await navigator.clipboard.writeText(row.reference);notify(t.copied+" · "+row.reference)}
@@ -167,8 +173,44 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
       document.getElementById("reg-name")?.focus({preventScroll:true});
     });
   }
-  const detail=active?<RegisterDetail key={active.id} row={active} locale={locale} context={context} received={!!receipt}
-    next={next} refreshing={busy} canUpload={canUpload} attachments={files} change={change} submit={(request,file)=>submit(active,request,file)} copy={()=>void copy(active)}/>:null;
+  const index=rows.findIndex(r=>r.id===active?.id);
+  function stepTo(position:number){
+    const row=rows[position];
+    if(!row||busy||receipt)return;
+    const button=document.getElementById("reg-"+row.id);
+    trigger.current=button;
+    choose(row.id);
+    requestAnimationFrame(()=>{
+      if(current.current!==row.id)return;
+      if(wide&&button&&table.current){
+        const scroller=table.current, box=scroller.getBoundingClientRect();
+        const target=(button.closest("tr")??button).getBoundingClientRect();
+        const top=box.top+(scroller.querySelector("thead")?.offsetHeight??0);
+        if(target.top<top)scroller.scrollTop+=target.top-top;
+        else if(target.bottom>box.bottom)scroller.scrollTop+=target.bottom-box.bottom;
+      }
+      else main.current?.querySelector(".reg-sheet")?.scrollTo({top:0});
+    });
+  }
+  const toast=notice?<div role="status" className="reg-toast" onMouseEnter={()=>pause(true)} onMouseLeave={()=>pause(false)} onFocus={()=>pause(true)} onBlur={()=>pause(false)}>
+    <bdi>{notice}</bdi><button className="reg-icon" aria-label={t.close} onClick={()=>{notify("");pause(false)}}><Mark name="close"/></button>
+  </div>:null;
+  const detail=active?<>
+    {!wide&&<span className="sr-only" role="status">{active.traveller} · {active.status}</span>}
+    <div className="reg-recordbar">
+    <button className="reg-ref" type="button" aria-label={t.copy+" · "+active.reference} title={t.copy} onClick={()=>void copy(active)}>
+      <bdi dir="ltr">{active.reference}</bdi><Mark name="copy"/>
+    </button>
+    {!receipt&&rows.length>1&&index>=0&&<div className="reg-browse" role="group" aria-label={t.onPage}>
+      <button type="button" className="reg-icon" aria-label={t.prevCase} title={t.prevCase} aria-disabled={busy||index===0}
+        onClick={()=>stepTo(index-1)}><Mark name="back"/></button>
+      <bdi dir="ltr">{index+1} / {rows.length}</bdi>
+      <button type="button" className="reg-icon" aria-label={t.nextCase} title={t.nextCase} aria-disabled={busy||index===rows.length-1}
+        onClick={()=>stepTo(index+1)}><Mark name="next"/></button>
+    </div>}
+    </div>
+    <RegisterDetail key={active.id} row={active} locale={locale} context={context} received={!!receipt}
+    next={next} refreshing={busy} canUpload={canUpload} attachments={files} change={change} submit={(request,file)=>submit(active,request,file)}/></>:null;
   const sort=(name:boolean)=>{
     const desc=name?"reverseName":"recent",asc=name?"name":"earliest",value=query.sort;
     const direction=value===asc?"ascending":value===desc?"descending":"none";
@@ -187,14 +229,24 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
     <CaseListMemory scope={scope} context={context} rows={rows.map(r=>({id:r.id,href:r.href}))}/>
     <header className="reg-head">
       <h1>{t.title}</h1>{help}
+      <div className="reg-filterbar">
       <form className="reg-search" role="search" onSubmit={e=>{e.preventDefault();find(text)}}>
         <Mark name="search"/><input data-directory-shortcut value={text} ref={search} autoComplete="off" spellCheck={false} maxLength={160} aria-label={t.search} placeholder={t.search}
           onChange={e=>find(e.target.value,210)} onKeyDown={e=>{if(e.key==="Escape"&&text){e.preventDefault();find("")}}}/>
         {text&&<button className="reg-icon" type="button" aria-label={t.clear} onClick={()=>{find("");search.current?.focus()}}><Mark name="close"/></button>}
       </form>
+      <div className="reg-direct">
+        {statuses.length>0&&<CaseSelectField name="status" id="reg-quick-status" label={t.status}
+          value={query.status??""} options={[{value:"",label:t.allStatuses},...statuses]}
+          onChange={value=>update({status:value||undefined})}/>}
+        {countries.length>0&&<CaseSelectField name="country" id="reg-quick-country" label={t.country}
+          value={query.country??""} options={[{value:"",label:t.country},...countries]}
+          onChange={value=>update({country:value||undefined})}/>}
+      </div>
       <div className="reg-tools">
         <AgencyDateRange locale={locale} from={query.from} to={query.to} onChange={(from,to)=>update({from,to})}/>
         <CriteriaDialog t={t} criteria={query} update={update} countries={countries} statuses={statuses} count={count}/>
+      </div>
       </div>
     </header>
     <nav className="reg-tabs" aria-label={t.title}>
@@ -209,7 +261,9 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
       {(query.from||query.to)&&<button type="button" title={t.removeFilter} onClick={()=>update({from:undefined,to:undefined})}><bdi>{[query.from,query.to].map(d=>d?formatCivilDate(d,locale):"…").join(" – ")}</bdi><Mark name="close"/></button>}
       <button type="button" onClick={reset}>{t.reset}</button>
     </div>}
-    <div className="reg-loading" role="status">{busy&&t.loading}</div>
+    <div className="reg-loading" role="status" aria-atomic="true">
+      {busy?<span>{t.loading}</span>:<span className="sr-only">{t.title} · {t[queue]} · {counts[queue]}{active?" · "+active.traveller+" · "+active.status:""}</span>}
+    </div>
     {error&&<div className="reg-error" role="alert">{t.unavailable} <button onClick={()=>load(wanted.current,"refresh")}>{t.retry}</button></div>}
     <div className="reg-grid" data-detail={!!active}>
       <section className="reg-list" aria-label={t.title} aria-busy={busy}>
@@ -221,9 +275,13 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
               <thead><tr><th scope="col"><CaseSelectAll/></th>{sort(true)}<th scope="col">{t.country}</th><th scope="col">{t.status}</th>{sort(false)}<th scope="col"><span className="sr-only">{t.more}</span></th></tr></thead>
               <tbody>{rows.map(row=>{
                 const need=row.needs[0],state=need&&files[need.id]?.state,tone=caseTone(row);
-                const label=state==="sending"?t.sending:state==="interrupted"?t.failed:need?requestText(need,locale):row.status;
+                const label=state==="sending"?t.sending:state==="interrupted"?t.failed:need?requestText(need,locale):row.action==="cancellation"?t.pendingCancel:row.status;
                 return <tr key={row.id} data-active={!receipt&&active?.id===row.id&&(wide||open)} data-required={!!need} data-official={row.official} data-tone={tone}
-                  onDoubleClick={e=>{if(!(e.target as HTMLElement).closest("a,button,input"))document.getElementById("reg-"+row.id)?.click()}}>
+                  onClick={e=>{
+                    if((e.target as Element).closest("a,button,input,[popover],label,td:first-child")||window.getSelection()?.toString())return;
+                    const source=document.getElementById("reg-"+row.id);
+                    if(source)show(row,source);
+                  }}>
                   <td><CaseSelect id={row.id} reference={row.reference}/></td>
                   <td><button type="button" className="reg-pick" id={"reg-"+row.id} aria-pressed={!receipt&&active?.id===row.id&&(wide||open)} aria-haspopup={wide?undefined:"dialog"} onClick={e=>show(row,e.currentTarget)}>
                     <strong><bdi>{row.traveller}</bdi></strong><small><bdi dir="ltr">{row.reference}</bdi></small>
@@ -237,7 +295,7 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
                 </tr>;
               })}</tbody></table>:<div className="reg-empty" role="status"><h2>{queue==="attention"&&!hasFilter?t.done:t.empty}</h2>
                 {queue==="attention"&&!hasFilter&&<p>{t.none}</p>}
-                {receipt?null:hasFilter?<button type="button" className="reg-button" onClick={reset}>{t.reset}</button>:canCreate&&<Link className="reg-button reg-primary" href="/portal/applications/new">{t.newCase}</Link>}
+                {receipt?null:hasFilter?<button type="button" className="reg-button" onClick={reset}>{t.reset}</button>:queue!=="all"?<button type="button" className="reg-button" onClick={reset}>{t.viewAll}</button>:canCreate&&<Link className="reg-button reg-primary" href="/portal/applications/new">{t.newCase}</Link>}
               </div>}
           </div>
           {counts[queue]>20&&<footer className="reg-pages">
@@ -247,11 +305,9 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
           </footer>}
         </CaseSelectionProvider>
       </section>
-      {detail&&(wide?<aside className="reg-side" aria-label={t.stats}>{detail}</aside>:open?<Sheet locale={locale} close={close}>{detail}</Sheet>:null)}
+      {detail&&(wide?<aside className="reg-side" aria-label={t.stats}>{detail}</aside>:open?<Sheet locale={locale} close={close}>{detail}{toast}</Sheet>:null)}
     </div>
-    {notice&&<div role="status" className="reg-toast" onMouseEnter={()=>pause(true)} onMouseLeave={()=>pause(false)} onFocus={()=>pause(true)} onBlur={()=>pause(false)}>
-      <bdi>{notice}</bdi><button className="reg-icon" aria-label={t.close} onClick={()=>{notify("");pause(false)}}><Mark name="close"/></button>
-    </div>}
+    {(!open||wide||!detail)&&toast}
     </CaseQuickViewProvider>
   </div>;
 }

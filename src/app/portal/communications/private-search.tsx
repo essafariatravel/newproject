@@ -54,8 +54,12 @@ export function PrivateSearch({ children, searchAction, locale, picking = false 
       params.delete("caseQ");
       router.replace(window.location.pathname + (params.size ? "?" + params : ""), { scroll: false });
     }
+    // Enter retries the same query after a failure, without clearing the draft.
+    if (terms[field] === value) {
+      if (error) { setError(false); setRetry(n => n + 1); }
+      return;
+    }
     setError(false);
-    if (terms[field] === value) return;
     setTerms(old => ({ ...old, [field]: value }));
     setResult(old => !value && !terms[field === "picker" ? "inbox" : "picker"] ? null : old ? { ...old, source: null } : null);
   }
