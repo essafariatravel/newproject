@@ -138,11 +138,14 @@ body .cxWF .cxField { min-inline-size: min(192px, 100%); max-inline-size: 100%; 
       overflow-y: auto;
       overscroll-behavior: contain;
       max-block-size: min(378px, 50dvh);
-      min-inline-size: min(210px, calc(100vw - 24px));
       max-inline-size: calc(100vw - 24px);
       scroll-padding-block: 7px;
       scrollbar-width: thin;
       scrollbar-color: #b8cbd6 transparent;
+    }
+    /* Keep the picker's native minimum width tied to its trigger. */
+    @media (max-width: 520px) {
+      body .cxWF #cxkind { padding-inline: 8px; gap: 4px; }
     }
     body select:not([multiple]):not([size]) option {
       display: flex;
