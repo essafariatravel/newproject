@@ -128,7 +128,7 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
    const type=requirement.documentTypeId;
    const plan=addCommonFiles(members,requirement,files);
    if("error" in plan){
-     const message=plan.error==="bounds"?t.bounds:plan.error==="occupied"?rc.unavailable:attachment[plan.error];
+     const message=plan.error==="bounds"?t.bounds:plan.error==="limit"||plan.error==="format"?attachment[plan.error]:rc.unavailable;
      setBatchError({type,message});
      return;
    }
