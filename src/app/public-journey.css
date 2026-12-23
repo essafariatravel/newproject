@@ -706,6 +706,10 @@ html:has(.public-site), body:has(.public-site) { overflow-x: clip; }
   .public-site .front-register .registration-access { margin-block-start: .625rem; }
   .public-site:has(> .home-header) footer .public-footer-grid a { min-height: 34px; }
 }
+@media (max-width: 28rem) {
+  .public-site .front-register .registration-phone { grid-template-columns: minmax(0,1fr); }
+  .public-site .front-register .registration-phone > :first-child { margin-block-end: .75rem; }
+}
 @media (max-width: 24rem) {
   .public-site .front-register .registration-index ol { grid-template-columns: 1fr 1fr 1.24fr; gap: .375rem; }
   .public-site .front-register .registration-index a { gap: .25rem; font-size: .875rem; padding-inline: 0; }
