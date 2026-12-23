@@ -17,8 +17,8 @@ import { validateDocumentFormat } from "@/lib/upload-validation";
 /* application (SUBMITTED) + applicants + checklist snapshot +          */
 /* document records + wallet debit + ledger + status history.           */
 /* Storage blobs are written before the transaction and best-effort     */
-/* removed if the transaction aborts, so a failed submit never leaves   */
-/* business rows behind.                                                */
+/* removed on a known rollback. Retain them on an ambiguous COMMIT      */
+/* until the receipt can be reconciled.                                 */
 /*                                                                     */
 /* Idempotency: the client generates a UUID per attempt; the partial    */
 /* unique index applications_idempotency_key_uq (migration 0009) makes  */
@@ -419,6 +419,7 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
     throw e;
   }
 
+  let retainWrittenKeys = false;
   const commitRequest = async (): Promise<SubmitVisaRequestResult> => {
     const submitted = await db
       .select({ id: statuses.id })
@@ -615,6 +616,9 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
       );
 
       await storageReferenceCommitted(client, writtenKeys);
+      // COMMIT can succeed even if the connection drops before its reply.
+      // The agency can recover the receipt but not a deleted attachment.
+      retainWrittenKeys = true;
       await client.query("commit");
       return {
         applicationId,
@@ -634,7 +638,9 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
   try {
     result = await commitRequest();
   } catch (error) {
-    await Promise.allSettled(writtenKeys.map((key) => storageProvider().delete(key)));
+    if (!retainWrittenKeys) {
+      await Promise.allSettled(writtenKeys.map((key) => storageProvider().delete(key)));
+    }
     throw error;
   }
   if (result.reused) {

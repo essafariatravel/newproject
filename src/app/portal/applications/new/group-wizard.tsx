@@ -1,4 +1,5 @@
 "use client";
+import {requestTimeout,isGroupReceipt,type GroupReceipt as Receipt} from "./receipt-recovery";
 import {RequestRecovery,readGroupReceipt} from "./request-recovery";
 import {recoverUpload} from "@/lib/upload-recovery-browser";
 import {reusableStagingToken,stagingReceiptKey,type StagedReceipt} from "@/lib/request-upload-retry";
@@ -30,7 +31,6 @@ import "./group-batch.css";
 import type {WizardCountry,WizardNationality,WizardRequirement} from "./request-wizard";
 type Locale="fr"|"en"|"ar";
 type Member={key:number;name:string;nationality:string;passport:string;expiry:string;source:TravellerSource|null;files:Record<string,File[]>};
-type Receipt={applicationId:string;reference:string}[];
 type Attempt={id:string;keys:Record<number,string>;roster:string;staged:Map<string,StagedReceipt>};
 function blank(key:number,nationality:string):Member{return {key,name:"",nationality,passport:"",expiry:"",source:null,files:{}}}
 const EMPTY:WizardRequirement[]=[];
@@ -161,7 +161,7 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  },[members,step,req,retrieving,ownershipRevision]);
  function share(type:string,files:File[]){if(freeze||!files.length||!window.confirm(t.sharedConfirm+"\n"+t.sharedWarning))return;setUndo(null);for(const m of members)suppressed.current.add(m.key+":"+type);setMembers(prev=>prev.map(m=>({...m,files:{...m.files,[type]:files}})))}
  async function refreshProfile(key:number,id:string){if(freeze||submitting.current)return;setBusy(true);try{const d=await json("/api/agency/travellers",{action:"select",id});const source=d.source as TravellerSource|undefined;const m=members.find(x=>x.key===key);if(!source||source.id!==id||!m||m.source?.id!==id)throw Error(t.selectError);if(members.some(x=>x.key!==key&&(x.source?.id===source.id||Boolean(passportKey(source.passport))&&passportKey(x.passport)===passportKey(source.passport))))throw Error(t.duplicate);const changed=m.name!==source.name||m.nationality!==source.nationality||m.passport!==source.passport||m.expiry!==source.expiry;if(changed&&Object.values(m.files).some(f=>f.length)&&!window.confirm(t.clearIdentity))return;if(changed){for(const k of suppressed.current)if(k.startsWith(key+":"))suppressed.current.delete(k);setDateRevision(n=>n+1)}setMembers(prev=>prev.map(x=>x.key===key&&x.source?.id===id?{...x,name:source.name,nationality:source.nationality,passport:source.passport,expiry:source.expiry,source,files:changed?{}:x.files}:x));loaded.current=false;setError("")}catch(e){setError(e instanceof Error?e.message:t.selectError)}finally{setBusy(false)}}
- async function json(url:string,body:object){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||t.error);return d}
+ async function json(url:string,body:object){const r=await fetch(url,{method:"POST",signal:requestTimeout(12000),headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||t.error);return d}
  function acceptReceipt(rows:Receipt){
    attempt.current=null;
    setReceipt(rows);
@@ -204,9 +204,8 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  const body={id:a.id,visaTypeId:visa.id,countryId:countryId,expectedFee:visa.fee,expectedCatalogue:catalogueFingerprints[visa.id],members:rows};
  // Persist only the opaque attempt identifier, never passport data or files.
  try{sessionStorage.setItem(recoveryKey,a.id)}catch{}
- sent=true;setLockedId(a.id);setTransfer(prev=>prev?{...prev,confirm:true}:prev);const response=await fetch("/api/agency/groups",{method:"POST",signal:AbortSignal.timeout(90000),headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});const d=await response.json();if(!response.ok){definitiveRejection=canRestartRejectedGroup(locked,response.status,d.code);throw Error(d.error||t.error)}if(!Array.isArray(d.applications)||d.applications.length!==members.length
-   || !d.applications.every((row:Receipt[number])=>uuid(row?.applicationId)&&typeof row.reference==="string")
-   || new Set(d.applications.map((row:Receipt[number])=>row.applicationId)).size!==members.length)throw Error(t.unknown);
+ sent=true;setLockedId(a.id);setTransfer(prev=>prev?{...prev,confirm:true}:prev);const response=await fetch("/api/agency/groups",{method:"POST",signal:requestTimeout(90000),headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});const d=await response.json();if(!response.ok){definitiveRejection=canRestartRejectedGroup(locked,response.status,d.code);throw Error(d.error||t.error)}
+ if(!isGroupReceipt(d.applications,members.length))throw Error(t.unknown);
  acceptReceipt(d.applications)
  }catch(e){
  const network=e instanceof TypeError||e instanceof SyntaxError;
@@ -214,10 +213,25 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  setError(sent&&!definitiveRejection?"":network?copy.interrupted:e instanceof Error?e.message:t.error);
  if(definitiveRejection){setLockedId(null);attempt.current=null;try{sessionStorage.removeItem(recoveryKey)}catch{}setStep(1);router.refresh()}}finally{setBusy(false);setTransfer(null);submitting.current=false}
  }
- if(receipt)return <section className="group-wizard"><h2 role="status">{copy.groupReceived}</h2><p>{t.notice}</p><div className="group-list">{receipt.map(r=><div className="group-receipt-row" key={r.applicationId}><bdi>{r.reference}</bdi><Link className="booking-link" href={"/portal/applications/"+r.applicationId}>{t.open} →</Link></div>)}</div><Link className="btn-primary" href="/portal/applications/groups">{t.groups}</Link></section>;
- if(previous)return <RequestRecovery<Receipt> group locale={locale} attempt={previous}
-   read={readGroupReceipt} received={acceptReceipt}
-   dismiss={()=>{try{sessionStorage.removeItem(recoveryKey)}catch{}setPrevious(null);setError("")}}/>;
+ if(receipt || previous){
+   // The other mode can still hold unsent files when this receipt is recovered.
+   const preserveDraft=Boolean(mode?.otherDirty && modeLabel);
+   const open=preserveDraft ? {target:"_blank",rel:"noopener noreferrer"} : {};
+   return <>
+     {preserveDraft && modeLabel && <RequestModes dirty={false} label={modeLabel} group
+       locale={locale} countryId={country?.id} visaId={visa?.id}/>}
+     {receipt ? <section className="group-wizard">
+       <h2 role="status">{copy.groupReceived}</h2><p>{t.notice}</p>
+       <div className="group-list">{receipt.map(r=><div className="group-receipt-row" key={r.applicationId}>
+         <bdi>{r.reference}</bdi><Link className="booking-link" href={"/portal/applications/"+r.applicationId}
+           {...open}>{t.open} {preserveDraft?"↗":"→"}</Link>
+       </div>)}</div>
+       <Link className="btn-primary" href="/portal/applications/groups" {...open}>{t.groups}{preserveDraft?" ↗":""}</Link>
+     </section> : previous && <RequestRecovery<Receipt> group locale={locale} attempt={previous}
+       read={readGroupReceipt} received={acceptReceipt}
+       dismiss={()=>{try{sessionStorage.removeItem(recoveryKey)}catch{}setPrevious(null);setError("")}}/>}
+   </>;
+ }
  const rosterCopy={fr:{loaded:"Voyageurs repris du groupe précédent. Vérifiez les identités et choisissez le programme actuel.",unavailable:"Certains profils ne sont plus disponibles. Aucun voyageur n’a été importé. Sélectionnez les profils actuels.",history:"Retour aux groupes"},en:{loaded:"Travellers restored from the previous group. Review identities and select the current programme.",unavailable:"Some profiles are no longer available. No travellers were imported. Select current profiles.",history:"Back to groups"},ar:{loaded:"تم استرجاع مسافري المجموعة السابقة. راجع الهويات واختر البرنامج الحالي.",unavailable:"بعض الملفات الشخصية لم تعد متاحة. لم يتم استيراد أي مسافر. اختر الملفات الحالية.",history:"العودة إلى المجموعات"}}[locale];
  return <section className="group-wizard" dir={locale==="ar"?"rtl":"ltr"}>
  {step===1&&(initialRoster?.length||rosterUnavailable)?<p className="group-roster-notice" role="status">{rosterUnavailable?rosterCopy.unavailable:rosterCopy.loaded}</p>:null}

@@ -1,3 +1,33 @@
+import { GROUP_MIN, GROUP_MAX } from "@/lib/group-policy";
+import { uuid } from "@/lib/traveller-hub-policy";
+
+export type GroupReceipt = {applicationId:string; reference:string}[];
+
+/** The initial response and a later lookup must satisfy the same contract. */
+export function isGroupReceipt(rows:unknown, count?:number): rows is GroupReceipt {
+  if (!Array.isArray(rows) || rows.length < GROUP_MIN || rows.length > GROUP_MAX
+      || (count !== undefined && rows.length !== count)) return false;
+  const ids = new Set<string>();
+  const references = new Set<string>();
+  for (const row of rows) {
+    if (!uuid(row?.applicationId) || typeof row.reference !== "string" || !row.reference.trim()) return false;
+    ids.add(row.applicationId.toLowerCase());
+    references.add(row.reference.trim());
+  }
+  return ids.size === rows.length && references.size === rows.length;
+}
+
+/** Keep the deadline active through body decoding, including on browsers
+ * with AbortController but no static AbortSignal.timeout implementation. */
+export function requestTimeout(ms:number): AbortSignal {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 /** One bounded read. A timeout, unlike a null result, can never authorize a retry. */
 export async function readReceiptOnce<T>(
   read: () => Promise<T | null>,

@@ -1,4 +1,4 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {reusableStagingToken,stagingReceiptKey,STAGED_REUSE_MS} from "@/lib/request-upload-retry";
 describe("in-memory upload retry receipts",()=>{
  it("only reuses the identical file and expected slot within the bounded lifetime",()=>{
@@ -19,7 +19,7 @@ describe("in-memory upload retry receipts",()=>{
 import { panoramaAgencyPreview,hubEnabled,documentIntelligenceEnabled,vaultEnabled } from "@/lib/traveller-hub-policy";
 import { groupEnabled } from "@/lib/group-policy";
 import { assignGroupFiles } from "@/app/portal/applications/new/group-batch";
-import { reconcileReceipt } from "@/app/portal/applications/new/receipt-recovery";
+import { reconcileReceipt, readReceiptOnce, requestTimeout, isGroupReceipt } from "@/app/portal/applications/new/receipt-recovery";
 
 describe("Panorama agency preview",()=>{
  const preview={VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview",
@@ -60,4 +60,50 @@ describe("Panorama agency preview",()=>{
    expect((await reconcileReceipt(async()=>null,()=>false,signal,[0])).state).toBe("offline");
    expect((await reconcileReceipt(async()=>null,()=>true,signal,[0,0])).state).toBe("missing");
  });
+});
+
+describe("Interrupted agency submissions",()=>{
+  const first={applicationId:"e443ae5a-1a57-41c6-b6c7-934a0c517ee4",reference:"A"};
+  const second={applicationId:"449af29a-96eb-4951-9ab3-30b167f42d3a",reference:"B"};
+
+  it("accepts only a complete set of distinct group receipts",()=>{
+    expect(isGroupReceipt([first,second],2)).toBe(true);
+    expect(isGroupReceipt([first,second],3)).toBe(false);
+    expect(isGroupReceipt([first])).toBe(false);
+    for(const invalid of [first, null, {...second,reference:"  "}, {...second,reference:"A"},
+      {...second,applicationId:first.applicationId.toUpperCase()}, {...second,applicationId:"?"}]){
+      expect(isGroupReceipt([first,invalid])).toBe(false);
+    }
+  });
+  it("ignores a late receipt when its view has been closed",async()=>{
+    const controller=new AbortController();
+    const result=await reconcileReceipt(async()=>{
+      controller.abort();
+      return first;
+    },()=>true,controller.signal,[0]);
+    expect(result.state).toBe("stopped");
+  });
+  it("stops if connectivity drops between receipt reads",async()=>{
+    let online=true;
+    const read=vi.fn(async()=>{online=false;return null});
+    const result=await reconcileReceipt(read,()=>online,new AbortController().signal,[0,0,0]);
+    expect(result.state).toBe("offline");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  it("never treats a stalled read as permission to retry",async()=>{
+    await expect(readReceiptOnce(()=>new Promise<null>(()=>{}),5)).rejects.toThrow("Receipt timeout");
+  });
+  it("limits network waits on older browsers",()=>{
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("AbortSignal",{});
+      const signal=requestTimeout(12000);
+      expect(signal.aborted).toBe(false);
+      vi.advanceTimersByTime(12000);
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
 });

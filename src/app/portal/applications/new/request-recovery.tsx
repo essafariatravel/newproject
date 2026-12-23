@@ -2,25 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { uuid } from "@/lib/traveller-hub-policy";
-import { reconcileReceipt } from "./receipt-recovery";
+import { reconcileReceipt, requestTimeout, isGroupReceipt, type GroupReceipt } from "./receipt-recovery";
 import { workflowCopy } from "./workflow-copy";
 
-type Row = {applicationId:string; reference:string};
-
-export async function readGroupReceipt(id:string, count?:number): Promise<Row[] | null> {
+export async function readGroupReceipt(id:string, count?:number): Promise<GroupReceipt | null> {
   if (!uuid(id)) throw Error("Invalid attempt");
   const response = await fetch("/api/agency/groups", {
-    method:"POST", cache:"no-store", signal:AbortSignal.timeout(12000),
+    method:"POST", cache:"no-store", signal:requestTimeout(12000),
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify({action:"receipt", id}),
   });
   if (!response.ok) throw Error("Receipt unavailable");
   const {applications: rows} = await response.json();
   if (rows === null) return null;
-  if (!Array.isArray(rows) || rows.length < 2 || (count !== undefined && rows.length !== count)
-    || !rows.every(row => uuid(row?.applicationId) && typeof row.reference === "string")
-    || new Set(rows.map(row => row.applicationId)).size !== rows.length) throw Error("Incomplete receipt");
-  return rows as Row[];
+  if (!isGroupReceipt(rows, count)) throw Error("Incomplete receipt");
+  return rows;
 }
 
 const messages = {

@@ -2,7 +2,7 @@
 import {attachmentOwner,failureState} from "./intake-state";
 import {workflowCopy} from "./workflow-copy";
 import {RequestRecovery} from "./request-recovery";
-import {readReceiptOnce} from "./receipt-recovery";
+import {readReceiptOnce,requestTimeout} from "./receipt-recovery";
 import {requestReceipt} from "./request-receipt";
 import {ProgrammePhoto,ProgrammeTerms} from "./programme-details";
 import {RequestModes,useRequestMode} from "./request-modes";
@@ -186,6 +186,7 @@ export function RequestWizard(props: Props) {
   const initialCountryId=mode?.preset?.countryId??props.initialCountryId;
   const initialVisaId=mode?.preset?.visaId??props.initialVisaTypeId;
   const [previousAttempt,setPreviousAttempt]=useState<string|null>(null);
+  const [recoveredReceipt,setRecoveredReceipt]=useState<string|null>(null);
   const [uncertain,setUncertain]=useState(false);
   const [interrupted,setInterrupted]=useState(false);
   const [checking,setChecking]=useState(false);
@@ -547,6 +548,7 @@ export function RequestWizard(props: Props) {
     if(step!==3||!visaTypeId||!countryId)return;
     let current=true;
     const controller=new AbortController();
+    const deadline=window.setTimeout(()=>controller.abort(),12000);
     setPreflight({key:preflightKey,status:"checking"});
     void (async()=>{
       try{
@@ -555,8 +557,9 @@ export function RequestWizard(props: Props) {
         if(!data||typeof data.balance!=="string"||!Number.isFinite(Number(data.balance))||!(data.fee===null||typeof data.fee==="string")||typeof data.possibleDuplicate!=="boolean"||(expectedCatalogue&&typeof data.catalogueChanged!=="boolean"))throw Error("Invalid review data");
         if(current)setPreflight({key:preflightKey,status:"ready",...data});
       }catch{if(current)setPreflight({key:preflightKey,status:"unavailable"})}
+      finally{window.clearTimeout(deadline)}
     })();
-    return()=>{current=false;controller.abort()};
+    return()=>{current=false;window.clearTimeout(deadline);controller.abort()};
   },[step,preflightKey,preflightRetry,countryId,visaTypeId,nameDraft,nationalityDraft,props.locale,expectedCatalogue]);
   const reviewCheck=step===3&&preflight?.key===preflightKey?preflight:null;
   const quoteChanged=reviewCheck?.status==="ready"&&(reviewCheck.catalogueChanged===true||reviewCheck.fee===null||Number(reviewCheck.fee)!==Number(visa?.fee));
@@ -654,7 +657,7 @@ export function RequestWizard(props: Props) {
       setTransfer({done:received,total,phase:"confirm"});
       try { sessionStorage.setItem(props.recoveryKey,idempotencyKey); } catch { /* No personal data or files are stored. */ }
       finalAttemptStarted=true;
-      const response = await fetch("/api/agency/requests", { method: "POST", signal:AbortSignal.timeout(90000), headers: { "Content-Type": "application/json" },
+      const response = await fetch("/api/agency/requests", { method: "POST", signal:requestTimeout(90000), headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ locale:props.locale, attempt: idempotencyKey, countryId, visaTypeId, expectedFee: visa?.fee, expectedCatalogue, tokens,
           fullName: nameDraft.trim(), nationality: nationalityDraft, notes: String(fields.get("agencyNotes") ?? ""), ...(props.travellerHub?{passportNumber:passportKey(passportDraft),passportExpiry,travellerProfileId:travellerSource?.id}:props.documentIntelligence?{passportExpiry}:{}) }) });
       finalStatus=response.status;
@@ -684,9 +687,28 @@ export function RequestWizard(props: Props) {
     }
   }
 
-  if(previousAttempt) return <RequestRecovery<string>
-    locale={props.locale} attempt={previousAttempt} read={requestReceipt} received={openReceipt}
-    dismiss={()=>{forgetAttempt();setClientError("");setPreviousAttempt(null)}}/>;
+  if(previousAttempt || recoveredReceipt) {
+    // A background lookup must never navigate away from a draft in the other mode.
+    const keepDraft = Boolean(mode?.otherDirty && props.modeLabel);
+    return <>
+      {(keepDraft || recoveredReceipt) && props.modeLabel && <RequestModes dirty={false}
+        label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa?.id}/>}
+      {recoveredReceipt ? <section className="recovery-check">
+        <h2 role="status">{{fr:"Dossier reçu",en:"Application received",ar:"تم استلام الطلب"}[props.locale]}</h2>
+        <div><a className="btn-primary" target="_blank" rel="noopener noreferrer"
+          href={"/portal/applications/"+recoveredReceipt+"?submitted=1"}>
+          {{fr:"Voir le dossier",en:"View application",ar:"عرض الطلب"}[props.locale]} ↗</a></div>
+      </section> : previousAttempt && <RequestRecovery<string>
+        locale={props.locale} attempt={previousAttempt} read={requestReceipt} received={id=>{
+          if(!keepDraft) return openReceipt(id);
+          if(!uuid(id)) throw new Error("Invalid receipt");
+          forgetAttempt();
+          setPreviousAttempt(null);
+          setRecoveredReceipt(id);
+        }}
+        dismiss={()=>{forgetAttempt();setClientError("");setPreviousAttempt(null)}}/>}
+    </>;
+  }
 
   return (
     <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
