@@ -14,10 +14,13 @@ const labels={
 export function AgencyNavigation({sections,locale,canCreate}:{sections:NavSection[];locale:keyof typeof labels;canCreate:boolean}){
  const path=usePathname(),more=useRef<HTMLDivElement>(null),button=useRef<HTMLButtonElement>(null);
  const [home,cases,wallet,messages,other,create,title]=labels[locale];
- const links=[{label:home,href:"/portal"},{label:cases,href:"/portal/applications"},{label:wallet,href:"/portal/wallet"},{label:messages,href:"/portal/communications"}];
+ const passengers=sections.flatMap(s=>s.items).find(l=>l.href==="/portal/applicants");
+ const links=[{label:home,href:"/portal"},{label:cases,href:"/portal/applications"},
+   ...(passengers?[{label:passengers.label,href:passengers.href}]:[]),{label:messages,href:"/portal/communications"}];
+ const walletLink={label:wallet, href:"/portal/wallet"};
  const newLink={label:create,href:"/portal/applications/new"};
- const extra=sections.flatMap(s=>s.items).filter(l=>l.href!==newLink.href&&!links.some(item=>item.href===l.href));
- const active=activeNavigationHref([...links,...extra,newLink],path);
+ const extra=sections.flatMap(s=>s.items).filter(l=>l.href!==walletLink.href&&l.href!==newLink.href&&!links.some(item=>item.href===l.href));
+ const active=activeNavigationHref([...links,...extra,newLink,walletLink],path);
 
  useEffect(()=>{
    const close=()=>more.current?.hidePopover();
@@ -52,7 +55,12 @@ export function AgencyNavigation({sections,locale,canCreate}:{sections:NavSectio
      onBlur={e=>{if(e.relatedTarget&&e.relatedTarget!==button.current&&!e.currentTarget.contains(e.relatedTarget))more.current?.hidePopover()}}>
      {extra.map(({href,label,comingSoon})=><Link key={href} href={href} prefetch={false} onClick={()=>more.current?.hidePopover()} aria-current={href===active?"page":undefined}>{label}{comingSoon&&<small>{comingSoon}</small>}</Link>)}
    </div>
-   {canCreate&&<Link className="agency-create" href={newLink.href} aria-current={active===newLink.href?"page":undefined}>
+   <Link prefetch={false} href={walletLink.href} className="p36-nav-wallet" aria-label={wallet}
+     aria-current={active===walletLink.href?"page":undefined}>
+     <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" fill="none" aria-hidden="true"><path d="M20 10V7H5a2 2 0 0 1 0-4h12v4M3 5v13a2 2 0 0 0 2 2h15v-5m1-5h-5a2.5 2.5 0 0 0 0 5h5z"/></svg>
+     <span id="p36-balance"/><span className="p36-wallet-name">{wallet}</span>
+   </Link>
+   {canCreate&&path!=="/portal"&&path!==newLink.href&&<Link className="agency-create" href={newLink.href} aria-current={active===newLink.href?"page":undefined}>
      <svg height="18" width="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 9h14M9 2v14"/></svg>{create}</Link>}
  </nav>;
 }

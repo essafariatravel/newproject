@@ -6,20 +6,18 @@ import {CASE_FOCUSES,CASE_SORTS,caseTabLink} from "./case-workspace";
 import type { Criteria,Locale,RecordRow } from "./register-data";
 import { registerCopy } from "./register-copy";
 
-const paths={
-  search:"M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6",
-  sort:"M12 4v16m-6-6 6 6 6-6",both:"M8 10l4-4 4 4M8 14l4 4 4-4",
-  filters:"M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8ZM14 10h4v4h-4ZM6 16h4v4H6Z",
-  compact:"M3 5h18M3 10h18M3 15h18M3 20h18",normal:"M3 5h18M3 12h18M3 19h18",
-  copy:"M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM3 15V5a2 2 0 0 1 2-2h10",
-  close:"M6 6l12 12M6 18 18 6",upload:"M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
-  next:"M4 12h16m-6-6 6 6-6 6",check:"m4 12 5 5L20 6",more:"M5 12h.1M12 12h.1M19 12h.1",
-  file:"M6 3h8l5 5v13H5V3h1Zm7 0v6h6M9 13h6m-6 4h4",
-  history:"M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5m4-2v6l3 2",open:"M6 18 18 6M7 6h11v11",
-  message:"M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5",
-};
-export function Mark({name}:{name:keyof typeof paths}){
-  return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name==="more"?3.6:1.7} strokeLinecap="round" strokeLinejoin="round" data-mark={name}><path d={paths[name]}/></svg>;
+import { Mark } from "./register-icon";
+export { Mark };
+
+// A decision can be positive or negative. Availability alone cannot convey approval.
+export function caseTone(row:RecordRow) {
+  if (row.needs.length) return "required";
+  if (["REJECTED","REFUSED"].includes(row.statusCode)) return "declined";
+  if (row.statusCode==="APPROVED") return "approved";
+  if (row.responsibility==="embassy") return "embassy";
+  if (row.responsibility==="checking") return "checking";
+  if (row.responsibility==="processing" || row.responsibility==="verification") return "waiting";
+  return "file";
 }
 
 type Option={value:string;label:string};

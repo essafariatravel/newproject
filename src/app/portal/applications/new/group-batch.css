@@ -1,0 +1,43 @@
+#workspace-main .visa-workflow .group-wizard {
+  & .group-batch-tools {display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+  & .group-batch-open {font-weight:600;cursor:pointer;color:#174b73;min-block-size:44px;display:inline-flex;align-items:center;gap:8px;font-size:.95rem}
+  & .group-batch-open:hover {text-decoration:underline;text-underline-offset:4px}
+  & .group-batch-open:has(:disabled) {opacity:.6;cursor:wait}
+  & .group-batch-open svg {flex:none}
+  & dialog.group-batch {
+    box-sizing:border-box;inline-size:min(900px,calc(100vw - 24px));max-inline-size:none;max-block-size:90dvh;
+    margin:auto;color:var(--ink);background:white;padding:0;border:0;border-radius:16px;overflow:auto;
+    box-shadow:0 18px 60px #0b1c3030;
+  }
+  & .group-batch::backdrop {background:#0b1c306b}
+  & .group-batch header {padding:22px 24px 16px;display:grid;gap:6px}
+  & .group-batch header p {color:var(--secondary)}
+  & .group-batch footer {position:sticky;inset-block-end:0;background:white;border-block-start:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 24px;flex-wrap:wrap}
+  & .group-batch .group-batch-line {display:grid;align-items:center;gap:8px;grid-template-columns:minmax(150px,1.5fr) repeat(var(--recipients),minmax(0,1fr));border-block-start:1px solid var(--line);padding:10px 24px}
+  & .group-batch .group-batch-head {position:sticky;inset-block-start:0;z-index:1;font-weight:600;background:#f4f7fa;font-size:.95rem}
+  & .group-batch .group-batch-head span:not(:first-child) {text-align:center}
+  & .group-batch .group-batch-choice {
+    min-block-size:44px;display:grid;place-items:center;cursor:pointer;border-radius:9px;
+  }
+  & .group-batch-choice:hover {background:#f1f5f9}
+  & .group-batch-choice input {inline-size:20px;block-size:20px;accent-color:var(--ink);cursor:pointer}
+  & .group-batch-choice:focus-within {outline:2px solid #215777;outline-offset:1px}
+  & .group-batch-choice[data-checked=true] {background:#e1edf6}
+  & .group-batch .group-batch-mobile {display:none}
+  & .group-batch .booking-link {font-size:.92rem;font-weight:600}
+  & .group-batch .group-batch-notice {padding:10px 24px 16px}
+  @media (max-width:780px) {
+    & .group-batch .group-batch-line {display:block;padding:8px 16px 12px}
+    & .group-batch .group-batch-line > div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+    & .group-batch .group-batch-line > div > strong {min-inline-size:0;overflow-wrap:anywhere}
+    & .group-batch .group-batch-line > div > div {flex:none}
+    & .group-batch .group-batch-head,& .group-batch .group-batch-choice {display:none}
+    & .group-batch .group-batch-mobile {display:block;inline-size:100%;padding:10px 12px;min-block-size:46px;border-radius:10px;border:1px solid #718496;background:white}
+    & .group-batch .group-batch-mobile:focus-visible {outline:2px solid #215777;outline-offset:2px}
+    & .group-batch header,& .group-batch footer {padding:14px 16px}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .group-batch[open] {animation:agency-group-open .16s ease-out}
+  }
+}
+@keyframes agency-group-open {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}

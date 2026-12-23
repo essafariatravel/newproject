@@ -1,11 +1,19 @@
 .agency-doc-register{display:grid;gap:16px;min-inline-size:0;color:#0b1c30;font-variant-numeric:tabular-nums;grid-template-columns:minmax(0,1fr)}
 .agency-doc-register .adr-actions{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .agency-doc-register .adr-list{list-style:none;padding:0;margin:0}
-.agency-doc-register .adr-row{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.88fr) minmax(0,1fr) auto;gap:12px 20px;align-items:center;border-block-end:1px solid #dde3e8;padding-block:12px;overflow-wrap:anywhere;line-height:1.45;font-size:16px}
+.agency-doc-register .adr-row{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.88fr) minmax(0,1fr) minmax(0,1.08fr);gap:12px 20px;align-items:center;border-block-end:1px solid #dde3e8;padding-block:12px;overflow-wrap:anywhere;line-height:1.45;font-size:16px}
 .agency-doc-register .adr-file,.agency-doc-register .adr-review,.agency-doc-register .adr-case{display:grid;align-content:center;min-width:0;gap:4px}
 .agency-doc-register .adr-file strong,.agency-doc-register .adr-case>bdi{font-weight:600}
 .agency-doc-register .adr-file>span,.agency-doc-register .adr-review>span+span{font-size:15px;color:#526174}
-.agency-doc-register .adr-review [data-state=RESUBMISSION_REQUIRED]{color:#9c3028;font-weight:600}
+.agency-doc-register .adr-review [data-state]{display:flex;align-items:center;gap:7px;font-weight:640}
+.agency-doc-register .adr-review [data-state=RESUBMISSION_REQUIRED]{color:#ad390f}
+.agency-doc-register .adr-review [data-state=REJECTED]{color:#a22c3c}
+.agency-doc-register .adr-review [data-state=UNDER_REVIEW]{color:#1457aa}
+.agency-doc-register .adr-review [data-state=ACCEPTED]{color:#086448}
+.agency-doc-register .adr-review svg{flex-shrink:0}
+.agency-doc-register .adr-list .adr-actions :is(button,a){border-radius:10px;background:#f0f4f8;color:#112d46;padding-inline:13px;font-weight:620;gap:6px}
+.agency-doc-register .adr-list .adr-actions :is(button,a):hover{background:#e3ebf3;text-decoration:none}
+.agency-doc-register .adr-list .adr-actions{gap:8px}
 .agency-doc-register .adr-case>span:last-child,.agency-doc-register .adr-actions :is(button,a){color:#174c72;font-size:15px;font-weight:600}
 .agency-doc-register .adr-actions :is(button,a){display:inline-flex;align-items:center;min-height:44px;padding:0;line-height:1.35;text-align:start;background:none;border:none;cursor:pointer}
 .agency-doc-register :is(a,button):hover{text-decoration:underline;text-underline-offset:4px}
@@ -18,9 +26,16 @@
  .agency-doc-register .adr-actions{gap:4px 14px}
 }
 @media (max-width:640px){
- .agency-doc-register .adr-row{grid-template-columns:minmax(0,1fr);gap:9px;padding-block:19px 10px}
+ .agency-doc-register .adr-row{grid-template-columns:minmax(0,1fr);gap:7px;padding-block:18px 16px}
+ .agency-doc-register .adr-review{grid-row:2}
+ .agency-doc-register .adr-file strong{font-weight:660;font-size:1.0625rem}
+ .agency-doc-register .adr-file>span{overflow-wrap:anywhere}
+ .agency-doc-register .adr-list .adr-actions :is(button,a){flex:1 1 auto;justify-content:center}
+ .agency-doc-register .adr-list .adr-actions a:only-child{flex:0 1 auto}
+ .agency-doc-register .directory-v3 .directory-tabs{gap:0 14px}
+ .agency-doc-register .directory-v3 .directory-field{flex-basis:100%}
+ .agency-doc-register .adr-review span+span{font-size:.9rem}
  .agency-doc-register .adr-case,.agency-doc-register .adr-review{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 13px}
- .agency-doc-register .adr-case{padding-block:8px;min-height:44px;align-items:center}
- .agency-doc-register .adr-actions{gap:6px 24px}
+ .agency-doc-register .adr-case{grid-row:3;padding-block:6px;min-height:44px;align-items:center;justify-content:space-between;border-block-start:1px solid #edf0f4}
  .agency-doc-register .adr-actions button,.agency-doc-register .adr-actions a{font-size:16px}
 }

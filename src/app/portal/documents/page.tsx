@@ -14,6 +14,7 @@ import { contentT } from "@/lib/i18n-content";
 import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { supportsDocumentPreview } from "../applications/document-preview-blob";
 import { DocumentPreviewButton, DocumentViewerProvider } from "../applications/document-viewer";
+import { Mark } from "../applications/register-icon";
 import "./document-register.css";
 
 export const dynamic = "force-dynamic";
@@ -87,11 +88,14 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
                     </span>
                   </div>
                   <Link className="adr-case" href={"/portal/applications/" + encodeURIComponent(doc.applicationId) + "?tab=documents"}>
-                    <span className="sr-only">{c.case} </span><bdi>{applicationReference}</bdi>
+                    <span className="sr-only">{c.case} </span><bdi dir="ltr">{applicationReference}</bdi>
                     <span>{c.opened} <span aria-hidden="true">{locale === "ar" ? "←" : "→"}</span></span>
                   </Link>
                   <div className="adr-review">
-                    <span data-state={doc.status}>{label(doc.status)}</span>
+                    <span data-state={doc.status}>
+                      <Mark name={doc.status==="ACCEPTED"?"approved":doc.status==="REJECTED"?"declined":doc.status==="RESUBMISSION_REQUIRED"?"required":doc.status==="UNDER_REVIEW"?"checking":"file"}/>
+                      {label(doc.status)}
+                    </span>
                     <span><span className="sr-only">{c.received} </span><bdi>{formatDateTime(doc.createdAt, locale)}</bdi></span>
                   </div>
                   <div className="adr-actions">

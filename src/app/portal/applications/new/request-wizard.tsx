@@ -1,6 +1,8 @@
 "use client";
 import {attachmentOwner,failureState} from "./intake-state";
 import {workflowCopy} from "./workflow-copy";
+import {RequestRecovery} from "./request-recovery";
+import {readReceiptOnce} from "./receipt-recovery";
 import {requestReceipt} from "./request-receipt";
 import {ProgrammePhoto,ProgrammeTerms} from "./programme-details";
 import {RequestModes,useRequestMode} from "./request-modes";
@@ -187,7 +189,6 @@ export function RequestWizard(props: Props) {
   const [uncertain,setUncertain]=useState(false);
   const [interrupted,setInterrupted]=useState(false);
   const [checking,setChecking]=useState(false);
-  const [notFound,setNotFound]=useState(false);
   const [undo,setUndo]=useState<{id:string; file:File; index:number}|null>(null);
   const [owner,setOwner]=useState<string|null>(null);
   useEffect(()=>{
@@ -595,25 +596,8 @@ export function RequestWizard(props: Props) {
     leavingAfterSuccess.current = true;
     window.location.assign("/portal/applications/"+id+"?submitted=1");
   }
-  async function checkPrevious() {
-    if(!previousAttempt||submittingRef.current) return;
-    submittingRef.current=true;
-    setChecking(true);
-    setClientError("");
-    try {
-      const id=await requestReceipt(previousAttempt);
-      if(id) { openReceipt(id); return; }
-      setNotFound(true);
-    } catch {
-      setClientError(copy.uncertain);
-    } finally {
-      submittingRef.current=false;
-      setChecking(false);
-    }
-  }
-
-  async function submit(form: HTMLFormElement) {
-    if (step !== 3 || submittingRef.current) return;
+  async function submit(form: HTMLFormElement, explicitRetry=false) {
+    if (step !== 3 || submittingRef.current || (uncertain && !explicitRetry)) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
     if (!reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
     if(mode?.otherDirty&&!uncertain&&!window.confirm(copy.otherDraft)) return;
@@ -624,10 +608,10 @@ export function RequestWizard(props: Props) {
     if (uncertain) {
       setChecking(true);
       try {
-        const id=await requestReceipt(idempotencyKey);
-        if(id) {openReceipt(id);return;}
+        const id=await readReceiptOnce(()=>requestReceipt(idempotencyKey));
+        if(id !== null) {openReceipt(id);return;}
       } catch {
-        setClientError(copy.uncertain);
+        setClientError("");
         submittingRef.current=false;
         setPending(false);
         return;
@@ -670,7 +654,7 @@ export function RequestWizard(props: Props) {
       setTransfer({done:received,total,phase:"confirm"});
       try { sessionStorage.setItem(props.recoveryKey,idempotencyKey); } catch { /* No personal data or files are stored. */ }
       finalAttemptStarted=true;
-      const response = await fetch("/api/agency/requests", { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await fetch("/api/agency/requests", { method: "POST", signal:AbortSignal.timeout(90000), headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ locale:props.locale, attempt: idempotencyKey, countryId, visaTypeId, expectedFee: visa?.fee, expectedCatalogue, tokens,
           fullName: nameDraft.trim(), nationality: nationalityDraft, notes: String(fields.get("agencyNotes") ?? ""), ...(props.travellerHub?{passportNumber:passportKey(passportDraft),passportExpiry,travellerProfileId:travellerSource?.id}:props.documentIntelligence?{passportExpiry}:{}) }) });
       finalStatus=response.status;
@@ -685,10 +669,13 @@ export function RequestWizard(props: Props) {
       const {rejected,uncertain:unknown,interrupted:network}=failureState({
         awaitingReceipt:uncertain, confirmationStarted:finalAttemptStarted, finalStatus, error
       });
-      if(rejected) forgetAttempt();
-      setUncertain(unknown);
-      setInterrupted(network);
-      setClientError(unknown?copy.uncertain:network?copy.interrupted:feedback.message);
+      // A later rejection cannot disprove a previous commit with a lost response.
+      const brokenReply = finalStatus===400 && typeof error==="object" && error!==null && "code" in error && error.code==="NETWORK";
+      const unresolved = uncertain || unknown || brokenReply;
+      if(rejected && !unresolved) forgetAttempt();
+      setUncertain(unresolved);
+      setInterrupted(!unresolved && network);
+      setClientError(unresolved ? "" : network ? copy.interrupted : feedback.message);
       setCatalogueRecovery(feedback.catalogue);
       setSessionRecovery(feedback.session);
       submittingRef.current = false;
@@ -697,16 +684,9 @@ export function RequestWizard(props: Props) {
     }
   }
 
-  if(previousAttempt) return <section className="recovery-check">
-    <h2>{copy.last}</h2>
-    {clientError&&<p role="alert">{clientError}</p>}
-    {notFound&&<p role="status">{copy.empty}</p>}
-    <div>
-      <button type="button" className="btn-primary" disabled={checking} onClick={()=>void checkPrevious()}>{checking?copy.checking:copy.check}</button>
-      <a href="/portal/applications" target="_blank" rel="noopener noreferrer" className="btn-secondary">{copy.activity} ↗</a>
-      {notFound&&<button type="button" className="booking-link" disabled={checking} onClick={()=>{if(window.confirm(copy.leave)){forgetAttempt();setClientError("");setPreviousAttempt(null)}}}>{copy.dismiss}</button>}
-    </div>
-  </section>;
+  if(previousAttempt) return <RequestRecovery<string>
+    locale={props.locale} attempt={previousAttempt} read={requestReceipt} received={openReceipt}
+    dismiss={()=>{forgetAttempt();setClientError("");setPreviousAttempt(null)}}/>;
 
   return (
     <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={()=>setDirty(true)} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
@@ -1128,8 +1108,9 @@ export function RequestWizard(props: Props) {
         </div>
         <aside className="booking-side checkout-payment">
           <h2>{ui.payment}</h2><div className="booking-product"><small>{ux.payment}</small><strong className="booking-price"><bdi>{visa?formatDZD(visa.fee):"—"}</bdi></strong></div>
-          <div className="booking-rule"><p className="booking-line"><span>{t.currentBalance}</span><strong><bdi>{formatDZD(displayedBalance)}</bdi></strong></p><p className="booking-line"><span>{t.balanceAfter}</span><strong className={canAfford?undefined:"booking-warning"}><bdi>{canAfford?formatDZD(afterNum):"—"}</bdi></strong></p></div>
-          <p className="booking-muted">{t.chargeNote}</p>
+          {!uncertain && <div className="booking-rule"><p className="booking-line"><span>{t.currentBalance}</span><strong><bdi>{formatDZD(displayedBalance)}</bdi></strong></p><p className="booking-line"><span>{t.balanceAfter}</span><strong className={canAfford?undefined:"booking-warning"}><bdi>{canAfford?formatDZD(afterNum):"—"}</bdi></strong></p></div>
+          }
+          {!uncertain && <p className="booking-muted">{t.chargeNote}</p>}
           <ProgrammeTerms visa={visa} locale={props.locale}/>
           <div className="booking-preflight" aria-live="polite">
             {!reviewCheck||reviewCheck.status==="checking"?<p className="booking-muted">{preflightText.checking}</p>:reviewCheck.status==="unavailable"?<div className="booking-line"><p className="booking-warning">{preflightText.unavailable}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{preflightText.retry}</button></div>:quoteChanged?<div><p className="booking-warning">{reviewCheck.catalogueChanged?ops.changed:preflightText.changed}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>window.location.reload()}>{preflightText.refresh}</button></div>:null}
@@ -1137,7 +1118,14 @@ export function RequestWizard(props: Props) {
           {pending&&transfer?<div className="agency-v2-submit-progress" role="status" aria-live="polite"><strong>{transfer.phase==="files"?`${progressCopy.files} · ${progressCopy.received} ${transfer.done} / ${transfer.total}`:progressCopy.confirm}</strong>{transfer.phase==="files"&&transfer.total>0?<progress aria-label={progressCopy.files} value={transfer.done} max={transfer.total}/>:null}{transfer.phase==="files"?<details className="core-transfer-details"><summary>{t.documents}</summary>{requirements.filter(r=>(files[r.documentTypeId]??[]).length>0).map(r=><div key={r.documentTypeId}><span>{r.name}</span><bdi>{transferItems[r.documentTypeId]??0}/{(files[r.documentTypeId]??[]).length}</bdi></div>)}</details>:null}<p>{progressCopy.notice}</p></div>:null}
           {expiryBlocked?<p className="booking-warning" role="alert">{guardText.block} <button type="button" className="booking-link" onClick={()=>editStep(1)}>{ui.edit}</button></p>:null}
           {!pending&&checkoutGuidance&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?<div className="checkout-guidance" id="checkout-guidance" role="status" aria-live="polite"><strong>{guidance.remaining}</strong><p>{checkoutGuidance}</p>{identityBlock?<button type="button" className="booking-link" onClick={()=>editStep(1)}>{guidance.fix}</button>:documentsBlock?<button type="button" className="booking-link" onClick={()=>{editStep(2)}}>{guidance.editFiles}</button>:null}</div>:null}
-          {canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={!pending&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?"checkout-guidance":undefined} data-testid="wizard-submit">{pending?(checking?copy.checking:t.submitting):<>{uncertain?copy.retry:interrupted?copy.again:visa&&Number(visa.fee)>0?{fr:"Confirmer et payer",en:"Confirm and pay",ar:"تأكيد ودفع"}[props.locale]:t.submitApplication} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
+          {uncertain&&!pending ? <RequestRecovery<string>
+            locale={props.locale} attempt={idempotencyKey} read={requestReceipt} received={openReceipt}
+            amount={visa?formatDZD(visa.fee):undefined}
+            retry={!checkoutGuidance&&reviewReady&&canAfford ? ()=>{
+              const form=formRef.current;
+              if(form) void submit(form,true);
+            } : undefined}
+          /> : canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={!pending&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?"checkout-guidance":undefined} data-testid="wizard-submit">{pending?(checking?copy.checking:t.submitting):<>{interrupted?copy.again:visa&&Number(visa.fee)>0?{fr:"Confirmer et payer",en:"Confirm and pay",ar:"تأكيد ودفع"}[props.locale]:t.submitApplication} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
         </aside>
       </section>
 

@@ -12,7 +12,7 @@ import {nextOutstanding,ownsReply} from "./register-logic";
 import { takeSearch } from "./register-memory";
 import { registerCopy,requestText } from "./register-copy";
 import { filterRegister,sendRequestedFile } from "./register-actions";
-import { Mark,RowActions,Sheet,CriteriaDialog } from "./register-controls";
+import { caseTone,Mark,RowActions,Sheet,CriteriaDialog } from "./register-controls";
 import { RegisterDetail,type Attachment } from "./register-detail";
 import type { Locale,RegisterData,Criteria,RecordRow,RequestRow } from "./register-data";
 
@@ -220,18 +220,19 @@ export function Register({initial,locale,scope,term,selectedId,preset,help,canUp
               <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
               <thead><tr><th scope="col"><CaseSelectAll/></th>{sort(true)}<th scope="col">{t.country}</th><th scope="col">{t.status}</th>{sort(false)}<th scope="col"><span className="sr-only">{t.more}</span></th></tr></thead>
               <tbody>{rows.map(row=>{
-                const need=row.needs[0],state=need&&files[need.id]?.state;
+                const need=row.needs[0],state=need&&files[need.id]?.state,tone=caseTone(row);
                 const label=state==="sending"?t.sending:state==="interrupted"?t.failed:need?requestText(need,locale):row.status;
-                return <tr key={row.id} data-active={!receipt&&active?.id===row.id&&(wide||open)} data-required={!!need} data-official={row.official}
+                return <tr key={row.id} data-active={!receipt&&active?.id===row.id&&(wide||open)} data-required={!!need} data-official={row.official} data-tone={tone}
                   onDoubleClick={e=>{if(!(e.target as HTMLElement).closest("a,button,input"))document.getElementById("reg-"+row.id)?.click()}}>
                   <td><CaseSelect id={row.id} reference={row.reference}/></td>
-                  <td><button type="button" className="reg-pick" id={"reg-"+row.id} aria-pressed={!receipt&&active?.id===row.id&&(wide||open)} onClick={e=>show(row,e.currentTarget)}>
+                  <td><button type="button" className="reg-pick" id={"reg-"+row.id} aria-pressed={!receipt&&active?.id===row.id&&(wide||open)} aria-haspopup={wide?undefined:"dialog"} onClick={e=>show(row,e.currentTarget)}>
                     <strong><bdi>{row.traveller}</bdi></strong><small><bdi dir="ltr">{row.reference}</bdi></small>
                   </button></td>
                   <td><div className="reg-country"><DestinationThumbnail iso={row.iso}/><div>{row.country}<small><bdi>{row.visa}</bdi></small></div></div></td>
-                  <td><button type="button" className="reg-status" onClick={e=>{show(row,e.currentTarget);if(need&&wide)requestAnimationFrame(()=>main.current?.querySelector<HTMLButtonElement>(".reg-attachment .reg-primary")?.focus())}}>{label}
-                    {need&&<span className="sr-only"> · {row.status}</span>}</button></td>
-                  <td><span title={row.updated}><bdi>{row.activity}</bdi></span></td>
+                  <td><button type="button" className="reg-status" aria-haspopup={wide?undefined:"dialog"} onClick={e=>{show(row,e.currentTarget);if(need&&wide)requestAnimationFrame(()=>main.current?.querySelector<HTMLButtonElement>(".reg-attachment .reg-primary")?.focus())}}>
+                    <Mark name={tone}/><span>{label}{need&&row.needs.length>1&&<bdi className="reg-extra"> +{row.needs.length-1}</bdi>}</span>
+                    <span className="sr-only">{need?" · "+row.status:""} · {row.traveller} · {row.reference}</span></button></td>
+                  <td><span title={row.updated}><bdi aria-hidden="true">{row.activity}</bdi><bdi className="sr-only">{row.updated}</bdi></span></td>
                   <td><RowActions row={row} context={context} t={t} copy={()=>void copy(row)} filter={()=>update({country:row.countryId})}/></td>
                 </tr>;
               })}</tbody></table>:<div className="reg-empty" role="status"><h2>{queue==="attention"&&!hasFilter?t.done:t.empty}</h2>

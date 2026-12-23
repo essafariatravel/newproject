@@ -60,6 +60,7 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet, scope }
     node.showModal(); setOpen(true); input.current?.focus();
   }, []);
   useEffect(() => {
+    window.addEventListener("essafaria:quick-actions",show);
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || e.repeat || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
       if (document.querySelector("dialog[open]") && !dialog.current?.open) return;
@@ -67,7 +68,7 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet, scope }
       if (dialog.current?.open) dialog.current.close(); else { const local=document.querySelector<HTMLInputElement>("[data-directory-shortcut]"); if(local){local.focus();local.select();return;} show(); }
     }
     document.addEventListener("keydown", key, true);
-    return () => document.removeEventListener("keydown", key, true);
+    return () => {window.removeEventListener("essafaria:quick-actions",show);document.removeEventListener("keydown", key, true);};
   }, [show]);
   useEffect(() => { dialog.current?.close(); }, [path]);
 

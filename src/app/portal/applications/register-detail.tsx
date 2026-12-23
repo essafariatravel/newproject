@@ -7,7 +7,7 @@ import {SafeDocumentPreview} from "./new/safe-document-preview";
 import {destinationPhoto} from "../agency-destination";
 import {caseTabLink} from "./case-workspace";
 import {CaseQuickView} from "./case-quick-view";
-import {Mark} from "./register-controls";
+import {caseTone,Mark} from "./register-controls";
 import type {Locale,RecordRow,RequestRow} from "./register-data";
 import {requestText,registerCopy} from "./register-copy";
 
@@ -18,10 +18,10 @@ type Props={
   submit:(item:RequestRow,file:File)=>void;copy:()=>void;refreshing:boolean;received:boolean;next:()=>void;
 };
 export function RegisterDetail({row,locale,context,copy,received,refreshing,next,canUpload,attachments,change,submit}:Props){
-  const t=registerCopy(locale),image=destinationPhoto(row.iso,true);
+  const t=registerCopy(locale),image=destinationPhoto(row.iso,true),tone=caseTone(row);
   const [chosen,setChosen]=useState("");
   const item=row.needs.find(r=>r.id===chosen)??row.needs[0];
-  return <div className="reg-person" data-attached={!!item&&!!attachments[item.id]?.file}>
+  return <div className="reg-person" data-tone={tone} data-attached={!!item&&!!attachments[item.id]?.file}>
     {image&&<div className="reg-landscape" aria-hidden="true" style={{backgroundImage:"url("+image+")"}}/>}
     <div className="reg-ref"><bdi dir="ltr">{row.reference}</bdi><button type="button" aria-label={t.copy} title={t.copy} onClick={copy} className="reg-icon"><Mark name="copy"/></button></div>
     <h2 id="reg-name" tabIndex={-1}><bdi>{row.traveller}</bdi></h2>
@@ -34,12 +34,12 @@ export function RegisterDetail({row,locale,context,copy,received,refreshing,next
       </div>:item?<div>
         {row.needs.length>1?<select aria-label={t.docs} value={item.id} onChange={e=>setChosen(e.target.value)}>
           {row.needs.map(n=><option key={n.id} value={n.id}>{requestText(n,locale)}</option>)}
-        </select>:<strong className="reg-required">{requestText(item,locale)}</strong>}
+        </select>:<strong className="reg-required"><Mark name="required"/>{requestText(item,locale)}</strong>}
         <p dir="auto">{item.reason}</p>
         {item.available&&canUpload?<Replacement key={item.id} item={item} locale={locale} attachment={attachments[item.id]} change={v=>change(item.id,v)} submit={file=>submit(item,file)}/>:
           <Link className="reg-button reg-primary" href={row.actionHref}>{t.docs}</Link>}
       </div>:<>
-        <strong>{row.status}</strong>
+        <strong className="reg-indicator"><Mark name={tone}/>{row.status}</strong>
         {row.official?<CaseQuickView id={row.id} reference={row.reference} decisionTrigger locale={locale}/>:null}
         <dl>{[[t.activity,row.updated],[t.docs,row.progress],[t.estimate,row.estimate],[t.elapsed,row.elapsed],[t.fee,row.fee]].map(([label,value])=>value?<div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>:null)}</dl>
       </>}
@@ -48,7 +48,7 @@ export function RegisterDetail({row,locale,context,copy,received,refreshing,next
       <Link className="reg-link" href={row.action==="cancellation"||row.action==="cancelled"?row.actionHref:row.href} prefetch={false}>
         {row.action==="cancellation"?t.cancel:t.open}<Mark name="open"/>
       </Link>
-      <nav aria-label={t.stats}>{(["documents","messages","activity"] as const).map((tab,i)=><Link key={tab} prefetch={false} href={caseTabLink(row.id,context,tab)}>{[t.docs,t.messages,t.history][i]}</Link>)}</nav>
+      <nav aria-label={t.stats}>{(["documents","messages","activity"] as const).map((tab,i)=><Link key={tab} prefetch={false} href={caseTabLink(row.id,context,tab)}><Mark name={tab==="documents"?"file":tab==="messages"?"message":"history"}/>{[t.docs,t.messages,t.history][i]}</Link>)}</nav>
     </>}
   </div>;
 }

@@ -5,6 +5,7 @@ import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 import "./agency-v2.css";
 import "./agency-workspace.css";
 import "./agency-choice.css";
+import "./panorama.css";
 import {AgencyNavigation} from "./agency-navigation";
 import { AgencyCommand } from "./applications/agency-command";
 import { hasPermission } from "@/lib/rbac";

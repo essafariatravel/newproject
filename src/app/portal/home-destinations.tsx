@@ -1,8 +1,11 @@
 "use client";
-import {useState,useRef,useId,type ReactNode,type ComponentProps} from "react";
+import {createPortal} from "react-dom";
+import {useSyncExternalStore,useState,useRef,useId,useMemo,type ReactNode} from "react";
 import {destinationPhoto} from "./agency-destination";
 import Link from "next/link";
-import {DashboardDestination,CountryFlag} from "./dashboard-interactions";
+import { CountryFlag } from "@/components/country-flag";
+import {rankDestinations,type SearchDestination} from "./dashboard-search";
+import lagoon from "./panorama-lagoon.webp";
 import {formatAmount,formatVisaProcessingDays} from "@/lib/format";
 type Locale="fr"|"en"|"ar";
 type Programme={id:string;code:string;countryId:string;name:string;description:string;fee:string;minDays:number;maxDays:number};
@@ -14,53 +17,145 @@ const words={
 };
 function Arrow(){return <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>}
 function Chevron(){return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>}
-export function HomeDestinations({programmes,requirements,scope,balance,canTopup,locale,heading,featuredId,...props}:Omit<ComponentProps<typeof DashboardDestination>,"locale"|"onChoose">&{programmes:Programme[];requirements:Record<string,Requirement[]|null>;scope:string;balance:string;canTopup:boolean;locale:Locale;heading?:ReactNode;featuredId?:string}){
- const t=words[locale],uid=useId(),dialog=useRef<HTMLDialogElement>(null),restore=useRef<HTMLElement|null>(null),[selected,setSelected]=useState(""),[active,setActive]=useState(""),[remembered,setRemembered]=useState("");
- const country=props.options.find(x=>x.id===selected),items=programmes.filter(p=>p.countryId===selected),programme=items.find(p=>p.id===active)??items[0];
- const storageKey=(countryId:string)=>"essafaria:programme:"+scope+":"+countryId;
- function choose(id:string){restore.current=document.activeElement instanceof HTMLElement?document.activeElement:null;let previous="";try{previous=localStorage.getItem(storageKey(id))??""}catch{};const match=programmes.some(p=>p.countryId===id&&p.id===previous)?previous:"";setSelected(id);setRemembered(match);setActive(match);if(!dialog.current?.open)dialog.current?.showModal()}
- function remember(){if(programme)try{localStorage.setItem(storageKey(selected),programme.id)}catch{}}
- const fee=Number(programme?.fee),available=Number(balance),known=balance.trim()!==""&&Number.isFinite(available)&&Number.isFinite(fee)&&fee>=0,low=known&&available<fee;
+// The dashboard owns the latest authorised balance. Remove it on navigation.
+const subscribeHeader=()=>()=>{};
+const walletTarget=()=>document.getElementById("p36-balance");
+type PanoramaProps = {
+ locale:Locale; programmes:Programme[]; requirements:Record<string,Requirement[]|null>;
+ scope:string; balance:string; canTopup:boolean; options:SearchDestination[]; shortcutIds:string[];
+ previousId?:string; limit:number; follow:ReactNode;
+ labels:{title:string; search:string; empty:string; miss:string; all:string};
+};
+const panoramaText = {
+ fr:{dest:"Destination",travellers:"Voyageurs",one:"1 personne",many:"personnes",go:"Voir les visas",plus:"Ajouter un voyageur",minus:"Retirer un voyageur",last:"Formule récente",section:"Vos destinations",from:"Dès",oneVisa:"formule",manyVisas:"formules",show:"Afficher les destinations",clear:"Effacer la recherche",total:"Total",more:"Accès rapides"},
+ en:{dest:"Destination",travellers:"Travellers",one:"1 person",many:"people",go:"View visas",plus:"Add a traveller",minus:"Remove a traveller",last:"Recent option",section:"Your destinations",from:"From",oneVisa:"option",manyVisas:"options",show:"Show destinations",clear:"Clear search",total:"Total",more:"Quick actions"},
+ ar:{dest:"الوجهة",travellers:"المسافرون",one:"مسافر واحد",many:"مسافرين",go:"عرض التأشيرات",plus:"إضافة مسافر",minus:"إزالة مسافر",last:"برنامج حديث",section:"وجهاتكم",from:"ابتداءً من",oneVisa:"برنامج",manyVisas:"برامج",show:"عرض الوجهات",clear:"مسح البحث",total:"المجموع",more:"إجراءات سريعة"}
+};
+function SearchIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.4"/><path d="m16 16 5 5"/></svg>}
+
+export function HomeDestinations({programmes,requirements,scope,balance,canTopup,locale,options,shortcutIds,limit,previousId,follow,labels}:PanoramaProps){
+ const walletNode=useSyncExternalStore(subscribeHeader,walletTarget,()=>null);
+ const tx=panoramaText[locale],t=words[locale],uid=useId(),dialog=useRef<HTMLDialogElement>(null),restore=useRef<HTMLElement|null>(null);
+ const [selected,setSelected]=useState(""),[active,setActive]=useState(""),[remembered,setRemembered]=useState("");
+ const [size,setSize]=useState(1),[query,setQuery]=useState(""),[open,setOpen]=useState(false),[cursor,setCursor]=useState(0);
+ const input=useRef<HTMLInputElement>(null);
+ const country=options.find(x=>x.id===selected),items=programmes.filter(p=>p.countryId===selected),programme=items.find(p=>p.id===active)??items[0];
+ const catalogue=useMemo(()=>options.map(d=>({...d,aliases:[...d.aliases,...programmes.filter(p=>p.countryId===d.id).map(p=>p.name)]})),[options,programmes]);
+ const results=useMemo(()=>rankDestinations(catalogue,query),[catalogue,query]);
+ const recent=programmes.find(p=>p.id===previousId);
+ const previous=options.find(o=>o.id===recent?.countryId);
+ const shortcuts=shortcutIds.flatMap(id=>options.filter(o=>o.id===id));
+ const storageKey=(id:string)=>"essafaria:programme:"+scope+":"+id;
+ const people=size===1?tx.one:locale==="ar"&&size===2?"مسافران":size+" "+tx.many;
+ function choose(id:string,preferred?:string){
+   const dest=options.find(d=>d.id===id);
+   if(!dest)return;
+   restore.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+   let last="";
+   try{last=localStorage.getItem(storageKey(id))??""}catch{/* Browser storage is optional. */}
+   const match=programmes.some(p=>p.countryId===id&&p.id===last)?last:"";
+   setQuery(dest.name);setOpen(false);setCursor(0);setSelected(id);setRemembered(match);setActive(preferred??match);
+   if(!dialog.current?.open)dialog.current?.showModal();
+ }
+ function remember(){if(programme)try{localStorage.setItem(storageKey(selected),programme.id)}catch{/* Optional preference. */}}
+ function showAll(){setQuery("");setOpen(true);setCursor(0);input.current?.focus()}
+ function search(){
+   const hit=results[cursor];
+   if(query.trim()&&hit&&(open||results.length===1||hit.name===query.trim()))choose(hit.id);
+   else{setOpen(true);input.current?.focus()}
+ }
+ const cents=Math.round(Number(programme?.fee)*100)*size,available=Math.round(Number(balance)*100);
+ const known=balance.trim()!==""&&Number.isSafeInteger(available)&&Number.isSafeInteger(cents)&&cents>=0,low=known&&available<cents;
  const description = (programme?.description ?? "").split(/(\*\*[^*]+\*\*)/g);
  const docs=programme?requirements[programme.id]:null;
  const required=docs?.filter(r=>r.required).length;
- const price=programme?formatAmount(programme.fee,"DZD",locale):"";
+ const price=programme?formatAmount(cents/100,"DZD",locale):"";
  const money=price.endsWith(" DZD")?price.slice(0,-4):price;
- const featured=props.options.find(o=>o.id===featuredId);
- const photo=featured&&destinationPhoto(featured.iso,true);
- const prices=programmes.filter(p=>p.countryId===featuredId);
- const minimum=Math.min(...prices.map(p=>p.fee.trim()?Number(p.fee):NaN));
- const from={fr:"À partir de",en:"From",ar:"ابتداءً من"}[locale];
+ const listId=uid+"-countries";
  return <><style>{destinationDesktopCss}</style>
- <div className="agency-opening" data-photo={!!photo}>
-  <div>{heading}<section className="dash-command home-destination" aria-label={props.labels?.title}>
-   <DashboardDestination {...props} shortcutIds={(props.shortcutIds??[]).filter(id=>!photo||id!==featuredId)} locale={locale} onChoose={choose}/>
-  </section></div>
-  {featured&&photo?<button type="button" className="agency-featured" aria-haspopup="dialog"
-   style={{backgroundImage:"url("+photo+")"}} onClick={()=>choose(featured.id)}>
-   <span><strong>{featured.name}</strong>
-   <span>{prices.length===1?t.one:prices.length+" · "+t.programmes}
-    {Number.isFinite(minimum)&&minimum>=0?<> · {from} <bdi>{formatAmount(minimum,"DZD",locale)}</bdi></>:null}
-   </span></span><Arrow/>
-  </button>:null}
- </div>
+ {walletNode&&balance!==""&&createPortal(<bdi>{formatAmount(balance,"DZD",locale)}</bdi>,walletNode)}
+ <section className="p36-hero" aria-labelledby={uid+"-title"}>
+  <div className="p36-scenery" style={{backgroundImage:"url("+lagoon.src+")"}}/>
+  <h1 id={uid+"-title"}>{labels.title}</h1>
+  <div className="p36-rail">
+   <div className="p36-picker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false)}}>
+    <label htmlFor={uid+"-search"}>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+      <span>{tx.dest}</span>
+    </label>
+    <input id={uid+"-search"} dir={query?"auto":locale==="ar"?"rtl":"ltr"} ref={input} value={query} type="text" role="combobox"
+      aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
+      aria-activedescendant={open&&results[cursor]?listId+"-"+cursor:undefined} placeholder={labels.search} autoComplete="off"
+      onClick={()=>{setOpen(true);setCursor(0);input.current?.select()}}
+      onChange={e=>{setQuery(e.target.value);setOpen(true);setCursor(0)}}
+      onKeyDown={e=>{
+       if(e.nativeEvent.isComposing)return;
+       if(e.key==="Escape"){setOpen(false);return}
+       if(e.key==="Enter"){e.preventDefault();if(open&&results[cursor])choose(results[cursor]!.id);else search();return}
+       if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
+       e.preventDefault();
+       const next=open?Math.max(0,Math.min(results.length-1,cursor+(e.key==="ArrowUp"?-1:1))):0;
+       setOpen(true);setCursor(next);
+       requestAnimationFrame(()=>document.getElementById(listId+"-"+next)?.scrollIntoView({block:"nearest"}));
+      }}/>
+    <button type="button" className="p36-clear" aria-label={query?tx.clear:tx.show} onClick={()=>{if(open&&!query)setOpen(false);else showAll()}}>{query?"×":<Chevron/>}</button>
+    <div className="p36-options" id={listId} hidden={!open} role="listbox" aria-label={labels.all}>
+      {open&&results.map((o,i)=><div key={o.id} role="option" id={listId+"-"+i} aria-selected={cursor===i} onMouseDown={e=>e.preventDefault()} onPointerMove={()=>setCursor(i)} onClick={()=>choose(o.id)}>
+       <CountryFlag iso={o.iso}/><span>{o.name}</span><Arrow/>
+      </div>)}
+      {open&&!results.length&&<p role="presentation">{options.length?labels.miss:labels.empty}</p>}
+    </div>
+    <span className="sr-only" role="status">{open&&!results.length?(options.length?labels.miss:labels.empty):""}</span>
+   </div>
+   {limit>1&&<div className="p36-party" role="group" aria-label={tx.travellers}>
+     <span>{tx.travellers}<output aria-live="polite">{people}</output></span>
+     <button type="button" disabled={size<=1} onClick={()=>setSize(s=>Math.max(1,s-1))} aria-label={tx.minus}>−</button>
+     <button type="button" disabled={size>=limit} onClick={()=>setSize(s=>Math.min(limit,s+1))} aria-label={tx.plus}>+</button>
+   </div>}
+   <button type="button" className="p36-submit" onClick={search}><SearchIcon/>{tx.go}</button>
+  </div>
+  <div className="p36-tools">
+   {recent&&previous&&<button type="button" onClick={()=>choose(previous.id,recent.id)} aria-haspopup="dialog">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 6M12 7v5l4 2"/></svg>
+    {tx.last}<strong>{previous.name} · {recent.name}</strong><Arrow/>
+   </button>}
+   <button type="button" aria-haspopup="dialog" onClick={()=>window.dispatchEvent(new Event("essafaria:quick-actions"))}>{tx.more}<kbd>Ctrl K</kbd></button>
+  </div>
+ </section>
+ {follow}
+ {shortcuts.length>0&&<section className="p36-favourites" aria-labelledby={uid+"-destinations"}>
+   <div className="p36-heading"><h2 id={uid+"-destinations"}>{tx.section}</h2>
+     <button type="button" onClick={showAll}>{labels.all}<Arrow/></button>
+   </div>
+   <div className="p36-grid">
+   {shortcuts.map(o=>{
+     const photo=destinationPhoto(o.iso,true),types=programmes.filter(p=>p.countryId===o.id);
+     const floor=Math.min(...types.map(p=>Number(p.fee)));
+     return <button key={o.id} type="button" aria-haspopup="dialog" onClick={()=>choose(o.id)}>
+       <span className="p36-photo" aria-hidden="true" style={photo?{backgroundImage:"url("+photo+")"}:undefined}>{!photo&&<CountryFlag iso={o.iso}/>}</span>
+       <strong>{o.name}<Arrow/></strong>
+       <span>{types.length} {types.length===1?tx.oneVisa:tx.manyVisas}{Number.isFinite(floor)&&floor>=0&&<> · {tx.from} <bdi>{formatAmount(floor,"DZD",locale)}</bdi></>}</span>
+     </button>;
+   })}
+   </div>
+ </section>}
  <dialog ref={dialog} dir={locale==="ar"?"rtl":"ltr"} className="home-programme-dialog destination-experience" data-multiple={items.length>1} aria-labelledby={uid} onClose={()=>{restore.current?.focus({preventScroll:true});setSelected("");setActive("");setRemembered("")}} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}>
  <div className="destination-shell">
  <header className="destination-hero"><div className="destination-identity"><span className="destination-flag">{country?<CountryFlag iso={country.iso}/>:null}</span><div><p>{items.length===1?t.one:items.length+" · "+t.programmes}</p><h2 id={uid}>{country?.name??t.programmes}</h2></div></div><button type="button" className="destination-close" aria-label={t.close} onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
  {programme?<div className="destination-body">
  {items.length>1?<section className="destination-comparison" aria-label={t.compare}><h3>{t.compare}</h3><div className="destination-options">{items.map(p=><button type="button" key={p.id} aria-pressed={p.id===programme.id} onClick={()=>setActive(p.id)}><span><strong>{p.name}</strong>{p.id===remembered?<small>{t.last}</small>:null}<small>{formatVisaProcessingDays(p.code,p.minDays,p.maxDays,locale)}
   {requirements[p.id] && <> · {documentCount(requirements[p.id]?.filter(r=>r.required).length ?? 0,locale)}</>}
- </small></span><bdi>{formatAmount(p.fee,"DZD",locale)}</bdi><span className="destination-selection" aria-hidden="true"/></button>)}</div></section>:null}
+ </small></span><bdi>{formatAmount(Math.round(Number(p.fee)*100)*size/100,"DZD",locale)}</bdi><span className="destination-selection" aria-hidden="true"/></button>)}</div></section>:null}
  <section className="destination-detail" key={programme.id}>
  <h3>{programme.name}</h3>
- <div className="destination-essentials"><div><span>{t.fee}</span><strong className="destination-price"><bdi>{money}</bdi>{price.endsWith(" DZD")?<small>DZD</small>:null}</strong></div><div><span>{t.estimate}</span><strong className="destination-time">{formatVisaProcessingDays(programme.code,programme.minDays,programme.maxDays,locale)}</strong></div></div>
+ <div className="destination-essentials"><div><span>{size>1?tx.total+" · "+people:t.fee}</span><strong className="destination-price"><bdi>{money}</bdi>{price.endsWith(" DZD")?<small>DZD</small>:null}</strong></div><div><span>{t.estimate}</span><strong className="destination-time">{formatVisaProcessingDays(programme.code,programme.minDays,programme.maxDays,locale)}</strong></div></div>
  {low && <div className="destination-wallet-state" data-low="true" role="status">
    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg>
-   <div><strong>{t.wallet}</strong><p>{t.shortfall} · <bdi>{formatAmount((Math.round(fee*100)-Math.round(available*100))/100,"DZD",locale)}</bdi></p></div>
+   <div><strong>{t.wallet}</strong><p>{t.shortfall} · <bdi>{formatAmount((cents-available)/100,"DZD",locale)}</bdi></p></div>
  </div>}
  <details className="destination-disclosure"><summary><span>{t.documents}{required!==undefined?<small>{documentCount(required,locale)}</small>:null}</span><Chevron/></summary><div className="destination-disclosure-body">{docs==null?<p>{t.unknown}</p>:docs.length===0?<p>{t.noDocs}</p>:<ul>{docs.map(r=><li key={r.id}><span>{r.name}{!r.required?<small> · {t.optional}</small>:null}</span>{r.notes?<p>{r.notes}</p>:null}</li>)}</ul>}</div></details>
  {programme.description?<details className="destination-disclosure" open={description.length>1}><summary><span>{t.conditions}</span><Chevron/></summary><div className="destination-disclosure-body"><p>{description.map((part,i)=>i%2?<strong key={i}>{part.slice(2,-2)}</strong>:part)}</p></div></details>:null}
- <footer className="destination-footer"><p>{t.review}</p>{low&&canTopup?<Link className="destination-cta" href="/portal/wallet#topup" onClick={()=>dialog.current?.close()}>{t.topup}<Arrow/></Link>:<Link className="destination-cta" href={"/portal/applications/new?destination="+encodeURIComponent(selected)+"&programme="+encodeURIComponent(programme.id)} onClick={()=>{remember();dialog.current?.close()}}>{t.choose}<Arrow/></Link>}</footer>
+ <footer className="destination-footer"><p>{t.review}</p>{low&&canTopup?<Link className="destination-cta" href="/portal/wallet#topup" onClick={()=>dialog.current?.close()}>{t.topup}<Arrow/></Link>:<Link className="destination-cta" href={"/portal/applications/new?destination="+encodeURIComponent(selected)+"&programme="+encodeURIComponent(programme.id)+(size>1?"&mode=group&size="+size:"")} onClick={()=>{remember();dialog.current?.close()}}>{t.choose}<Arrow/></Link>}</footer>
  </section></div>:<p className="destination-empty">{t.none}</p>}
  </div></dialog></>
 }

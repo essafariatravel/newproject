@@ -4,7 +4,7 @@ import "./workflow.css";
 import {GroupWizard} from "./group-wizard";
 import {canAccessGroups} from "@/lib/group-access";
 import {hubEnabled,documentIntelligenceEnabled,parallelStagingEnabled,uuid,type TravellerSource} from "@/lib/traveller-hub-policy";
-import {groupReuseReady} from "@/lib/group-policy";
+import {groupReuseReady,GROUP_MAX,GROUP_MIN} from "@/lib/group-policy";
 import {pool} from "@/lib/db";
 import {qualifiedTable as qt} from "@/lib/database-schema";
 import {repeatSource} from "@/lib/traveller-hub";
@@ -169,6 +169,8 @@ export default async function NewApplicationPage({
 
   const group=canAccessGroups(user);
   const groupedMode=sp.mode==="group";
+  const size=typeof sp.size==="string"?Number(sp.size):NaN;
+  const initialSize=groupedMode&&Number.isSafeInteger(size)&&size>=GROUP_MIN&&size<=GROUP_MAX?size:undefined;
   if(groupedMode&&!group)notFound();
   let initialRoster:TravellerSource[]|undefined,rosterUnavailable=false;
   const repeatId=typeof sp.repeatGroup==="string"?sp.repeatGroup:undefined;
@@ -183,7 +185,7 @@ export default async function NewApplicationPage({
     }else rosterUnavailable=true;
   }
   const modeLabel = group ? ct("New visa request") : undefined;
-  const groupForm = group ? <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/><GroupWizard modeLabel={modeLabel} initialCountryId={destinationParam} initialVisaTypeId={initialVisa?.id} key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></> : null;
+  const groupForm = group ? <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/><GroupWizard initialSize={initialSize} modeLabel={modeLabel} initialCountryId={destinationParam} initialVisaTypeId={initialVisa?.id} key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></> : null;
   const individualForm = (
     <>
       <PageHeader
