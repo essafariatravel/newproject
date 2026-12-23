@@ -1,6 +1,6 @@
-import {consolidatedPreviewEnabled,passportKey,consolidatedProductionEnabled} from "./traveller-hub-policy";
+import {panoramaAgencyPreview,consolidatedPreviewEnabled,passportKey,consolidatedProductionEnabled} from "./traveller-hub-policy";
 export const GROUP_MIN=2,GROUP_MAX=5,GROUP_FILES_MAX=30,GROUP_BYTES_MAX=24*1024*1024;
-export function groupEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}
+export function groupEnabled(env:Record<string,string|undefined>=process.env){return panoramaAgencyPreview(env)||consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}
 export function distinctGroupIdentities(rows:readonly {passportNumber?:string|null;travellerProfileId?:string}[]){
  const passports=rows.map(r=>passportKey(r.passportNumber)),ids=rows.flatMap(r=>r.travellerProfileId?[r.travellerProfileId]:[]);
  return passports.every(Boolean)&&new Set(passports).size===rows.length&&new Set(ids).size===ids.length;

@@ -1,5 +1,7 @@
 "use client";
 import {RequestRecovery,readGroupReceipt} from "./request-recovery";
+import {recoverUpload} from "@/lib/upload-recovery-browser";
+import {reusableStagingToken,stagingReceiptKey,type StagedReceipt} from "@/lib/request-upload-retry";
 import {workflowCopy} from "./workflow-copy";
 import {ProgrammePhoto, ProgrammeTerms} from "./programme-details";
 import {SafeDocumentPreview,DocumentCrashBoundary} from "./safe-document-preview";
@@ -29,7 +31,7 @@ import type {WizardCountry,WizardNationality,WizardRequirement} from "./request-
 type Locale="fr"|"en"|"ar";
 type Member={key:number;name:string;nationality:string;passport:string;expiry:string;source:TravellerSource|null;files:Record<string,File[]>};
 type Receipt={applicationId:string;reference:string}[];
-type Attempt={id:string;keys:Record<number,string>};
+type Attempt={id:string;keys:Record<number,string>;roster:string;staged:Map<string,StagedReceipt>};
 function blank(key:number,nationality:string):Member{return {key,name:"",nationality,passport:"",expiry:"",source:null,files:{}}}
 const EMPTY:WizardRequirement[]=[];
 const batchCopy = {
@@ -161,6 +163,7 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  async function refreshProfile(key:number,id:string){if(freeze||submitting.current)return;setBusy(true);try{const d=await json("/api/agency/travellers",{action:"select",id});const source=d.source as TravellerSource|undefined;const m=members.find(x=>x.key===key);if(!source||source.id!==id||!m||m.source?.id!==id)throw Error(t.selectError);if(members.some(x=>x.key!==key&&(x.source?.id===source.id||Boolean(passportKey(source.passport))&&passportKey(x.passport)===passportKey(source.passport))))throw Error(t.duplicate);const changed=m.name!==source.name||m.nationality!==source.nationality||m.passport!==source.passport||m.expiry!==source.expiry;if(changed&&Object.values(m.files).some(f=>f.length)&&!window.confirm(t.clearIdentity))return;if(changed){for(const k of suppressed.current)if(k.startsWith(key+":"))suppressed.current.delete(k);setDateRevision(n=>n+1)}setMembers(prev=>prev.map(x=>x.key===key&&x.source?.id===id?{...x,name:source.name,nationality:source.nationality,passport:source.passport,expiry:source.expiry,source,files:changed?{}:x.files}:x));loaded.current=false;setError("")}catch(e){setError(e instanceof Error?e.message:t.selectError)}finally{setBusy(false)}}
  async function json(url:string,body:object){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||t.error);return d}
  function acceptReceipt(rows:Receipt){
+   attempt.current=null;
    setReceipt(rows);
    setPrevious(null);
    try{sessionStorage.removeItem(recoveryKey)}catch{}
@@ -170,7 +173,12 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  if(mode?.otherDirty&&!locked&&!window.confirm(copy.otherDraft))return;
  submitting.current=true;setInterrupted(false);setBusy(true);setError("");setTransfer({done:0,total:allFiles.length,confirm:false});let sent=locked,definitiveRejection=false;
  try{
- const a=attempt.current??={id:crypto.randomUUID(),keys:Object.fromEntries(members.map(m=>[m.key,crypto.randomUUID()]))};
+ // A pre-commit interruption keeps the successfully staged slots for this
+ // roster only. A lost commit response always keeps the original attempt.
+ const roster=JSON.stringify([visa.id,...members.map(m=>m.key)]);
+ if(!locked&&attempt.current?.roster!==roster)attempt.current=null;
+ if(locked&&!attempt.current)throw Error(t.unknown);
+ const a=attempt.current??={id:crypto.randomUUID(),keys:Object.fromEntries(members.map(m=>[m.key,crypto.randomUUID()])),roster,staged:new Map<string,StagedReceipt>()};
  if(locked){
    const existing=await readGroupReceipt(a.id,members.length);
    if(existing){acceptReceipt(existing);return}
@@ -178,10 +186,20 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  const rows=[];
  for(const m of members){const files=[];for(const r of req){for(const [slot,file] of (m.files[r.documentTypeId]??[]).entries()){
  const sha=await digest(file);
+ const key=a.keys[m.key]+":"+stagingReceiptKey(visa.id,r.documentTypeId,slot);
+ const expected=r.documentTypeId+"/"+slot;
+ const previousToken=reusableStagingToken(a.staged.get(key),file,expected);
+ if(previousToken){
+   files.push({token:previousToken,sha256:sha});
+   setTransfer(prev=>prev?{...prev,done:prev.done+1}:prev);
+   continue;
+ }
+ a.staged.delete(key);
  const reference=await travellerFileReference(file,m.source?.id);let response:Response;
- if(reference)response=await fetch("/api/agency/requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"stageTravellerReference",...reference,attempt:a.keys[m.key],visaTypeId:visa.id,documentTypeId:r.documentTypeId,slot})});
- else{const form=new FormData();form.set("attempt",a.keys[m.key]!);form.set("visaTypeId",visa.id);form.set("documentTypeId",r.documentTypeId);form.set("slot",String(slot));form.set("file",file);response=await fetch("/api/agency/requests",{method:"POST",body:form})}
- const d=await response.json();if(!response.ok||d.token!==r.documentTypeId+"/"+slot)throw Error(d.error||t.error);files.push({token:d.token,sha256:sha});setTransfer(prev=>prev?{...prev,done:prev.done+1}:prev)
+ if(reference)response=await recoverUpload(signal=>fetch("/api/agency/requests",{method:"POST",signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"stageTravellerReference",...reference,attempt:a.keys[m.key],visaTypeId:visa.id,documentTypeId:r.documentTypeId,slot})}),file);
+ else{const form=new FormData();form.set("attempt",a.keys[m.key]!);form.set("visaTypeId",visa.id);form.set("documentTypeId",r.documentTypeId);form.set("slot",String(slot));form.set("file",file);response=await recoverUpload(signal=>fetch("/api/agency/requests",{method:"POST",signal,body:form}),file)}
+ const d=await response.json();if(!response.ok||d.token!==r.documentTypeId+"/"+slot)throw Error(d.error||t.error);
+ a.staged.set(key,{file,token:d.token,at:Date.now()});files.push({token:d.token,sha256:sha});setTransfer(prev=>prev?{...prev,done:prev.done+1}:prev)
  }}rows.push({attempt:a.keys[m.key],profileId:m.source?.id,name:m.name,nationality:m.nationality,passport:m.passport,expiry:m.expiry,files})}
  const body={id:a.id,visaTypeId:visa.id,countryId:countryId,expectedFee:visa.fee,expectedCatalogue:catalogueFingerprints[visa.id],members:rows};
  // Persist only the opaque attempt identifier, never passport data or files.
@@ -194,7 +212,7 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  const network=e instanceof TypeError||e instanceof SyntaxError;
  setInterrupted(!sent&&network);
  setError(sent&&!definitiveRejection?"":network?copy.interrupted:e instanceof Error?e.message:t.error);
- if(definitiveRejection){setLockedId(null);attempt.current=null;try{sessionStorage.removeItem(recoveryKey)}catch{}setStep(1);router.refresh()}else if(!sent){attempt.current=null}}finally{setBusy(false);setTransfer(null);submitting.current=false}
+ if(definitiveRejection){setLockedId(null);attempt.current=null;try{sessionStorage.removeItem(recoveryKey)}catch{}setStep(1);router.refresh()}}finally{setBusy(false);setTransfer(null);submitting.current=false}
  }
  if(receipt)return <section className="group-wizard"><h2 role="status">{copy.groupReceived}</h2><p>{t.notice}</p><div className="group-list">{receipt.map(r=><div className="group-receipt-row" key={r.applicationId}><bdi>{r.reference}</bdi><Link className="booking-link" href={"/portal/applications/"+r.applicationId}>{t.open} →</Link></div>)}</div><Link className="btn-primary" href="/portal/applications/groups">{t.groups}</Link></section>;
  if(previous)return <RequestRecovery<Receipt> group locale={locale} attempt={previous}

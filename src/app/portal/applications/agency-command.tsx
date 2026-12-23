@@ -13,6 +13,7 @@ const strings = {
 };
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const paths: Record<string, string> = {
+  groups: "M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2m10-14a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm4-3a3.5 3.5 0 0 1 0 7m1 3c3 0 5 2 5 5v2",
   new: "M12 5v14M5 12h14",
   wallet: "M3 6h17v14H3V6Zm0 0V4h14v2m0 5h4v5h-4Z",
   messages: "M4 4h16v12H9l-5 4V4Z",
@@ -35,7 +36,7 @@ function safePortalHref(href: string) {
   return href === "/portal" || href.startsWith("/portal/") || href.startsWith("/portal?");
 }
 
-export function AgencyCommand({ locale, canCreate, canUpload, canWallet, scope }: { scope:string; locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean }) {
+export function AgencyCommand({ locale, canCreate, canUpload, canWallet, canGroup, scope }: { canGroup?:boolean; scope:string; locale: Locale; canCreate: boolean; canUpload: boolean; canWallet: boolean }) {
   const t = strings[locale], router = useRouter(), path = usePathname(), uid = useId();
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), previous = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [active, setActive] = useState(0);
@@ -43,6 +44,7 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet, scope }
   const commands: Item[] = [
     { id: "cases", title: t.cases, href: "/portal/applications" },
     ...(canCreate ? [{ id: "new", title: t.new, href: "/portal/applications/new" }] : []),
+    ...(canGroup ? [{id:"groups",title:{fr:"Dossiers groupés",en:"Group applications",ar:"الطلبات الجماعية"}[locale],href:"/portal/applications/groups"}]:[]),
     ...(canUpload ? [{ id: "work", title: t.work, href: "/portal/applications?documents=requested&sort=oldest&work=1" }, { id: "documents", title: t.documents, href: "/portal/documents" }] : []),
     { id: "decisions", title: t.decisions, href: "/portal/applications?focus=decision" },
     { id: "messages", title: t.messages, href: "/portal/communications" },

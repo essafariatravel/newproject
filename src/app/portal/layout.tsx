@@ -1,5 +1,6 @@
 import { portalFeatureOpen } from "@/lib/portal-feature-access";
 import { comingSoonLabel } from "@/lib/portal-feature-policy";
+import {canAccessGroups} from "@/lib/group-access";
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
 
 import "./agency-v2.css";
@@ -41,6 +42,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 
   const agencyId=user.agencyId;
   const locale=await getUiLocale();
+  const groups=canAccessGroups(user);
   const financial=hasPermission(user,"wallet.view.own")&&hasPermission(user,"transactions.view.own");
   const scope=process.env.VERCEL_ENV==="preview"&&process.env.ESSAFARIA_NOTIFICATION_SHARING!=="false"?agencyNotificationScope(user,locale,financial):null;
   const tr=chromeT(locale);
@@ -62,6 +64,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       items: [
         { href: "/portal", label: ({fr:"Accueil",en:"Home",ar:"الرئيسية"})[locale]},
         { href: "/portal/applications", label: tr("Applications")},
+        ...(groups?[{href:"/portal/applications/groups",label:({fr:"Dossiers groupés",en:"Group applications",ar:"الطلبات الجماعية"})[locale]}]:[]),
         ...(hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:({fr:"Voyageurs",en:"Travellers",ar:"المسافرون"})[locale]}]:[]),
         ...(hasPermission(user,"documents.view.all")?[{href:"/portal/documents",label:({fr:"Documents",en:"Documents",ar:"الوثائق"})[locale]}]:[]),
         {href:"/portal/catalogue-updates",label:({fr:"Actualités visas",en:"Visa updates",ar:"مستجدات التأشيرات"})[locale]},
@@ -97,7 +100,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       agencyLogoUrl={agencyLogo}
       platformLogoUrl={platformBranding ? brandLogoUrl(platformBranding) : null}
       brandName={platformBranding?.name}
-      headerExtras={<><AgencyCommand scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
+      headerExtras={<><AgencyCommand canGroup={groups} scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
     >
       <AgencyPopoverController />
       {children}
