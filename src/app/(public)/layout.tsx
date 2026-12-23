@@ -8,11 +8,9 @@ import { chromeT, getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
 import { PublicHeader } from "@/components/public-header";
 import { UiLanguageSwitcher } from "@/components/ui-language-switcher";
-import { PublicMotion } from "@/components/public-motion";
 import { PublicOrganizationData } from "@/components/public-organization-data";
 import { TravelPhotoCredits } from "@/components/travel-photo-credits";
 import { PublicLanguageLinks } from "@/components/public-language-links";
-import { PUBLIC_RESOURCE_COPY } from "@/lib/public-resources";
 import {
   SEO_INDEXABLE_PUBLIC_ENTRIES,
   seoLocalizedPublicPath,
@@ -21,16 +19,16 @@ import {
 import "../public-interiors.css";
 import "../public-front.css";
 import "@/components/public-information/information.css";
+import "../public-journey.css";
 
 export const dynamic = "force-dynamic";
 
-const NAV = [
-  { href: "/", label: "Platform" },
-  { href: "/b2b", label: "For Agencies" },
-  { href: "/about", label: "About" },
-  { href: "/faq", label: "FAQ" },
-  { href: "/contact", label: "Contact" },
-];
+const navigation = {
+  fr: { home: "Accueil", b2b: "Agences", resources: "Guides", about: "À propos", faq: "FAQ", contact: "Contact" },
+  en: { home: "Home", b2b: "Agencies", resources: "Guides", about: "About", faq: "FAQ", contact: "Contact" },
+  ar: { home: "الرئيسية", b2b: "للوكالات", resources: "الأدلة", about: "من نحن", faq: "الأسئلة", contact: "تواصل معنا" },
+} as const;
+const destinations = ["home", "b2b", "resources", "about", "faq", "contact"] as const;
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
   const settings = await getSiteSettings();
@@ -58,13 +56,10 @@ export default async function PublicLayout({ children }: { children: ReactNode }
 
   return (
     <div className="public-site flex min-h-screen flex-col">
-      {/* Discover the critical heading font before the stylesheet is parsed.
-          React 19 hoists this preload to the document head. Only marketing
-          routes receive it; use one language-specific weight to avoid waste. */}
-      {publicPage ? <link rel="preload" as="font" type="font/ttf" crossOrigin="anonymous"
-        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Barlow-SemiBold.ttf"} /> : null}
+      {/* Shared by the navigation and the opening titles in the current language. */}
+      {publicPage ? <link rel="preload" as="font" type={locale === "ar" ? "font/ttf" : "font/woff2"} crossOrigin="anonymous"
+        href={locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/brand/visa-os/inter.woff2"} /> : null}
       <PublicOrganizationData page={publicPage} />
-      <PublicMotion />
       <a className="public-skip" href="#public-main">{tr("Skip to content")}</a>
       <PublicHeader
         key={locale}
@@ -74,15 +69,12 @@ export default async function PublicLayout({ children }: { children: ReactNode }
         tagline={tagline}
         logoUrl={logoUrl}
         localeSwitcher={<UiLanguageSwitcher locale={locale} publicPage={publicPage} compact />}
-        nav={NAV.map((item) => ({
-          href: seoLocalizedPublicPath(
-            (SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.path === item.href)?.key ?? "home"),
-            locale,
-          ),
-          label: item.label === "FAQ" ? ct("FAQ") : tr(item.label),
+        nav={destinations.map((page) => ({
+          href: seoLocalizedPublicPath(page, locale),
+          label: navigation[locale][page],
         }))}
         labels={{
-          register: tr("Register your agency"),
+          register: { fr: "S’inscrire", en: "Register", ar: "التسجيل" }[locale],
           signIn: tr("Sign in"),
           menu: tr("Menu"),
           close: tr("Close menu"),
@@ -102,16 +94,16 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             <p className="text-base font-semibold text-white">{tr("Platform")}</p>
             <ul className="mt-4 space-y-2 text-base">
               <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("b2b", locale)}>{tr("For Agencies")}</Link></li>
-              <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("resources", locale)}>{PUBLIC_RESOURCE_COPY[locale].nav}</Link></li>
+              <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("resources", locale)}>{navigation[locale].resources}</Link></li>
               <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={`/login?lang=${locale}`}>{tr("Sign in")}</Link></li>
-              <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={`/agency/register?lang=${locale}`}>{tr("Register your agency")}</Link></li>
+              <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={`/agency/register?lang=${locale}`}>{{ fr: "Inscrire mon agence", en: "Register my agency", ar: "تسجيل وكالتي" }[locale]}</Link></li>
             </ul>
           </div>
           <div className="public-footer-directory">
             <div>
               <p className="text-base font-semibold text-white">{tr("Company")}</p>
               <ul className="mt-4 space-y-2 text-base">
-                <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("about", locale)}>{ct("About ESSAFARIA VISA")}</Link></li>
+                <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("about", locale)}>{navigation[locale].about}</Link></li>
                 <li className="public-footer-extra"><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("faq", locale)}>{ct("FAQ")}</Link></li>
                 <li><Link prefetch={false} className="text-white/70 transition-colors hover:text-white" href={seoLocalizedPublicPath("contact", locale)}>{ct("Contact")}</Link></li>
               </ul>

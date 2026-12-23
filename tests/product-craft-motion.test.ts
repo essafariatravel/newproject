@@ -67,16 +67,20 @@ describe("wizard craft", () => {
 });
 
 describe("visual craft restraint", () => {
-  it("removes public card lift and generic hero/benefit template patterns while keeping directional CTA motion", () => {
+  it("removes public card lift and generic hero/benefit template patterns while keeping direct agency actions and RTL direction", () => {
     const css = read("src/app/globals.css");
     const home = read("src/app/(public)/page.tsx");
     expect(css).not.toContain("public-card:hover { transform: translateY(-5px)");
     expect(home).not.toContain("backdrop-blur-sm");
     expect(home).not.toContain("B2B Visa Processing Platform");
     expect(home).not.toContain('className="public-card card p-6"');
-    expect(home).toContain('className="public-cta');
-    expect(home).toContain('className="directional-arrow"');
-    expect(css).toContain(".public-cta:hover .directional-arrow");
+    const travel = read("src/app/public-journey.css");
+    expect(home).toContain('className="flight-primary" href={register}');
+    expect(home).toContain('className="flight-login" href={login}');
+    expect(home).toContain('name="forward"');
+    expect(travel).toContain(":lang(ar) .flight-ahead");
+    expect(travel).toContain("@media (prefers-reduced-motion:reduce)");
+    expect(travel).toContain(".platform-home :is(a,button):active");
   });
 
   it("uses restrained file controls on operational upload surfaces", () => {

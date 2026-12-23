@@ -12,6 +12,7 @@ const PRIVATE_DOWNLOAD_ROUTES = [
   "src/app/api/admin/reports/export/route.ts",
   "src/app/api/agency/wallet/export/route.ts",
   "src/app/api/agency/wallet/statement/route.ts",
+  "src/app/api/agency/wallet/receipt/route.ts",
   "src/app/api/documents/[id]/route.ts",
   "src/app/api/registrations/[id]/documents/[docId]/route.ts",
   "src/app/api/topups/[id]/proof/route.ts",
@@ -46,21 +47,15 @@ describe("private resource indexation and download safety", () => {
   });
 
   it("serves private document-like payloads as attachments", () => {
-    for (const path of [
-      "src/app/api/admin/applications/export/route.ts",
-      "src/app/api/admin/reports/export/route.ts",
-      "src/app/api/agency/wallet/export/route.ts",
-      "src/app/api/agency/wallet/statement/route.ts",
-      "src/app/api/documents/[id]/route.ts",
-      "src/app/api/registrations/[id]/documents/[docId]/route.ts",
-      "src/app/api/topups/[id]/proof/route.ts",
-    ]) {
+    for (const path of PRIVATE_DOWNLOAD_ROUTES) {
       expect(source(path), `${path} must use attachment disposition`).toContain("Content-Disposition");
-      if (path === "src/app/api/documents/[id]/route.ts") {
+      if (path === "src/app/api/documents/[id]/route.ts" ||
+          path === "src/app/api/registrations/[id]/documents/[docId]/route.ts") {
         expect(source(path)).toContain('import { downloadContentDisposition } from "@/lib/download-content-disposition"');
         expect(source(path)).toMatch(/"Content-Disposition":\s*downloadContentDisposition\(/);
         for (const name of ["passport.pdf", "وثيقة.pdf", "pièce.pdf"]) {
           expect(downloadContentDisposition(name)).toMatch(/^attachment; filename="/);
+          expect(downloadContentDisposition(name)).toContain(encodeURIComponent(name));
         }
       } else {
         expect(source(path), `${path} must use attachment disposition`).toContain("attachment");

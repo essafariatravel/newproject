@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { LEGAL_PUBLIC_DESCRIPTIONS } from "@/lib/legal-public-seo";
 import {
   SEO_PRODUCTION_ORIGIN,
@@ -57,6 +59,45 @@ describe("SEO environment safety", () => {
 });
 
 describe("public metadata", () => {
+  it("gives every public search result distinct copy without repeating the site name", () => {
+    const titles = new Set();
+    const descriptions = new Set();
+    for (const { key } of SEO_INDEXABLE_PUBLIC_ENTRIES) {
+      for (const locale of SEO_PUBLIC_LOCALES) {
+        const meta = buildPublicMetadata(key, locale, production);
+        expect(meta.title).not.toMatch(/ESSAFARIA/i); // The root template appends the brand.
+        expect(String(meta.openGraph?.title).match(/ESSAFARIA/gi)).toHaveLength(1);
+        expect(meta.twitter?.title).toBe(meta.openGraph?.title);
+        expect(meta.description?.trim()).toBeTruthy();
+        titles.add(meta.title);
+        descriptions.add(meta.description);
+      }
+    }
+    expect(titles.size).toBe(18);
+    expect(descriptions.size).toBe(18);
+  });
+
+  it.each(SEO_INDEXABLE_PUBLIC_ENTRIES)("matches $key share metadata to the real WebP and each locale", ({ key }) => {
+    const captions = new Set();
+    for (const locale of SEO_PUBLIC_LOCALES) {
+      const { openGraph, twitter } = buildPublicMetadata(key, locale, production);
+      const image = Array.isArray(openGraph?.images) && openGraph.images[0];
+      if (!image || typeof image !== "object" || !("url" in image)) throw Error("Missing share image");
+      const url = new URL(image.url);
+      expect(url.origin).toBe(SEO_PRODUCTION_ORIGIN);
+      const bytes = readFileSync(join(process.cwd(), "public", url.pathname));
+      // All three photos use simple lossy WebP with VP8 frame dimensions.
+      expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8 ");
+      expect(image.width).toBe(bytes.readUInt16LE(26) & 0x3fff);
+      expect(image.height).toBe(bytes.readUInt16LE(28) & 0x3fff);
+      expect(image.alt).toBeTruthy();
+      captions.add(image.alt);
+      expect(twitter?.images).toEqual([{ url: image.url, alt: image.alt }]);
+      expect(openGraph?.alternateLocale).toEqual(SEO_PUBLIC_LOCALES.filter(lang => lang !== locale).map(lang => lang + "_DZ"));
+    }
+    expect(captions.size).toBe(3);
+  });
+
   it("explains B2B electronic-visa intent in the main marketing pages for all three languages", () => {
     const terms = {
       en: /evisa/i,
@@ -134,16 +175,14 @@ describe("sitemap and robots", () => {
       }
     }
     for (const locale of SEO_PUBLIC_LOCALES) {
-      for (const page of ["faq", "resources"] as const) {
-        const url = publicCanonicalUrl(page, locale);
-        expect(map.find((entry) => entry.url === url)?.lastModified).toBe("2026-11-24");
-      }
+      const url = publicCanonicalUrl("faq", locale);
+      expect(map.find((entry) => entry.url === url)?.lastModified).toBe("2026-11-24");
     }
     // Do not invent dates for content without verified significant updates.
-    for (const route of ["home", "b2b"] as const) {
+    for (const route of ["home", "b2b", "resources"] as const) {
       for (const locale of SEO_PUBLIC_LOCALES) {
         const url = publicCanonicalUrl(route, locale);
-        expect(map.find((page) => page.url === url)?.lastModified).toBe("2026-11-18");
+        expect(map.find((page) => page.url === url)?.lastModified).toBe("2026-12-23");
       }
     }
     for (const route of ["contact"] as const) {

@@ -2,7 +2,7 @@ import type { UiLocale } from "@/lib/ui-i18n";
 import { PUBLIC_OPERATIONAL_EVIDENCE } from "@/lib/public-operational-evidence";
 import { IntakeCapture } from "./public-information/intake-capture";
 
-/** A screenshot already used by the public demo; no live client data are fetched. */
+/** The public guide uses a static blank form without any traveller data. */
 export function PublicOperationalEvidence({ locale }: { locale: UiLocale }) {
   const copy = PUBLIC_OPERATIONAL_EVIDENCE[locale];
 

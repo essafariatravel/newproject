@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSiteSettings } from "@/lib/settings";
 import { publicContactDetails } from "@/lib/public-contact";
+import { publicBrandCopy } from "@/lib/public-brand-copy";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
 import type { Metadata } from "next";
@@ -42,13 +43,24 @@ export default async function ContactPage() {
         </header>
         <div className="info-paths">
           <section><h2>{labels.partner}</h2><p>{labels.partnerBody}</p>
-            <Link className="info-link" href={`/login?lang=${locale}`}>{labels.access}</Link></section>
+            <div className="info-actions">
+              <Link className="info-link" href={`/login?lang=${locale}`}>{labels.access}</Link>
+              <Link prefetch={false} className="info-link" href={`/forgot-password?lang=${locale}`}>{publicBrandCopy(locale).recovery}</Link>
+            </div>
+          </section>
           <section><h2>{labels.join}</h2><p>{labels.joinBody}</p>
             <Link className="info-link" href={`/agency/register?lang=${locale}`}>{labels.register}</Link></section>
         </div>
       </div>
       {(email || phone) && <section className="info-width info-row">
-            <h2>{labels.channels}</h2>
+            <header>
+              <h2>{labels.channels}</h2>
+              <p>{{
+                fr: "Pour protéger les données de vos voyageurs, transmettez les passeports et justificatifs uniquement dans le dossier de votre espace agence.",
+                en: "Protect traveller information by sending passports and supporting documents only through the case in your agency workspace.",
+                ar: "لحماية بيانات المسافرين، أرسلوا جوازات السفر والوثائق المطلوبة عبر الملف المعني في مساحة الوكالة فقط.",
+              }[locale]}</p>
+            </header>
             <dl className="info-records">
               {email ? <div>
                 <dt>{ct("Email")}</dt>

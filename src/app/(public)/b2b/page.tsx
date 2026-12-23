@@ -8,7 +8,6 @@ import { PARTNER_PUBLIC_GUIDE } from "@/lib/public-partner-guide";
 import { PublicOperationalEvidence } from "@/components/public-operational-evidence";
 import { PublicAgencyReadiness } from "@/components/public-agency-discovery";
 import { PartnerRoles } from "@/components/public-information/partner-roles";
-import { PUBLIC_OPERATIONAL_EVIDENCE } from "@/lib/public-operational-evidence";
 import { PublicActionLabel } from "@/components/public-action-label";
 import { PUBLIC_RESOURCE_COPY } from "@/lib/public-resources";
 
@@ -45,26 +44,31 @@ export default async function B2BPage() {
   const guide = PARTNER_PUBLIC_GUIDE[locale];
   return (
     <div className="public-front-page info-page">
-      <section className="info-width info-hero-pair" aria-labelledby="partner-heading">
-          <div className="info-hero-copy">
-            <h1 id="partner-heading">{copy.agenciesTitle}</h1>
-            <p className="info-lead">{copy.agenciesBody}</p>
-            <div className="info-actions">
-              <Link href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
-              <Link href={`/login?lang=${locale}`} className="info-link">{copy.signIn}</Link>
-            </div>
+      <section className="partner-panorama" aria-labelledby="partner-heading">
+        <picture>
+          <source media="(max-width: 680px)" srcSet="/films/dubai-sm.webp" width="672" height="900" />
+          <img src="/films/dubai.webp" width="1600" height="900" alt="" fetchPriority="high" decoding="async" />
+        </picture>
+        <div className="info-width info-hero-copy">
+          <h1 id="partner-heading">{copy.agenciesTitle}</h1>
+          <p className="info-lead">{copy.agenciesBody}</p>
+          <div className="info-actions">
+            <Link href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
+            <Link href={`/login?lang=${locale}`} className="info-link">{{ fr: "Se connecter", en: "Sign in", ar: "تسجيل الدخول" }[locale]}</Link>
           </div>
-          <PartnerRoles locale={locale} title={desk.desk} alt={PUBLIC_OPERATIONAL_EVIDENCE[locale].screenshotAlt}
-            roles={[
-              { title: desk.agency, detail: desk.agencyText },
-              { title: desk.staff, detail: desk.staffText },
-              { title: desk.finance, detail: desk.financeText },
-            ]} />
+        </div>
       </section>
+      <PartnerRoles locale={locale} title={desk.desk}
+        roles={[
+          { title: desk.agency, detail: desk.agencyText },
+          { title: desk.staff, detail: desk.staffText },
+          { title: desk.finance, detail: desk.financeText },
+        ]} />
       <section className="info-width info-row" aria-labelledby="partner-guide-title">
         <header>
           <h2 id="partner-guide-title">{guide.audienceTitle}</h2>
           <p>{guide.audienceBody}</p>
+          <Link prefetch={false} href={`${seoLocalizedPublicPath("home", locale)}#visa-services`} className="info-link">{copy.steps}</Link>
         </header>
         <div>
           <h2>{guide.stepsTitle}</h2>

@@ -66,10 +66,11 @@ export function UiLanguageSwitcher({
   ));
 
   if (compact) {
+    const publicMenu = publicPage || login || sameDocument || nextPath === "/agency/register";
     return (
       <details className="ui-locale-menu">
         <summary
-          aria-label={languageLabel}
+          aria-label={publicMenu ? shortLabel(current) + " · " + languageLabel : languageLabel}
           title={languageLabel}
           className={`grid h-11 min-w-11 place-items-center rounded-lg border text-xs font-semibold ${base}`}
         >

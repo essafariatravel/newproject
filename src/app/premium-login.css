@@ -38,11 +38,7 @@
   line-height: 1;
   white-space: nowrap;
 }
-.login-brand picture, .login-brand img { display: block; }
-.login-brand img { width: var(--public-logo-width); height: auto; object-fit: contain; }
-.login-brand img.login-custom-logo { width: auto; max-width: var(--public-logo-width); max-height: 2.625rem; }
-.login-brand::after { content: ""; order: 1; width: 1px; height: var(--public-logo-rule); background: #b8c4cd; }
-.login-brand span { order: 2; }
+.login-brand img { display: block; height: auto; object-fit: contain; }
 .login-masthead .login-back, .login-recovery a, .login-register a {
   display: inline-flex;
   align-items: center;
@@ -179,7 +175,6 @@
   .login-composition { width: var(--public-width); max-width: 32rem; }
   .login-masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 4.25rem auto; gap: 0 .625rem; min-height: 0; }
   .login-brand { grid-column: 1; grid-row: 1; }
-  .login-brand img.login-custom-logo { max-height: 2.8125rem; }
   .login-back { grid-column: 1 / -1; grid-row: 2; justify-self: start; font-size: .9375rem; }
   .login-languages-wide { display: none; }
   .login-languages-small { display: block; grid-column: 2; grid-row: 1; }

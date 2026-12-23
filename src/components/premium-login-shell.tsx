@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import type { ReactNode } from "react";
 import { LoginWindow } from "@/components/login-window";
 import { UiLanguageSwitcher } from "@/components/ui-language-switcher";
@@ -21,16 +22,8 @@ export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, regi
   return (
     <div className="premium-ui premium-login" lang={locale} dir={locale === "ar" ? "rtl" : "ltr"}>
       <header className="login-masthead">
-        <Link href={home} className="login-brand">
-          {logoUrl ? (
-            <img className="login-custom-logo" src={logoUrl} width="1517" height="1072" alt={brandName} />
-          ) : (
-            <picture>
-              <source media="(max-width: 680px)" srcSet="/images/essafaria-logo-header.webp" width="160" height="113" />
-              <img src="/images/login/essafaria-horizontal.webp" width="612" height="187" alt="ESSAFARIA TRAVEL" />
-            </picture>
-          )}
-          <span dir="ltr">Visa OS</span>
+        <Link prefetch={false} href={home} className="login-brand" title={brandName} aria-label="ESSAFARIA VISA OS">
+          <PublicBrandLockup logoUrl={logoUrl} />
         </Link>
         <Link className="login-back" href={home}>{copy.back}</Link>
         <div className="login-languages-wide">

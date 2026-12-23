@@ -14,6 +14,7 @@
  * Desktop keeps the editorial layout: inline nav, language switcher, sign in.
  */
 import Link from "next/link";
+import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UiLocale } from "@/lib/ui-locale-values";
@@ -61,15 +62,19 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       receiptReference={receiptReference} />
   ) : localeSwitcher;
   const toggle = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
 
   // The menu never survives a route change/resize race: close it when the
   // viewport grows into the desktop layout.
   useEffect(() => {
     if (!open) return;
     const onResize = () => {
-      if (window.innerWidth >= 1280) setOpen(false);
+      if (window.matchMedia("(min-width: 70rem)").matches) setOpen(false);
     };
     window.addEventListener("resize", onResize);
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
@@ -77,32 +82,32 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       }
     };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
     };
   }, [open]);
 
   return (
-    <header className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
+    <header ref={header} data-marketing={marketingPage ?? undefined}
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        const languageMenu = event.currentTarget.querySelector<HTMLDetailsElement>(".ui-locale-menu[open]");
+        if (!languageMenu) return;
+        event.stopPropagation();
+        languageMenu.open = false;
+        languageMenu.querySelector("summary")?.focus();
+      }}
+      className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
       <div className="ess-container flex h-16 items-center justify-between gap-2">
-        {/* Brand — logo artwork when uploaded, otherwise monogram + wordmark */}
-        <Link prefetch={false} href={homeHref} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={brandName}>
+        {/* The agency mark is the fallback when the operator has no custom logo. */}
+        <Link prefetch={false} href={homeHref} onClick={() => setOpen(false)} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={publicLockup ? "ESSAFARIA VISA OS" : brandName}>
           {publicLockup ? (
-            <>
-              {logoUrl ? (
-                <img className="home-configured-logo" src={logoUrl} alt="" width="126" height="42" />
-              ) : (
-                <picture>
-                  <source media="(max-width: 680px)" srcSet="/images/essafaria-logo-header.webp" width="160" height="113" />
-                  <img src="/images/login/essafaria-horizontal.webp" alt="" width="612" height="187" />
-                </picture>
-              )}
-              <span className="home-brand-name">
-                <b dir="ltr">Visa OS</b>
-                <small>{labels.b2b}</small>
-              </span>
-            </>
+            <PublicBrandLockup logoUrl={logoUrl} />
           ) : logoUrl ? (
             <img
               src={logoUrl}
@@ -140,7 +145,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
           {/* Language switcher: desktop only — mobile gets it inside the menu */}
           <span className="public-desktop-controls hidden xl:inline-flex">{languages}</span>
           {registration ? (
-            <Link prefetch={false} href={`/login?lang=${locale}`} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
+            <Link prefetch={false} href={`/login?lang=${locale}`} onClick={() => setOpen(false)} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
               <PublicActionLabel locale={locale}>{labels.signIn}</PublicActionLabel>
             </Link>
           ) : (
@@ -153,6 +158,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               <Link prefetch={false}
                 href={`/agency/register?lang=${locale}`}
                 data-testid="public-register-cta"
+                onClick={() => setOpen(false)}
                 className="btn-gold btn-sm public-partner-action whitespace-nowrap px-4 text-base"
               >
                 {publicLockup ? <PublicActionLabel locale={locale}>{labels.register}</PublicActionLabel> : labels.register}
@@ -181,8 +187,8 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       </div>
 
       {/* Mobile / tablet navigation panel — no register CTA here (one only) */}
-      {open ? (
-        <div id={panelId} className="public-menu-panel border-t border-white/10 bg-navy-950 xl:hidden">
+      <div id={panelId} hidden={!open} className="public-menu-panel border-t border-white/10 bg-navy-950 xl:hidden">
+        {open && (
           <nav className="ess-container flex flex-col py-2" aria-label={labels.menu}>
             {nav.map((item) => (
               <Link prefetch={false}
@@ -202,8 +208,8 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               </Link>}
             </div>
           </nav>
-        </div>
-      ) : null}
+        )}
+      </div>
     </header>
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { config, proxy } from "@/proxy";
 import {
@@ -11,6 +11,7 @@ import {
 const host = "https://visa.essafariavoyages.com";
 
 describe("stable public locale URLs", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   it("exposes only the approved six pages in each of three languages", () => {
     const paths = SEO_INDEXABLE_PUBLIC_ENTRIES.flatMap((entry) =>
       SEO_PUBLIC_LOCALES.map((locale) => seoLocalizedPublicPath(entry.key, locale)),
@@ -56,8 +57,40 @@ describe("stable public locale URLs", () => {
       const response = proxy(new NextRequest(`${host}${path}`));
       expect(response.headers.get("x-middleware-rewrite")).toBeNull();
     }
-    expect(config.matcher).not.toContain("/admin/:path*");
-    expect(config.matcher).not.toContain("/portal/:path*");
+    // Both private prefixes now pass through deployment recovery. They must
+    // never acquire a marketing locale, a public page name or a locale cookie.
+    for (const path of ["/portal", "/portal/applications", "/admin", "/admin/users"]) {
+      for (const env of ["production", "development", "preview"]) {
+        vi.stubEnv("VERCEL_ENV", env).stubEnv("VERCEL_GIT_COMMIT_REF", "main");
+        const response = proxy(new NextRequest(host + path + "?lang=fr", { headers: { "sec-fetch-dest": "document" } }));
+        expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-locale")).toBeNull();
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBeNull();
+        expect(response.cookies.get("evos_ui_locale")).toBeUndefined();
+      }
+    }
+  });
+
+  it("limits the unified Panorama preview to private agency documents and excludes Production", () => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "codex/isolated-clean-preview-visa-os-public-agence-20261223");
+    expect(config.matcher).toContain("/portal/:path*");
+    const target = host + "/portal/panorama-03-6";
+    for (const env of ["production", "development", "preview"]) {
+      vi.stubEnv("VERCEL_ENV", env);
+      for (const method of ["GET", "HEAD", "POST"]) {
+        for (const path of ["/portal", "/portal/applications"]) {
+          const response = proxy(new NextRequest(host + path + "?lang=ar", { method }));
+          const displayPanorama = env === "preview" && method !== "POST";
+          expect(response.headers.get("x-middleware-rewrite")).toBe(displayPanorama ? target : null);
+          expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBeNull();
+          expect(response.cookies.get("evos_ui_locale")).toBeUndefined();
+        }
+        for (const path of ["/fr", "/ar/resources", "/admin", "/login", "/agency/register", "/api/session", "/portal/panorama-03-6"]) {
+          const response = proxy(new NextRequest(host + path, { method }));
+          expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+        }
+      }
+    }
   });
 
   it("gives the login document the explicit language of the agency link", () => {

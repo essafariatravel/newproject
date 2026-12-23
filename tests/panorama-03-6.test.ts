@@ -6,9 +6,13 @@ vi.mock("@/lib/page-auth", () => ({ portalPageUser: gate }));
 import { GET } from "../src/app/portal/panorama-03-6/route";
 
 const preview = "codex/isolated-clean-preview-agence-v2-20261221";
+const unified = "codex/isolated-clean-preview-visa-os-public-agence-20261223";
 afterEach(() => { vi.unstubAllEnvs(); gate.mockReset(); });
 
-it.each([["production", preview], ["preview", "main"], ["development", preview], ["preview", ""]])(
+it.each([
+  ["production", preview], ["production", unified], ["development", preview], ["development", unified],
+  ["preview", "main"], ["preview", ""], ["preview", unified + "-copy"],
+])(
   "excludes %s / %s", async (env, ref) => {
     vi.stubEnv("VERCEL_ENV", env).stubEnv("VERCEL_GIT_COMMIT_REF", ref);
     expect((await GET()).status).toBe(404);
@@ -16,19 +20,21 @@ it.each([["production", preview], ["preview", "main"], ["development", preview],
   }
 );
 
-it("checks the agency session before serving the document", async () => {
-  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", preview);
+it.each([preview, unified])("checks the agency session before serving the document on %s", async branch => {
+  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", branch);
   gate.mockRejectedValueOnce(new Error("redirect"));
   await expect(GET()).rejects.toThrow("redirect");
 });
 
-it("preserves the offline Panorama 03.6 under the scoped field styles without a shared cache", async () => {
-  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", preview);
+it.each([preview, unified])("preserves the offline Panorama 03.6 with scoped styles and no shared cache on %s", async branch => {
+  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", branch);
   gate.mockResolvedValueOnce({ agencyId: "demo" });
   const response = await GET();
   expect(response.status).toBe(200);
   expect(gate).toHaveBeenCalledOnce();
   expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+  expect(response.headers.get("Content-Security-Policy")).toContain("form-action 'none'");
   expect(response.headers.get("Content-Security-Policy")).toContain("connect-src 'none'");
   const bytes = Buffer.from(await response.arrayBuffer());
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(response.headers.get("X-Panorama-SHA256"));
