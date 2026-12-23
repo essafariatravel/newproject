@@ -4,7 +4,6 @@ import { getUiLocale } from "@/lib/ui-i18n";
 import { publicBrandCopy } from "@/lib/public-brand-copy";
 import { registrationCopy } from "@/lib/i18n";
 import { buildPublicMetadata } from "@/lib/seo";
-import { PublicVisaChapters } from "@/components/public-visa-chapters";
 import { PublicActionLabel } from "@/components/public-action-label";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 
@@ -15,9 +14,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const entry = {
-  en: { partnership: "Partner with ESSAFARIA", details: "Partnership details", contact: "Contact the visa desk", demo: "Try the visa workflow" },
-  fr: { partnership: "Devenez partenaire ESSAFARIA", details: "Le partenariat", contact: "Contacter le service visas", demo: "Essayer le parcours visa" },
-  ar: { partnership: "انضمّوا إلى شركاء ESSAFARIA", details: "تفاصيل الشراكة", contact: "تواصلوا مع مكتب التأشيرات", demo: "جرّبوا مسار طلب التأشيرة" },
+  en: { partnership: "Partner with ESSAFARIA", details: "Partnership details", contact: "Contact the visa desk" },
+  fr: { partnership: "Devenez partenaire ESSAFARIA", details: "Le partenariat", contact: "Contacter le service visas" },
+  ar: { partnership: "انضمّوا إلى شركاء ESSAFARIA", details: "تفاصيل الشراكة", contact: "تواصلوا مع مكتب التأشيرات" },
 } as const;
 
 export default async function HomePage() {
@@ -41,16 +40,9 @@ export default async function HomePage() {
               <svg aria-hidden="true" className="directional-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>
             </Link>
             <Link href={`/login?lang=${locale}`} className="platform-secondary"><PublicActionLabel locale={locale}>{copy.signIn}</PublicActionLabel></Link>
-            <a href="#visa-services" className="hero-demo-link">
-              {labels.demo}
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M10 3v13m-5-5 5 5 5-5" />
-              </svg>
-            </a>
           </div>
         </div>
       </section>
-      <PublicVisaChapters locale={locale} />
       <section id="agency-access" className="partner-access" aria-labelledby="partner-title">
         <div className="platform-width access-layout">
           <div>
