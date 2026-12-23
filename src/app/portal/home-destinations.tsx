@@ -226,15 +226,15 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
      const req=requirements[p.id],total=Math.round(Number(p.fee)*100)*size;
      const insufficient=!fits(p);
      return <section key={i}>
-      <select aria-label={c.offer+" "+(i+1)} value={p.id} onChange={e=>{
+      <div className="pt-offer-select"><select aria-label={c.offer+" "+(i+1)} value={p.id} onChange={e=>{
        const id=e.currentTarget.value;
        if(i===0){setSecond(id===other.id?programme.id:other.id);setActive(id)}
        else{if(id===programme.id)setActive(other.id);setSecond(id)}
-      }}>{items.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select>
+      }}>{items.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></div>
       <strong><bdi>{formatAmount(total/100,"DZD",locale)}</bdi></strong>
       <span>{formatVisaProcessingDays(p.code,p.minDays,p.maxDays,locale)}</span>
       <button type="button" className="pt-choose" disabled={opening} aria-label={c.open+" · "+p.name} onClick={()=>{if(insufficient){setActive(p.id);showPanel("compare")}else begin(p)}}>{c.open}<Arrow/></button>
-      {insufficient&&<p className="pt-shortfall">{t.shortfall} · <bdi>{formatAmount((total-available)/100,"DZD",locale)}</bdi></p>}
+      {insufficient&&<p className="pt-shortfall">{t.shortfall} <bdi>{formatAmount((total-available)/100,"DZD",locale)}</bdi></p>}
       <b>{req?documentCount(req.filter(r=>r.required).length,locale):t.unknown}</b>
       <ul>{req?.map(r=><li key={r.id}><span>{r.name}{!r.required&&" · "+t.optional}</span>{r.notes&&<small>{r.notes}</small>}</li>)}</ul>
       {p.description&&<details><summary>{t.conditions}</summary><p>{p.description.replaceAll("**","")}</p></details>}

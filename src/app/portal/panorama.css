@@ -286,6 +286,25 @@
  .p36-home .pt-files>div{flex-wrap:wrap;gap:4px 12px}
 }
 @media(max-width:345px){.p36-home .pt-pair{grid-template-columns:1fr}}
+.p36-home .pt-offer-select{min-width:0}
+.p36-home .pt-pair .pt-shortfall bdi{display:inline-block;font-weight:650}
+/* Keep matching information aligned when names wrap or only one offer exceeds the balance. */
+@supports(grid-template-rows:subgrid){
+ @media(min-width:346px){
+  .p36-home .pt-pair{grid-template-rows:repeat(8,auto);row-gap:9px}
+  .p36-home .pt-pair>section{display:grid;grid-row:1/-1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)}
+  .p36-home .pt-pair>section:first-child{grid-column:1}
+  .p36-home .pt-pair>section:nth-child(2){grid-column:2}
+  .p36-home .pt-pair .pt-offer-select{grid-row:1}
+  .p36-home .pt-pair>section>strong{grid-row:2}
+  .p36-home .pt-pair>section>span{grid-row:3;min-height:0}
+  .p36-home .pt-pair .pt-choose{grid-row:4}
+  .p36-home .pt-pair .pt-shortfall{grid-row:5}
+  .p36-home .pt-pair>section>b{grid-row:6}
+  .p36-home .pt-pair>section>ul{grid-row:7}
+  .p36-home .pt-pair>section>details{grid-row:8;align-self:start}
+ }
+}
 @media(prefers-reduced-motion:no-preference){
  .pt-sheet[open]{animation:pt-enter .215s cubic-bezier(.23,.78,.35,1)}
  .pt-sheet[dir=rtl],.p36-home[dir=rtl] .pt-sheet{--pt-from:-26px}
