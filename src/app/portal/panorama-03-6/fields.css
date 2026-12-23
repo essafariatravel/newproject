@@ -68,12 +68,15 @@ body select:not([multiple]):not([size]):focus {
   box-shadow: 0 0 0 2px var(--choice-ring) !important;
   border-color: transparent !important;
 }
-body select[aria-invalid=true]:focus { --choice-ring: #a13a26; }
+body select:not([multiple]):not([size])[aria-invalid=true]:focus { --choice-ring: #a13a26; }
 body select:disabled { cursor: default; }
-body .cxWF #cxkind { min-inline-size: min(192px, 100%); }
-body .cxWF .cxField { min-inline-size: 0; max-inline-size: 100%; }
+body .cxWF .cxField { min-inline-size: min(192px, 100%); max-inline-size: 100%; }
 @media(max-width: 520px) {
-  body .cxWF #cxkind { min-inline-size: 0; }
+  body .cxWF .cxField { flex: 1 1 142px; min-inline-size: 0; }
+}
+/* Give the full topic and its chevron room next to long help searches. */
+@media (max-width: 620px) {
+  body .pr3 .prHelp { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 /* Opening the popup stays a browser operation. Retain platform selection for
    multiple/size controls, forced colors and browsers without styled pickers. */
@@ -135,6 +138,7 @@ body .cxWF .cxField { min-inline-size: 0; max-inline-size: 100%; }
       overflow-y: auto;
       overscroll-behavior: contain;
       max-block-size: min(378px, 50dvh);
+      min-inline-size: min(210px, calc(100vw - 24px));
       max-inline-size: calc(100vw - 24px);
       scroll-padding-block: 7px;
       scrollbar-width: thin;
