@@ -1,0 +1,35 @@
+import { createHash } from "node:crypto";
+import { afterEach, expect, it, vi } from "vitest";
+
+const gate = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/page-auth", () => ({ portalPageUser: gate }));
+import { GET } from "../src/app/portal/panorama-03-6/route";
+
+const preview = "codex/isolated-clean-preview-agence-v2-20261221";
+afterEach(() => { vi.unstubAllEnvs(); gate.mockReset(); });
+
+it.each([["production", preview], ["preview", "main"], ["development", preview], ["preview", ""]])(
+  "excludes %s / %s", async (env, ref) => {
+    vi.stubEnv("VERCEL_ENV", env).stubEnv("VERCEL_GIT_COMMIT_REF", ref);
+    expect((await GET()).status).toBe(404);
+    expect(gate).not.toHaveBeenCalled();
+  }
+);
+
+it("checks the agency session before serving the document", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", preview);
+  gate.mockRejectedValueOnce(new Error("redirect"));
+  await expect(GET()).rejects.toThrow("redirect");
+});
+
+it("delivers the exact offline Panorama 03.6 without a shared cache", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", preview);
+  gate.mockResolvedValueOnce({ agencyId: "demo" });
+  const response = await GET();
+  expect(response.status).toBe(200);
+  expect(gate).toHaveBeenCalledOnce();
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(response.headers.get("Content-Security-Policy")).toContain("connect-src 'none'");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe("62134f9239e78c271ff8819dddd481d9b5b7e6043bc85b9c61f29d3591dece77");
+});
