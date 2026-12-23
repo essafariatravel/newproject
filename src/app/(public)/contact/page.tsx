@@ -44,12 +44,12 @@ export default async function ContactPage() {
         <div className="info-paths">
           <section><h2>{labels.partner}</h2><p>{labels.partnerBody}</p>
             <div className="info-actions">
-              <Link className="info-link" href={`/login?lang=${locale}`}>{labels.access}</Link>
+              <Link prefetch={false} className="info-link" href={`/login?lang=${locale}`}>{labels.access}</Link>
               <Link prefetch={false} className="info-link" href={`/forgot-password?lang=${locale}`}>{publicBrandCopy(locale).recovery}</Link>
             </div>
           </section>
           <section><h2>{labels.join}</h2><p>{labels.joinBody}</p>
-            <Link className="info-link" href={`/agency/register?lang=${locale}`}>{labels.register}</Link></section>
+            <Link prefetch={false} className="info-link" href={`/agency/register?lang=${locale}`}>{labels.register}</Link></section>
         </div>
       </div>
       {(email || phone) && <section className="info-width info-row">

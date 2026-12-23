@@ -34,7 +34,7 @@ export default async function RegistrationSuccessPage({ searchParams }: PageProp
           <h1 id="receipt-title">{copy.success.kicker}</h1>
           <p className="registration-intro-text">{copy.success.body}</p>
           <Link href={seoLocalizedPublicPath("home", locale)} className="registration-action">{copy.success.backHome}</Link>
-          <p className="registration-access"><Link href={`/agency/register?lang=${locale}`}>{copy.title}</Link></p>
+          <p className="registration-access"><Link prefetch={false} href={`/agency/register?lang=${locale}`}>{copy.title}</Link></p>
         </div>
         <section className="registration-receipt" aria-labelledby="receipt-document-title">
           <header className="receipt-head">

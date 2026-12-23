@@ -34,7 +34,7 @@ export function PublicCompanyIdentity({ locale, address }: { locale: UiLocale; a
       <header><h2>{copy.methodTitle}</h2><p>{copy.methodBody}</p></header>
       <div className="info-actions">
         <Link className="info-link" href={seoLocalizedPublicPath("b2b", locale)}>{copy.methodLink}</Link>
-        <Link className="info-primary" href={`/agency/register?lang=${locale}`}><PublicActionLabel locale={locale}>{publicBrandCopy(locale).partner}</PublicActionLabel></Link>
+        <Link prefetch={false} className="info-primary" href={`/agency/register?lang=${locale}`}><PublicActionLabel locale={locale}>{publicBrandCopy(locale).partner}</PublicActionLabel></Link>
       </div>
     </section>
     </>

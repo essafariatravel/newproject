@@ -50,7 +50,7 @@ export function RegistrationSpread({ locale, title, introduction, alreadyPartner
               </div>
             </div>
           )}
-          <p className="registration-access">{alreadyPartner} <Link href={"/login?lang=" + locale}>{signIn}</Link></p>
+          <p className="registration-access">{alreadyPartner} <Link prefetch={false} href={"/login?lang=" + locale}>{signIn}</Link></p>
         </div>
         <div className="registration-sheet">{children}</div>
       </div>

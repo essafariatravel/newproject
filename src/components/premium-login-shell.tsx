@@ -25,7 +25,7 @@ export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, regi
         <Link prefetch={false} href={home} className="login-brand" title={brandName} aria-label="ESSAFARIA VISA OS">
           <PublicBrandLockup logoUrl={logoUrl} />
         </Link>
-        <Link className="login-back" href={home}>{copy.back}</Link>
+        <Link prefetch={false} className="login-back" href={home}>{copy.back}</Link>
         <div className="login-languages-wide">
           <UiLanguageSwitcher locale={locale} nextPath={returnPath} login />
         </div>
@@ -43,7 +43,7 @@ export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, regi
         </div>
         <div className="login-controls">
           {children}
-          <p className="login-register"><Link href={`/agency/register?lang=${locale}`}>{registerLabel}</Link></p>
+          <p className="login-register"><Link prefetch={false} href={`/agency/register?lang=${locale}`}>{registerLabel}</Link></p>
         </div>
       </section>
       <footer className="login-colophon">

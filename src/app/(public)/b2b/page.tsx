@@ -53,8 +53,8 @@ export default async function B2BPage() {
           <h1 id="partner-heading">{copy.agenciesTitle}</h1>
           <p className="info-lead">{copy.agenciesBody}</p>
           <div className="info-actions">
-            <Link href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
-            <Link href={`/login?lang=${locale}`} className="info-link">{{ fr: "Se connecter", en: "Sign in", ar: "تسجيل الدخول" }[locale]}</Link>
+            <Link prefetch={false} href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
+            <Link prefetch={false} href={`/login?lang=${locale}`} className="info-link">{{ fr: "Se connecter", en: "Sign in", ar: "تسجيل الدخول" }[locale]}</Link>
           </div>
         </div>
       </section>
@@ -101,7 +101,7 @@ export default async function B2BPage() {
           <p>{copy.applyBody}</p>
         </header>
         <div>
-          <Link href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
+          <Link prefetch={false} href={`/agency/register?lang=${locale}`} className="info-primary"><PublicActionLabel locale={locale}>{copy.partner}</PublicActionLabel></Link>
           <p className="info-note">{copy.review}</p>
         </div>
       </section>

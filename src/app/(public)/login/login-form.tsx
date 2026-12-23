@@ -127,7 +127,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
           />
         </div>
         <PasswordField className="login-password" id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
-        <div className="login-recovery"><Link href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link></div>
+        <div className="login-recovery"><Link prefetch={false} href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link></div>
         <div className="login-verification"><TurnstileField ref={challenge} config={botConfig} action="password_login" locale={locale} onVerified={setVerified} /></div>
         <SubmitButton disabled={!verified || stillLocked || checkSession} className="premium-button" pendingLabel={copy.signingIn}>
           {copy.signIn}

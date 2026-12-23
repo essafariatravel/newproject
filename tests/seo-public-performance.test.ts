@@ -92,6 +92,25 @@ describe("public SEO performance guardrails", () => {
 });
 
 describe("public startup performance", () => {
+  it("only requests agency access forms when a visitor follows the link", () => {
+    const files = [
+      ...INDEXABLE_PAGE_FILES,
+      "src/components/public-header.tsx",
+      "src/components/public-company-identity.tsx",
+      "src/components/premium-login-shell.tsx",
+      "src/app/(public)/login/login-form.tsx",
+      "src/app/(public)/agency/register/registration-spread.tsx",
+      "src/app/(public)/agency/register/success/page.tsx",
+    ];
+    const accessLinks = files.flatMap(path => {
+      const links = source(path).match(/<Link\b[^>]*>/g) ?? [];
+      return links.filter(link => /href=\{(?:[`"]\/(?:login|agency\/register|forgot-password)\?lang=|(?:login|register)\})/.test(link))
+        .map(link => ({ path, link }));
+    });
+    expect(accessLinks.length).toBeGreaterThan(0);
+    expect(accessLinks.filter(({ link }) => !link.includes("prefetch={false}"))).toEqual([]);
+  });
+
   it("preloads only the current marketing language heading font", () => {
     const layout = source("src/app/(public)/layout.tsx");
     expect(layout).toContain('publicPage ? <link rel="preload" as="font"');
