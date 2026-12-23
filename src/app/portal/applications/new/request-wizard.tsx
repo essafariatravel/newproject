@@ -936,6 +936,9 @@ export function RequestWizard(props: Props) {
             </div>
           )}
 
+          {visa&&country?.visaTypes.length===1&&<div className="booking-choice">
+            <div><strong className="p36-programme">{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
+          </div>}
           {/* Programmes for the chosen destination only */}
           {country && country.visaTypes.length>1 ? (
             <>

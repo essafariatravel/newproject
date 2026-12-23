@@ -24,11 +24,11 @@ import { reconcileReceipt, readReceiptOnce, requestTimeout, isGroupReceipt } fro
 describe("Panorama agency preview",()=>{
  const preview={VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview",
    VERCEL_GIT_COMMIT_REF:"codex/isolated-clean-preview-agence-v2-20261221"};
- it("qualifies only the isolated directory and groups",()=>{
+ it("qualifies the directory, groups and vault on this isolated Preview without document analysis",()=>{
    expect(panoramaAgencyPreview(preview)).toBe(true);
    expect(hubEnabled(preview)).toBe(true);
    expect(groupEnabled(preview)).toBe(true);
-   expect(vaultEnabled(preview)).toBe(false);
+   expect(vaultEnabled(preview)).toBe(true);
    expect(documentIntelligenceEnabled(preview)).toBe(false);
    for(const change of [{VERCEL_ENV:"production"},{VERCEL_TARGET_ENV:"production"},
       {DATABASE_SCHEMA:"visa_os"},{DATABASE_SCHEMA:""},{VERCEL_GIT_COMMIT_REF:preview.VERCEL_GIT_COMMIT_REF+"-copy"}]){
@@ -36,6 +36,8 @@ describe("Panorama agency preview",()=>{
      expect(panoramaAgencyPreview(env)).toBe(false);
      expect(groupEnabled(env)).toBe(false);
      expect(hubEnabled(env)).toBe(false);
+     expect(vaultEnabled(env)).toBe(false);
+     expect(documentIntelligenceEnabled(env)).toBe(false);
    }
  });
  it("does not guess a traveller, overwrite an existing slot or share a personal file",()=>{
@@ -106,4 +108,17 @@ describe("Interrupted agency submissions",()=>{
       vi.useRealTimers();
     }
   });
+});
+
+import {rankDestinations} from "@/app/portal/dashboard-search";
+import {commonAliases} from "@/app/portal/destination-aliases";
+describe("Agency destination shortcuts",()=>{
+ const options=[{name:"Chine",id:"1",iso:"CN",aliases:commonAliases.CN!},{name:"Émirats arabes unis",id:"2",iso:"AE",aliases:commonAliases.AE!}];
+ it.each(["Pékin","Beijing","بكين"])("matches %s to its available destination",(q)=>{
+  expect(rankDestinations(options,q)[0]?.id).toBe("1");
+ });
+ it("matches accents and does not suggest a country out of the catalogue",()=>{
+  expect(rankDestinations(options,"Dubai")[0]?.id).toBe("2");
+  expect(rankDestinations(options,"Paris")).toEqual([]);
+ });
 });
