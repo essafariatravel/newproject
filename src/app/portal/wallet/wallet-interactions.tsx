@@ -83,11 +83,10 @@ export function WalletDrawer({id,title,trigger,close,children,className="btn-pri
  </dialog></>
 }
 type Option = { value: string; label: string };
-export function WalletFilters({ q, type, period, from, to, types, periods, today, locale, labels, exportControl }: {
+export function WalletFilters({ q, type, period, from, to, types, periods, today, locale, labels }: {
   q: string; type: string; period: string; from: string; to: string; types: Option[]; periods: Option[];
   today: string; locale: "fr" | "en" | "ar";
   labels: { search:string; type:string; period:string; reset:string; from:string; to:string; apply:string; loading:string; all:string; more:string };
-  exportControl: ReactNode;
 }) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
@@ -152,18 +151,17 @@ export function WalletFilters({ q, type, period, from, to, types, periods, today
       </form>
       <div className="wallet-control-actions">
         <CaseSelectField id="wallet-filter-type" name="type" label={labels.type}
-          options={types.map(row=>({value:row.value,label:row.value?row.label:labels.type+" · "+row.label}))}
+          options={types}
           value={type} onChange={value=>apply({type:value})}/>
         <AgencyDateRange locale={locale} label={period==="all" || period==="custom" ? labels.period : current}
           todayValue={today} from={period==="custom" ? from : ""} to={period==="custom" ? to : ""}
           presets={periods.filter(o=>o.value!=="all" && o.value!=="custom")}
           onPreset={value=>apply({period:value})}
           onChange={(a,b)=>apply({period:a&&b?"custom":"all",from:a,to:b})}/>
-        {q || type || period!=="all" ? <button className="wallet-clear" type="button" onClick={()=>{
+        <button className="wallet-clear" type="button" title={labels.reset} aria-label={labels.reset} disabled={!q&&!type&&period==="all"} onClick={()=>{
           setSearch("");apply({q:"",type:"",period:"all",from:"",to:""});
-        }}>{labels.reset}</button> : null}
-        {exportControl}
-      </div>
+        }}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"><path d="M3 4v6h6M3.5 9.5a9 9 0 1 1 0 6"/></svg></button>
+        </div>
       <span role="status" className="sr-only">{busy ? labels.loading : ""}</span>
     </div>
   </div>;

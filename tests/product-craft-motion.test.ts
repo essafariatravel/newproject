@@ -52,11 +52,12 @@ describe("wizard craft", () => {
   it("keeps the existing three-step workflow and adds directional continuity without changing persistence semantics", () => {
     const wizard = read("src/app/portal/applications/new/request-wizard.tsx");
     expect(wizard).toContain("The 3-step visa request wizard");
-    expect(wizard).toContain('data-testid="wizard-steps"');
+    expect(wizard.match(/data-wizard-section=/g)).toHaveLength(3);
     expect(wizard).toContain("wizard-panel");
     expect(wizard).toContain("wizardDirection");
     expect(wizard).toContain('data-direction={wizardDirection}');
-    expect(wizard).toContain("setStep(Math.min(3, step + 1))");
+    expect(wizard).toMatch(/setWizardDirection\("forward"\);\s*setStep\(3\)/);
+    expect(wizard).toMatch(/setWizardDirection\("back"\);\s*setStep\(1\)/);
     expect(wizard.match(/className="directional"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -89,7 +90,11 @@ describe("visual craft restraint", () => {
     expect(detail).not.toContain("file:rounded-full");
     expect(profile).not.toContain("file:rounded-full");
     expect(detail).toContain("file:rounded-md");
-    expect(profile).toContain("file:rounded-md");
+    expect(profile).toContain("<LogoEditor");
+    const editor = read("src/app/portal/profile/profile-interactions.tsx");
+    expect(editor).toContain('type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label={c.logo} hidden');
+    expect(editor).toContain("validLogoFile(selected)");
+    expect(editor).not.toContain("file:rounded-full");
   });
 
   it("uses quieter workspace typography and control geometry", () => {

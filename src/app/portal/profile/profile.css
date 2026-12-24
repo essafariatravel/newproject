@@ -125,18 +125,79 @@ html[lang="ar"] .workspace-agency.workspace-agency:has(.agency-profile-r01){font
 .agency-profile-r01 .profile-contact-channels a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 740px) {
   /* Keep every section discoverable, including the two longest French labels. */
-  .agency-profile-r01 .profile-tabs { flex-wrap: wrap !important; gap: 0 18px !important; }
   .agency-profile-r01 .profile-identity:not(:has(.profile-logo-editor)) {
     display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; text-align: start;
   }
   .agency-profile-r01 .profile-identity .profile-name { overflow-wrap: anywhere; }
 }
 
-@media (max-width: 475px) {
-  .agency-profile-r01 .profile-tabs {
-    display: grid !important;
-    grid-template-columns: repeat(3,minmax(max-content,1fr));
-    column-gap: 12px !important;
-    justify-items: start;
-  }
+
+/* Panorama profile. Security and agency administration remain separate. */
+#workspace-main .agency-profile-r01.p36-space {
+  --ink:#0a2843;--muted:#425e77;--line:#d4e0e9;--wash:#f1f5f8;
+  min-width:0;max-width:none;width:100%;margin:0;padding:0;display:block;color:var(--ink);scroll-margin-top:115px
+}
+#workspace-main .p36-space .p36-space-title{padding-bottom:22px;border-bottom:1px solid var(--line);margin:0}
+#workspace-main .p36-space .p36-space-title h1 {font-size:clamp(1.95rem,2.55vw,2.25rem);font-weight:730;line-height:1.16;letter-spacing:-.04em;color:var(--ink);margin:0}
+#workspace-main .p36-space .p36-space-title p{font-size:1.045rem;color:var(--muted);font-weight:490;margin-top:6px}
+#workspace-main .p36-space .p36-space-grid{display:grid;grid-template-columns:26% minmax(0,1fr);align-items:start}
+#panorama-header ~ #workspace-main .p36-space .profile-tabs{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:start;gap:4px;padding:24px 0;
+  padding-inline-end:24px;width:100%;position:static;overflow:visible;border:none;margin:0;background:white
+}
+#panorama-header ~ #workspace-main .p36-space .profile-tabs a{
+  display:flex;align-items:center;justify-content:start;gap:11px;font-size:1rem;line-height:1.28;font-weight:585;
+  min-height:48px;border:0;background:none;color:var(--ink);border-radius:12px;padding:10px 15px;white-space:normal
+}
+#panorama-header ~ #workspace-main .p36-space .profile-tabs a:after{content:none}
+#panorama-header ~ #workspace-main .p36-space .profile-tabs a:hover{background:var(--wash)}
+#panorama-header ~ #workspace-main .p36-space .profile-tabs a[aria-current]{background:#e9f1f7;font-weight:660}
+#workspace-main .p36-space .profile-tabs svg {width:20px;height:20px;flex:none}
+#workspace-main .p36-space .profile-content{min-width:0;max-width:none;width:100%;border-inline-start:1px solid var(--line);padding:28px 1.2% 44px;padding-inline-start:clamp(24px,3.2vw,48px);margin:0}
+#workspace-main .p36-space .p36-user {display:flex;align-items:center;flex-wrap:wrap;gap:15px;margin-bottom:24px}
+#workspace-main .p36-space .p36-user>span {flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:var(--ink);color:white;font-size:1.8rem;font-weight:670;line-height:1.15}
+#workspace-main .p36-space .p36-user>div {min-width:0;flex:1 1 188px;overflow-wrap:anywhere}
+#workspace-main .p36-space .p36-user h2 {font-size:1.68rem;line-height:1.25;letter-spacing:-.035em;font-weight:715;margin:0}
+#workspace-main .p36-space .p36-user p {font-size:1rem;margin-top:4px;font-weight:500;color:var(--muted)}
+#workspace-main .p36-space .p36-user form {margin-inline-start:auto}
+#workspace-main .p36-space .p36-space-button {
+  display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:9px 16px;
+  color:var(--ink);background:white;border:1px solid #b7ccdc;border-radius:11px;
+  min-height:44px;font-size:1rem;line-height:1.28;font-weight:600
+}
+#workspace-main .p36-space .p36-space-button svg {width:20px;height:20px}
+#workspace-main .p36-space .p36-security h2{font-size:1.1rem;line-height:1.28;font-weight:670;border-bottom:1px solid var(--line);padding-bottom:14px;margin:0}
+#workspace-main .p36-space .p36-space-row{
+  display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:85px;
+  padding-block:16px;border-bottom:1px solid var(--line);color:var(--ink);cursor:pointer;
+  list-style:none;text-decoration:none
+}
+#workspace-main .p36-space .p36-space-row::-webkit-details-marker {display:none}
+#workspace-main .p36-space .p36-space-row strong {font-size:1.045rem;font-weight:655}
+#workspace-main .p36-space .p36-space-row small {display:block;color:var(--muted);font-size:.96rem;font-weight:490;margin-top:4px}
+#workspace-main .p36-space .p36-space-row:hover .p36-space-button,#workspace-main .p36-space .p36-user button:hover {background:var(--wash)}
+#workspace-main .p36-space .p36-expand[open] .p36-space-row>svg {transform:rotate(180deg)}
+#workspace-main .p36-space .p36-expand[open]>.profile-fields{margin-block:12px 24px}
+#workspace-main .p36-space .p36-expand .profile-section{margin-top:0}
+#workspace-main .p36-space .p36-expand .profile-device-row>div{min-width:0}
+#workspace-main .p36-space .profile-masthead {margin:0 0 18px;padding-top:0}
+#workspace-main .p36-space[dir=rtl] :is(h1,h2){letter-spacing:normal}
+@media(max-width:855px){
+  #workspace-main .p36-space .p36-space-grid{grid-template-columns:minmax(0,1fr)}
+  #panorama-header ~ #workspace-main .p36-space .profile-tabs{flex-direction:row;flex-wrap:wrap;padding:10px 0 15px;gap:4px}
+  #panorama-header ~ #workspace-main .p36-space .profile-tabs a{font-size:.94rem;min-height:44px;gap:8px;padding:8px 10px}
+  #workspace-main .p36-space .profile-content{border:0;padding:16px 0 26px}
+}
+@media(max-width:480px){
+  #workspace-main .p36-space .p36-user{gap:12px}
+  #workspace-main .p36-space .p36-user h2{font-size:1.5rem}
+  #workspace-main .p36-space .p36-user span[aria-hidden]{width:58px;height:58px}
+  #workspace-main .p36-space .p36-user p{font-size:.95rem}
+  #workspace-main .p36-space .p36-space-row{gap:11px}
+  #workspace-main .p36-space .p36-space-button{padding-inline:12px;font-size:.965rem}
+  #workspace-main .p36-space .p36-space-row>span:first-child{max-width:100%}
+}
+@media(prefers-reduced-motion:no-preference){
+  #workspace-main .p36-space .p36-expand[open]>:not(summary){animation:p36-profile-in 170ms ease-out}
+  @keyframes p36-profile-in {from{opacity:0;transform:translateY(-3px)}}
 }

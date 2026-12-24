@@ -44,7 +44,7 @@ export function TravellerSections({locale,history,documents,visas,counts}:{
          if(next===null)return;
          e.preventDefault();const target=(next+sections.length)%sections.length;
          select(target);nav.current?.querySelectorAll("button")[target]?.focus();
-       }}>{labels[i]}{counts[i]!=null&&<bdi>{counts[i]}</bdi>}</button>)}
+       }}>{labels[i]}{counts[i]!=null&&<bdi> · {counts[i]}</bdi>}</button>)}
    </div>
    {sections.map((content,i)=><div className="p36-travel-panel" id={"p36-travel-"+i} key={i} role="tabpanel" aria-labelledby={"p36-tab-"+i} hidden={index!==i} tabIndex={0}>{content}</div>)}
  </>;

@@ -1,3 +1,4 @@
+import { suggestedAddress } from "./email-domain-hint";
 import { Metadata, getCountries, getCountryCallingCode, parsePhoneNumberFromString } from "libphonenumber-js/core";
 import type { CountryCode, MetadataJson } from "libphonenumber-js/core";
 import phoneMetadata from "libphonenumber-js/metadata.max.json";
@@ -30,20 +31,9 @@ export function isRegistrationEmail(value: string) {
   return normalized.length <= 160 && localPart.length <= 64 && emailSchema.safeParse(normalized).success;
 }
 
-const domainSuggestions = new Map([
-  ["gmai.com", "gmail.com"], ["gmial.com", "gmail.com"], ["gmail.con", "gmail.com"],
-  ["hotnail.com", "hotmail.com"], ["hotmail.con", "hotmail.com"],
-  ["outlok.com", "outlook.com"], ["outlook.con", "outlook.com"],
-  ["yaho.com", "yahoo.com"], ["yahoo.con", "yahoo.com"],
-]);
-
 export function suggestRegistrationEmail(value: string) {
-  const normalized = normalizeRegistrationEmail(value);
-  const at = normalized.lastIndexOf("@");
-  const domain = domainSuggestions.get(normalized.slice(at + 1));
-  if (at <= 0 || !domain) return undefined;
-  const suggestion = normalized.slice(0, at + 1) + domain;
-  return isRegistrationEmail(suggestion) ? suggestion : undefined;
+  const suggestion = suggestedAddress(normalizeRegistrationEmail(value));
+  return suggestion && isRegistrationEmail(suggestion) ? suggestion : undefined;
 }
 
 function compactRegistrationPhone(value: string) {

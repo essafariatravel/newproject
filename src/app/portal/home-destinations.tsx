@@ -1,11 +1,10 @@
 "use client";
 import {updateShortcuts} from "./panorama-actions";
 import {useRequestDrafts} from "./applications/new/request-drafts";
-import {createPortal} from "react-dom";
-import {useSyncExternalStore,useState,useRef,useId,useMemo,type ReactNode} from "react";
+import {useCallback,useEffect,useState,useRef,useId,useMemo,type ReactNode} from "react";
 import {destinationPhoto} from "./agency-destination";
 import Link from "next/link";
-import {useRouter} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {useTransition} from "react";
 import { CountryFlag } from "@/components/country-flag";
 import {rankDestinations,type SearchDestination} from "./dashboard-search";
@@ -21,9 +20,6 @@ const words={
 };
 function Arrow(){return <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>}
 function Chevron(){return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>}
-// The dashboard owns the latest authorised balance. Remove it on navigation.
-const subscribeHeader=()=>()=>{};
-const walletTarget=()=>document.getElementById("p36-balance");
 type PanoramaProps = {
  locale:Locale; programmes:Programme[]; requirements:Record<string,Requirement[]|null>;
  scope:string; balance:string; canTopup:boolean; options:SearchDestination[]; shortcutIds:string[]; favorites:string[];
@@ -57,7 +53,6 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
   en:{pick:"Choose a visa",change:"Change destination",back:"Back to options",compare:"Compare options",start:"Opening application…",reset:"Clear filter",per:"per person"},
   ar:{pick:"اختيار التأشيرة",change:"تغيير الوجهة",back:"العودة إلى الخيارات",compare:"مقارنة الخيارات",start:"جارٍ فتح الطلب…",reset:"مسح البحث",per:"للشخص"}
  }[locale];
- const walletNode=useSyncExternalStore(subscribeHeader,walletTarget,()=>null);
  const tx=panoramaText[locale],t=words[locale],uid=useId(),dialog=useRef<HTMLDialogElement>(null),restore=useRef<HTMLElement|null>(null);
  const [selected,setSelected]=useState(""),[active,setActive]=useState(""),[remembered,setRemembered]=useState("");
  const [size,setSize]=useState(1),[query,setQuery]=useState(""),[open,setOpen]=useState(false),[cursor,setCursor]=useState(0);
@@ -71,7 +66,7 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
  const shortcuts=shortcutIds.flatMap(id=>options.filter(o=>o.id===id));
  const storageKey=(id:string)=>"essafaria:programme:"+scope+":"+id;
  const people=size===1?tx.one:locale==="ar"&&size===2?"مسافران":size+" "+tx.many;
- function showPanel(next:Panel){
+ const showPanel=useCallback((next:Panel)=>{
    const panel=dialog.current;
    if(!panel)return;
    if(!panel.open){
@@ -86,6 +81,36 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
      const target=panel.querySelector<HTMLElement>(next==="browse"?"input":".destination-close");
      target?.focus({preventScroll:true});
    });
+ },[]);
+ const start=useSearchParams().get("start");
+ useEffect(()=>{
+   if(start!=="visa"&&start!=="group")return;
+   const openingFrame=requestAnimationFrame(()=>{
+     setSize(start==="group"&&limit>1?2:1);
+     setFilter("");
+     setFromList(true);
+     showPanel("browse");
+     const url=new URL(window.location.href);
+     url.searchParams.delete("start");
+     window.history.replaceState(null,"",url.pathname+url.search+url.hash);
+     restore.current=input.current;
+   });
+   return ()=>cancelAnimationFrame(openingFrame);
+ },[start,limit,showPanel]);
+ const browseText={
+   fr:{title:"Nouvelle demande",destinations:"Destinations",pin:"Ajouter aux favoris",unpin:"Retirer des favoris"},
+   en:{title:"New application",destinations:"Destinations",pin:"Add to favourites",unpin:"Remove from favourites"},
+   ar:{title:"طلب جديد",destinations:"الوجهات",pin:"إضافة إلى المفضلة",unpin:"إزالة من المفضلة"}
+ }[locale];
+ async function toggleFavourite(id:string) {
+   if(saving)return;
+   const pinned=favorites.includes(id);
+   if(!pinned&&favorites.length>=4){editFavorites();return}
+   setSaving(true);setFailed(false);
+   try{
+     if(!await updateShortcuts(pinned?favorites.filter(v=>v!==id):[...favorites,id]))setFailed(true);
+   } catch {setFailed(true)}
+   finally {setSaving(false)}
  }
  function editFavorites(){
    setEditing(favorites);setFailed(false);setFilter("");showPanel("prefs");
@@ -99,7 +124,7 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
    }catch{setFailed(true)}finally{setSaving(false)}
  }
  function browse(){
-   setFilter("");setFromList(true);showPanel("browse");
+   setFailed(false);setFilter("");setFromList(true);showPanel("browse");
  }
  function applicationLink(p:Programme){
    const params=new URLSearchParams({destination:p.countryId,programme:p.id});
@@ -146,7 +171,6 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
  const listId=uid+"-countries";
  const other=items.find(p=>p.id===second&&p.id!==programme?.id)??items.find(p=>p.id!==programme?.id);
  return <><style>{destinationDesktopCss}</style>
- {walletNode&&balance!==""&&createPortal(<bdi>{formatAmount(balance,"DZD",locale)}</bdi>,walletNode)}
  <section className="p36-hero" aria-busy={opening} aria-labelledby={uid+"-title"}>
   <div className="p36-scenery" style={{backgroundImage:"url("+lagoon.src+")"}}/>
   <h1 id={uid+"-title"}>{labels.title}</h1>
@@ -172,7 +196,7 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
        setOpen(true);setCursor(next);
        requestAnimationFrame(()=>document.getElementById(listId+"-"+next)?.scrollIntoView({block:"nearest"}));
       }}/>
-    <button type="button" className="p36-clear" aria-label={query?tx.clear:tx.show} onClick={()=>{if(open&&!query)setOpen(false);else showAll()}}>{query?"×":<Chevron/>}</button>
+    <button type="button" className="p36-clear" data-empty={!query} aria-label={query?tx.clear:tx.show} onClick={()=>{if(open&&!query)setOpen(false);else showAll()}}>{query?"×":<Chevron/>}</button>
     <div className="p36-options" hidden={!open}>
      <button type="button" className="pt-edit" onMouseDown={e=>e.preventDefault()} onClick={editFavorites}>{c.pick} <span aria-hidden="true">☆</span></button>
      <div id={listId} role="listbox" aria-label={labels.all}>
@@ -189,14 +213,13 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
      <button type="button" disabled={size<=1} onClick={()=>setSize(s=>Math.max(1,s-1))} aria-label={tx.minus}>−</button>
      <button type="button" disabled={size>=limit} onClick={()=>setSize(s=>Math.min(limit,s+1))} aria-label={tx.plus}>+</button>
    </div>}
-   <button type="button" className="p36-submit" disabled={opening} onClick={search}>{opening?<span className="p36-spin" role="status" aria-label={words36.start}/>:<SearchIcon/>}{tx.go}</button>
+   <button type="button" className="p36-submit" aria-label={tx.go} disabled={opening} onClick={search}>{opening?<span className="p36-spin" role="status" aria-label={words36.start}/>:<SearchIcon/>}<span>{tx.go}</span></button>
   </div>
   <div className="p36-tools" data-overlay={open}>
    {recent&&previous&&<button type="button" onClick={()=>choose(previous.id,recent.id)} aria-haspopup={fits(recent)?undefined:"dialog"}>
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 6M12 7v5l4 2"/></svg>
-    {tx.last}<strong>{previous.name} · {recent.name}</strong><Arrow/>
+    <span>{tx.last}</span><strong>{previous.name} · {recent.name}</strong><Arrow/>
    </button>}
-   <button type="button" aria-haspopup="dialog" onClick={()=>window.dispatchEvent(new Event("essafaria:quick-actions"))}>{tx.more}<kbd>Ctrl K</kbd></button>
   </div>
  </section>
  {follow}
@@ -256,21 +279,40 @@ export function HomeDestinations({programmes,requirements,scope,balance,canTopup
    <footer><bdi>{editing.length} / 4</bdi><button className="pt-choose" type="button" disabled={saving} onClick={saveFavorites}>{saving?<span className="p36-spin"/>:null}{c.save}</button></footer>
   </div>
  </>:view==="browse"?<>
-   <header className="p36-sheet-head"><h2 id={uid}>{labels.all}</h2>
+   <header className="p36-sheet-head"><h2 id={uid}>{browseText.title}</h2>
      <button type="button" className="destination-close" aria-label={t.close} onClick={()=>dialog.current?.close()}>×</button>
    </header>
    <div className="p36-browse">
-     <label><SearchIcon/><input value={filter} placeholder={labels.search} aria-label={labels.search} autoComplete="off"
+     <div className="p36-browse-controls"><label><SearchIcon/><input value={filter} placeholder={labels.search} aria-label={labels.search} autoComplete="off"
        onChange={e=>setFilter(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing&&filtered.length===1)choose(filtered[0]!.id)}}/>
        {filter&&<button type="button" aria-label={words36.reset} onClick={()=>{setFilter("");dialog.current?.querySelector("input")?.focus()}}>×</button>}</label>
-     <button className="pt-edit" type="button" onClick={editFavorites}>{c.pick} <span aria-hidden="true">☆</span></button>
+     {limit>1&&<div className="p36-browse-count" role="group" aria-label={tx.travellers}>
+       <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.65"><circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2"/></svg>
+       {tx.travellers}
+       <button type="button" disabled={size<=1} onClick={()=>setSize(s=>Math.max(1,s-1))} aria-label={tx.minus}>−</button>
+       <output aria-live="polite">{size}</output>
+       <button type="button" disabled={size>=limit} onClick={()=>setSize(s=>Math.min(limit,s+1))} aria-label={tx.plus}>+</button>
+     </div>}</div>
+     <div className="p36-browse-title"><h3>{browseText.destinations} <span>{filtered.length}</span></h3>
+       <button className="pt-edit" type="button" onClick={editFavorites}>{c.pick}</button>
+     </div>
+     {failed&&<p role="alert">{c.error}</p>}
      {filtered.length?<div className="p36-browse-results">{filtered.map(d=>{
        const picture=destinationPhoto(d.iso);
        const prices=programmes.filter(p=>p.countryId===d.id).map(p=>Number(p.fee));
-       return <button type="button" key={d.id} disabled={opening} onClick={()=>choose(d.id)}>
+       const pinned=favorites.includes(d.id);
+       const action=(pinned?browseText.unpin:favorites.length===4?c.pick:browseText.pin)+" · "+d.name;
+       return <div key={d.id} className="p36-destination-row">
+        <button type="button" disabled={opening||saving} onClick={()=>choose(d.id)}>
          {picture?<span className="p36-mini" style={{backgroundImage:"url("+picture+")"}}/>:<CountryFlag iso={d.iso}/>}
-         <span><strong>{d.name}</strong><small>{prices.length>1?tx.from+" ":""}<bdi>{formatAmount(Math.min(...prices),"DZD",locale)}</bdi>{size>1&&" "+words36.per}</small></span><Arrow/>
-       </button>
+         <span><strong>{d.name}</strong><small>{prices.length>1?tx.from+" ":""}<bdi>{formatAmount(Math.min(...prices),"DZD",locale)}</bdi>{size>1&&" "+words36.per}</small></span>
+        </button>
+        <button className="p36-pin" type="button" aria-label={action} title={action} aria-pressed={pinned} disabled={opening||saving} onClick={()=>toggleFavourite(d.id)}>
+         <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill={pinned?"currentColor":"none"} strokeLinejoin="round" strokeWidth="1.7">
+           <path d="m12 2 3 6.4 7 1-5 4.9 1.2 7L12 18l-6.2 3.3 1.2-7-5-4.9 7-1z"/>
+         </svg>
+        </button>
+       </div>
      })}</div>:<p role="status">{options.length?labels.miss:labels.empty}</p>}
    </div>
  </>:view==="pick"?<>

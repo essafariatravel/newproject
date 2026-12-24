@@ -89,13 +89,13 @@ export function RequestModes({locale,label,group,countryId,visaId,dirty,disabled
   return (
     <div className="group-mode-selector" role="group" aria-label={label}>
       {[false,true].map(isGroup => (
-        <button type="button" key={isGroup ? "group" : "single"} aria-pressed={isGroup===group}
+        <button type="button" key={isGroup ? "group" : "single"} aria-pressed={isGroup===group} title={isGroup?copy.group:copy.single}
           disabled={disabled} onClick={() => { if (isGroup !== group) workspace?.switchMode({countryId, visaId}, dirty); }}>
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
             <circle cx={isGroup ? 9 : 12} cy="7" r="3.5"/>
             <path d={isGroup ? "M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2" : "M3 21v-2a7 7 0 0 1 14 0v2"}/>
           </svg>
-          {isGroup ? copy.group : copy.single}
+          {isGroup ? {fr:"Groupe",en:"Group",ar:"جماعي"}[locale] : {fr:"Individuel",en:"Individual",ar:"فردي"}[locale]}
           {isGroup!==group&&workspace?.otherDirty&&<small>{({fr:"En préparation",en:"In progress",ar:"قيد التحضير"})[locale]}</small>}
         </button>
       ))}

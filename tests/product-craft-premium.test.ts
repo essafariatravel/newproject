@@ -75,16 +75,22 @@ describe("document workflow craft", () => {
 });
 
 describe("wizard continuity", () => {
-  it("gives the step rail explicit active/completed state semantics", () => {
+  it("keeps preparation and checkout distinct and announces the next step", () => {
     const wizard = read("src/app/portal/applications/new/request-wizard.tsx");
-    expect(wizard).toContain("wizard-step");
-    expect(wizard).toContain('data-state={step === s.n ? "active" : step > s.n ? "complete" : "pending"}');
+    expect(wizard).toContain('data-wizard-section="1" hidden={step !== 1}');
+    expect(wizard).toContain('data-wizard-section="2" hidden={!visa}');
+    expect(wizard).toContain('data-wizard-section="3" hidden={step!==3}');
+    expect(wizard).toContain('aria-describedby="wizard-step-guidance"');
+    expect(wizard).toContain('id="wizard-step-guidance" aria-live="polite"');
   });
 
-  it("uses shared choice and file-settle primitives for selection/upload feedback", () => {
+  it("keeps selection, file removal and upload errors perceptible", () => {
     const wizard = read("src/app/portal/applications/new/request-wizard.tsx");
     expect(wizard).toContain("wizard-choice");
-    expect(wizard).toContain("wizard-file-settle");
+    expect(wizard).toContain('data-selected={visaTypeId===v.id}');
+    expect(wizard).toContain('aria-label={t.remove+" · "+file.name}');
+    expect(wizard).toMatch(/role="alert"[^>]*data-testid="wizard-file-error"/);
+    expect(wizard).toMatch(/role="alert"[^>]*data-testid="checkout-file-error"/);
     expect(wizard).toContain("form-feedback");
   });
 

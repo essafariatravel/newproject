@@ -106,7 +106,10 @@ export function TravellerLookup({locale,disabled,onChoose,suggestions=[],selecte
      onClick={()=>{
        if(open)collapse();
        else{setOpen(true);requestAnimationFrame(()=>field.current?.focus())}
-     }}>{!open&&(selected||suggestions.length)?lookupLabel:t.lookup} <span aria-hidden="true">{open?"−":"+"}</span></button>
+     }} title={lookupLabel}>
+       {!open&&(selected||suggestions.length)?<><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+       {selected?lookupLabel:{fr:"Autre",en:"Other",ar:"آخر"}[locale]}</>:<>{t.lookup} <span aria-hidden="true">{open?"−":"+"}</span></>}
+     </button>
    {open&&<div className="th-lookup-body">
      <div className="th-search">
        <input ref={field} type="search" autoComplete="off" dir="auto" value={term} disabled={disabled}

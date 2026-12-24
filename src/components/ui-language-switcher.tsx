@@ -60,7 +60,7 @@ export function UiLanguageSwitcher({
         lang={l}
         title={UI_LOCALE_NAMES[l]}
       >
-        {compact ? UI_LOCALE_NAMES[l] : shortLabel(l)}
+        {compact || login ? UI_LOCALE_NAMES[l] : shortLabel(l)}
       </button>
     </form>
   ));

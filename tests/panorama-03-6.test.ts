@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { NextRequest } from "next/server";
+import { proxy } from "../src/proxy";
 import { afterEach, expect, it, vi } from "vitest";
 
 const gate = vi.hoisted(() => vi.fn());
@@ -11,7 +13,7 @@ afterEach(() => { vi.unstubAllEnvs(); gate.mockReset(); });
 
 it.each([
   ["production", preview], ["production", unified], ["development", preview], ["development", unified],
-  ["preview", "main"], ["preview", ""], ["preview", unified + "-copy"],
+  ["preview", unified], ["preview", "main"], ["preview", ""], ["preview", unified + "-copy"],
 ])(
   "excludes %s / %s", async (env, ref) => {
     vi.stubEnv("VERCEL_ENV", env).stubEnv("VERCEL_GIT_COMMIT_REF", ref);
@@ -20,13 +22,25 @@ it.each([
   }
 );
 
-it.each([preview, unified])("checks the agency session before serving the document on %s", async branch => {
+it.each([
+  ["GET", "/portal"], ["HEAD", "/portal/wallet"], ["GET", "/portal/applications/a?tab=documents"],
+  ["GET", "/portal/applications?_rsc=sample"], ["POST", "/portal/applications/new"],
+])("keeps %s %s on the real portal in the unified Preview", (method, path) => {
+  vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", unified);
+  const response = proxy(new NextRequest("https://example.test" + path, {
+    method, headers: path.includes("_rsc") ? { rsc: "1" } : {},
+  }));
+  expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  expect(response.headers.get("x-middleware-next")).toBe("1");
+});
+
+it.each([preview])("checks the agency session before serving the document on %s", async branch => {
   vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", branch);
   gate.mockRejectedValueOnce(new Error("redirect"));
   await expect(GET()).rejects.toThrow("redirect");
 });
 
-it.each([preview, unified])("preserves the offline Panorama 03.6 with scoped styles and no shared cache on %s", async branch => {
+it.each([preview])("preserves the offline Panorama 03.6 with scoped styles and no shared cache on %s", async branch => {
   vi.stubEnv("VERCEL_ENV", "preview").stubEnv("VERCEL_GIT_COMMIT_REF", branch);
   gate.mockResolvedValueOnce({ agencyId: "demo" });
   const response = await GET();

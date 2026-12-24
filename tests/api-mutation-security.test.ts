@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -13,6 +14,17 @@ function routeFiles(dir: string): string[] {
 }
 
 describe("mutating API request boundaries", () => {
+  it("matches the browser origin to the actual Host, including port, without trusting forwarded overrides", () => {
+    const local = "127.0.0.1:3474";
+    const form = (origin?: string) => new Request("http://localhost:3474/api/agency/travellers", {
+      method: "POST",
+      headers: { host: local, "x-forwarded-host": "external.example", ...(origin ? { origin } : {}) },
+    });
+    expect(acceptsSameOriginForm(form("http://" + local))).toBe(true);
+    for (const origin of [undefined, "null", "https://" + local, "http://127.0.0.1:3475", "http://external.example", "http://localhost:3474"]) {
+      expect(acceptsSameOriginForm(form(origin))).toBe(false);
+    }
+  });
   it("declares an explicit Origin policy on every mutating API route", () => {
     const root = path.join(process.cwd(), "src", "app", "api");
     const failures: string[] = [];
@@ -27,6 +39,13 @@ describe("mutating API request boundaries", () => {
       // Both contracts use the same strict guard before parsing or mutation.
       if (source.includes('from "@/lib/versioned-form"') &&
           /if \(!acceptsSameOriginForm\(request\)\) return/.test(source)) continue;
+      // Partner endpoints perform the same check in their shared parser.
+      if (source.includes('from "@/lib/partner-form-transport"') &&
+          /const form = await partnerForm\(request, [^)]+\);\s*if \(form instanceof Response\) return form;/.test(source)) {
+        const transport = readFileSync(path.join(process.cwd(), "src/lib/partner-form-transport.ts"), "utf8");
+        expect(transport).toMatch(/async function partnerForm\([^)]*\): Promise<FormData \| Response>\s*\{\s*if \(!acceptsSameOriginForm\(request\)\) return partnerEmpty\(403\)/);
+        continue;
+      }
       if (!/headers\.get\(["']origin["']\)/.test(source)) {
         failures.push(path.relative(process.cwd(), file));
       }

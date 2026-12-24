@@ -1,3 +1,4 @@
+import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
@@ -6,7 +7,7 @@ import { hashToken } from "@/lib/crypto";
 import { onlineUserCount, touchPresence } from "@/lib/presence";
 
 export async function POST(request: Request) {
-  if (request.headers.get("origin") !== new URL(request.url).origin) return new NextResponse(null, { status: 403 });
+  if (!acceptsSameOriginForm(request)) return new NextResponse(null, { status: 403 });
   const user = await getSessionUser();
   if (!user || user.mustChangePassword) return new NextResponse(null, { status: 401 });
   // Follow the same production-first cookie selection as getSessionUser().

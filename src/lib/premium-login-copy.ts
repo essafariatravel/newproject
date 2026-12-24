@@ -3,27 +3,33 @@ import type { UiLocale } from "./ui-locale-values";
 export const premiumLoginCopy = {
   fr: {
     title: ["Bienvenue", "à bord."],
-    introduction: "Connectez-vous à ESSAFARIA VISA OS.",
+    introduction: "Utilisez l’adresse e-mail associée à votre compte.",
     back: "Retour au site",
     email: "Adresse e-mail",
     emailExample: "vous@exemple.com",
-    caption: "Utilisez l’e-mail associé à votre compte.",
+    caps: "Verr. maj. activé",
+    alternative: "Utiliser plutôt",
+    newPartner: "Pas encore partenaire ?",
   },
   en: {
     title: ["Welcome", "aboard."],
-    introduction: "Sign in to ESSAFARIA VISA OS.",
+    introduction: "Use the email address linked to your account.",
     back: "Back to website",
     email: "Email address",
     emailExample: "you@example.com",
-    caption: "Use the email address associated with your account.",
+    caps: "Caps Lock is on",
+    alternative: "Did you mean",
+    newPartner: "New to Essafaria?",
   },
   ar: {
     title: ["مرحباً", "بعودتكم."],
-    introduction: "سجّلوا الدخول إلى مساحة عملكم.",
+    introduction: "استخدموا البريد الإلكتروني المسجّل لحسابكم.",
     back: "العودة إلى الموقع",
     email: "البريد الإلكتروني",
     emailExample: "you@example.com",
-    caption: "استخدموا البريد الإلكتروني المسجّل لحسابكم.",
+    caps: "مفتاح الأحرف الكبيرة مفعّل",
+    alternative: "هل تقصدون",
+    newPartner: "لستم شركاء بعد؟",
   },
 } satisfies Record<UiLocale, {
   title: [string, string];
@@ -31,5 +37,7 @@ export const premiumLoginCopy = {
   back: string;
   email: string;
   emailExample: string;
-  caption: string;
+  caps: string;
+  alternative: string;
+  newPartner: string;
 }>;

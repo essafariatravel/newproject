@@ -202,6 +202,8 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
    attempt.current=null;
    if(mode)discardDraft(mode.scope,mode.draftId);
    setReceipt(rows);
+   // A group receipt stays on this route. Refresh the shared wallet after commit.
+   router.refresh();
    setPrevious(null);
    try{sessionStorage.removeItem(recoveryKey)}catch{}
  }
@@ -257,7 +259,7 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
    return <>
      {preserveDraft && modeLabel && <RequestModes dirty={false} label={modeLabel} group
        locale={locale} countryId={country?.id} visaId={visa?.id}/>}
-     {receipt ? <section className="group-wizard">
+     {receipt ? <section className="group-wizard p36-group-receipt">
        <h2 role="status">{copy.groupReceived}</h2><p>{t.notice}</p>
        <div className="group-list">{receipt.map(r=><div className="group-receipt-row" key={r.applicationId}>
          <bdi>{r.reference}</bdi><Link className="booking-link" href={"/portal/applications/"+r.applicationId}
@@ -270,20 +272,32 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
    </>;
  }
  const rosterCopy={fr:{loaded:"Voyageurs repris du groupe précédent. Vérifiez les identités et choisissez le programme actuel.",unavailable:"Certains profils ne sont plus disponibles. Aucun voyageur n’a été importé. Sélectionnez les profils actuels.",history:"Retour aux groupes"},en:{loaded:"Travellers restored from the previous group. Review identities and select the current programme.",unavailable:"Some profiles are no longer available. No travellers were imported. Select current profiles.",history:"Back to groups"},ar:{loaded:"تم استرجاع مسافري المجموعة السابقة. راجع الهويات واختر البرنامج الحالي.",unavailable:"بعض الملفات الشخصية لم تعد متاحة. لم يتم استيراد أي مسافر. اختر الملفات الحالية.",history:"العودة إلى المجموعات"}}[locale];
- return <section className="group-wizard" dir={locale==="ar"?"rtl":"ltr"}>
+ const prepared=members.filter(m=>complete(m)&&!duplicated(m)&&ready(m)).length;
+ const groupModes=step===1&&modeLabel?<RequestModes dirty={dirty} disabled={freeze} label={modeLabel} group locale={locale} countryId={country?.id} visaId={visa?.id}/>:null;
+ return <section className="group-wizard" data-programme={!!visa} dir={locale==="ar"?"rtl":"ltr"}>
  {step===1&&(initialRoster?.length||rosterUnavailable)?<p className="group-roster-notice" role="status">{rosterUnavailable?rosterCopy.unavailable:rosterCopy.loaded}</p>:null}
- {step===1&&modeLabel?<RequestModes dirty={dirty} disabled={freeze} label={modeLabel} group locale={locale} countryId={country?.id} visaId={visa?.id}/>:null}
- <div className="group-heading group-rail-row"><div ref={rail} tabIndex={-1} className="p36-group-status">{step===1?t.stepTravel:t.review} · <bdi>{members.filter(m=>complete(m)&&!duplicated(m)&&ready(m)).length}/{members.length}</bdi></div><Link href="/portal/applications/groups" className="booking-link">{t.groupHistory} →</Link></div>
+ {!visa&&groupModes}
+ <div ref={rail} tabIndex={-1} className="sr-only">{step===1?t.stepTravel:t.review} · {prepared}/{members.length}</div>
  <div className="group-grid"><div className="group-main">
- {step===1?<><section className="group-destination"><h2>{t.destination}</h2>{country?<div className="group-heading group-country-selected"><span><CountryFlag iso={country.iso}/> <strong>{country.name}</strong></span><button type="button" className="btn-secondary" disabled={freeze} onClick={()=>programme("","")}>{t.edit}</button></div>:<><GroupChoice id="group-country" label={t.destination} placeholder={t.searchDestination} hideLabel empty={t.noMatches} value={countryId} options={countries.map(c=>({id:c.id,label:c.name,iso:c.iso}))} disabled={freeze} onChange={id=>{const c=countries.find(x=>x.id===id);programme(id,c?.visaTypes.length===1?c.visaTypes[0]!.id:"")}}/><div className="group-popular">{countries.filter(c=>["CN","AE","FR","TR"].includes((c.iso??"").toUpperCase())).map(c=><button type="button" className="btn-secondary" key={c.id} disabled={freeze} onClick={()=>programme(c.id,c.visaTypes.length===1?c.visaTypes[0]!.id:"")}><CountryFlag iso={c.iso}/>{c.name}</button>)}</div></>}{country?<GroupChoice id="group-programme" label={t.programmeLabel} placeholder={t.searchProgramme} empty={t.noMatches} value={visaId} options={country.visaTypes.map(v=>({id:v.id,label:v.name,detail:formatDZD(v.fee)+" · "+formatProcessingDays(v.minDays,v.maxDays,locale)+" · "+(requirementsByVisaType[v.id]??[]).filter(r=>r.required).length+" "+t.docs.toLocaleLowerCase(locale)}))} disabled={freeze} onChange={id=>programme(countryId,id)}/>:null}</section>
+ {step===1?<><section className="group-destination">
+   {country?<div className="booking-selected-country group-country-selected">
+     <div className="p36-booking-name">{visa?<h2 className="p36-programme">{visa.name}</h2>:<span className="p36-booking-country"><CountryFlag iso={country.iso}/> {country.name}</span>}</div>
+     <button type="button" className="btn-secondary" disabled={freeze} onClick={()=>programme("","")}>
+       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 8H4l4-4M4 16h16l-4 4"/></svg>
+       {{fr:"Changer",en:"Change",ar:"تغيير"}[locale]}
+     </button>
+   </div>:<><h2>{t.destination}</h2><><GroupChoice id="group-country" label={t.destination} placeholder={t.searchDestination} hideLabel empty={t.noMatches} value={countryId} options={countries.map(c=>({id:c.id,label:c.name,iso:c.iso}))} disabled={freeze} onChange={id=>{const c=countries.find(x=>x.id===id);programme(id,c?.visaTypes.length===1?c.visaTypes[0]!.id:"")}}/><div className="group-popular">{countries.filter(c=>["CN","AE","FR","TR"].includes((c.iso??"").toUpperCase())).map(c=><button type="button" className="btn-secondary" key={c.id} disabled={freeze} onClick={()=>programme(c.id,c.visaTypes.length===1?c.visaTypes[0]!.id:"")}><CountryFlag iso={c.iso}/>{c.name}</button>)}</div></></>}
+   {country&&(!visa||country.visaTypes.length>1)?<GroupChoice id="group-programme" label={t.programmeLabel} placeholder={t.searchProgramme} empty={t.noMatches} value={visaId} options={country.visaTypes.map(v=>({id:v.id,label:v.name,detail:formatDZD(v.fee)+" · "+formatProcessingDays(v.minDays,v.maxDays,locale)+" · "+(requirementsByVisaType[v.id]??[]).filter(r=>r.required).length+" "+t.docs.toLocaleLowerCase(locale)}))} disabled={freeze} onChange={id=>programme(countryId,id)}/>:null}
+ </section>
  {visa&&<>
- <div className="group-heading group-section"><h2>{t.travellers} <small>{members.length}/{GROUP_MAX}</small></h2><div className="group-actions"><GroupTravellerPicker locale={locale} today={today} capacity={capacity} excluded={members.flatMap(m=>m.source?[m.source.id]:[])} disabled={freeze} onApply={applyProfiles}/><SavedGroupPicker locale={locale} profiles={savedProfiles} disabled={freeze} onLoad={loadSavedRoster}/><button type="button" className="btn-primary" disabled={freeze||members.length>=GROUP_MAX} onClick={()=>{const key=nextKey.current++;setMembers(prev=>[...prev,blank(key,defaultNationality)]);setActive(key)}}>+ {t.add}</button></div></div>
- <div className="group-member-grid"><nav aria-label={t.travellers}>{members.map((m,i)=><button key={m.key} type="button" aria-current={m.key===selected.key?"true":undefined} disabled={busy||locked} onClick={()=>setActive(m.key)}><span className="group-index">{String(i+1).padStart(2,"0")}</span><span><strong>{m.name||t.person+" "+String(i+1).padStart(2,"0")}</strong><small className={duplicated(m)?"booking-warning":complete(m)?"booking-success":""}>{duplicated(m)?t.duplicate:complete(m)?(requiredCount>0?filledCount(m)+"/"+requiredCount+" · "+t.docs:t.complete):t.missing}</small>{m.source&&visa?<small>{autoPlan(m.source.reusable,req.filter(r=>r.required).map(r=>r.documentTypeId),req.filter(r=>suppressed.current.has(m.key+":"+r.documentTypeId)).map(r=>r.documentTypeId)).length} {t.availableDocs}</small>:null}</span></button>)}</nav>
+ <div className="p36-who"><h2>{t.travellers}</h2>{groupModes}</div>
+ <div className="group-actions p36-party-actions"><GroupTravellerPicker locale={locale} today={today} capacity={capacity} excluded={members.flatMap(m=>m.source?[m.source.id]:[])} disabled={freeze} onApply={applyProfiles}/><SavedGroupPicker locale={locale} profiles={savedProfiles} disabled={freeze} onLoad={loadSavedRoster}/><button type="button" className="btn-secondary" disabled={freeze||members.length>=GROUP_MAX} onClick={()=>{const key=nextKey.current++;setMembers(prev=>[...prev,blank(key,defaultNationality)]);setActive(key)}}>+ {t.add}</button></div>
+ <div className="group-member-grid"><nav aria-label={t.travellers}>{members.map((m,i)=><button key={m.key} type="button" aria-label={(i+1)+" · "+(m.name||t.person)} aria-current={m.key===selected.key?"true":undefined} disabled={busy||locked} onClick={()=>setActive(m.key)}><span className="group-index">{i+1}</span><span><strong>{m.name||t.person}</strong><small className={duplicated(m)?"booking-warning":complete(m)?"booking-success":""}>{duplicated(m)?t.duplicate:complete(m)?(requiredCount>0?filledCount(m)+"/"+requiredCount+" · "+t.docs:t.complete):t.missing}</small>{m.source&&visa?<small>{autoPlan(m.source.reusable,req.filter(r=>r.required).map(r=>r.documentTypeId),req.filter(r=>suppressed.current.has(m.key+":"+r.documentTypeId)).map(r=>r.documentTypeId)).length} {t.availableDocs}</small>:null}</span></button>)}</nav>
  <article className="group-person" key={selected.key}><div className="group-heading"><h3>{selected.name||t.person+" "+String(members.indexOf(selected)+1).padStart(2,"0")}</h3>{members.length>2?<button type="button" className="booking-link" disabled={freeze} onClick={()=>{if(!isBlank(selected)&&!window.confirm(t.removePerson))return;setMembers(prev=>prev.filter(x=>x.key!==selected.key));setActive(members.find(x=>x.key!==selected.key)!.key)}}>{t.remove}</button>:null}</div>
  {selected.source?<div className="group-heading"><small>{t.linked}</small><div className="group-actions"><a className="booking-link" href={"/portal/applicants/"+selected.source.id} target="_blank" rel="noopener noreferrer">{t.editProfile} ↗</a><button type="button" className="booking-link" disabled={freeze} onClick={()=>void refreshProfile(selected.key,selected.source!.id)}>{t.refreshProfile}</button><button type="button" className="booking-link" disabled={freeze} onClick={()=>{changeMember(selected.key,{source:null,files:{},passport:"",expiry:""});loaded.current=false}}>{t.detach}</button></div></div>:<TravellerLookup suggestions={mode?.suggestions.filter(p=>!members.some(m=>m.source?.id===p.id))} locale={locale} disabled={freeze} onChoose={s=>chooseProfile(selected.key,s)}/>}
  <div className="group-fields"><label>{t.name} *<input className="input" maxLength={200} dir="auto" autoComplete="off" value={selected.name} disabled={freeze||Boolean(selected.source)} onChange={e=>changeMember(selected.key,{name:e.target.value})}/></label><GroupChoice id={"group-nationality-"+selected.key} label={t.nationality+" *"} placeholder={t.searchNationality} empty={t.noMatches} value={selected.nationality} options={nationalities.map(n=>({id:n.code,label:n.label,detail:n.code}))} disabled={freeze||Boolean(selected.source)} onChange={id=>changeMember(selected.key,{nationality:id})}/><label>{t.passport} *<input className="input" maxLength={20} autoComplete="off" spellCheck={false} dir="ltr" autoCapitalize="characters" value={selected.passport} disabled={freeze||Boolean(selected.source)} onChange={e=>changeMember(selected.key,{passport:e.target.value})}/></label><div><label htmlFor={"group-expiry-"+selected.key}>{t.expiry} *</label><DatePicker key={selected.key+":"+(selected.source?.id??"manual")+":"+dateRevision} id={"group-expiry-"+selected.key} name={"groupExpiry"+selected.key} locale={locale} defaultValue={selected.expiry} todayValue={today} placeholder={locale==="fr"?"JJ/MM/AAAA":"DD/MM/YYYY"} min={minimumExpiry(today)??undefined} max="2100-12-31" displayDayFirst disabled={freeze||Boolean(selected.source)} invalid={Boolean(selected.expiry)&&expiryState(selected.expiry,today)!=="valid"} onValueChange={v=>{if(!changeMember(selected.key,{expiry:v}))setDateRevision(n=>n+1)}}/><small className={selected.expiry&&expiryState(selected.expiry,today)!=="valid"?"booking-warning":""}>{selected.expiry&&expiryState(selected.expiry,today)!=="valid"?gc.insufficient:t.dateHint}</small></div></div>
  {duplicated(selected)?<p role="alert" className="booking-warning">{t.duplicate}</p>:null}{members.some(m=>m.key!==selected.key&&(!complete(m)||duplicated(m)))?<button type="button" className="btn-secondary group-next-member" disabled={freeze} onClick={()=>setActive(members.find(m=>m.key!==selected.key&&(!complete(m)||duplicated(m)))!.key)}>{t.nextIncomplete} <span aria-hidden="true" className="directional">→</span></button>:null}
- </article></div><section className="group-departure"><TravelDeparture id="group-departure" locale={locale} today={today} value={departure} onChange={setDeparture} programme={visa??null} disabled={freeze}/></section>
+ </article></div>
  {complete(selected)&&!duplicated(selected)&&<>
  <style>{`
    .group-wizard .group-doc:focus,.group-wizard .group-file-picker:focus-within{outline:2px solid #215777;outline-offset:3px}
@@ -399,14 +413,33 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
  })}</div></div>
  </>}</>}
  </>:<><h2>{t.review}</h2>{departure?<TravelTiming locale={locale} today={today} value={departure} programme={visa??null} onEdit={freeze?undefined:()=>setStep(1)}/>:null}{members.map(m=><article className="group-review-row" key={m.key}><div><strong>{m.name}</strong>{requiredCount>0&&<small className="group-review-state" data-state={memberState(m)}><bdi>{filledCount(m)}/{requiredCount}</bdi> · {rc[memberState(m)]}</small>}{!freeze?<button type="button" className="booking-link group-review-edit" onClick={()=>{setActive(m.key);setStep(1)}}>{rc.editDocs} <span aria-hidden="true" className="directional">→</span></button>:null}</div><bdi>{money(visa?groupMoney(visa.fee,1):null)}</bdi></article>)}<p>{rc.manual}</p><p>{t.notice}</p></>}
- </div><aside className="group-summary"><ProgrammePhoto country={country}/><h2>{t.summary}</h2>{country?<p className="group-country-summary"><CountryFlag iso={country.iso}/>{country.name}</p>:<p>{t.needsProgramme}</p>}{visa?<><h3>{visa.name}</h3><small>{visa.categoryName}</small><small>{t.groupProcessing} : {formatProcessingDays(visa.minDays,visa.maxDays,locale)}</small></>:null}<div className="group-total"><small>{t.price}</small><strong><bdi>{money(total)}</bdi></strong>{visa?<small>{members.length} × {formatDZD(visa.fee)}</small>:null}</div><dl><div><dt>{t.travellers}</dt><dd>{members.length}</dd></div><div><dt>{t.unit}</dt><dd>{money(visa?groupMoney(visa.fee,1):null)}</dd></div><div><dt>{t.balance}</dt><dd>{money(balance)}</dd></div><div><dt>{total!==null&&balance!==null&&total>balance?t.shortfall:t.after}</dt><dd className={total!==null&&balance!==null&&total>balance?"booking-warning":""}>{money(total!==null&&balance!==null?Math.abs(balance-total):null)}</dd></div></dl><ProgrammeTerms visa={visa} locale={locale}/>{total!==null&&balance!==null&&!enough?<p className="booking-warning" role="status">{t.insufficient}</p>:null}{total!==null&&balance!==null&&!enough?<div className="group-actions"><a className="btn-secondary" href="/portal/wallet#topup" target="_blank" rel="noopener noreferrer">{t.topup} ↗</a><button type="button" className="booking-link" disabled={freeze} onClick={()=>router.refresh()}>{t.refreshBalance}</button></div>:null}{step===1&&mode&&visa&&country&&catalogueFingerprints[visa.id]&&<SavePreparation locale={locale} scope={mode.scope} priorId={mode.draftId}
-   disabled={freeze||Boolean(batch)} otherDirty={mode.otherDirty} prepare={()=>({
-     mode:"group",countryId,visaId,country:country.name,programme:visa.name,fingerprint:catalogueFingerprints[visa.id]!,
-     people:members,departure,notes:"",owner:null,suppressed:Array.from(suppressed.current),reused:allFiles.filter(f=>retrieved.current.has(f)),batch:[],active
-   })}/>}
- {step===1&&allFiles.length>0?<div className="group-budget"><span>{rc.files} <bdi>{allFiles.length}/{GROUP_FILES_MAX}</bdi></span><span>{rc.size} <bdi>{new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(totalBytes/1048576)}/{GROUP_BYTES_MAX/1048576} MiB</bdi></span></div>:null}</aside></div>
- {preview?<GroupFilePreview file={preview} locale={locale} close={()=>setPreview(null)}/>:null}{transfer?<div className="group-transfer" role="status"><span>{transfer.confirm?copy.confirmGroup:copy.files+" · "+copy.received+" "+transfer.done+"/"+transfer.total}</span>{!transfer.confirm&&transfer.total>0?<progress value={transfer.done} max={transfer.total}/>:null}</div>:null}{conflict?<p role="alert" className="booking-warning">{t.conflict}</p>:null}{error?<p role="alert" className="booking-warning">{error}</p>:null}
- <footer className="group-footer">
+ </div>
+ <aside className="group-summary p36-quote">
+   {country&&<div className="p36-view"><ProgrammePhoto country={country}/><h2>{country.name}</h2></div>}
+   {!visa?<p>{t.needsProgramme}</p>:<>
+     <div className="booking-product">
+       <h3>{members.length} {t.travellers.toLocaleLowerCase()}</h3>
+       <div className="p36-party-progress" role="status">
+         {members.map(member=><i key={member.key} data-ready={complete(member)&&!duplicated(member)&&ready(member)} />)}
+         <bdi>{prepared} / {members.length}</bdi>
+         <span className="sr-only">{attachment.ready}</span>
+       </div>
+       <span>{formatProcessingDays(visa.minDays,visa.maxDays,locale)}</span>
+       {visa.description?.trim()&&<details><summary>{{fr:"Conditions",en:"Conditions",ar:"الشروط"}[locale]}</summary><ProgrammeTerms visa={visa} locale={locale}/></details>}
+     </div>
+     {step===1&&<TravelDeparture id="group-departure" locale={locale} today={today} value={departure} onChange={setDeparture} programme={visa??null} disabled={freeze}/>}
+     <div className="booking-rule">
+       <p className="booking-line"><span>{t.balance}</span><strong>{money(balance)}</strong></p>
+       <p className="booking-line" data-warning={!enough}><span>{!enough?t.shortfall:t.after}</span>
+         <strong>{money(total!==null&&balance!==null?Math.abs(balance-total):null)}</strong>
+       </p>
+       <p className="booking-line"><strong>{{fr:"Total",en:"Total",ar:"المجموع"}[locale]}<small>{members.length} × {formatDZD(visa.fee)}</small></strong>
+         <strong className="booking-price"><bdi>{money(total)}</bdi></strong>
+       </p>
+     </div>
+   </>}
+   {total!==null&&balance!==null&&!enough?<p className="booking-warning" role="status">{t.insufficient}</p>:null}{total!==null&&balance!==null&&!enough?<div className="group-actions"><a className="btn-secondary" href="/portal/wallet#topup" target="_blank" rel="noopener noreferrer">{t.topup} ↗</a><button type="button" className="booking-link" disabled={freeze} onClick={()=>router.refresh()}>{t.refreshBalance}</button></div>:null}
+    <footer className="group-footer">
    {step===3?<button type="button" className="btn-secondary" disabled={freeze} onClick={()=>setStep(1)}>{t.back}</button>:null}
    <small className="group-footer-guidance" role="status">{!visa?t.needsProgramme:departureInvalid?operationalCopy[locale].invalid:!identityOK?t.needsIdentity:!within?t.bounds:!members.every(ready)?t.needsDocs:!ownershipReady&&!ownershipFailed&&!retrieving?rc.busy:!enough?t.insufficient:""}</small>
    {step===1?<button type="button" className="btn-primary" disabled={freeze||!identityOK||!members.every(ready)||!within||!ownershipReady||conflict} onClick={()=>setStep(3)}>{t.review} <span aria-hidden="true" className="directional">→</span></button>:lockedId&&!busy?
@@ -414,6 +447,13 @@ export function GroupWizard({locale,modeLabel,initialCountryId,initialVisaTypeId
      read={id=>readGroupReceipt(id,members.length)} received={acceptReceipt}
      amount={money(total)} retry={identityOK&&members.every(ready)&&within&&enough&&ownershipReady&&!conflict?()=>void submit():undefined}/>:
    <div className="group-actions"><button className="btn-primary" disabled={busy||!identityOK||!members.every(ready)||!within||!enough||!ownershipReady||conflict} onClick={()=>void submit()}>{busy?t.busy:<>{interrupted?copy.again:t.submit} · <bdi>{money(total)}</bdi></>}</button></div>}</footer>
+   {step===1&&mode&&visa&&country&&catalogueFingerprints[visa.id]&&<SavePreparation locale={locale} scope={mode.scope} priorId={mode.draftId}
+   disabled={freeze||Boolean(batch)} otherDirty={mode.otherDirty} prepare={()=>({
+     mode:"group",countryId,visaId,country:country.name,programme:visa.name,fingerprint:catalogueFingerprints[visa.id]!,
+     people:members,departure,notes:"",owner:null,suppressed:Array.from(suppressed.current),reused:allFiles.filter(f=>retrieved.current.has(f)),batch:[],active
+   })}/>}
+ {step===1&&allFiles.length>0?<div className="group-budget"><span>{rc.files} <bdi>{allFiles.length}/{GROUP_FILES_MAX}</bdi></span><span>{rc.size} <bdi>{new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(totalBytes/1048576)}/{GROUP_BYTES_MAX/1048576} MiB</bdi></span></div>:null}<Link href="/portal/applications/groups" className="booking-link p36-group-history">{t.groupHistory} <span aria-hidden="true" className="directional">→</span></Link></aside></div>
+ {preview?<GroupFilePreview file={preview} locale={locale} close={()=>setPreview(null)}/>:null}{transfer?<div className="group-transfer" role="status"><span>{transfer.confirm?copy.confirmGroup:copy.files+" · "+copy.received+" "+transfer.done+"/"+transfer.total}</span>{!transfer.confirm&&transfer.total>0?<progress value={transfer.done} max={transfer.total}/>:null}</div>:null}{conflict?<p role="alert" className="booking-warning">{t.conflict}</p>:null}{error?<p role="alert" className="booking-warning">{error}</p>:null}
  </section>
 }
 

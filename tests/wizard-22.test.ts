@@ -53,8 +53,9 @@ describe("Phase 2 Final — 3-step atomic request wizard + simplified dossier", 
     expect(DETAIL).not.toContain("app.currency");
     // Applicant summary (fullName + nationality)
     expect(DETAIL).toContain("applicant");
-    // Document lock messaging
-    expect(DETAIL).toContain("Locked after submission");
+    // A submitted document stays locked unless the agency has an open request.
+    expect(DETAIL).toContain("isDraft && canUpload && item.active && !requested");
+    expect(DETAIL).toContain('canUpload?ct("Awaiting your upload")');
     expect(DETAIL).toContain("Action required");
     // No legacy applicants tab as primary nav
     expect(DETAIL).not.toContain("Travellers");
@@ -71,23 +72,25 @@ describe("Phase 2 Final — 3-step atomic request wizard + simplified dossier", 
     expect(WIZARD).toContain('data-testid="wizard-topup-cta"');
     // …while submission stays disabled and no negative balance is ever displayed.
     expect(WIZARD).toContain("insufficientTitle");
-    expect(WIZARD).toContain("disabled={pending || catalogueRecovery || sessionRecovery}");
+    expect(WIZARD).toContain("disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford}");
+    expect(WIZARD).toContain("!canAfford || catalogueRecovery || sessionRecovery");
+    expect(WIZARD).toContain("if (checkoutGuidance)");
     expect(WIZARD).toContain("missingAmount");
   });
-  it("renders a single nationality dropdown with Algeria preselected and all country options", () => {
-    const nationalityControl = WIZARD.match(/<label className="label" htmlFor="t0_nationality">[\s\S]*?<\/select>/)?.[0];
-    expect(nationalityControl).toBeDefined();
-    expect(nationalityControl).toContain('name="t0_nationality"');
-    expect(nationalityControl).toContain('data-testid="wizard-nationality"');
-    expect(nationalityControl).toContain("defaultValue={props.defaultNationality}");
-    expect(nationalityControl).toContain("props.nationalities.map");
-    expect(nationalityControl).not.toContain("<input");
-    expect(WIZARD).not.toContain("natSearch");
-    expect(NEW_PAGE).toContain("defaultNationality={DEFAULT_NATIONALITY}");
+  it("posts one nationality code from the searchable list with an agency default of Algeria", () => {
+    expect(WIZARD.match(/name="t0_nationality"/g)).toHaveLength(1);
+    expect(WIZARD).toContain('name="t0_nationality" value={nationalityDraft}');
+    expect(WIZARD).toContain('data-testid="wizard-nationality"');
+    expect(WIZARD).toContain("props.nationalities.filter(n=>normalize(");
+    expect(WIZARD).toContain("setNationalityDraft(n.code)");
+    expect(WIZARD).toContain("props.defaultNationality");
+    expect(NEW_PAGE).toContain("defaultNationality={prefs.nationality}");
+    const prefs = readFileSync(path.join(__dirname, "..", "src/lib/agency-preference-values.ts"), "utf8");
+    expect(prefs).toContain('defaultPrefs:AgencyPrefs={nationality:"DZ"');
     const nationalities = readFileSync(path.join(__dirname, "..", "src/lib/nationalities.ts"), "utf8");
     expect(nationalities).toContain('DEFAULT_NATIONALITY = "DZ"');
     expect(nationalities).toContain('code: "DZ", en: "Algeria"');
-    expect(WIZARD).toContain('nationality: String(fields.get("t0_nationality") ?? "")');
+    expect(WIZARD).toContain("fullName: nameDraft.trim(), nationality: nationalityDraft");
   });
   it("keeps the page compact and opens the complete visa list only when the country field is focused", () => {
     expect(WIZARD).toContain("const availableDestinations = useMemo");
@@ -110,12 +113,13 @@ describe("Phase 2 Final — 3-step atomic request wizard + simplified dossier", 
     expect(WIZARD).toContain('data-testid="wizard-popular-destinations"');
     expect(WIZARD).toContain('data-testid="wizard-popular-destination"');
     expect(WIZARD).toContain("popularDestinations.map((c)");
-    expect(WIZARD).toContain("min-h-9 items-center px-4 py-2");
-    expect(WIZARD).toContain("shadow-sm");
+    expect(WIZARD).toContain("wizard-choice inline-flex min-h-11 items-center");
+    expect(WIZARD).toContain("chooseDestination(c, event.detail === 0)");
     expect(WIZARD).toContain('className="input pe-12"');
     expect(WIZARD).not.toContain("max-h-64 overflow-y-auto");
     expect(WIZARD).not.toContain("MAX_SUGGESTIONS");
     expect(WIZARD).not.toContain("searchFocused");
-    expect(WIZARD).toContain("country.visaTypes.map((v)");
+    expect(WIZARD).toContain("visibleProgrammes.map(v=>");
+    expect(WIZARD).toContain('type="radio" name="visaTypeId" value={v.id}');
   });
 });

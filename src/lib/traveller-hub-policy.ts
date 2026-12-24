@@ -7,12 +7,27 @@ export const FEATURE_INTEGRITY_BRANCH="codex/urgent-hotfix-feature-integrity-202
 export function isConsolidatedBranch(ref:string|undefined){return ref===CONSOLIDATED_BRANCH||ref===COMMERCIAL_RELEASE_BRANCH||ref===FEATURE_INTEGRITY_BRANCH}
 export function consolidatedProductionEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="production"&&env.DATABASE_SCHEMA==="visa_os"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="production")}
 export function consolidatedPreviewEnabled(env:Record<string,string|undefined>=process.env){return env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&isConsolidatedBranch(env.VERCEL_GIT_COMMIT_REF)}
-/** Only this agency Preview needs the directory, vault and group workflow.
+/** Local developers may exercise the same screens on a seeded loopback database.
+ * No Vercel context or release build can use the development switch. */
+function localPanorama(env: Record<string, string | undefined>) {
+  if (env.NODE_ENV !== "development" || env.ESSAFARIA_LOCAL_PANORAMA !== "1" ||
+      env.VERCEL || env.VERCEL_ENV || env.VERCEL_TARGET_ENV || env.VERCEL_GIT_COMMIT_REF ||
+      env.DATABASE_SCHEMA !== "visa_os_preview") return false;
+  try {
+    const url = new URL(env.DATABASE_URL ?? "");
+    return ["postgres:", "postgresql:"].includes(url.protocol) && url.hostname === "127.0.0.1"
+      && Boolean(url.pathname.slice(1)) && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+/** The reference and unified Previews use the directory, vault and group workflow.
  * Leave document intelligence, notifications and build job switches unchanged. */
 export function panoramaAgencyPreview(env:Record<string,string|undefined>=process.env){
+ if (localPanorama(env)) return true;
  return env.VERCEL_ENV==="preview"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="preview")&&
    env.DATABASE_SCHEMA==="visa_os_preview"&&
-   env.VERCEL_GIT_COMMIT_REF==="codex/isolated-clean-preview-agence-v2-20261221";
+   (env.VERCEL_GIT_COMMIT_REF==="codex/isolated-clean-preview-agence-v2-20261221"||
+    env.VERCEL_GIT_COMMIT_REF==="codex/isolated-clean-preview-visa-os-public-agence-20261223");
 }
 export function hubEnabled(env:Record<string,string|undefined>=process.env){return panoramaAgencyPreview(env)||consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)||env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&env.VERCEL_GIT_COMMIT_REF===HUB_BRANCH}
 export function documentIntelligenceEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}

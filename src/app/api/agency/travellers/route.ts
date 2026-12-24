@@ -1,3 +1,4 @@
+import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {canAccessGroups} from "@/lib/group-access";
 import {saveVisaDates} from "@/lib/traveller-visa-dates";
 import {changeTravellerLifecycle} from "@/lib/traveller-lifecycle";
@@ -13,7 +14,8 @@ import {readRequestBodyLimited} from "@/lib/http-body";
 export const dynamic="force-dynamic";
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 export async function POST(request:Request){
- if(!hubEnabled()||request.headers.get("origin")!==new URL(request.url).origin)return reply({error:"Not found"},404);
+ if (!hubEnabled()) return reply({error:"Not found"},404);
+ if (!acceptsSameOriginForm(request)) return reply({error:"Not found"},404);
  try{
  const user=await requireAgencyUser();if(!hasPermission(user,"applicants.view.all"))return reply({error:"Forbidden"},403);
  const data=JSON.parse((await readRequestBodyLimited(request,2048)).toString("utf8"));

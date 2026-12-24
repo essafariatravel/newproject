@@ -629,6 +629,7 @@ export function RequestWizard(props: Props) {
       profileMismatch?".th-note .booking-link":hubPassportBlocked&&passportDraft.trim()&&!passportKey(passportDraft)?".booking-passport-fields input":
       identityBlock?"#passport-expiry":checkOwner?".identity-confirm button":".intake-assign";
     const item=root.querySelector<HTMLElement>(selector);
+    if(item?.closest("details")&&!item.closest("details")?.open)item.closest("details")?.setAttribute("open","");
     item?.focus({preventScroll:true});item?.scrollIntoView({block:"center"});
   }
   function processingLabel(v: { minDays: number; maxDays: number }): string {
@@ -780,13 +781,12 @@ export function RequestWizard(props: Props) {
 
           {country ? (
             <div className="booking-selected-country" data-has-programme={!!visa}>
-              <p className="text-base">
-                <span className="text-slate-500">{t.destination}: </span>
-                <span className="font-semibold text-navy-900 inline-flex items-center gap-2" data-testid="wizard-destination-selected">
+              <div className="p36-booking-name">
+                <span className={visa?"sr-only":"p36-booking-country"} data-testid="wizard-destination-selected">
                   <CountryFlag iso={country.iso}/>{country.name}
                 </span>
-                {visa&&<small className="booking-mobile-programme">{visa.name} · <bdi>{formatDZD(visa.fee)}</bdi></small>}
-              </p>
+                {visa&&<h2 className="p36-programme">{visa.name}</h2>}
+              </div>
               <button
                 type="button"
                 className="btn-secondary btn-sm"
@@ -797,7 +797,8 @@ export function RequestWizard(props: Props) {
                   setVisaTypeId("");
                 }}
               >
-                {t.change}
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 8H4l4-4M4 16h16l-4 4"/></svg>
+                {{fr:"Changer",en:"Change",ar:"تغيير"}[props.locale]}
               </button>
             </div>
           ) : (
@@ -936,15 +937,11 @@ export function RequestWizard(props: Props) {
             </div>
           )}
 
-          {visa&&country?.visaTypes.length===1&&<div className="booking-choice">
-            <div><strong className="p36-programme">{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
-          </div>}
           {/* Programmes for the chosen destination only */}
           {country && country.visaTypes.length>1 ? (
             <>
             <div className="booking-choice">
               {visa ? <>
-              <div><strong className="p36-programme">{visa.name}</strong><small>{processingLabel(visa)} · <bdi>{formatDZD(visa.fee)}</bdi></small></div>
               <button type="button" className="booking-link" id="programme-edit" aria-controls="agency-programmes"
                 aria-expanded={showCatalogue} onClick={()=>setShowCatalogue(open=>!open)}>
                 {showCatalogue ? {fr:"Masquer les programmes",en:"Hide programmes",ar:"إخفاء البرامج"}[props.locale] : ui.edit}
@@ -972,7 +969,7 @@ export function RequestWizard(props: Props) {
 
         {/* Applicant — one traveler, minimal data (§12) */}
         <div className="booking-traveller" hidden={!visa}>
-          <div className="p36-who"><h2>{ux.traveller}</h2>
+          <div className="p36-who"><h2>{{fr:"Voyageur",en:"Traveller",ar:"المسافر"}[props.locale]}</h2>
           {step===1&&visa&&props.modeLabel?<RequestModes dirty={dirty} label={props.modeLabel} group={false} locale={props.locale} countryId={country?.id} visaId={visa.id}/>:null}
           </div>
           {useShortIdentity&&travellerSource&&<button type="button" className="p36-person" onClick={()=>setIdentityOpen(true)}>
@@ -981,8 +978,12 @@ export function RequestWizard(props: Props) {
           </button>}
           {props.travellerHub&&step===1?<div className="th-wizard-fields p36-person-tools">
             <TravellerLookup locale={props.locale} selected={!!travellerSource} suggestions={mode?.suggestions} onChoose={chooseTraveller} disabled={pending}/>
-            {!showIdentity&&<button type="button" className="btn-secondary" onClick={()=>{setManual(true);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLInputElement>("#t0_fullName")?.focus())}}>
-              + {{fr:"Nouveau voyageur",en:"New traveller",ar:"مسافر جديد"}[props.locale]}
+            {!showIdentity&&<button type="button" className="btn-secondary p36-add-person" onClick={()=>{setManual(true);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLInputElement>("#t0_fullName")?.focus())}}
+              title={{fr:"Nouveau voyageur",en:"New traveller",ar:"مسافر جديد"}[props.locale]}>
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round">
+                <circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m0-10h6m-3-3v6"/>
+              </svg>
+              <span className="sr-only">{{fr:"Nouveau voyageur",en:"New traveller",ar:"مسافر جديد"}[props.locale]}</span>
             </button>}
           </div>:null}
           <div className="p36-identity" hidden={useShortIdentity||!showIdentity}>
@@ -1035,7 +1036,6 @@ export function RequestWizard(props: Props) {
           </div>
           {travellerSource&&sourceMatches&&identityOpen&&!hubPassportBlocked&&!expiryBlocked&&<button type="button" className="booking-link" onClick={()=>setIdentityOpen(false)}>{hubText.choose}</button>}
           </div>
-          <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" value={notes} onChange={e=>setNotes(e.currentTarget.value)} maxLength={1000} rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
           {checkOwner&&<div className="identity-confirm" role="status">
             <strong>{copy.samePerson}</strong>
             <div>
@@ -1047,8 +1047,13 @@ export function RequestWizard(props: Props) {
         <fieldset className="p36-papers" hidden={!visa} disabled={checkOwner||pending||step===3||autoBusy}>
       {/* STEP 2 — document workspace */}
       <section data-wizard-section="2" hidden={!visa} tabIndex={-1} className="booking-docs" data-direction={wizardDirection}>
-        <div className="booking-doc-head"><div><h2>{t.summaryDocuments}</h2><small><bdi>{nameDraft}</bdi></small></div>{requiredDocs.length>0?<div className="booking-doc-progress" role="status"><strong key={completedDocs}>{completedDocs}/{requiredDocs.length}</strong> <span>{intake.count}</span><progress value={completedDocs} max={requiredDocs.length} aria-label={intake.count}/></div>:null}</div>
-        {requirements.length>0&&<small className="booking-muted intake-local">{ux.local}</small>}
+        <div className="booking-doc-head">
+          <h2>{{fr:"Pièces",en:"Documents",ar:"الوثائق"}[props.locale]}</h2>
+          {requiredDocs.length>0&&<div className="booking-doc-progress" role="status">
+            <strong key={completedDocs}>{completedDocs}</strong> / {requiredDocs.length}
+            <span className="sr-only">{intake.count}</span>
+          </div>}
+        </div>
         {fileError?<p role="alert" className="booking-warning" data-testid="wizard-file-error">{fileError}</p>:null}
         {step===1&&props.travellerHub&&(autoBusy||autoFailed&&missingRequirement)&&<div className="th-note">
           <p role="status">{autoBusy?guidance.reuse:({fr:"Certaines pièces sont indisponibles. Vous pouvez les ajouter ici.",en:"Some files are unavailable. You can add them here.",ar:"بعض الوثائق غير متاحة. يمكنكم إضافتها هنا."}[props.locale])}</p>
@@ -1057,7 +1062,10 @@ export function RequestWizard(props: Props) {
         </div>}
         {requirements.length===0 ? <p>{t.noDocumentsRequired}</p> : <>
           {requirements.length?<div className="intake-tools" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const incoming=Array.from(e.dataTransfer.files);if(!incoming.length||checkOwner||autoBusy||pending)return;setDirty(true);setOwner(identity);setBatch(prev=>[...prev,...incoming])}}>
-            <small>{t.uploadHint}<span className="intake-paste-hint"> · {attachment.paste}</span></small>
+            <small>
+              <svg width="17" height="17" stroke="currentColor" fill="none" viewBox="0 0 24 24" strokeWidth="1.7" aria-hidden="true"><path d="M4 14v5h16v-5M12 15V4M7 9l5-5 5 5"/></svg>
+              {t.uploadHint}
+            </small>
             {requirements.length>1&&<label className="booking-link intake-picker">
               {assist.batch}
               <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" disabled={pending}
@@ -1126,7 +1134,7 @@ export function RequestWizard(props: Props) {
                     </button>)}
                   </div>
                   {list.length>0 ? <span className="intake-added" role="status" aria-label={r.name+" · "+intake.attached}>{intake.attached}</span> :
-                    <label className="btn-secondary intake-picker"><span aria-hidden="true">+</span>{checkout.add}
+                    <label className="btn-secondary intake-picker"><span aria-hidden="true">+</span><span>{checkout.add}</span>
                       <input type="file" name={"file_"+id} multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
                         className="sr-only" disabled={pending} data-required={r.required?"1":"0"} aria-label={checkout.add+" · "+r.name}
                         onChange={e=>{
@@ -1174,10 +1182,15 @@ export function RequestWizard(props: Props) {
         </>}
       </section>
         </fieldset>
+        {visa&&<>
+          {requirements.length>0&&<small className="booking-muted intake-local">{ux.local}<span className="intake-paste-hint"> · {attachment.paste}</span></small>}
+          <details className="booking-notes"><summary>{ui.notes}</summary><label className="label sr-only" htmlFor="agencyNotes">{t.notes}</label><textarea id="agencyNotes" name="agencyNotes" value={notes} onChange={e=>setNotes(e.currentTarget.value)} maxLength={1000} rows={2} readOnly={pending} className="input mt-3" placeholder={t.notesPlaceholder} /></details>
+        </>}
         </div>
         {country&&<aside className="booking-side p36-quote">
           <div className="p36-view"><ProgrammePhoto country={country}/><h2>{country.name}</h2></div>
-          {visa?<><div className="booking-product"><h3><bdi>{nameDraft.trim()||visa.name}</bdi></h3><span>{checkoutCategory} · {processingLabel(visa)}</span>
+          {visa?<><div className="booking-product"><h3>{{fr:"Votre demande",en:"Your application",ar:"طلبك"}[props.locale]}</h3>
+            <span title={checkoutCategory}>{processingLabel(visa)}</span>
             {visa.description?.trim()&&<details><summary>{copy.terms}</summary><ProgrammeTerms visa={visa} locale={props.locale}/></details>}
           </div>
           <TravelDeparture locale={props.locale} today={props.today??algeriaToday()} value={departure} programme={visa} disabled={pending||step!==1} onChange={value=>{setDeparture(value);setDirty(true);if(clientError===ops.invalid)setClientError("")}}/>
@@ -1185,11 +1198,11 @@ export function RequestWizard(props: Props) {
             <p className="booking-line"><span>{t.walletBalance}</span><strong><bdi>{formatDZD(props.walletBalance)}</bdi></strong></p>
             {canAfford?<p className="booking-line"><span>{t.balanceAfter}</span><strong><bdi>{formatDZD(afterNum)}</bdi></strong></p>
             :<><p className="booking-warning">{ui.missing} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-secondary" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a></>}
-            <p className="booking-line"><strong>{ux.payment}</strong><strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></p>
+            <p className="booking-line"><strong>{{fr:"Total",en:"Total",ar:"المجموع"}[props.locale]}</strong><strong className="booking-price"><bdi>{formatDZD(visa.fee)}</bdi></strong></p>
           </div>
           <div className="p36-intent">
             <button type="button" onClick={continuePreparation} disabled={pending||autoBusy} aria-describedby="wizard-step-guidance" className="btn-primary">{actionTitle} <span className="directional" aria-hidden>→</span></button>
-            <small id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance">{nextBlock}</small>
+            <small data-guidance={!!nameDraft.trim()||!!autoBusy||hasFiles} id="wizard-step-guidance" aria-live="polite" className="wizard-step-guidance">{nextBlock}</small>
           </div>
           {mode&&expectedCatalogue&&<SavePreparation scope={mode.scope} priorId={mode.draftId} locale={props.locale}
             disabled={pending||autoBusy||uncertain||step===3} otherDirty={mode.otherDirty} prepare={()=>({

@@ -9,7 +9,8 @@ import "./updates.css";
 import {hasPermission} from "@/lib/rbac";
 import {formatAmount, formatVisaProcessingDays} from "@/lib/format";
 import {algeriaToday} from "@/lib/travel-deadline";
-import {CatalogueTimeline,type TimelineRow} from "./catalogue-timeline";
+import {canAccessGroups} from "@/lib/group-access";
+import {CatalogueHeading,CatalogueTimeline,type TimelineRow} from "./catalogue-timeline";
 export const dynamic="force-dynamic";
 export default async function CatalogueUpdates(){
  const actor=await portalPageUser();
@@ -18,6 +19,7 @@ export default async function CatalogueUpdates(){
  const data=await readCatalogueChanges().catch(()=>null);
  const programmes=new Map((data?.programmes??[]).map(p=>[p.id,p]));
  const rows:TimelineRow[]=[];
+ const shortDate=new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",timeZone:"Africa/Algiers"});
  const dateFormat=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"Africa/Algiers"});
  for(const change of data?.changes??[]){
   const p=programmes.get(change.programmeId);if(!p)continue;
@@ -29,7 +31,7 @@ export default async function CatalogueUpdates(){
   rows.push({
    id:change.id,kind:change.kind,
    country:countryName({name:p.countryName,iso2:p.countryIso2},locale),iso:p.countryIso2??"",
-   programme:configName(p,locale),day:algeriaToday(change.at),dayLabel:dateFormat.format(change.at),
+   programme:configName(p,locale),day:algeriaToday(change.at),dayLabel:dateFormat.format(change.at),dayShort:shortDate.format(change.at),
    before:value(change.before),after:value(change.after),
    currentPrice:formatAmount(p.fee,"DZD",locale),
    currentTime:formatVisaProcessingDays(p.code,p.minDays,p.maxDays,locale),
@@ -42,13 +44,13 @@ export default async function CatalogueUpdates(){
    ar:{none:"لا تغييرات خلال آخر 30 يومًا",body:"يمكنكم الاطلاع على الأسعار والآجال والوثائق المطلوبة لكل تأشيرة عند بدء الطلب.",start:"تصفح التأشيرات المتاحة",retry:"إعادة المحاولة"},
  }[locale];
  return <section className="ops-catalogue" dir={locale==="ar"?"rtl":"ltr"}>
- <header className="ops-catalogue-header"><Link className="ops-back" href="/portal"><span aria-hidden="true" className="ops-direction">←</span> {copy.back}</Link><h1>{copy.updates}</h1>{rows.length>0&&<p>{copy.history}</p>}</header>
+ <CatalogueHeading locale={locale} group={mayStart&&canAccessGroups(actor)&&!!data?.programmes.length}/>
  {!data?<div className="catalogue-state"><p role="alert">{copy.unavailable}</p>
    <a href="/portal/catalogue-updates">{labels.retry}</a></div>
   :rows.length?<CatalogueTimeline rows={rows} locale={locale}/>
   :<div className="catalogue-state">
     <h2>{labels.none}</h2>
-    {mayStart?<><p>{labels.body}</p><Link href="/portal/applications/new" prefetch={false}>{labels.start} <span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link></>:<p>{copy.history}</p>}
+    {mayStart?<><p>{labels.body}</p><Link href="/portal?start=visa" prefetch={false}>{labels.start} <span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link></>:<p>{copy.history}</p>}
   </div>}
  </section>
 }

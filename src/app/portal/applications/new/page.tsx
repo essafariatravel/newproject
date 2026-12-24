@@ -8,7 +8,8 @@ import {groupReuseReady,GROUP_MAX,GROUP_MIN} from "@/lib/group-policy";
 import {pool} from "@/lib/db";
 import {qualifiedTable as qt} from "@/lib/database-schema";
 import {directory,repeatSource} from "@/lib/traveller-hub";
-import {notFound} from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { hasPermission } from "@/lib/rbac";
 import { configName, configDescription } from "@/lib/config-localization";
 import { portalPageUser } from "@/lib/page-auth";
 import { activeVisaOptions } from "@/lib/queries";
@@ -44,6 +45,14 @@ export default async function NewApplicationPage({
 }) {
   const sp = await searchParams;
   const user = await portalPageUser();
+  // Open the same chooser from bookmarks and the agency navigation. Keep all
+  // contextual URLs (drafts, a traveller, group rosters and programme links).
+  if (Object.keys(sp).length === 0 && hasPermission(user, "applications.create")) {
+    redirect("/portal?start=visa");
+  }
+  if (sp.mode === "group" && Object.keys(sp).length === 1 && canAccessGroups(user)) {
+    redirect("/portal?start=group");
+  }
   const [prefs,locale]=await Promise.all([readAgencyPrefs(user.id),getUiLocale(sp)]);
   const ct = contentT(locale);
   const hub=hubEnabled();const source=hub&&typeof sp.traveller==="string"?uuid(sp.traveller)?await repeatSource(user,sp.traveller):null:null;

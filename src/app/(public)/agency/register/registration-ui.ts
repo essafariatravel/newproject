@@ -6,7 +6,7 @@ export type RegistrationSection = (typeof registrationSections)[number];
 
 export const registrationUi = {
   fr: {
-    dossier: "Dossier partenaire", agency: "Votre agence", navigation: "Rubriques du formulaire",
+    navigation: "Rubriques du formulaire",
     company: "Agence", contact: "Contact", consent: "Vérification", required: "Champs obligatoires",
     givenName: "Prénom", familyName: "Nom de famille", dialCode: "Indicatif", nationalNumber: "Téléphone / WhatsApp",
     invalidName: "Utilisez des lettres pour ce nom.", phoneCountry: "Choisissez l’indicatif du numéro saisi.",
@@ -18,7 +18,7 @@ export const registrationUi = {
     copyManually: "La référence est sélectionnée. Utilisez la commande Copier de votre appareil.",
   },
   en: {
-    dossier: "Partner application", agency: "Your agency", navigation: "Form sections",
+    navigation: "Form sections",
     company: "Agency", contact: "Contact", consent: "Review", required: "Required fields",
     givenName: "Given name", familyName: "Family name", dialCode: "Country code", nationalNumber: "Phone / WhatsApp",
     invalidName: "Use letters for this name.", phoneCountry: "Choose the country code for this number.",
@@ -30,7 +30,7 @@ export const registrationUi = {
     copyManually: "The reference is selected. Use your device’s copy command.",
   },
   ar: {
-    dossier: "ملف الشراكة", agency: "وكالتكم", navigation: "أقسام الاستمارة",
+    navigation: "أقسام الاستمارة",
     company: "الوكالة", contact: "جهة الاتصال", consent: "المراجعة", required: "حقول إلزامية",
     givenName: "الاسم الشخصي", familyName: "اسم العائلة", dialCode: "رمز الدولة", nationalNumber: "الهاتف / واتساب",
     invalidName: "يرجى كتابة الاسم بالحروف.", phoneCountry: "اختاروا رمز الدولة المطابق لهذا الرقم.",

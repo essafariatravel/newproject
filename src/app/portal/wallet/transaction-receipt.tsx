@@ -20,8 +20,8 @@ const copy = {
   },
 };
 
-export function TransactionReceipt({ transactionId, reference, locale }: {
-  transactionId: string; reference: string; locale: keyof typeof copy;
+export function TransactionReceipt({ transactionId, reference, locale, compact=false }: {
+  transactionId: string; reference: string; locale: keyof typeof copy; compact?:boolean;
 }) {
   const labels = copy[locale];
   const href = "/api/agency/wallet/receipt?" + new URLSearchParams({ id: transactionId, lang: locale === "en" ? "en" : "fr" });
@@ -55,10 +55,11 @@ export function TransactionReceipt({ transactionId, reference, locale }: {
   }
 
   return (
-    <div className="grid gap-2">
-      <a className="btn-secondary whitespace-normal text-balance text-center py-1.5" download href={href} onClick={download}
+    <div className={compact?"p36-receipt":"grid gap-2"}>
+      <a title={compact?labels.label+" · "+reference:undefined} className={compact?undefined:"btn-secondary whitespace-normal text-balance text-center py-1.5"} download href={href} onClick={download}
          aria-disabled={state === "busy"} aria-busy={state === "busy"}>
-        {state === "busy" ? labels.busy : labels.label}
+        {compact?<><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M6 2h8l5 5v15H5V2h1Zm8 0v6h5m-7 3v7m-3-3 3 3 3-3"/></svg>
+          <span className="sr-only">{state==="busy"?labels.busy:labels.label} · <bdi>{reference}</bdi></span></>:state==="busy"?labels.busy:labels.label}
       </a>
       {state !== "idle" && state !== "busy" ? <small role="status">{labels[state]}</small> : null}
     </div>

@@ -140,22 +140,73 @@
   @keyframes sn-arrive { from { opacity: .65; transform: translateX(var(--offset)); } }
 }
 
-@media (max-width: 760px) {
-  /* Override the common workspace's single-row tab strip. */
-  .essafaria-notifications .sn-tabs { flex-wrap: wrap !important; gap: 0 18px !important; }
-  .essafaria-notifications .sn-header > div { min-width: 0; }
-  .essafaria-notifications .sn-header h1 { white-space: nowrap; }
-  .essafaria-notifications .sn-header .sn-read { line-height: 1.25; }
-}
-@media (max-width: 359px) {
-  .essafaria-notifications .sn-header { flex-wrap: wrap; row-gap: 4px !important; }
-}
-
-@media (max-width: 520px) {
-  .essafaria-notifications .sn-tabs {
-    display: grid !important;
-    grid-template-columns: repeat(3,minmax(max-content,1fr));
-    column-gap: 12px !important;
-    justify-items: start;
+/* The notification centre shares Panorama’s reading column with Mon espace. */
+#panorama-header ~ #workspace-main .essafaria-notifications {
+  --ink:#0a2843; --line:#d4e0e9; --muted:#425e77; --wash:#f0f5f8;
+  display:block; min-width:0; width:100%; max-width:none; margin:0;
+  & .sn-header { padding-bottom:25px; margin:0; border-bottom:1px solid var(--line); flex-wrap:wrap }
+  & .sn-header h1 { color:var(--ink); font-size:clamp(1.95rem,2.55vw,2.25rem); line-height:1.17; font-weight:730; letter-spacing:-.04em; white-space:normal }
+  &[dir=rtl] .sn-header h1 {letter-spacing:normal}
+  & .sn-header .sn-read, & .sn-option {
+    background:white; border:1px solid #b7ccdc; color:var(--ink); min-height:46px;
+    padding:8px 15px; font-size:1rem; font-weight:590; border-radius:11px;
+    display:inline-flex; gap:10px; align-items:center; justify-content:center;
   }
+  & .sn-option:hover, & .sn-header .sn-read:hover {background:var(--wash)}
+  & .sn-header .sn-read svg {display:block}
+  & .sn-layout { display:grid; grid-template-columns:26% minmax(0,1fr); align-items:start }
+  & .sn-tabs {
+    display:flex; flex-direction:column; align-items:stretch; justify-content:start; gap:4px;
+    padding:24px 0; padding-inline-end:24px; width:100%; position:static; overflow:visible; border:none; margin:0;
+  }
+  & .sn-tabs a {
+    display:flex; align-items:center; justify-content:start; gap:12px;
+    font-size:1rem; line-height:1.28; font-weight:585; min-height:48px; border:0; background:none;
+    color:var(--ink); border-radius:12px; padding:10px 15px; white-space:normal;
+  }
+  & .sn-tabs a::after { content:none }
+  & .sn-tabs a:hover { background:var(--wash) }
+  & .sn-tabs a[aria-current] { background:#e9f1f7; font-weight:660 }
+  & .sn-tabs .sn-total { margin-inline-start:auto; font-weight:550; font-size:.94rem; color:var(--muted); font-variant-numeric:tabular-nums }
+  & .sn-reading { min-width:0; padding:28px 0 32px; padding-inline:4.2% 1.5%; border-inline-start:1px solid var(--line) }
+  & :is(.sn-tabs,.sn-tools) .sn-icon { color:inherit; width:20px; height:20px }
+  & .sn-tools { margin:0 0 14px; display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between }
+  & .sn-search { width:min(286px,100%); background:var(--wash); border:0; min-height:46px; color:var(--muted); border-radius:12px }
+  & .sn-search input { font-size:1rem; background:none; color:var(--ink) }
+  & .sn-row { grid-template-columns:28px minmax(0,1fr) auto 52px; padding:14px 3px; column-gap:12px }
+  & .sn-row > .sn-icon { color:var(--ink) }
+  & .sn-row[data-priority=true] > .sn-icon { color:var(--urgent) }
+  & .sn-row .sn-row-end { gap:0 }
+  & .sn-row .sn-chevron { display:none }
+  & .sn-feed .sn-day {font-weight:680; font-size:1rem; color:var(--muted); padding-block:10px 2px}
+  & .sn-row .sn-event-title {align-items:center; gap:7px}
+  & .sn-row .sn-event-title strong { font-size:1.045rem; font-weight:530 }
+  & .sn-row[data-unread=true] .sn-event-title strong { font-weight:660 }
+  & .sn-row .sn-unread {width:8px; height:8px; border-radius:50%; background:#1267b6; padding:0; font-size:0; overflow:hidden}
+  & .sn-detail, & .sn-meta time { color:#2a4b68; font-size:.945rem; font-weight:490 }
+  & .sn-row .sn-body {color:var(--muted)}
+  & .sn-footer { margin-top:14px }
+}
+@media(max-width:900px) {
+  #panorama-header ~ #workspace-main .essafaria-notifications {
+    & .sn-layout { grid-template-columns:minmax(0,1fr) }
+    & .sn-tabs { flex-direction:row; flex-wrap:wrap; padding:10px 0 15px; gap:4px }
+    & .sn-tabs a { font-size:.94rem; min-height:44px; gap:8px; padding:8px 10px }
+    & .sn-reading { border:0; padding:10px 0 24px }
+  }
+}
+@media(max-width:760px) {
+  #panorama-header ~ #workspace-main .essafaria-notifications {
+    & .sn-header { row-gap:18px }
+    & .sn-row { grid-template-columns:minmax(0,1fr) auto; padding:14px 0; gap:2px 10px }
+    & .sn-row .sn-content { grid-row:1 / span 2 }
+    & .sn-meta { justify-self:end }
+    & .sn-row-end { grid-column:2 }
+    & .sn-row-end:empty {display:none}
+    & .sn-option, & .sn-header .sn-read { font-size:.95rem; padding-inline:11px; gap:7px }
+    & .sn-search { width:100% }
+  }
+}
+@media(max-width:360px) {
+  #panorama-header ~ #workspace-main .essafaria-notifications .sn-option { padding-inline:8px; gap:5px }
 }

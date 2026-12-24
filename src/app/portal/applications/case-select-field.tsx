@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { nextChoice, typeaheadChoice } from "./choice-navigation";
 
 type Option = { value: string; label: string };
@@ -12,11 +12,12 @@ type Props = {
   value?: string;
   defaultValue?: string;
   compact?: boolean;
+  icon?: ReactNode;
   onChange?: (value: string, form: HTMLFormElement | null) => void;
 };
 
 // Focus stays on the trigger. The active option is provisional until committed.
-export function CaseSelectField({id, name, label, options, value, defaultValue = "", compact, onChange}: Props) {
+export function CaseSelectField({id, name, label, options, value, defaultValue = "", compact, icon, onChange}: Props) {
   const [internal, setInternal] = useState(defaultValue);
   const [active, setActive] = useState<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -136,7 +137,7 @@ export function CaseSelectField({id, name, label, options, value, defaultValue =
     <button ref={trigger} id={id} className="case-select-trigger" type="button" role="combobox"
       disabled={!current} aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined}
       aria-activedescendant={open ? listId + "-" + highlight : undefined} onClick={toggle} onKeyDown={key}>
-      <span>{current?.label ?? "—"}</span>
+      {icon}<span>{current?.label ?? "—"}</span>
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m5 8 5 5 5-5"/></svg>
     </button>
     {open && <div popover="manual" className="case-select-panel" role="listbox" id={listId} aria-label={label} ref={panel}>

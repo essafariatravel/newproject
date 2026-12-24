@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { registrationCopy, resolveLocale } from "@/lib/i18n";
 import { getUiLocale, pickUiLocale } from "@/lib/ui-i18n";
+import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import { brandLogoUrl, readBranding } from "@/lib/branding";
 import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 import { registrationUi } from "../registration-ui";
@@ -38,8 +39,7 @@ export default async function RegistrationSuccessPage({ searchParams }: PageProp
         </div>
         <section className="registration-receipt" aria-labelledby="receipt-document-title">
           <header className="receipt-head">
-            <img src={brandLogoUrl(branding) ?? "/images/login/essafaria-horizontal.webp"}
-              width="136" height="42" alt={branding.name} />
+            <PublicBrandLockup logoUrl={brandLogoUrl(branding)} />
             <h2 id="receipt-document-title">{text.receipt}</h2>
           </header>
           {reference ? (

@@ -1,3 +1,4 @@
+import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {NextResponse} from "next/server";
 import {z} from "zod";
 import {requireAgencyUser} from "@/lib/auth";
@@ -25,7 +26,8 @@ async function receipt(agency:string,id:string,manifest?:string){
  if(r.rows.length!==g.rows[0].member_count)throw new AppError("INTERNAL","Receipt incomplete");return r.rows;
 }
 export async function POST(request:Request){
- if(!groupEnabled()||request.headers.get("origin")!==new URL(request.url).origin)return reply({error:"Unavailable"},404);
+ if (!groupEnabled()) return reply({error:"Unavailable"},404);
+ if (!acceptsSameOriginForm(request)) return reply({error:"Unavailable"},404);
  try{const actor=await requireAgencyUser();if(!canAccessGroups(actor))throw new AppError("FORBIDDEN","Unavailable");
  await db.transaction(async tx=>{await currentOperationActor(tx,actor,"read")});
  const raw=JSON.parse((await readRequestBodyLimited(request,65536)).toString("utf8"));

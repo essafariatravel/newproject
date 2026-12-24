@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { portalPageUser } from "@/lib/page-auth";
-import { listAllDocuments, listDocumentTypes } from "@/lib/queries";
+import { agencyDocumentRegister } from "@/lib/queries";
+import {countryName} from "@/lib/country-names";
+import type {AuthUser} from "@/lib/types";
 import { flashFrom } from "@/lib/action-helpers";
 import {agencyFileSize} from "../applications/agency-file-size";
-import { bytes, formatDateTime } from "@/lib/format";
+import {bytes,formatDate,formatDateTime} from "@/lib/format";
 import { requireAgencyUser } from "@/lib/auth";
 import { requirePermission } from "@/lib/rbac";
 import { PrivateDirectory, type DirectoryFilter } from "../applicants/private-directory";
@@ -22,7 +24,8 @@ export const dynamic = "force-dynamic";
 const states = ["RESUBMISSION_REQUIRED", "UPLOADED", "UNDER_REVIEW", "ACCEPTED", "REJECTED"] as const;
 const copy = {
   fr: {
-    title: "Documents", search: "Rechercher", hint: "Fichier ou référence",
+    title:"Documents",search:"Rechercher",hint:"Fichier, voyageur ou référence",
+    cases:"Dossiers",decision:"Décisions",action:"À traiter",state:"État",format:"Format",date:"Date",
     all: "Tous", clear: "Effacer la recherche", status: "État de la pièce",
     uploaded: "Reçu", again: "À remplacer", opened: "Voir les pièces", case: "Dossier", replace: "Voir la demande",
     download: "Télécharger", preview: "Aperçu", received: "Reçu le", version: "Version",
@@ -30,7 +33,8 @@ const copy = {
     start: "Les fichiers transmis avec vos demandes apparaîtront ici.", results: "Résultats",
   },
   en: {
-    title: "Documents", search: "Search", hint: "File or case reference",
+    title:"Documents",search:"Search",hint:"File, traveller or reference",
+    cases:"Applications",decision:"Decisions",action:"To review",state:"Status",format:"Format",date:"Date",
     all: "All", clear: "Clear search", status: "Document status",
     uploaded: "Received", again: "Replacement requested", opened: "View documents", case: "Application", replace: "View request",
     download: "Download", preview: "Preview", received: "Received on", version: "Version",
@@ -38,7 +42,8 @@ const copy = {
     start: "Files sent with your applications will appear here.", results: "Results",
   },
   ar: {
-    title: "الوثائق", search: "بحث", hint: "اسم الملف أو مرجع الطلب",
+    title:"الوثائق",search:"بحث",hint:"الملف أو المسافر أو المرجع",
+    cases:"الطلبات",decision:"القرارات",action:"تتطلب إجراء",state:"الحالة",format:"الصيغة",date:"التاريخ",
     all: "الكل", clear: "مسح البحث", status: "حالة الوثيقة",
     uploaded: "تم الاستلام", again: "مطلوب استبدالها", opened: "عرض الوثائق", case: "الطلب", replace: "عرض الطلب",
     download: "تنزيل", preview: "معاينة", received: "تاريخ الاستلام", version: "النسخة",
@@ -52,19 +57,21 @@ function documentLabel(value:string,locale:keyof typeof copy) {
   return value==="UPLOADED" ? c.uploaded : value==="RESUBMISSION_REQUIRED" ? c.again : localizedDocStatus(value,locale,value);
 }
 
-async function directory(agencyId:string,filter:DirectoryFilter) {
+const views=["ACTION","DECISIONS",...states];
+async function directory(actor:AuthUser,filter:DirectoryFilter) {
   const locale = await getUiLocale();
   const c = copy[locale], ct = contentT(locale);
   const q = typeof filter.q==="string" ? filter.q.trim().slice(0,160) : "";
   const page = Number.isSafeInteger(filter.page) ? Math.max(1,Math.min(999999,filter.page)) : 1;
-  const status = states.find(key=>key===filter.status);
-  const [result, types] = await Promise.all([listAllDocuments({status,q,page,agencyId}), listDocumentTypes()]);
-  const names = new Map(types.map(type=>[type.id,agencyDocumentName(type.code,type.name,locale,locale==="fr"?type.nameFr:locale==="ar"?type.nameAr:null)]));
+  const status=views.find(key=>key===filter.status);
+  const result=await agencyDocumentRegister(actor,{status,q,page});
+  const title=(file:(typeof result.rows)[number])=>agencyDocumentName(file.code,file.name,locale,locale==="fr"?file.nameFr:locale==="ar"?file.nameAr:null);
   const label = (value:string) => documentLabel(value,locale);
   const files = result.rows
     .filter(({ doc }) => supportsDocumentPreview(doc.mimeType) && !previewExceedsLimit(doc.sizeBytes))
-    .map(({ doc, documentTypeName }) => ({
-      id: doc.id, name: doc.originalFilename, mime: doc.mimeType, label: names.get(doc.documentTypeId) || documentTypeName,
+    .map(row=>({doc:row.doc,name:title(row)}))
+    .map(({doc,name})=>({
+      id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:name,
       version: doc.version, scope: doc.applicationId, family: doc.checklistItemId ?? undefined,
       date: formatDateTime(doc.createdAt, locale), size: agencyFileSize(bytes(doc.sizeBytes),locale), status: label(doc.status),
     }));
@@ -78,47 +85,53 @@ async function directory(agencyId:string,filter:DirectoryFilter) {
       ) : (
         <>
           <DocumentViewerProvider files={files} locale={locale}>
+            <div className="adr-head" aria-hidden="true">
+              <span>{result.total} {c.title.toLocaleLowerCase(locale)}</span><span>{c.case}</span><span>{c.state}</span><span>{c.format}</span><span>{c.date}</span>
+            </div>
             <ul className="adr-list" aria-label={c.results}>
-              {result.rows.map(({ doc, applicationReference, documentTypeName }) => (
-                <li className="adr-row" key={doc.id} data-needs-file={doc.status==="RESUBMISSION_REQUIRED"}>
+              {result.rows.map(row=>{
+                const {doc,code,applicationReference,traveller,action}=row;
+                const filename=<><strong><bdi>{title(row)}</bdi></strong><small><bdi>{doc.originalFilename}</bdi>{doc.version>1&&<> · {c.version} {doc.version}</>}</small></>;
+                const icon=code==="PASSPORT"?"passport":code==="PHOTO"?"photo":code==="FLIGHT_RESERVATION"?"ticket":code==="BANK_STATEMENT"?"bank":"file";
+                const mime=doc.mimeType==="application/msword"?"DOC":doc.mimeType.endsWith(".document")?"DOCX":doc.mimeType.split("/").at(-1)?.toUpperCase();
+                return <li className="adr-row" key={doc.id} data-needs-file={action}>
                   <div className="adr-file">
-                    <strong><bdi>{names.get(doc.documentTypeId) || documentTypeName}</bdi></strong>
-                    <span><bdi>{doc.originalFilename}</bdi> · <bdi>{agencyFileSize(bytes(doc.sizeBytes),locale)}</bdi>
-                      {doc.version > 1 && <> · {c.version} <bdi>{doc.version}</bdi></>}
-                    </span>
+                    <Mark name={icon}/>
+                    {previews.has(doc.id)?<DocumentPreviewButton id={doc.id} locale={locale}>
+                      <span className="sr-only">{c.preview} · </span>{filename}
+                    </DocumentPreviewButton>:<span>{filename}</span>}
                   </div>
-                  <Link className="adr-case" href={"/portal/applications/" + encodeURIComponent(doc.applicationId) + "?tab=documents"}>
-                    <span className="sr-only">{c.case} </span><bdi dir="ltr">{applicationReference}</bdi>
-                    <span>{doc.status==="RESUBMISSION_REQUIRED" ? c.replace : c.opened} <span aria-hidden="true">{locale === "ar" ? "←" : "→"}</span></span>
+                  <Link prefetch={false} className="adr-case" href={"/portal/applications/"+encodeURIComponent(doc.applicationId)+"?tab=documents"}>
+                    <strong><bdi>{traveller||applicationReference}</bdi><Mark name="open"/></strong>
+                    <small>{countryName({name:row.country,iso2:row.iso2},locale)} · <bdi dir="ltr">{applicationReference}</bdi></small>
+                    <span className="sr-only">{action?c.replace:c.opened}</span>
                   </Link>
                   <div className="adr-review">
                     <span data-state={doc.status}>
                       <Mark name={doc.status==="ACCEPTED"?"approved":doc.status==="REJECTED"?"declined":doc.status==="RESUBMISSION_REQUIRED"?"required":doc.status==="UNDER_REVIEW"?"checking":"file"}/>
                       {label(doc.status)}
                     </span>
-                    <span><span className="sr-only">{c.received} </span><bdi>{formatDateTime(doc.createdAt, locale)}</bdi></span>
                   </div>
-                  <div className="adr-actions">
-                    {previews.has(doc.id) && <DocumentPreviewButton id={doc.id} locale={locale}>
-                      {c.preview}<span className="sr-only"> <bdi>{doc.originalFilename}</bdi> · <bdi>{applicationReference}</bdi></span>
-                    </DocumentPreviewButton>}
-                    <a download href={"/api/documents/" + encodeURIComponent(doc.id)}>
-                      {c.download}<span className="sr-only"> <bdi>{doc.originalFilename}</bdi> · <bdi>{applicationReference}</bdi></span>
-                    </a>
-                  </div>
-                </li>
-              ))}
+                  <span className="adr-format"><bdi>{mime}</bdi> · <bdi>{agencyFileSize(bytes(doc.sizeBytes),locale)}</bdi></span>
+                  <time dateTime={doc.createdAt.toISOString()} title={formatDateTime(doc.createdAt,locale)}>
+                    <span className="sr-only">{c.received} </span><bdi>{formatDate(doc.createdAt,locale)}</bdi>
+                  </time>
+                  <a className="adr-download" download href={"/api/documents/"+encodeURIComponent(doc.id)} title={c.download}>
+                    <Mark name="download"/><span className="sr-only">{c.download} · <bdi>{doc.originalFilename}</bdi> · <bdi>{applicationReference}</bdi></span>
+                  </a>
+                </li>;
+              })}
             </ul>
           </DocumentViewerProvider>
         </>
       );
-  return { content, page:result.page, pageCount:result.pageCount, total:result.total };
+  return {content,page:result.page,pageCount:result.pageCount,total:result.total,counts:result.counts};
 }
 async function searchDocuments(filter:DirectoryFilter) {
   "use server";
   const actor = await requireAgencyUser();
   requirePermission(actor,"documents.view.all");
-  return directory(actor.agencyId,filter);
+  return directory(actor,filter);
 }
 
 export default async function PortalDocumentsPage({searchParams}:{
@@ -128,12 +141,12 @@ export default async function PortalDocumentsPage({searchParams}:{
   const actor=await portalPageUser();
   requirePermission(actor,"documents.view.all");
   const locale=await getUiLocale(), c=copy[locale];
-  const filter={q:typeof sp.q==="string"?sp.q.slice(0,160):"", status:states.find(key=>key===sp.status)??"", page:Number(sp.page)||1};
-  const initial=await directory(actor.agencyId,filter);
-  const tabs=[{key:"",label:c.all},...states.map(key=>({key,label:documentLabel(key,locale)}))];
+  const filter={q:typeof sp.q==="string"?sp.q.slice(0,160):"",status:views.find(key=>key===sp.status)??"",page:Number(sp.page)||1};
+  const initial=await directory(actor,filter);
+  const tabs=[{key:"",label:c.all},{key:"ACTION",label:c.action},{key:"DECISIONS",label:c.decision}];
   return <div className="agency-doc-register">
     <Flash {...flashFrom(sp)} />
     <PrivateDirectory initial={initial} filter={filter} locale={locale} title={c.title} hint={c.hint}
-      tabs={tabs} searchAction={searchDocuments} />
+      tabs={tabs} statusFilter={{label:c.state,cases:c.cases,states:states.map(value=>({value,label:documentLabel(value,locale)}))}} searchAction={searchDocuments}/>
   </div>;
 }

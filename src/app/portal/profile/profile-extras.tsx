@@ -1,5 +1,6 @@
 "use client";
 import { useEffect,useRef,useState } from "react";
+import {useNotificationSound} from "../notifications/use-notification-sound";
 import { CountryFlag } from "@/components/country-flag";
 import { SubmitButton } from "@/components/forms";
 import { saveAgencyPrefs,revokeOwnOtherSessions } from "./profile-actions";
@@ -18,7 +19,13 @@ export function ProfileTabScroll({tab}:{tab:string}){
  return null
 }
 export function ProfileIcon({kind}:{kind:string}){
- const paths:Record<string,string>={login:"M10 17l5-5-5-5m5 5H3m12-8h5v16h-5",account:"M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z",image:"M3 4h18v16H3z m2 12 4-4 3 3 4-5 5 6",password:"M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",device:"M3 4h18v12H3z M8 21h8m-4-5v5",mobile:"M7 2h10v20H7z M11 18h2",visa:"M5 3h14v18H5z M8 8h8m-8 4h8m-8 4h5",finance:"M3 6h18v14H3z M16 10h5v6h-5z",admin:"M3 21h18M5 21V5h14v16M9 9h1m4 0h1m-6 4h1m4 0h1",tech:"M3 4h18v13H3z M8 21h8m-4-4v4"};
+ const paths:Record<string,string>={
+   person:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0",help:"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14m0 3h.01",
+   key:"M21 8a5 5 0 0 1-6.8 4.7L7 20H3v-4l2-2h2v-2h2l2.3-2.3A5 5 0 1 1 21 8Zm-4-1h.1",
+   settings:"M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z",
+   language:"M2 6h12M8 3v3M5 9c1 3 3 6 7 8M12 6c0 4-4 10-10 12M12 21l5-12 5 12m-8-4h6",
+   logout:"M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5",disclose:"m6 9 6 6 6-6",
+   login:"M10 17l5-5-5-5m5 5H3m12-8h5v16h-5",account:"M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z",image:"M3 4h18v16H3z m2 12 4-4 3 3 4-5 5 6",password:"M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",device:"M3 4h18v12H3z M8 21h8m-4-5v5",mobile:"M7 2h10v20H7z M11 18h2",visa:"M5 3h14v18H5z M8 8h8m-8 4h8m-8 4h5",finance:"M3 6h18v14H3z M16 10h5v6h-5z",admin:"M3 21h18M5 21V5h14v16M9 9h1m4 0h1m-6 4h1m4 0h1",tech:"M3 4h18v13H3z M8 21h8m-4-4v4"};
  return <svg className="profile-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]??paths.account}/></svg>
 }
 export function ActivityTimeline({events,c}:{events:{id:string;label:string;date:string;iso:string;kind:"login"|"account";icon:string}[];c:ProfileCopy}){
@@ -29,10 +36,10 @@ export function ActivityTimeline({events,c}:{events:{id:string;label:string;date
 }
 export function PreferencesForm({prefs,nationalities,destinations,c}:{prefs:AgencyPrefs;nationalities:{code:string;label:string}[];destinations:Destination[];c:ProfileCopy}){
  const initial={...prefs,favorites:prefs.favorites.filter(id=>destinations.some(d=>d.id===id))};
- const [draft,setDraft]=useState<AgencyPrefs>(initial),[nationalitySearch,setNationalitySearch]=useState(""),[destinationSearch,setDestinationSearch]=useState(""),[sound,setSound]=useState(false);
+ const [draft,setDraft]=useState<AgencyPrefs>(initial),[nationalitySearch,setNationalitySearch]=useState(""),[destinationSearch,setDestinationSearch]=useState("");
  const dirty=preferencesChanged(initial,draft);
  useProfileDirty(dirty,c.unsaved,"profile-preferences");
- useEffect(()=>{const sync=()=>{try{setSound(localStorage.getItem("essafaria.notification-sound")==="on")}catch{}};sync();window.addEventListener("essafaria-sound-changed",sync);return()=>window.removeEventListener("essafaria-sound-changed",sync)},[]);
+ const [sound,toggleSound] = useNotificationSound();
  const matches=nationalities.filter(n=>profileSearch(n.label+" "+n.code,nationalitySearch));
  // Keep the saved selection in form data even when a search returns no match.
  const choices=matches.some(n=>n.code===draft.nationality)?matches:
@@ -62,7 +69,7 @@ export function PreferencesForm({prefs,nationalities,destinations,c}:{prefs:Agen
  <button type="button" title={c.removeFavorite} aria-label={c.removeFavorite+" — "+d.name} onClick={()=>removeShortcut(d.id)}>×</button>
  <input type="hidden" name="favorites" value={d.id}/></div>)}</div>:null}</fieldset>
  <div className="profile-actions profile-pref-actions"><button type="button" className="profile-text-action" onClick={()=>{setDraft({...defaultPrefs,favorites:[]});setNationalitySearch("");setDestinationSearch("")}}>{c.reset}</button><span role="status" className="profile-muted">{dirty?c.unsavedStatus:""}</span>{dirty?<button type="button" className="btn-secondary" onClick={()=>{setDraft(initial);setNationalitySearch("");setDestinationSearch("")}}>{c.cancel}</button>:null}<SubmitButton className="btn-primary" disabled={!dirty} pendingLabel="…">{c.save}</SubmitButton></div></form>
- <div className="profile-setting-row"><div><strong>{c.sound}</strong><p>{c.soundHint}</p></div><button type="button" className="profile-switch" role="switch" aria-label={c.sound} aria-checked={sound} onClick={()=>window.dispatchEvent(new CustomEvent("essafaria-sound-request",{detail:!sound}))}><span/></button></div></>
+ <div className="profile-setting-row"><div><strong>{c.sound}</strong><p>{c.soundHint}</p></div><button type="button" className="profile-switch" role="switch" aria-label={c.sound} aria-checked={sound} onClick={toggleSound}><span/></button></div></>
 }
 export function SessionDisconnect({target,c,all=false}:{target:string;c:ProfileCopy;all?:boolean}){
  const dialog=useRef<HTMLDialogElement>(null),title=all?c.disconnectAll:c.disconnect;

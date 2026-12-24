@@ -1,9 +1,9 @@
 "use client";
 import {CaseSelectField} from "./case-select-field";
-import {useRef,useState,type ReactNode} from "react";
+import {useRef,useState} from "react";
 import Link from "next/link";
 import {CASE_FOCUSES,CASE_SORTS,caseTabLink} from "./case-workspace";
-import type { Criteria,Locale,RecordRow } from "./register-data";
+import type { Criteria,RecordRow } from "./register-data";
 import { registerCopy } from "./register-copy";
 
 import { Mark } from "./register-icon";
@@ -119,37 +119,4 @@ export function RowActions({row,context,t,copy,filter}:{row:RecordRow;context:st
       <button type="button" onClick={()=>{close();filter()}}><Mark name="filters"/>{t.byCountry}</button>
     </div>
   </>;
-}
-
-export function Sheet({locale,close,children}:{locale:Locale;close:()=>void;children:ReactNode}){
-  const box=useRef<HTMLDialogElement>(null);
-  const drag=useRef<{id:number;y:number;last:number;time:number;velocity:number}|null>(null);
-  function settle(dismiss:boolean){
-    const el=box.current;if(!el)return;
-    drag.current=null;
-    const done=()=>{el.style.transform="";if(dismiss){el.close();close()}};
-    if(matchMedia("(prefers-reduced-motion: reduce)").matches){done();return}
-    const motion=el.animate([{transform:getComputedStyle(el).transform},{transform:dismiss?"translateY(100%)":"translateY(0px)"}],{duration:dismiss?135:185,easing:"cubic-bezier(.2,.8,.2,1)"});
-    motion.onfinish=done;
-  }
-  return <dialog className="reg-sheet" ref={el=>{box.current=el;if(el&&!el.open)el.showModal()}}
-    aria-labelledby="reg-name" onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===box.current)close()}}>
-    <div className="reg-handle" onPointerDown={e=>{
-      if(!e.isPrimary||e.button!==0||!box.current)return;
-      const el=box.current,offset=Math.max(0,new DOMMatrixReadOnly(getComputedStyle(el).transform==="none"?undefined:getComputedStyle(el).transform).m42);
-      el.getAnimations().forEach(a=>a.cancel());
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current={id:e.pointerId,y:e.clientY-offset,last:e.clientY,time:e.timeStamp,velocity:0};
-    }} onPointerMove={e=>{
-      const d=drag.current;if(!d||d.id!==e.pointerId||!box.current)return;
-      d.velocity=(e.clientY-d.last)/Math.max(1,e.timeStamp-d.time);d.time=e.timeStamp;d.last=e.clientY;
-      box.current.style.transform="translateY("+Math.max(0,e.clientY-d.y)+"px)";
-    }} onPointerUp={e=>{
-      const d=drag.current;if(!d||d.id!==e.pointerId)return;
-      const dy=e.clientY-d.y;settle(dy>12&&dy+(e.timeStamp-d.time<100?d.velocity*130:0)>Math.min(155,innerHeight*.24));
-    }} onPointerCancel={()=>settle(false)}>
-      <button className="reg-icon" type="button" aria-label={registerCopy(locale).close} onClick={close}><Mark name="close"/></button>
-    </div>
-    {children}
-  </dialog>;
 }

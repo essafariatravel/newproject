@@ -2,8 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "./private-directory.css";
+import Link from "next/link";
+import {Mark} from "../applications/register-icon";
+import {CaseSelectField} from "../applications/case-select-field";
 
-export type DirectoryPage = { content: ReactNode; page: number; total: number; pageCount: number };
+export type DirectoryPage = { content: ReactNode; page: number; total: number; pageCount: number; counts?:Record<string,number> };
 export type DirectoryFilter = { page: number; q: string; status: string };
 const copy = {
   fr: { clear: "Effacer", reset: "Réinitialiser", prev: "Précédent", next: "Suivant", loading: "Recherche…", error: "Recherche interrompue. Les résultats précédents restent affichés.", retry: "Réessayer", count: "Résultats" },
@@ -12,9 +15,10 @@ const copy = {
 };
 
 // Search terms live in this component. Pagination and tabs never interpolate them into an href.
-export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, searchAction }: {
+export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, statusFilter, searchAction }: {
   initial: DirectoryPage; filter: DirectoryFilter; title: string; hint: string; locale: keyof typeof copy;
   tabs?: { key: string; label: string }[];
+  statusFilter?: {label:string; cases:string; states:{value:string;label:string}[]};
   searchAction: (criteria: DirectoryFilter) => Promise<DirectoryPage>;
 }) {
   const t = copy[locale];
@@ -66,6 +70,7 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
   return <section className="directory-v3" dir={locale==="ar"?"rtl":"ltr"}>
     <div className="directory-top">
       <h1>{title}</h1>
+      {statusFilter&&<Link className="adr-open-cases" prefetch={false} href="/portal/applications"><Mark name="folder"/>{statusFilter.cases}</Link>}
       <form role="search" className="directory-field" onSubmit={event=>{ event.preventDefault(); update({}); }}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
@@ -85,15 +90,23 @@ export function PrivateDirectory({ initial, filter, title, hint, locale, tabs, s
           }} dir="auto"/>
         {current.q && <button type="button" onClick={()=>{update({q:""});input.current?.focus();}}>{t.clear}</button>}
       </form>
-    </div>
-    {tabs && <div className="directory-tabs" role="group" aria-label={title}>
+      {statusFilter&&<div className="adr-status">
+        <CaseSelectField name="status" id="adr-status" label={statusFilter.label} icon={<Mark name="filters"/>}
+          value={statusFilter.states.some(state=>state.value===current.status)?current.status:""}
+          options={[{value:"",label:statusFilter.label},...statusFilter.states]}
+          onChange={status=>update({status})}/>
+        <button type="button" className="adr-reset" title={t.reset} aria-label={t.reset}
+          disabled={!current.status&&!current.q&&result.page===1} onClick={()=>update({status:"",q:""})}><Mark name="reset"/></button>
+      </div>}
+      {tabs && <div className="directory-tabs" role="group" aria-label={title}>
       {tabs.map(tab=><button key={tab.key} type="button" aria-pressed={current.status===tab.key}
-        onClick={()=>update({status:tab.key})}>{tab.label}</button>)}
-    </div>}
+        onClick={()=>update({status:tab.key})}>{tab.label}{result.counts&&<bdi>{number.format(result.counts[tab.key]??0)}</bdi>}</button>)}
+      </div>}
+    </div>
     <div className="directory-nav" ref={heading} tabIndex={-1}>
       <span role="status">{busy ? t.loading : <>{t.count} · <bdi>{number.format(result.total)}</bdi></>}</span>
-      {current.status || result.page > 1 ? <button type="button" onClick={()=>update({status:"",q:""})}>{t.reset}</button> : null}
-      {pager}
+      {!statusFilter&&(current.status || result.page > 1) ? <button type="button" onClick={()=>update({status:"",q:""})}>{t.reset}</button> : null}
+      {!statusFilter&&pager}
     </div>
     {failed && <div role="alert">{t.error} <button type="button" onClick={()=>update(current)}>{t.retry}</button></div>}
     <div className="directory-results" aria-busy={busy} data-stale={failed}>{result.content}</div>

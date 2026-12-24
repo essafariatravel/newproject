@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 
 function read(relative: string): string {
   return readFileSync(path.join(process.cwd(), relative), "utf8");
@@ -88,28 +89,63 @@ describe("legal/privacy readiness regression guards", () => {
     expect(locale).toContain("maxAge: 60 * 60 * 24 * 365");
     expect(locale).toContain('path: "/"');
 
-    expect(policy).toContain("idleMs: 30 * 60_000");
+    expect(policy).toContain("idleMs: 60 * 60_000");
     expect(policy).toContain("absoluteMs: 12 * 60 * 60_000");
-    expect(policy).toContain("idleMs: 2 * 60 * 60_000");
+    expect(policy).toContain("idleMs: 120 * 60_000");
     expect(policy).toContain("absoluteMs: 24 * 60 * 60_000");
     expect(types).not.toContain("SESSION_TTL_DAYS");
   });
 
-  it("allows only the inventoried non-sensitive localStorage preference", () => {
-    const files = sourceFiles(path.join(process.cwd(), "src"));
-    const sessionStorageFiles: string[] = [];
-    const localStorageKeys: string[] = [];
-
-    for (const file of files) {
+  it("keeps browser storage restricted to preferences, academy progress and opaque recovery IDs", () => {
+    const inventory: Record<string, string[]> = {
+      "components/live-notifications.tsx": [
+        'localStorage.getItem("essafaria.notification-sound")',
+        'localStorage.setItem("essafaria.notification-sound",next?"on":"off")',
+      ],
+      "app/portal/notifications/use-notification-sound.ts": ['localStorage.getItem("essafaria.notification-sound")'],
+      "app/portal/home-destinations.tsx": [
+        "localStorage.getItem(storageKey(id))", "localStorage.setItem(storageKey(p.countryId),p.id)",
+        "localStorage.setItem(storageKey(selected),programme.id)",
+      ],
+      "app/portal/academy/workspace.tsx": [
+        ...["storageKey",'storageKey+":favourites"','storageKey+":navigation"','storageKey+":reviews"'].flatMap(key =>
+          ["getItem","removeItem"].map(op => `localStorage.${op}(${key})`)),
+        "localStorage.setItem(storageKey,JSON.stringify(ids))",
+        'localStorage.setItem(storageKey+":favourites",JSON.stringify(favourites))',
+        'localStorage.setItem(storageKey+":favourites",JSON.stringify(ids))',
+        'localStorage.setItem(storageKey+":navigation",JSON.stringify({view,module:selected,filter}))',
+        'localStorage.setItem(storageKey+":reviews",JSON.stringify(reviews))',
+      ],
+      "app/portal/academy/quiz.tsx": [
+        "localStorage.getItem(key)", "localStorage.removeItem(key)", "localStorage.setItem(key,JSON.stringify(answers))",
+      ],
+      "app/portal/applications/new/group-wizard.tsx": [
+        "sessionStorage.getItem(recoveryKey)", "sessionStorage.removeItem(recoveryKey)", "sessionStorage.setItem(recoveryKey,a.id)",
+      ],
+      "app/portal/applications/new/request-wizard.tsx": [
+        "sessionStorage.getItem(props.recoveryKey)", "sessionStorage.removeItem(props.recoveryKey)",
+        "sessionStorage.setItem(props.recoveryKey,idempotencyKey)",
+      ],
+    };
+    const root = path.join(process.cwd(), "src");
+    const found: Record<string, Set<string>> = {};
+    for (const file of sourceFiles(root)) {
       const source = readFileSync(file, "utf8");
-      if (/\bsessionStorage\b/.test(source)) sessionStorageFiles.push(file);
-      for (const match of source.matchAll(/localStorage\.(?:getItem|setItem)\(["']([^"']+)["']/g)) {
-        localStorageKeys.push(match[1]!);
+      if (!/\b(?:local|session)Storage\b/.test(source)) continue;
+      const relative = path.relative(root, file).split(path.sep).join("/");
+      const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+      function visit(node: ts.Node) {
+        if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && /^(?:local|session)Storage$/.test(node.text)) {
+          const call = node.parent.parent;
+          expect(ts.isCallExpression(call), relative).toBe(true);
+          (found[relative] ??= new Set()).add(call.getText(tree).replace(/\s/g, ""));
+        }
+        ts.forEachChild(node, visit);
       }
+      visit(tree);
     }
-
-    expect(sessionStorageFiles).toEqual([]);
-    expect([...new Set(localStorageKeys)].sort()).toEqual(["essafaria.notification-sound"]);
+    expect(Object.keys(found).sort()).toEqual(Object.keys(inventory).sort());
+    for (const [file, calls] of Object.entries(inventory)) expect(found[file], file).toEqual(new Set(calls));
   });
 
   it("has no common analytics or advertising SDK dependency", () => {

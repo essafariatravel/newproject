@@ -71,20 +71,25 @@ export function AppShell(props: {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col lg:ps-64">
-        <header className="workspace-topbar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-white px-4 sm:px-6 lg:px-8">
-          {props.surface !== "staff" ? <Link href="/portal" className="agency-header-brand" aria-label={props.brandName ?? "ESSAFARIA"}><img src={props.platformLogoUrl ?? "/images/essafaria-logo.png"} alt="" width="64" height="46" /><span>{props.brandName ?? "ESSAFARIA"}<small>{props.brandSuffix}</small></span></Link> : null}
-          <MobileNavigation agency={props.surface==="agency"} openLabel={t("Menu")} closeLabel={t("Close menu")}>
+        <header id={props.agencyNavigation ? "panorama-header" : undefined} className="workspace-topbar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-white px-4 sm:px-6 lg:px-8">
+          {props.surface !== "staff" ? (
+            <Link href="/portal" className="agency-header-brand" aria-label={props.platformLogoUrl ? props.brandName : "ESSAFARIA VISA OS"}>
+              <img src={props.platformLogoUrl ?? "/brand/visa-os/orbite.png"} alt="" width="51" height="35" />
+              <span dir="ltr">{props.platformLogoUrl ? props.brandName : "ESSAFARIA"}<small>VISA OS</small></span>
+            </Link>
+          ) : null}
+          {!props.agencyNavigation && <MobileNavigation agency={props.surface==="agency"} openLabel={t("Menu")} closeLabel={t("Close menu")}>
             <SidebarBrand agency={props.surface==="agency"} suffix={props.brandSuffix} platformLogoUrl={props.platformLogoUrl} brandName={props.brandName} />
             <nav className="flex-1 space-y-6 overflow-y-auto px-4 py-4"><NavList sections={props.nav} /></nav>
             <form action={logoutAction} className="p-4"><button className="min-h-11 w-full rounded-lg border border-white/20 px-4 text-base text-white">{t("Sign out")}</button></form>
-          </MobileNavigation>
+          </MobileNavigation>}
           {props.surface === "agency" ? props.agencyNavigation : null}
           <div className="workspace-header-suffix hidden items-center gap-2 lg:flex">
             {props.surface === "staff" ? <StaffTrail sections={props.nav} fallback={props.brandSuffix ?? ""} search={t("Search")} /> : <span className="text-sm font-semibold text-slate-500">
               {props.brandSuffix}
             </span>}
           </div>
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2">
+          <div className="workspace-tools flex min-w-0 items-center gap-2 sm:gap-2">
             {!presenceWritesSuppressed() ? <LivePresence staff={props.surface === "staff"} label={contentT(props.locale ?? "en")("Online now")} /> : null}
             {props.headerExtras}
             {user.agencyName ? (
@@ -109,7 +114,7 @@ export function AppShell(props: {
         <WorkspaceReleaseNotice version={release.deployment ?? release.commit} locale={props.locale ?? "en"} />
         <main id="workspace-main" className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-8"><div className="workspace-page">{props.children}</div></main>
       </div>
-      {props.surface !== "staff" ? <AgencyBottomNavigation sections={props.nav} label={props.brandSuffix} locale={props.locale ?? "en"} /> : null}
+      {props.surface !== "staff" && !props.agencyNavigation ? <AgencyBottomNavigation sections={props.nav} label={props.brandSuffix} locale={props.locale ?? "en"} /> : null}
     </div>
   );
 }

@@ -6,7 +6,9 @@ describe('lightweight notification bell feed', () => {
   it('scopes to a single recipient and only reads the 20 event fields needed by the bell', () => {
     const userId = '00000000-0000-4000-8000-000000000044';
     const query = notificationBellEventsForUser(userId).toSQL();
-    expect(query.params).toEqual([userId, 20]);
+    expect(query.params).toEqual([userId, userId, 20]);
+    expect(query.sql).toContain("recipient.id = $2 and recipient.agency_id is not null");
+    expect(query.sql).toContain("'APPLICATION_DECISION', 'REGISTRATION_APPROVED'");
     expect(query.sql).toContain('"notifications"."user_id" = $1');
     expect(query.sql).toContain('"notifications"."created_at" desc');
     expect(query.sql).toContain('"notifications"."id" desc');

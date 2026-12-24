@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import EmbeddedPostgres from "embedded-postgres";
 import path from "node:path";
 import { Pool } from "pg";
+import { ensureLocalSupabaseRoles } from "./helpers/pg";
 import { applyMigrations } from "../scripts/lib/migrations";
 
 
@@ -37,6 +38,7 @@ beforeAll(async () => {
   await cluster.start();
   await cluster.createDatabase("observability_test");
   snapshotPool = new Pool({connectionString:`postgresql://postgres:postgres@127.0.0.1:${port}/observability_test`});
+  await ensureLocalSupabaseRoles(snapshotPool);
   await applyMigrations(snapshotPool, path.join(process.cwd(), "migrations"));
   // Rebuild this suite's module graph after the namespace test's mock has
   // been removed; otherwise a test double can leak into the runtime health

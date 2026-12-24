@@ -51,7 +51,7 @@ export function TrackingPanel({scope,locale,due,decisions,stored,unread,known,to
  }
  return <>
   {canCreate&&drafts.length>0&&<button className="pt-trigger" type="button" onClick={show}>{t.resume} · {drafts.length}</button>}
-  <button type="button" className="pt-trigger p36-end" aria-haspopup="dialog" onClick={show}>{t.title} <span aria-hidden="true">→</span></button>
+  <button type="button" className="pt-trigger p36-end" aria-haspopup="dialog" onClick={show}><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 6M12 7v5l4 2"/></svg>{t.title} <span aria-hidden="true">→</span></button>
   <dialog className="pt-sheet" ref={ref} aria-labelledby={uid} onClose={()=>setOpen(false)} onClick={e=>{if(e.target===e.currentTarget)ref.current?.close()}}>
    <div className="pt-inner">
     <header><h2 id={uid}>{t.title}</h2><button type="button" onClick={()=>ref.current?.close()} aria-label={t.close}>×</button></header>

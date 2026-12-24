@@ -31,8 +31,9 @@ describe("database function privilege hardening", () => {
     expect(result.rows.length).toBeGreaterThan(0);
     for (const fn of result.rows) {
       const searchPath = fn.proconfig?.find((entry) => entry.startsWith("search_path=")) ?? "";
-      expect(searchPath).toContain("pg_catalog");
-      expect(searchPath).toContain(schema);
+      // The cancellation trigger uses qualified names and deliberately has no app lookup path.
+      expect(searchPath, fn.proname).toBe(fn.proname === "enforce_application_cancellation_workflow"
+        ? "search_path=pg_catalog" : `search_path=pg_catalog, ${schema}`);
       expect(fn.public_execute, `${fn.proname} must not be executable by PUBLIC`).toBe(false);
     }
   });

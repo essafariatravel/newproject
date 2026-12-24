@@ -66,7 +66,7 @@ export function LogoEditor({src,name,initials,canEdit,c,partnerSince}:{src:strin
   return <div className="profile-logo-editor">
     <div className="profile-logo-mark">{preview||src?<img src={preview||src||undefined} alt={preview?c.preview:name}/>:<span aria-hidden="true">{initials}</span>}</div>
     <div className="profile-name"><h2>{name}</h2><p>{partnerSince}</p></div>
-    {canEdit?<div className="profile-logo-controls"><form id="profile-logo-upload" action={uploadOwnAgencyLogoAction} encType="multipart/form-data">
+    {canEdit?<div className="profile-logo-controls"><form id="profile-logo-upload" action={uploadOwnAgencyLogoAction}>
       <input ref={input} type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label={c.logo} hidden onChange={e=>{const selected=e.target.files?.[0];if(!selected){clear();return;}if(!validLogoFile(selected)){clear();setError(true);return;}setError(false);setFile(selected)}}/>
       <div className="profile-logo-actions"><button type="button" className="profile-text-action" aria-describedby="profile-logo-guidance" onClick={()=>input.current?.click()}>{src?c.replace:c.choose}</button>{file?<><SubmitButton className="btn-primary" pendingLabel="…">{c.save}</SubmitButton><button type="button" className="profile-text-action" onClick={clear}>{c.cancel}</button></>:null}</div>
       {error?<p id="profile-logo-guidance" role="alert" className="profile-error">{c.logoError}</p>

@@ -26,7 +26,10 @@ export interface ResetManifest {
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const operational = new Set(["mfa_credentials","mfa_enrollment_authorizations","agencies","users","sessions","session_presence","account_access_tokens","account_activation_tokens","account_recovery_requests","auth_rate_limits","applications","applicants","checklist_items","documents","document_requests","document_blobs","application_status_history","communications","notifications","wallet_transactions","wallet_topup_requests","application_price_adjustments","agency_registrations","agency_registration_documents","agency_registration_history","agency_registration_requests","agency_registration_followup_tokens","audit_logs","legacy_reconciliation_issues","legacy_reconciliation_events"]);
-const configuration = new Set(["schema_migrations","site_settings","legal_versions","statuses","status_transitions","document_types","priorities","currencies","countries","visa_categories","visa_types","visa_requirements"]);
+// No retention policy for these dependent rows has been approved. Accept an
+// empty, explicitly preserved table only. Never erase a subscription or cancellation.
+const emptyOnly = ["push_subscriptions", "application_cancellation_requests"];
+const configuration = new Set([...emptyOnly,"schema_migrations","site_settings","legal_versions","statuses","status_transitions","document_types","priorities","currencies","countries","visa_categories","visa_types","visa_requirements"]);
 const selectableCatalogue = new Set(["countries", "visa_categories", "visa_types", "visa_requirements"]);
 const normalize = (text: string, schema: string) => text.replaceAll('"'+schema+'".','').replaceAll(schema+'.','').replaceAll('"'+schema+'"','APP_SCHEMA')
   // pg_get_functiondef prints namespace entries as single-quoted search_path
@@ -195,6 +198,7 @@ export async function verifiedResetPlan(client:PoolClient,schema:string,manifest
   if(preview && (!manifest.previewIdentity || (Object.keys(manifest.previewIdentity) as Array<keyof PreviewResetIdentity>).length!==7 ||
     (Object.keys(manifest.previewIdentity) as Array<keyof PreviewResetIdentity>).some(key=>manifest.previewIdentity![key]!==preview[key])))fail();
   stage="classification";
+  if (emptyOnly.some(name => inventory.tables.includes(name) && inventory.tableRows[name]?.length !== 0)) fail();
   if(!manifest.tableClassifications||inventory.tables.some(name=>!["PRESERVE_ALL","PRESERVE_IDS","REMOVE_OPERATIONAL"].includes(manifest.tableClassifications[name] ?? ""))||Object.keys(manifest.tableClassifications).some(name=>!inventory.tables.includes(name))||inventory.tables.some(name=>!configuration.has(name)&&!operational.has(name)))fail();
   if(inventory.tables.some(name=>configuration.has(name)&&!selectableCatalogue.has(name)&&manifest.tableClassifications[name]!=="PRESERVE_ALL")||inventory.tables.some(name=>operational.has(name)&&manifest.tableClassifications[name]!=="REMOVE_OPERATIONAL"))fail();
   const selections = manifest.preservedConfigurationIds ?? {};

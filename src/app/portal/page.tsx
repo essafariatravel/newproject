@@ -93,7 +93,8 @@ export default async function PortalDashboardPage() {
  // Prefer explicit favourites and real usage. Fill empty places only from the active catalogue.
  const photoIds=["CN","EG","ID","QA"].flatMap(iso=>destinations.filter(d=>d.iso===iso&&destinationPhoto(d.iso)).map(d=>d.id));
  const ranked=[...destinations].sort((a,b)=>(usageByCountry.get(b.id)?.total??0)-(usageByCountry.get(a.id)?.total??0)||lastUsed(b.id)-lastUsed(a.id));
- const shortlist=prioritizeFavorites(prefs.favorites,[...ranked.filter(d=>usageByCountry.has(d.id)).map(d=>d.id),...photoIds,...ranked.map(d=>d.id)],destinations.map(d=>d.id));
+ const photographed=ranked.filter(d=>destinationPhoto(d.iso)).map(d=>d.id);
+ const shortlist=prioritizeFavorites(prefs.favorites,[...ranked.filter(d=>usageByCountry.has(d.id)).map(d=>d.id),...photoIds,...photographed,...ranked.map(d=>d.id)],destinations.map(d=>d.id));
  const previous=data.recentApplications.find(r=>r.app.submittedAt&&programmes.some(p=>p.id===r.app.visaTypeId));
  const capacityRows=shortlist.flatMap(id=>{
    const dest=destinations.find(d=>d.id===id);

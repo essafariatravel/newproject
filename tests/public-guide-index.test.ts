@@ -20,6 +20,9 @@ describe("Public agency guidance", () => {
     request.headers = new Headers({ "x-essafaria-public-locale": locale });
     try {
       const home = renderToStaticMarkup(createElement(HomeGuides, { locale }));
+      expect(home.match(/sizes="\(max-width: 34rem\) 92vw/g)).toHaveLength(4);
+      expect(home).toContain("ostuni-small.webp 720w, /images/travel/ostuni.webp 1680w");
+      expect(home).toContain("alger-mobile.webp 800w, /images/travel/alger.webp 1280w");
       const guides = renderToStaticMarkup(await ResourcesPage());
       const faq = renderToStaticMarkup(await FaqPage());
       const path = seoLocalizedPublicPath("resources", locale);

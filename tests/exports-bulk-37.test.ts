@@ -276,7 +276,11 @@ describe("bulk actions are limited to assign / priority / export", () => {
     await actAsStaff();
     const { app, staffActor } = await oneApplication("bulk-final");
     const finalStatus = (await db.select().from(statuses).where(eq(statuses.code, "CANCELLED")).limit(1))[0]!;
-    await changeApplicationStatus({ applicationId: app.id, toStatusCode: "CANCELLED", actor: staffActor, reason: "Closed bulk fixture" });
+    await expect(changeApplicationStatus({ applicationId: app.id, toStatusCode: "CANCELLED", actor: staffActor, reason: "Closed bulk fixture" }))
+      .rejects.toThrow("cancellation and refund workflow");
+    const {decideApplicationCancellation} = await import("@/lib/application-cancellations");
+    await decideApplicationCancellation({applicationId:app.id, actor:await userByEmail("superadmin@test.example"),
+      decision:"APPROVED",refundAmount:"0.00",reason:"Close synthetic dossier for bulk-operation test"});
 
     const form = new FormData();
     form.append("ids", app.id);

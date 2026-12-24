@@ -14,6 +14,7 @@
  * Desktop keeps the editorial layout: inline nav, language switcher, sign in.
  */
 import Link from "next/link";
+import { AccessMasthead } from "@/components/access-masthead";
 import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -21,7 +22,7 @@ import type { UiLocale } from "@/lib/ui-locale-values";
 import { PublicActionLabel } from "./public-action-label";
 import { UiLanguageSwitcher } from "./ui-language-switcher";
 import { supportsPublicLanguageQuery } from "@/lib/public-locale";
-import { seoIndexablePageForPath } from "@/lib/seo-manifest";
+import { seoPublicPageFromPathname } from "@/lib/seo-manifest";
 
 export interface PublicHeaderProps {
   locale: UiLocale;
@@ -48,7 +49,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
   const pathname = usePathname();
   const query = useSearchParams();
   const queryPage = supportsPublicLanguageQuery(pathname) && pathname !== "/login";
-  const marketingPage = seoIndexablePageForPath(pathname.replace(/^\/(?:fr|ar)(?=\/|$)/, "") || "/");
+  const marketingPage = seoPublicPageFromPathname(pathname);
   const publicLockup = queryPage || Boolean(marketingPage);
   const registration = pathname === "/agency/register" || pathname === "/agency/register/success";
   const reference = pathname === "/agency/register/success" ? query.get("ref") : null;
@@ -92,6 +93,10 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
     };
   }, [open]);
 
+  if (registration) {
+    return <AccessMasthead locale={locale} brandName={brandName} logoUrl={logoUrl} returnPath={pathname} receiptReference={receiptReference} />;
+  }
+
   return (
     <header ref={header} data-marketing={marketingPage ?? undefined}
       onKeyDown={event => {
@@ -104,27 +109,8 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       }}
       className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
       <div className="ess-container flex h-16 items-center justify-between gap-2">
-        {/* The agency mark is the fallback when the operator has no custom logo. */}
         <Link prefetch={false} href={homeHref} onClick={() => setOpen(false)} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={publicLockup ? "ESSAFARIA VISA OS" : brandName}>
-          {publicLockup ? (
-            <PublicBrandLockup logoUrl={logoUrl} />
-          ) : logoUrl ? (
-            <img
-              src={logoUrl}
-              alt={brandName}
-              className="h-10 w-auto max-w-[46vw] object-contain object-left sm:h-14 sm:max-w-[280px] rtl:object-right"
-            />
-          ) : (
-            <>
-              <img src="/images/essafaria-logo-header.webp" alt="" width="80" height="57" className="platform-mark shrink-0 object-contain" />
-              <span className="hidden min-w-0 leading-tight sm:block">
-                <span className="block truncate text-base font-semibold text-white">{brandName}</span>
-                <span className="block truncate text-xs text-white/75">
-                  {labels.b2b}
-                </span>
-              </span>
-            </>
-          )}
+          <PublicBrandLockup logoUrl={logoUrl} />
         </Link>
 
         {/* Desktop navigation */}

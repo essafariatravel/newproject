@@ -6,8 +6,37 @@ import {useFormStatus} from "react-dom";
 import {markAgencyNotificationsRead} from "./notification-actions";
 type Locale="fr"|"en"|"ar";
 import {notificationCopy} from "./notification-copy";
-export function NotificationIcon({kind}:{kind:"action"|"wallet"|"message"|"case"|"accepted"|"document"|"folder"}){return <span className="sn-icon" data-kind={kind}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{kind==="folder"?<path d="M3 6h7l2 2h9v12H3z"/>:kind==="message"?<path d="M21 11a9 9 0 0 1-9 9H4l2-4a9 9 0 1 1 15-5Z"/>:kind==="wallet"?<><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-6v5h6m-3-2.5h.1"/></>:kind==="document"?<path d="M6 3h8l4 4v14H6zM14 3v5h4m-9 5h6m-6 4h6"/>:kind==="action"?<><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3h.01"/></>:<><path d="M6 3h8l4 4v14H6zM14 3v5h4m-9 6 2 2 4-4"/></>}</svg></span>}
-function ReadButton({label,all,disabled}:{label:string;all?:boolean;disabled?:boolean}){const {pending}=useFormStatus();return <button type="submit" className="sn-read" aria-label={label} title={label} disabled={pending||disabled}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={all?"m3 12 4 4 9-9m-5 9 2 2 9-9":"m5 12 4 4L19 6"}/></svg>{all?<span>{label}</span>:null}</button>}
+import {useNotificationSound} from "./use-notification-sound";
+
+const symbol = {
+  folder: "M3 6h7l2 2h9v12H3z",
+  message: "M21 11a9 9 0 0 1-9 9H4l2-4a9 9 0 1 1 15-5Z",
+  wallet: "M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM21 10h-6v5h6m-3-2.5h.1",
+  document: "M6 3h8l4 4v14H6zM14 3v5h4m-9 5h6m-6 4h6",
+  action: "M12 3 2 21h20L12 3Zm0 6v5m0 3h.01",
+  accepted: "M6 3h8l4 4v14H6zM14 3v5h4m-9 6 2 2 4-4",
+  case: "M9 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 4h5l2 2h6v9H8z",
+  bell: "M6 10a6 6 0 0 1 12 0c0 4 2 5 2 7H4c0-2 2-3 2-7Zm4 10a2.5 2.5 0 0 0 4 0",
+  mail: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm-2 2 9 6 9-6",
+  clip: "m20 12-8.5 8.5a6 6 0 0 1-8.4-8.4l9.4-9.4a4 4 0 0 1 5.7 5.7l-9.4 9.4A2 2 0 1 1 6 15l8.2-8.2",
+  news: "M5 20a2 2 0 0 1-2-2V8h4m-2 12a2 2 0 0 0 2-2V4h14v14a2 2 0 0 1-2 2H5Zm5-12h3v4h-3zM16 8h2m-2 4h2m-8 4h8",
+  people: "M15 21v-2a6 6 0 0 0-12 0v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7a3.5 3.5 0 0 1 0 7m5 10v-2a6 6 0 0 0-4-5.6",
+  order: "M3 6h18M6 12h12m-9 6h6",
+  silent: "M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5",
+  sound: "M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",
+};
+export function NotificationIcon({kind}:{kind:keyof typeof symbol}){
+ return <span className="sn-icon" data-kind={kind}>
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={symbol[kind]}/></svg>
+ </span>;
+}
+
+export function NotificationSound({locale}:{locale:Locale}){
+ const [sound,toggleSound]=useNotificationSound();
+ const label={fr:["Son coupé","Son activé"],en:["Sound off","Sound on"],ar:["الصوت متوقف","الصوت مفعّل"]}[locale];
+ return <button type="button" className="sn-option" aria-pressed={sound} onClick={toggleSound}><NotificationIcon kind={sound?"sound":"silent"}/>{label[sound?1:0]}</button>;
+}
+function ReadButton({label,all,disabled}:{label:string;all?:boolean;disabled?:boolean}){const {pending}=useFormStatus();return <button type="submit" className="sn-read" aria-label={label} title={label} disabled={pending||disabled}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={all?"m3 12 4 4 9-9m-5 9 2 2 9-9":symbol.mail}/></svg>{all?<span>{label}</span>:null}</button>}
 export function NotificationRead({id,label,all,disabled,locale="fr"}:{id?:string;back:string;label:string;all?:boolean;disabled?:boolean;locale?:Locale}){const router=useRouter(),[error,setError]=useState(false);return <form action={async()=>{setError(false);try{if(await markAgencyNotificationsRead(id??null))router.refresh();else setError(true)}catch{setError(true)}}}><ReadButton label={label} all={all} disabled={disabled}/>{error?<span role="alert" className="sn-feedback">{notificationCopy[locale].readError}</span>:null}</form>}
 function OpenButton({title,compact}:{title:string;compact?:boolean}){const {pending}=useFormStatus();return <button className={compact?"sn-action":"sn-open-title"} type="submit" disabled={pending}>{title}{compact?<span className="directional-arrow" aria-hidden="true">›</span>:null}</button>}
 export function NotificationOpen({id,href,unread,title,compact,locale="fr",rowHit=false,onOpen}:{id:string;href:string;unread:boolean;title:string;compact?:boolean;locale?:Locale;rowHit?:boolean;onOpen?:()=>void}){const router=useRouter(),[error,setError]=useState(false);return unread?<form className={rowHit?"sn-row-hit":undefined} action={async()=>{setError(false);try{if(await markAgencyNotificationsRead(id)){onOpen?.();router.push(href);router.refresh()}else setError(true)}catch{setError(true)}}}>{rowHit?<RowHitButton title={title}/>:<OpenButton title={title} compact={compact}/>} {error?<span role="alert" className="sn-feedback">{notificationCopy[locale].readError}</span>:null}</form>:<Link className={rowHit?"sn-row-hit":compact?"sn-action":"sn-open-title"} href={href} onClick={()=>onOpen?.()} aria-label={title}>{rowHit?<span className="sr-only">{title}</span>:<>{title}{compact?<span className="directional-arrow" aria-hidden="true">›</span>:null}</>}</Link>}

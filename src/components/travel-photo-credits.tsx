@@ -9,7 +9,7 @@ const copy = {
 } as const;
 
 const locations: Record<string, Record<UiLocale, string>> = {
-  "dulles-terminal.webp": { en: "Washington Dulles International Airport", fr: "Aéroport international de Washington-Dulles", ar: "مطار واشنطن دالاس الدولي" },
+  "dulles-terminal.webp": { en: "Washington Dulles Airport", fr: "Aéroport de Washington-Dulles", ar: "مطار واشنطن دالاس الدولي" },
   "cape-greco.webp": { en: "Cape Greco, Cyprus", fr: "Cap Greco, Chypre", ar: "كيب غريكو، قبرص" },
   "st-gallen.webp": { en: "St. Gallen, Switzerland", fr: "Saint-Gall, Suisse", ar: "سانت غالن، سويسرا" },
   "ostuni.webp": { en: "Ostuni, Italy", fr: "Ostuni, Italie", ar: "أوستوني، إيطاليا" },

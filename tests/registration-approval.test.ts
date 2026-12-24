@@ -67,6 +67,8 @@ describe("registration approval — provisioning", () => {
   it("creates the agency and exactly one AGENCY_ADMIN, links everything, audits — and touches no wallet", async () => {
     const { id, data } = await submitOne();
     const admin = await userByEmail("admin@test.example");
+    const previousNotices = await db.select({id:notifications.id}).from(notifications)
+      .where(eq(notifications.type, "REGISTRATION_APPROVED"));
     const result = await approveRegistration({ registrationId: id, actor: admin, ipAddress: "10.99.0.1" });
 
     expect(result.alreadyApproved).toBe(false);
@@ -119,8 +121,9 @@ describe("registration approval — provisioning", () => {
     expect(userAudit.some((a) => a.action === "USER_CREATED")).toBe(true);
 
     // Only the registering contact's agency administrator receives the approval.
-    const approvalNotices = await db.select().from(notifications)
-      .where(eq(notifications.type, "REGISTRATION_APPROVED"));
+    const approvalNotices = (await db.select().from(notifications)
+      .where(eq(notifications.type, "REGISTRATION_APPROVED")))
+      .filter(row => !previousNotices.some(previous => previous.id === row.id));
     expect(approvalNotices).toHaveLength(1);
     expect(approvalNotices[0]!.userId).toBe(result.adminUserId);
     expect(approvalNotices[0]!.agencyId).toBe(result.agencyId);

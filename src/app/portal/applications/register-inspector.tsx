@@ -19,7 +19,7 @@ type Props={row:RecordRow;context:string;locale:Locale};
 export function useJourney(row:RecordRow,received:boolean){
   const [activity,set]=useState<Activity|null>(null);
   useEffect(()=>{
-    if(row.statusCode==="DRAFT"||received||row.needs.length)return;
+    if(received)return;
     let live=true;
     // Wait for the selection to settle before looking up programme-specific stages.
     const timer=window.setTimeout(()=>{
@@ -33,13 +33,14 @@ export function useJourney(row:RecordRow,received:boolean){
 }
 export function JourneyRail({activity,locale,row}:{activity:Activity|null;locale:Locale;row:RecordRow}){
   const t=registerCopy(locale);
-  if(!activity?.steps.length||activity.status!==row.statusCode)return null;
+  if(row.statusCode==="DRAFT"||!activity?.steps.length||activity.status!==row.statusCode)return null;
+  const icons={submitted:"check",documents:"file",processing:"waiting",embassy:"embassy",decision:"approved"} as const;
   const labels={submitted:t.stageSubmit,documents:t.stageCheck,processing:t.stageProcess,embassy:t.stageEmbassy,decision:t.stageDecision};
   return <ol className="reg-rail" aria-label={t.journey}>
     {activity.steps.map((step,i)=>{
       const current=step.state==="current"||row.responsibility==="closed"&&i===activity.steps.length-1&&row.statusCode!=="CANCELLED";
       return <li key={step.key} data-state={step.state} aria-current={current?"step":undefined}>
-        <span aria-hidden="true">{current?i+1:step.state==="done"?<Mark name="check"/>:i+1}</span>
+        <span aria-hidden="true"><Mark name={step.state==="done"&&!current?"check":step.key==="decision"?"flag":icons[step.key]}/></span>
         {labels[step.key]}
       </li>;
     })}
@@ -50,6 +51,8 @@ export function JourneyRail({activity,locale,row}:{activity:Activity|null;locale
 export function RegisterInspector({row,context,locale,activity}:Props&{activity:Activity|null}){
   const t=registerCopy(locale);
   const [section,choose]=useState<Section|null>(null);
+  const [expanded,expand]=useState(true);
+  const hasProgress=row.progress&&row.progress!=="0/0";
   const [result,setResult]=useState<Result|null>(null);
   const [failed,fail]=useState(false);
   const request=useRef(0);
@@ -69,24 +72,37 @@ export function RegisterInspector({row,context,locale,activity}:Props&{activity:
       });
     }catch{if(ticket===request.current)fail(true)}
   }
-  const link=(name:Section,title:string,icon:"file"|"message"|"history"|"ledger")=>
+  const link=(name:Section,title:string,value?:string)=>
     <button type="button" aria-expanded={section===name} onClick={()=>void open(section===name?null:name)}>
-      <Mark name={icon}/>{title}
+      {name==="messages"&&<Mark name="message"/>}
+      <span>{title}{name!=="messages"&&<Mark name="chevronNext"/>}</span>
+      {value&&<strong><bdi>{value}</bdi></strong>}
     </button>;
   return <div className="reg-fold">
     <div role="group" className="reg-fold-buttons" aria-label={t.stats}>
-      {link("activity",t.history,"history")}
-      {row.showFiles&&link("documents",t.docs,"file")}
-      {link("messages",t.messages,"message")}
-      {row.showLedger&&link("finance",t.finance,"ledger")}
+      {link("activity",t.history,row.updated)}
+      {row.showLedger?link("finance",t.finance,row.fee):<div>{t.fee}<strong><bdi>{row.fee}</bdi></strong></div>}
+      {link("messages",t.messages)}
     </div>
     {section&&<div ref={details} className="reg-expanded" aria-busy={!failed&&!result}>
       {failed?<p role="alert">{t.unavailablePanel} <button type="button" onClick={()=>void open(section)}>{t.retry}</button></p>
-        :!result?<p role="status">{t.loading}</p>:<SectionBody row={row} result={result} locale={locale}/>}
+        :!result?<p role="status">{t.loading}</p>:<>
+          {section==="activity"&&<dl>{[[t.estimate,row.estimate],[t.elapsed,row.elapsed]].map(([label,value])=>value?<div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>:null)}</dl>}
+          <SectionBody row={row} result={result} locale={locale}/>
+        </>}
       <Link prefetch={false} href={section==="messages"?"/portal/communications?thread="+row.id:
         section==="finance"?"/portal/wallet?q="+encodeURIComponent(row.reference):caseTabLink(row.id,context,section)}>
         {section==="messages"?t.fullThread:t.openSection}<Mark name="next"/>
       </Link>
+    </div>}
+    {row.showFiles&&<div className="reg-files">
+      {activity?.attached&&section!=="documents"?<><button type="button" className="reg-attached" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+        <Mark name="clip"/>{t.attached}{hasProgress&&<bdi>{row.progress}</bdi>}<Mark name="chevronNext"/>
+      </button>
+      {expanded&&<SectionBody row={row} locale={locale} result={activity.attached}/>}</>
+      :<button className="reg-attached" type="button" onClick={()=>void open(section==="documents"?null:"documents")} aria-expanded={section==="documents"}>
+        <Mark name="clip"/>{t.attached}{hasProgress&&<bdi>{row.progress}</bdi>}
+      </button>}
     </div>}
     {row.canCancel&&<div className="dossier-workspace reg-cancel">
       <CancellationRequest id={row.id} locale={locale} reference={row.reference}
@@ -105,11 +121,18 @@ function SectionBody({row,result,locale}:{row:RecordRow;result:Result;locale:Loc
       </ol>}
     </>;
     case "documents":{
+      const replacements=new Set(row.needs.filter(r=>r.replace&&r.checklistItemId).map(r=>r.checklistItemId));
+      const current=result.files.filter((file,index,files)=>!file.family||!files.some((other,j)=>
+        other.family===file.family&&(other.version>file.version||other.version===file.version&&j<index)));
       const previews=result.files.filter(f=>!f.large&&supportsDocumentPreview(f.mime));
       return result.files.length?<DocumentViewerProvider locale={locale} files={previews}>
-        <ul aria-label={t.caseFile}>{result.files.map(f=><li key={f.id} className="reg-doc">
-          <div><strong>{f.label}</strong><small><bdi>{f.name}</bdi> · <bdi>{f.size}</bdi></small></div>
-          {previews.includes(f)&&<DocumentPreviewButton id={f.id} locale={locale}>{t.preview}</DocumentPreviewButton>}
+        <ul aria-label={t.caseFile}>{current.map(f=><li key={f.id} className="reg-doc">
+          <Mark name="file"/>
+          <div>
+            {previews.includes(f)?<DocumentPreviewButton id={f.id} locale={locale}><strong>{f.label}</strong><span className="sr-only">{t.preview} · {f.name}</span></DocumentPreviewButton>:<strong>{f.label}</strong>}
+            <small title={f.name+" · "+f.size}><bdi>{f.name}</bdi></small>
+          </div>
+          {f.family&&replacements.has(f.family)?<span data-state="RESUBMISSION_REQUIRED">{t.replacement}</span>:<span data-state={f.state}>{f.status}</span>}
           <a href={"/api/documents/"+encodeURIComponent(f.id)} download aria-label={t.download+" · "+f.name} title={t.download}>
             <Mark name="download"/>
           </a>

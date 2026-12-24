@@ -201,7 +201,7 @@ export default async function PortalApplicationDetailPage({
       {item.notes&&!requested?<details className="r08-details"><summary>{ct("Reason")}</summary><p>{item.notes}</p></details>:null}
       {itemDocs.length>1?<details className="r08-details"><summary>{dc.versions} ({itemDocs.length-1})</summary>{itemDocs.slice(1).map(({doc})=><div className="r09-version" key={doc.id}><span><bdi>v{doc.version} · {caseDateTime(doc.createdAt,uiLocale)}</bdi><br/><bdi>{doc.originalFilename}</bdi></span>{doc.mimeType==="application/pdf"?<ArchivedPdf id={doc.id} name={doc.originalFilename} locale={uiLocale}/>:<DocumentPreviewButton id={doc.id} locale={uiLocale}/>}</div>)}</details>:null}
       {isDraft && canUpload && item.active && !requested ? (
-                      <form action={uploadDocumentAction} encType="multipart/form-data" className="r08-upload">
+                      <form action={uploadDocumentAction} className="r08-upload">
                         <input type="hidden" name="applicationId" value={id} />
                         <input type="hidden" name="checklistItemId" value={item.id} />
                         <input type="hidden" name="back" value={`${back}?tab=documents${returnSuffix}`} />
@@ -212,9 +212,9 @@ export default async function PortalApplicationDetailPage({
   const requestEntries:DocumentWorkspaceEntry[]=openRequests.map(r=>{
     const match=checklist.find(item=>item.id===requestItem(r)),prior=match?latestFor(match):undefined;
     const title=docLabel(r.docTypeCode,r.docTypeName);
-    return {key:"request-"+r.req.id,group:"action",title,filename:r.req.type==="REPLACEMENT"?ct("Replacement requested"):ct("Additional document requested"),statusCode:"RESUBMISSION_REQUIRED",status:ct("Action required"),priority:true,required:Boolean(match?.active&&match.required),uploadable:canUpload,file:prior?fileMeta(prior):undefined,
+    return {key:"request-"+r.req.id,group:"action",title,filename:r.req.type==="REPLACEMENT"?ct("Replacement requested"):ct("Additional document requested"),statusCode:"RESUBMISSION_REQUIRED",status:canUpload?ct("Awaiting your upload"):ct("Action required"),priority:true,required:Boolean(match?.active&&match.required),uploadable:canUpload,file:prior?fileMeta(prior):undefined,
       content:<div id={`request-${r.req.id}`} className="r09-request"><strong id={`request-document-label-${r.req.id}`}>{ct("Reason")}</strong><p>{r.req.reason}</p>
-      {canUpload?<form action={uploadDocumentAction} encType="multipart/form-data" className="r08-upload">
+      {canUpload?<form action={uploadDocumentAction} className="r08-upload">
                       <input type="hidden" name="applicationId" value={id} />
                       {r.req.checklistItemId ? <input type="hidden" name="checklistItemId" value={r.req.checklistItemId} /> : null}
                       <input type="hidden" name="documentTypeId" value={r.req.documentTypeId} />
@@ -256,7 +256,7 @@ export default async function PortalApplicationDetailPage({
       </header>
       <ReconciliationWarning applicationId={id} user={user} locale={uiLocale}/>
       {tab==="documents"?<><Flash error={flash.error}/>{flash.success?<DocumentUploadNotice key={flash.success+docs.map(r=>r.doc.id).join(",")} message={flash.success}/>:null}</>:<Flash {...flash}/>}
-      {sp.submitted === "1" && app.submittedAt && charge && !flash.error && !cancellationPending && !terminal ? <section className="agency-v2-submission-receipt"><div className="submission-identity" role="status"><span className="submission-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><div><h2>{({fr:"Demande enregistrée.",en:"Application registered.",ar:"تم تسجيل الطلب."}[uiLocale])}</h2><p><bdi>{app.reference}</bdi> · {({fr:"Montant débité",en:"Amount charged",ar:"المبلغ المخصوم"}[uiLocale])} <bdi>{formatAmount(charge.amount,"DZD",uiLocale)}</bdi></p></div></div><div className="flex flex-wrap items-center gap-3"><Link href={`/portal/applications/new?destination=${encodeURIComponent(app.countryId)}&programme=${encodeURIComponent(app.visaTypeId)}`} className="btn-primary">{({fr:"Même visa pour un autre voyageur",en:"Another traveller · same visa",ar:"مسافر آخر · نفس التأشيرة"}[uiLocale])}</Link><Link href="/portal/applications/new" className="btn-secondary">{({fr:"Nouvelle demande",en:"New application",ar:"طلب جديد"}[uiLocale])}</Link></div></section> : null}
+      {sp.submitted === "1" && app.submittedAt && charge && !flash.error && !cancellationPending && !terminal ? <section className="agency-v2-submission-receipt"><div className="submission-identity" role="status"><span className="submission-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><div><h2>{({fr:"Demande enregistrée.",en:"Application registered.",ar:"تم تسجيل الطلب."}[uiLocale])}</h2><p><bdi>{app.reference}</bdi> · {({fr:"Montant débité",en:"Amount charged",ar:"المبلغ المخصوم"}[uiLocale])} <bdi>{formatAmount(charge.amount,"DZD",uiLocale)}</bdi></p></div></div><div className="flex flex-wrap items-center gap-3"><Link href={`/portal/applications/new?destination=${encodeURIComponent(app.countryId)}&programme=${encodeURIComponent(app.visaTypeId)}`} className="btn-primary">{({fr:"Même visa pour un autre voyageur",en:"Another traveller · same visa",ar:"مسافر آخر · نفس التأشيرة"}[uiLocale])}</Link><Link href="/portal?start=visa" className="btn-secondary">{({fr:"Nouvelle demande",en:"New application",ar:"طلب جديد"}[uiLocale])}</Link></div></section> : null}
       <CancellationPanel rows={cancellations} staff={false} locale={uiLocale}/>
 
       {focusQueue?<section className="smart-focus-bar"><div><strong>{({fr:"Traitement continu",en:"Continuous processing",ar:"المعالجة المتتابعة"}[uiLocale])}</strong><span>{({fr:focusQueue.total+" dossiers encore à traiter",en:focusQueue.total+" cases remaining",ar:focusQueue.total+" طلبات متبقية"}[uiLocale])}</span></div><Link href={focusNext} className="btn-primary btn-sm" prefetch={false}>{focusQueue.nextId?(openRequests.length?({fr:"Passer au suivant",en:"Skip to next",ar:"تجاوز إلى التالي"}[uiLocale]):({fr:"Dossier suivant",en:"Next case",ar:"الطلب التالي"}[uiLocale])):({fr:"Revenir à la file",en:"Back to queue",ar:"العودة إلى القائمة"}[uiLocale])} →</Link></section>:null}
@@ -372,4 +372,3 @@ export default async function PortalApplicationDetailPage({
     </div>
   );
 }
-

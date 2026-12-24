@@ -11,11 +11,10 @@ import {notificationStatusChange,notificationAgeMinutes,notificationStatusCodes}
 import {businessLabel} from "@/lib/business-labels";
 import {countryName} from "@/lib/country-names";
 import {configName} from "@/lib/config-localization";
-import {unreadNotificationCount,type NotificationFilter} from "@/lib/queries";
-import {listAgencyNotifications as listNotificationsForUser} from "@/lib/agency-notification-center";
+import {agencyNotificationTotals,listAgencyNotifications as listNotificationsForUser} from "@/lib/agency-notification-center";
 import {hasPermission} from "@/lib/rbac";
 import {formatAmount,dateLocale} from "@/lib/format";
-import {NotificationRead,NotificationOpen,NotificationCount,NotificationIcon,NotificationFit,NotificationPreview,NotificationHighlight,NotificationCopyReference} from "./notification-interactions";
+import {NotificationSound,NotificationRead,NotificationOpen,NotificationCount,NotificationIcon,NotificationFit,NotificationPreview,NotificationHighlight,NotificationCopyReference} from "./notification-interactions";
 import {notificationCopy} from "./notification-copy";
 import {flashFrom} from "@/lib/action-helpers";
 import {learnerProfile} from "@/lib/academy-lms";
@@ -23,7 +22,7 @@ import {priorityModule} from "../academy/engine-model";
 import {Flash} from "@/components/ui";
 export const dynamic="force-dynamic";
 const base="/portal/notifications";
-const filters=["all","unread","action","applications","messages","wallet"] as const;
+const filters=["all","unread","action","applications","documents","messages","wallet","travellers"] as const;
 type Row=Awaited<ReturnType<typeof listNotificationsForUser>>[number];
 export default async function PortalNotificationsPage({searchParams}:{searchParams?:Promise<Record<string,string|string[]|undefined>>}){
  const user=await portalPageUser(),sp=await(searchParams??Promise.resolve({} as Record<string,string|string[]|undefined>)),locale=await getUiLocale(sp);
@@ -57,13 +56,14 @@ async function NotificationFeed({user,sp,q,locale}:{
  const filter=filters.find(x=>x===sp.filter)??"all";
  const page=Math.max(1,Math.min(5000,Math.floor(Number(sp.page)||1))),size=Math.max(3,Math.min(16,Math.floor(Number(sp.size)||12)));
  const financial=hasPermission(user,"wallet.view.own")&&hasPermission(user,"transactions.view.own");
- const grouped=sp.view!=="events";
- const [unread,rows,attention]=await Promise.all([unreadNotificationCount(user.id),listNotificationsForUser(user.id,size+1,filter==="unread"?"all":filter as NotificationFilter,{agencyId:user.agencyId,unread:filter==="unread",q,financial,detail:true,...(grouped?{groupPage:{page,size}}:{offset:(page-1)*size}),excludeAction:filter==="all"&&!q}),listNotificationsForUser(user.id,3,"action",{agencyId:user.agencyId,financial,detail:true})]);
+ const grouped=sp.view==="groups";
+ const [totals,rows,attention]=await Promise.all([agencyNotificationTotals(user.id,user.agencyId),listNotificationsForUser(user.id,size+1,filter==="unread"?"all":filter,{agencyId:user.agencyId,unread:filter==="unread",q,financial,detail:true,...(grouped?{groupPage:{page,size}}:{offset:(page-1)*size}),excludeAction:filter==="all"&&!q}),listNotificationsForUser(user.id,3,"action",{agencyId:user.agencyId,financial,detail:true})]);
+ const {unread}=totals;
  const actionTotal=attention[0]?.matchingTotal??0,showPriority=filter==="all"&&!q&&page===1;
  const showAcademy=showPriority&&await portalFeatureOpen("academy").catch(()=>false);
  const academy=showAcademy?await learnerProfile(user).catch(()=>null):null,learningNext=showAcademy&&academy?priorityModule(academy):null,learningCopy=({fr:{title:"Academy · Formation ou révision à effectuer",link:"Mon apprentissage"},en:{title:"Academy · Training or review due",link:"My learning"},ar:{title:"الأكاديمية · تكوين أو مراجعة مستحقة",link:"تعلمي"}})[locale];
  const total=rows[0]?.matchingTotal??0,next=page*size<total,visible=grouped?rows:rows.slice(0,size);
- const url=(f=filter,p=1,byCase=grouped)=>{const v=new URLSearchParams({filter:f,size:String(size)});if(p>1)v.set("page",String(p));if(!byCase)v.set("view","events");return base+"?"+v.toString()};
+ const url=(f=filter,p=1,byCase=grouped)=>{const v=new URLSearchParams({filter:f,size:String(size)});if(p>1)v.set("page",String(p));if(byCase)v.set("view","groups");return base+"?"+v.toString()};
  const back=url(filter,page),flash=flashFrom(sp);
  const tz="Africa/Algiers",dayKey=(d:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
  const today=dayKey(new Date()),yesterday=dayKey(new Date(Date.now()-86400000));
@@ -98,18 +98,40 @@ async function NotificationFeed({user,sp,q,locale}:{
  const groups:{key:string;day:string;rows:Row[]}[]=[];
  for(const n of visible){const d=dayKey(n.createdAt),key=grouped?n.digestKey:n.id,last=groups.find(g=>g.key===key);if(last)last.rows.push(n);else groups.push({key,day:d,rows:[n]});}
  const empty=q?t.noResults:filter==="action"?t.noAction:filter==="unread"?t.noUnreadTitle:t.empty;
- return <section className="essafaria-notifications" dir={locale==="ar"?"rtl":"ltr"}><header className="sn-header"><div><h1>{t.title}</h1><NotificationCount initial={unread} label={t.unread} actionTotal={actionTotal} locale={locale}/></div>{unread>0?<NotificationRead back={back} label={t.markAll} locale={locale} all/>:null}</header>{flash.error?<Flash error={flash.error}/>:null}
- <div className="sn-tools">
-  <SearchField className="sn-search" locale={locale} label={t.search} placeholder={{fr:"Nom, référence ou montant",en:"Name, reference or amount",ar:"الاسم أو المرجع أو المبلغ"}[locale]}/>
-  <Link className="p36-command" prefetch={false} href={url(filter,1,!grouped)} scroll={false}>
-    {grouped?{fr:"Voir chaque alerte",en:"Show individual alerts",ar:"عرض كل تنبيه"}[locale]:{fr:"Grouper par dossier",en:"Group by case",ar:"تجميع حسب الطلب"}[locale]}
-  </Link>
-  <Link className="sn-catalogue" href="/portal/catalogue-updates">{c.catalogue}
-   <svg className="directional-arrow" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-  </Link></div>
- <nav className="sn-tabs" aria-label={t.title}>{filters.map(f=><Link key={f} href={url(f)} scroll={false} aria-current={f===filter?"page":undefined}>{f==="action"?c.attention:t[f]}</Link>)}</nav>
+ const labels = {
+  fr:{search:"Chercher une notification", news:"Actualités", travellers:"Voyageurs", byDate:"Par date", byCase:"Par dossier", group:"Grouper par dossier", ungroup:"Voir chaque alerte"},
+  en:{search:"Search notifications", news:"Visa news", travellers:"Travellers", byDate:"By date", byCase:"By case", group:"Group by case", ungroup:"Show individual alerts"},
+  ar:{search:"البحث في الإشعارات", news:"المستجدات", travellers:"المسافرون", byDate:"حسب التاريخ", byCase:"حسب الطلب", group:"تجميع حسب الطلب", ungroup:"عرض كل تنبيه"},
+ }[locale];
+ const icons = {all:"bell", unread:"mail", action:"action", applications:"folder", documents:"clip", messages:"message", wallet:"wallet", travellers:"people"} as const;
+ return <section className="essafaria-notifications" dir={locale==="ar"?"rtl":"ltr"}>
+  <header className="sn-header">
+   <div><h1>{t.title}</h1><div className="sr-only"><NotificationCount initial={unread} label={t.unread} actionTotal={actionTotal} locale={locale}/></div></div>
+   {unread>0?<NotificationRead back={back} label={t.markAll} locale={locale} all/>:null}
+  </header>
+  {flash.error?<Flash error={flash.error}/>:null}
+  <div className="sn-layout">
+   <nav className="sn-tabs" aria-label={t.title}>
+    {filters.map(f=>{
+      const count = f==="action"?actionTotal:totals[f];
+      if(f==="action"&&!count&&filter!==f || f==="wallet"&&!financial&&filter!==f) return null;
+      return <Link key={f} href={url(f)} scroll={false} prefetch={false} aria-current={f===filter?"page":undefined}>
+       <NotificationIcon kind={icons[f]}/>{f==="action"?c.attention:f==="travellers"?labels.travellers:f==="documents"?({fr:"Documents",en:"Documents",ar:"الوثائق"})[locale]:t[f]}<span className="sn-total">{count}</span>
+      </Link>;
+    })}
+    <Link href="/portal/catalogue-updates" title={c.catalogue}><NotificationIcon kind="news"/>{labels.news}</Link>
+   </nav>
+   <div className="sn-reading">
+    <div className="sn-tools">
+     <SearchField className="sn-search" locale={locale} label={t.search} placeholder={labels.search}/>
+     <Link className="sn-option" prefetch={false} href={url(filter,1,!grouped)} scroll={false} title={grouped?labels.ungroup:labels.group}>
+      <NotificationIcon kind="order"/>{grouped?labels.byCase:labels.byDate}
+      <span className="sr-only">{grouped?labels.ungroup:labels.group}</span>
+     </Link>
+     <NotificationSound locale={locale}/>
+    </div>
  <NotificationFit page={page} signature={filter+":"+grouped+":"+q}/><div className="sn-feed" role="region" aria-label={t.title}>{learningNext&&<section className="sn-attention"><div className="sn-attention-heading"><h2>{learningCopy.title}</h2><Link href="/portal/academy/profile">{learningCopy.link} ›</Link></div></section>}{showPriority&&attention.length?<section className="sn-attention"><div className="sn-attention-heading"><h2>{c.attention}</h2>{actionTotal>attention.length?<Link href={url("action")} scroll={false}>{t.viewActions} ›</Link>:null}</div><ol>{attention.map(row)}</ol></section>:null}{!groups.length?showPriority&&attention.length?null:<div className="sn-empty"><NotificationIcon kind="case"/><h2>{filter==="unread"&&!q&&actionTotal>0?t.noUnreadPending:empty}</h2><p>{filter==="action"&&!q?t.actionHelp:filter==="unread"&&!q?t.unreadHelp:t.emptyHelp}</p>{q?<ClearSearch>{t.searchClear}</ClearSearch>:filter!=="all"?<Link href={filter==="unread"&&!q&&actionTotal>0?url("action"):base}>{filter==="unread"&&!q&&actionTotal>0?t.goActions:t.all}</Link>:null}</div>:groups.map((g,i)=><section key={g.key+":"+i}>{i===0||groups[i-1]?.day!==g.day?<h2 className="sn-day">{day(g.rows[0]!.createdAt)}</h2>:null}{g.rows.length>1?<div className="sn-group"><NotificationPreview compact kind="history" locale={locale} title={t.history} label={t.history+" · "+details(g.rows[0]!)} actions={g.rows[0]!.applicationId?<div className="sn-preview-actions sn-signature-actions"><Link className="sn-open-title" href={"/portal/applications/"+g.rows[0]!.applicationId}>{t.openCase}</Link></div>:null} trigger={<><NotificationIcon kind="folder"/><span><strong><bdi><NotificationHighlight value={g.rows[0]!.travellerName||g.rows[0]!.reference||t.activity} q={q}/></bdi></strong>
    <small><bdi>{destination(g.rows[0]!)}</bdi> <bdi dir="ltr">{g.rows[0]!.reference}</bdi></small>
    <small>{titleFor(g.rows[0]!)} <bdi>{clock(g.rows[0]!.createdAt)}</bdi></small></span><span className="sn-group-count">{g.rows.length} {t.events}{g.rows.some(n=>!n.readAt)?<small className="sn-unread">{g.rows.filter(n=>!n.readAt).length} {g.rows.filter(n=>!n.readAt).length===1?c.unread.toLocaleLowerCase():t.unread.toLocaleLowerCase()}</small>:null}</span><svg className="sn-chevron directional-arrow" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></>}><div className="sn-signature-hero"><div className="sn-signature-overline"><NotificationIcon kind="folder"/><span>{t.applications}</span></div><h3>{t.activity}</h3><p className="sn-signature-time"><time dateTime={g.rows[0]!.createdAt.toISOString()} title={fullDate(g.rows[0]!.createdAt)}>{day(g.rows[0]!.createdAt)} · {clock(g.rows[0]!.createdAt)}</time></p></div>{identity(g.rows[0]!)}{caseSummary(g.rows[0]!,g.rows.length)}<h3 className="sn-timeline-heading">{t.activityLabel}</h3><ol className="sn-timeline">{g.rows.map(n=><li key={n.id}><NotificationIcon kind={n.type==="DOCUMENT_ACCEPTED"?"accepted":n.type==="MESSAGE_POSTED"?"message":"document"}/><div className="sn-timeline-content"><strong>{titleFor(n)}</strong>{n.type.startsWith("DOCUMENT_")&&documentName(n)?<p className="sn-timeline-doc">{documentName(n)}</p>:null}{transition(n)}{["MESSAGE_POSTED","DOCUMENT_REQUESTED","DOCUMENT_REJECTED"].includes(n.type)&&n.body?<p dir="auto">{n.body}</p>:null}{href(n)?<NotificationOpen id={n.id} href={href(n)!} unread={!n.readAt} locale={locale} title={n.type==="MESSAGE_POSTED"?t.reply:n.type.startsWith("DOCUMENT_")?t.documents:n.type==="STATUS_CHANGED"?t.trackCase:t.viewSubmission} compact/>:null}</div><time dateTime={n.createdAt.toISOString()} title={fullDate(n.createdAt)}>{clock(n.createdAt)}</time></li>)}</ol></NotificationPreview></div>:<ol>{g.rows.map(row)}</ol>}</section>)}</div>
- <footer className="sn-footer"><span>{t.time} (UTC+1)</span>{page>1||next?<span>{visible.length?((page-1)*size+1)+"–"+Math.min(page*size,total)+" / "+total+" "+t.entries:""}</span>:null}<nav aria-label={t.pages}>{page>1?<Link href={url(filter,page-1)} scroll={false}>{t.previous}</Link>:null}{next?<Link href={url(filter,page+1)} scroll={false}>{t.next}</Link>:null}</nav></footer></section>
+ <footer className="sn-footer"><span>{t.time} (UTC+1)</span>{page>1||next?<span>{visible.length?((page-1)*size+1)+"–"+Math.min(page*size,total)+" / "+total+" "+t.entries:""}</span>:null}<nav aria-label={t.pages}>{page>1?<Link href={url(filter,page-1)} scroll={false}>{t.previous}</Link>:null}{next?<Link href={url(filter,page+1)} scroll={false}>{t.next}</Link>:null}</nav></footer></div></div></section>
 }

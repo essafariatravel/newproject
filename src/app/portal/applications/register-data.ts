@@ -40,13 +40,13 @@ export async function registerCountries(user:Actor,locale:Locale) {
 export async function openRequests(user:Actor,ids:string[],locale:Locale) {
   const r=documentRequests,d=documentTypes;
   if(!ids.length)return [];
-  const requests=await db.select({id:r.id,applicationId:r.applicationId,type:r.type,reason:r.reason,code:d.code,name:d.name,fr:d.nameFr,ar:d.nameAr,available:d.agencyUploadable,active:d.active})
+  const requests=await db.select({id:r.id,applicationId:r.applicationId,checklistItemId:r.checklistItemId,type:r.type,reason:r.reason,code:d.code,name:d.name,fr:d.nameFr,ar:d.nameAr,available:d.agencyUploadable,active:d.active})
     .from(r).innerJoin(applications,eq(r.applicationId,applications.id)).innerJoin(d,eq(r.documentTypeId,d.id))
     .innerJoin(statuses,eq(applications.statusId,statuses.id))
     .where(and(eq(applications.agencyId,user.agencyId),eq(r.status,"OPEN"),inArray(r.applicationId,ids),activeAgencyAttentionCondition()))
     .orderBy(asc(r.createdAt),asc(r.id));
   return requests.map(item=>({
-    id:item.id,applicationId:item.applicationId,replace:item.type==="REPLACEMENT",reason:item.reason,
+    id:item.id,applicationId:item.applicationId,checklistItemId:item.checklistItemId,replace:item.type==="REPLACEMENT",reason:item.reason,
     available:item.active&&item.available&&!item.code.startsWith("DECISION_"),
     label:agencyDocumentName(item.code,item.name,locale,locale==="fr"?item.fr:locale==="ar"?item.ar:null)
   }));

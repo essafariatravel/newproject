@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 
 type Step = { name: string; args: string[] };
 
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+// Invoke npm through Node. Windows cannot spawn npm.cmd without a shell.
+const npmCli = process.env.npm_execpath;
+if (!npmCli && process.platform === "win32") {
+  throw new Error("Run the SEO gate with npm run verify:seo.");
+}
 const steps: Step[] = [
   { name: "typecheck", args: ["run", "typecheck"] },
   { name: "lint", args: ["run", "lint"] },
@@ -27,7 +31,8 @@ const results: Array<{ name: string; ok: boolean }> = [];
 
 for (const step of steps) {
   console.log(`\n== SEO gate: ${step.name} ==`);
-  const result = spawnSync(npm, step.args, {
+  const argv = npmCli ? [npmCli, ...step.args] : step.args;
+  const result = spawnSync(npmCli ? process.execPath : "npm", argv, {
     stdio: "inherit",
     env: {
       ...process.env,
@@ -37,6 +42,7 @@ for (const step of steps) {
       ALLOW_DEMO_SEED: "false",
     },
   });
+  if (result.error) console.error(result.error.message);
   const ok = result.status === 0;
   results.push({ name: step.name, ok });
   console.log(`${ok ? "PASS" : "FAIL"} ${step.name}`);

@@ -85,6 +85,14 @@ it("requires only tables actually introduced by a contiguous source ledger, incl
   expect(requiredDrTables(baseline)).not.toContain("account_access_tokens");
   expect(requiredDrTables(baseline)).not.toContain("mfa_credentials");
   expect(requiredDrTables(CURRENT_MIGRATION_LEDGER)).toContain("mfa_credentials");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER)).toEqual(DR_CRITICAL_TABLES);
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 33))).not.toContain("push_subscriptions");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 34))).toContain("push_subscriptions");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 36))).not.toContain("application_cancellation_requests");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 37))).toContain("application_cancellation_requests");
+  expect(()=>requiredDrTables([...CURRENT_MIGRATION_LEDGER.slice(0, 33), "0034_document_retention.sql"])).toThrow();
+  expect(()=>requiredDrTables(CURRENT_MIGRATION_LEDGER.filter(n => !n.startsWith("0040_")))).toThrow();
+  expect(()=>requiredDrTables([...CURRENT_MIGRATION_LEDGER, "0043_unknown.sql"])).toThrow();
   expect(()=>requiredDrTables([...baseline,baseline[0]!])).toThrow();
   expect(()=>requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(1))).toThrow();
 });
@@ -99,9 +107,8 @@ describe("DR backup manifest", () => {
     expect(result.status).toBe("VERIFIED");
     expect(result.findings).toEqual([]);
     expect(result.manifest?.source.migrationLedger).toEqual(CURRENT_MIGRATION_LEDGER);
-    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe(
-      "0033_rule_provenance_and_bounded_history.sql",
-    );
+    expect(CURRENT_MIGRATION_LEDGER[32]).toBe("0033_rule_provenance_and_bounded_history.sql");
+    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe("0042_registration_guard_privileges.sql");
   });
 
   it("does not call a merely-created archive VERIFIED", () => {

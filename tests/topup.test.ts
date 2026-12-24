@@ -165,7 +165,9 @@ describe("§10 — tenant isolation on requests", () => {
   it("the agency wallet page passes the session agency id to the query", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/app/portal/wallet/page.tsx", "utf8");
-    expect(src).toContain("listTopupRequestsForAgency(user.agencyId)");
+    const calls = [...src.matchAll(/listTopupRequestsForAgency\(([^,)]*)/g)];
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of calls) expect(call[1]?.trim()).toBe("user.agencyId");
     // The agency action never accepts an agency id from the form.
     const action = readFileSync("src/app/actions/topup.ts", "utf8");
     expect(action).toContain("agencyId: user.agencyId");

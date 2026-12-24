@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { shouldSchedulePointerClose, POPOVER_EXIT_DELAY } from "./agency-popover-policy";
 const OPEN="essafaria:agency-popover-open", CLOSE="essafaria:agency-popover-close";
 const scope=".workspace-agency";
-const nativeMenus="details.account-menu, details.ui-locale-menu, details.dash-more, details.dash-capacity, details.cancellation-menu";
+const nativeMenus="details.account-menu, details.p36-wallet-menu, details.ui-locale-menu, details.dash-more, details.dash-capacity, details.cancellation-menu";
 const controlled="[data-agency-popover-open]";
 const isNative=(node:HTMLElement):node is HTMLDetailsElement=>node instanceof HTMLDetailsElement&&node.matches(nativeMenus);
 const isOpen=(node:HTMLElement)=>node.isConnected&&(isNative(node)?node.open:node.hasAttribute("data-agency-popover-open"));

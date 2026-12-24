@@ -68,10 +68,16 @@ export function HomeGuides({ locale }: { locale: UiLocale }) {
       <nav aria-label={copy.nav}>
         {entries.map(({ id }, index) => {
           const [photo, width, height] = prints[id];
+          const smaller = `/images/travel/${photo}-${photo === "alger" ? "mobile" : "small"}.webp`;
+          const smallWidth = photo === "alger" ? 800 : 720;
           return <Link key={id} prefetch={false} href={`${path}#${id}`}>
             <picture>
-              <source media="(max-width: 1800px)" srcSet={`/images/travel/${photo}-${photo === "alger" ? "mobile" : "small"}.webp`} />
-              <img src={`/images/travel/${photo}.webp`} width={width} height={height} alt="" loading="lazy" decoding="async" />
+              <img
+                src={smaller}
+                srcSet={`${smaller} ${smallWidth}w, /images/travel/${photo}.webp ${width}w`}
+                sizes="(max-width: 34rem) 92vw, (max-width: 68rem) 43vw, min(20vw, 19.5rem)"
+                width={width} height={height} alt="" loading="lazy" decoding="async"
+              />
             </picture>
             <span>{labels.guides[index]}
               <svg className="flight-ahead" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19 19 5M5 5h14v14" /></svg>

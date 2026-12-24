@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import {createHash} from "node:crypto";
 import {Pool} from "pg";
-import {beforeAll,afterAll,describe,it,expect} from "vitest";
+import {beforeAll,afterAll,describe,it,expect,vi} from "vitest";
 import {testDbReady,testConnectionString} from "./helpers/pg";
 import {applyMigrations} from "../scripts/lib/migrations";
 import {QUALIFIED_RELEASE_SCOPE,QUALIFIED_BATCH_B_SCOPE} from "../scripts/lib/release-safeguards";
@@ -42,7 +42,30 @@ describe("actual local Production-batch executor rehearsal",()=>{
   const before=await snapshot();expect(before.ledger).toHaveLength(19);
   const baseline:ReleaseBaseline={ledger:before.ledger,counts:before.counts as Record<string,number>,walletChecksum:before.walletChecksum!,agencyWalletsChecksum:before.agencyWallets!};
   const aHashes=await hashes(migrations,QUALIFIED_RELEASE_SCOPE);
-  const a=await runQualifiedReleaseTransaction(pool,aHashes,migrations,{batch:"A",baseline});
+  // A production batch is an exact artifact, not the entire development directory.
+  // Prove the unfiltered tree is still rejected before staging only authorized bytes.
+  await expect(runQualifiedReleaseTransaction(pool,aHashes,migrations,{batch:"A",baseline})).rejects.toThrow("digest");
+  expect((await snapshot()).ledger).toEqual(before.ledger);
+  const batchA = path.join(temporary, "qualified-a");
+  await fs.mkdir(batchA);
+  for (const name of QUALIFIED_RELEASE_SCOPE) await fs.copyFile(path.join(migrations, name), path.join(batchA, name));
+  // The live client contains web push and MUST reject a 0033-only deployment.
+  // Assert both rollback and the missing relation before replaying the old release.
+  await expect(runQualifiedReleaseTransaction(pool,aHashes,batchA,{batch:"A",baseline})).rejects.toThrow("columnsValid=false");
+  expect((await snapshot()).ledger).toEqual(before.ledger);
+  expect((await pool.query("select to_regclass('visa_os.push_subscriptions') absent")).rows[0].absent).toBeNull();
+  // Snapshot the Drizzle exports of the historical A/B artifact. Its 0034 is
+  // document_retention, not staff_web_push. SQL, ledger and executor are real.
+  const current = await import("../src/db/schema");
+  const {pushSubscriptions, ...beforePush} = current;
+  expect(pushSubscriptions).toBeDefined();
+  vi.resetModules();
+  vi.doMock("../src/db/schema", () => beforePush);
+  const historical = await import("../scripts/prod-release").finally(() => {
+    vi.doUnmock("../src/db/schema");
+    vi.resetModules();
+  });
+  const a=await historical.runQualifiedReleaseTransaction(pool,aHashes,batchA,{batch:"A",baseline});
   expect(a.applied).toEqual(QUALIFIED_RELEASE_SCOPE);expect(a.after.columnsValid).toBe(true);expect(a.after.ledger).toHaveLength(33);
   expect((await pool.query("select username from visa_os.users where id=$1",[user])).rows[0].username).toBe('agency_'+user.replaceAll('-',''));
   expect((await pool.query("select expires_at=created_at+interval '12 hours' bounded from visa_os.sessions where user_id=$1",[staff])).rows[0].bounded).toBe(true);
@@ -51,10 +74,10 @@ describe("actual local Production-batch executor rehearsal",()=>{
   const bDirectory=path.join(migrations,"candidates"),bHashes=await hashes(bDirectory,QUALIFIED_BATCH_B_SCOPE),bBaseline={...baseline,ledger:a.after.ledger};
   for(const n of QUALIFIED_BATCH_B_SCOPE)await fs.copyFile(path.join(bDirectory,n),path.join(tampered,n));
   await fs.appendFile(path.join(tampered,QUALIFIED_BATCH_B_SCOPE[1]),"\nupdate users set name='tampered';\n");
-  await expect(runQualifiedReleaseTransaction(pool,await hashes(tampered,QUALIFIED_BATCH_B_SCOPE),tampered,{batch:"B",baseline:bBaseline})).rejects.toThrow("Transactional postflight rejected");
+  await expect(historical.runQualifiedReleaseTransaction(pool,await hashes(tampered,QUALIFIED_BATCH_B_SCOPE),tampered,{batch:"B",baseline:bBaseline})).rejects.toThrow("Transactional postflight rejected");
   expect((await snapshot()).ledger).toHaveLength(33);expect((await pool.query("select name from visa_os.users where id=$1",[staff])).rows[0].name).toBe('Synthetic historical');
   expect((await pool.query("select to_regclass('visa_os.document_retention_policy') absent")).rows[0].absent).toBeNull();
-  const b=await runQualifiedReleaseTransaction(pool,bHashes,bDirectory,{batch:"B",baseline:bBaseline});
+  const b=await historical.runQualifiedReleaseTransaction(pool,bHashes,bDirectory,{batch:"B",baseline:bBaseline});
   expect(b.applied).toEqual(QUALIFIED_BATCH_B_SCOPE);expect(b.after.columnsValid).toBe(true);expect(b.after.ledger).toHaveLength(35);expect(pendingMigrations(b.after.ledger,bDirectory)).toEqual([]);
   expect((await pool.query("select execution_enabled,retention_days from visa_os.document_retention_policy")).rows[0]).toEqual({execution_enabled:false,retention_days:120});
   expect((await pool.query("select to_regclass('visa_os.storage_operations') absent")).rows[0].absent).toBeNull();

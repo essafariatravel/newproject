@@ -21,9 +21,22 @@ import { groupEnabled } from "@/lib/group-policy";
 import { assignGroupFiles } from "@/app/portal/applications/new/group-batch";
 import { reconcileReceipt, readReceiptOnce, requestTimeout, isGroupReceipt } from "@/app/portal/applications/new/receipt-recovery";
 
-describe("Panorama agency preview",()=>{
+it("keeps the local directory opt-in off hosted releases and non-loopback databases", () => {
+  const local = { NODE_ENV:"development", ESSAFARIA_LOCAL_PANORAMA:"1", DATABASE_SCHEMA:"visa_os_preview",
+    DATABASE_URL:"postgresql://127.0.0.1:56481/local_workspace" };
+  expect([hubEnabled(local), vaultEnabled(local), groupEnabled(local)]).toEqual([true, true, true]);
+  expect(documentIntelligenceEnabled(local)).toBe(false);
+  for (const overrides of [
+    { NODE_ENV:"production" }, { VERCEL:"1" }, { VERCEL_ENV:"preview" }, { VERCEL_TARGET_ENV:"preview" },
+    { VERCEL_GIT_COMMIT_REF:"other" }, { ESSAFARIA_LOCAL_PANORAMA:"" }, { DATABASE_SCHEMA:"visa_os" },
+    { DATABASE_URL:"postgres://db.example/local" }, { DATABASE_URL:local.DATABASE_URL + "?host=db.example" },
+    { DATABASE_URL:"" }, { DATABASE_URL:"invalid" },
+  ]) expect(panoramaAgencyPreview({...local, ...overrides})).toBe(false);
+});
+
+describe.each(["codex/isolated-clean-preview-agence-v2-20261221","codex/isolated-clean-preview-visa-os-public-agence-20261223"])("Panorama agency preview %s",ref=>{
  const preview={VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",DATABASE_SCHEMA:"visa_os_preview",
-   VERCEL_GIT_COMMIT_REF:"codex/isolated-clean-preview-agence-v2-20261221"};
+   VERCEL_GIT_COMMIT_REF:ref};
  it("qualifies the directory, groups and vault on this isolated Preview without document analysis",()=>{
    expect(panoramaAgencyPreview(preview)).toBe(true);
    expect(hubEnabled(preview)).toBe(true);

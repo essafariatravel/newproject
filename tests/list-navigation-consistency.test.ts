@@ -10,24 +10,35 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 describe("shared entity-row navigation contract", () => {
   it("staff applications keep a semantic detail link and matching double-click destination", () => {
     const page = read("src/app/admin/applications/page.tsx");
-    expect(page).toContain('href={`/admin/applications/${r.app.id}`}');
-    expect(page).toContain('<NavigableTableRow key={r.app.id} href={`/admin/applications/${r.app.id}`}');
+    expect(page).toContain('const caseUrl=(id:string)=>"/admin/applications/"+id');
+    expect(page).toContain('<Link href={caseUrl(r.app.id)}');
+    expect(page).toContain('<NavigableTableRow key={r.app.id} href={caseUrl(r.app.id)}');
   });
 
-  it("agency applications keep a semantic detail link and matching double-click destination", () => {
-    const page = read("src/app/portal/applications/page.tsx");
-    expect(page).toContain('href={`/portal/applications/${r.app.id}`}');
-    expect(page).toContain('<NavigableTableRow key={r.app.id} href={`/portal/applications/${r.app.id}`}');
+  it("the agency register opens a row by keyboard or pointer and retains a route to the selected case", () => {
+    const register = read("src/app/portal/applications/register.tsx");
+    const detail = read("src/app/portal/applications/register-detail.tsx");
+    const data = read("src/app/portal/applications/register-data.ts");
+    expect(register).toContain('button type="button" className="reg-pick"');
+    expect(register).toContain("show(row,e.currentTarget)");
+    expect(register).toContain("show(row,e.currentTarget,true)");
+    expect(register).toContain('choose(row.id)');
+    expect(register).toContain('aria-pressed={chosen}');
+    expect(register).toContain("row={active}");
+    expect(data).toContain("href=detailLink(id,context)");
+    expect(detail).toContain('row.actionHref:row.href}');
   });
 
   it("registration and visa-type rows use their existing detail/edit routes", () => {
     const registrations = read("src/app/admin/registrations/page.tsx");
     const visaTypes = read("src/app/admin/config/visa-types/page.tsx");
-    expect(registrations).toContain('<NavigableTableRow key={reg.id} href={`/admin/registrations/${reg.id}`}');
-    expect(registrations).toContain('href={`/admin/registrations/${reg.id}`}');
+    const route = 'href={`/admin/registrations/${reg.id}${suffix}`}';
+    expect(registrations).toContain('<NavigableTableRow key={reg.id} ' + route);
+    expect(registrations).toContain('<Link ' + route);
     for(const column of ["copy.company","copy.contact","copy.submitted","copy.status"]) expect(registrations).toContain(column);
-    expect(visaTypes).toContain('<NavigableTableRow key={vt.id} href={`/admin/config/visa-types/${vt.id}`}');
-    expect(visaTypes).toContain('href={`/admin/config/visa-types/${vt.id}`}');
+    expect(visaTypes).toContain('"/admin/config/visa-types/" + encodeURIComponent(vt.id) + backQuery');
+    expect(visaTypes).toContain('<NavigableTableRow key={vt.id} href={href}');
+    expect(visaTypes).toContain('<Link href={href}>');
   });
 
   it("applicant rows navigate to the existing parent application detail, never an invented applicant route", () => {
@@ -36,9 +47,11 @@ describe("shared entity-row navigation contract", () => {
     expect(staff).toContain('href={`/admin/applications/${applicationId}`}');
     expect(staff).toContain('<NavigableTableRow key={applicant.id} href={`/admin/applications/${applicationId}`}');
     expect(staff).not.toContain("/admin/applicants/");
-    expect(agency).toContain('href={`/portal/applications/${applicationId}`}');
-    expect(agency).toContain('<NavigableTableRow key={applicant.id} href={`/portal/applications/${applicationId}`}');
-    expect(agency).not.toContain("/portal/applicants/");
+    expect(agency).toContain('href={"/portal/applications/"+r.application_id}');
+    expect(agency).toContain('href(data.filter,data.page)+"&person="+r.id');
+    const legacy = read("src/app/portal/applicants/legacy-applicants.tsx");
+    expect(legacy).toContain('const href = "/portal/applications/"+applicationId;');
+    expect(legacy.match(/<Link href=\{href\}>/g)).toHaveLength(2);
   });
 
   it("staff users stay action-only because no user detail route exists", () => {

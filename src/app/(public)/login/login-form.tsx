@@ -1,5 +1,7 @@
 "use client";
 
+import { suggestedAddress } from "@/lib/email-domain-hint";
+import { premiumLoginCopy } from "@/lib/premium-login-copy";
 import type { ActionState } from "@/components/forms";
 import type { UiLocale } from "@/lib/ui-i18n";
 import type { TurnstilePublicConfig } from "@/lib/turnstile-config";
@@ -23,7 +25,6 @@ export interface LoginCopy {
   password: string;
   signIn: string;
   signingIn: string;
-  footer: string;
   forgotPassword: string;
   showPassword: string;
   hidePassword: string;
@@ -67,6 +68,15 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
     useProtectedAction<ActionState>(submit, initialActionState, botConfig, locale);
   const submittedIdentifier = useRef("");
   const [currentIdentifier, setCurrentIdentifier] = useState("");
+  const [caps, setCaps] = useState(false);
+  const email = useRef<HTMLInputElement>(null);
+  const bindEmail = useCallback((input: HTMLInputElement | null) => {
+    email.current = input;
+    // Sync a value typed or autofilled while the server-rendered form was loading.
+    if (input?.value) setCurrentIdentifier(input.value);
+  }, []);
+  const candidate = suggestedAddress(currentIdentifier);
+  const cue = premiumLoginCopy[locale];
   const [remaining, setRemaining] = useState<number | null>(null);
   useEffect(() => {
     const seconds = state.retryAfterSeconds;
@@ -90,7 +100,6 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
   const lockedCopy = loginLockoutCopy(locale);
 
   return (
-    <>
       <form ref={formRef} action={formAction} aria-busy={pending || undefined} onSubmit={event => { submittedIdentifier.current = String(new FormData(event.currentTarget).get("identifier") ?? "").trim().toLowerCase(); }} onReset={event => event.preventDefault()} className="login-form">
         {state.error ? (
           <div role="alert" className="premium-notice" data-tone="error">
@@ -114,7 +123,12 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
           <label htmlFor="email" className="label">{copy.email}</label>
           <input
             id="email"
+            ref={bindEmail}
             name="identifier"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-describedby={candidate ? "login-correction" : undefined}
             type="email"
             placeholder={copy.emailExample}
             value={currentIdentifier}
@@ -125,17 +139,27 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
             required
             className="input"
           />
+          {candidate && (
+            <button type="button" className="login-correction" id="login-correction" disabled={pending}
+              onClick={() => { setCurrentIdentifier(candidate); email.current?.focus(); }}>
+              {cue.alternative} <bdi dir="ltr">{candidate}</bdi>
+            </button>
+          )}
         </div>
-        <PasswordField className="login-password" id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
-        <div className="login-recovery"><Link prefetch={false} href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link></div>
+        <div className="login-secret"
+          onKeyDown={event => setCaps(event.getModifierState("CapsLock"))}
+          onKeyUp={event => setCaps(event.getModifierState("CapsLock"))}
+          onBlur={() => setCaps(false)}>
+          <PasswordField className="login-password" focusToggleOnClick id="password" name="password" label={copy.password} autoComplete="current-password" required showRequiredMark={false} minLength={0} hint="" showLabel={copy.showPassword} hideLabel={copy.hidePassword}/>
+          <div className="login-recovery">
+            <span role="status">{caps && cue.caps}</span>
+            <Link prefetch={false} href={`/forgot-password?lang=${locale}`}>{copy.forgotPassword}</Link>
+          </div>
+        </div>
         <div className="login-verification"><TurnstileField ref={challenge} config={botConfig} action="password_login" locale={locale} onVerified={setVerified} /></div>
         <SubmitButton disabled={!verified || stillLocked || checkSession} className="premium-button" pendingLabel={copy.signingIn}>
           {copy.signIn}
         </SubmitButton>
       </form>
-      <p className="login-caption">
-        {copy.footer}
-      </p>
-    </>
   );
 }

@@ -1,4 +1,4 @@
-/* One semantic table at every density. Only the agency register owns this scope. */
+/* Agency-owned register and selected dossier. */
 .workspace-agency #workspace-main .reg {
   --ink:#0b1c30;--muted:#526175;--line:#dfe4e9;--outline:#bdc8d3;--paper:#fff;
   --hover:#f4f7f9;--selected:#eaf1f6;--required:#b33030;--good:#126349;
@@ -11,10 +11,10 @@
 .reg button:disabled{opacity:.6;cursor:default}
 .reg button:active:not(:disabled){background-color:var(--selected)}
 .reg :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.reg .reg-head,.reg .reg-tools,.reg .reg-search,.reg .reg-tabs,.reg .reg-button,
+.reg .reg-head,.reg .reg-tools,.reg .reg-search,.reg .reg-button,
 .reg .reg-icon,.reg .reg-ref,.reg .reg-link,.reg .reg-filename,.reg .reg-pages,
-.reg .reg-pages label,.reg .reg-summary,.reg .reg-success,.reg .reg-country,.reg th button,
-.reg .reg-tabs button,.reg .reg-summary button,.reg .reg-dialog footer,.reg .reg-dialog header,.reg .reg-person nav,
+.reg .reg-pages label,.reg .reg-summary,.reg .reg-success,
+.reg .reg-summary button,.reg .reg-dialog footer,.reg .reg-dialog header,.reg .reg-person nav,
 .reg .reg-dialog .reg-check,.reg .reg-toast,.reg .reg-filetools{display:flex;align-items:center;gap:10px}
 .reg svg{flex-shrink:0}
 .reg .reg-icon{min-width:44px;justify-content:center;border-radius:9px}
@@ -30,40 +30,11 @@
 .reg .reg-search input::placeholder{color:var(--muted);font-size:.9375rem}
 .reg .reg-search:focus-within{outline:2px solid var(--ink);outline-offset:1px}
 .reg .reg-tools{max-width:100%;flex-wrap:wrap}
-.reg .reg-tabs{gap:clamp(16px,2vw,36px);margin-block:18px 16px;border-block-end:1px solid var(--line);color:var(--muted);font-size:.9375rem}
-.reg-tabs button{position:relative;min-height:52px;padding:0 1px;gap:7px!important}
-.reg-tabs :is([aria-current],button:hover){color:var(--ink);font-weight:620}
-.reg-tabs [aria-current]::after{content:"";position:absolute;inset-inline:0;inset-block-end:-1px;height:3px;border-radius:3px;background:var(--ink)}
-.reg-tabs button[data-queue] span{font-weight:500;font-size:.875rem;animation:reg-in 180ms var(--ease)}
-.reg-tabs [data-queue=attention] span{color:var(--required)}
-.reg .reg-density{margin-inline-start:auto;font-size:.875rem}
 .reg .reg-summary{flex-wrap:wrap;gap:4px 16px;font-size:.875rem;margin-block:-8px 8px}
 .reg-summary button:hover,.reg-link:hover,.reg-person nav a:hover,.reg-filetools button:hover{text-decoration:underline;text-underline-offset:4px}
 .reg-summary svg{width:15px}
 .reg .reg-loading{position:absolute;inset-inline-end:0;margin-top:-16px;color:var(--muted);font-size:.86rem}
-.reg .reg-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(20px,2.5vw,40px);align-items:start}
-@media(min-width:1200px){.reg .reg-grid[data-detail=true]{grid-template-columns:clamp(390px,33vw,510px) minmax(0,1fr)}}
-.reg .reg-list{min-width:0}
-.reg .reg-scroll{overflow:auto;max-height:max(340px,calc(100dvh - 270px));scrollbar-width:thin;scroll-padding-top:48px}
-.reg .reg-scroll table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:start;font-size:.9375rem}
-.reg col:first-child{width:38px}.reg col:nth-child(2){width:27%}.reg col:nth-child(3){width:25%}.reg col:nth-child(5){width:106px}.reg col:last-child{width:50px}
-.reg-scroll th,.reg-scroll td{padding:0 6px;border:0;text-align:start;overflow-wrap:anywhere;vertical-align:middle}
-.reg-scroll th{position:sticky;inset-block-start:0;z-index:1;background:var(--paper);font-weight:500;color:var(--muted);font-size:.875rem}
-.reg-scroll th button{gap:2px!important}
-.reg-scroll th[aria-sort=ascending] svg{transform:rotate(180deg)}
-.reg-scroll td{height:var(--row);border-block-end:1px solid var(--line);transition:background 120ms}
-.reg-scroll td:first-child,.reg-scroll th:first-child{text-align:center}
-.reg-scroll td:first-child{border-start-start-radius:10px;border-end-start-radius:10px}
-.reg-scroll td:last-child{border-start-end-radius:10px;border-end-end-radius:10px;padding:0}
-.reg-scroll tr:hover td{background:var(--hover)}
-.reg-scroll tr[data-active=true] td{background:var(--selected);border-bottom-color:transparent}
-.reg-scroll .case-select{margin:auto;accent-color:var(--ink);width:16px;height:16px;cursor:pointer}
-.reg-scroll .reg-pick,.reg-scroll .reg-status{width:100%;text-align:start;padding:5px 0;line-height:1.35}
-.reg .reg-pick strong{font-size:1rem;font-weight:640}
 .reg small{display:block;color:var(--muted);font-size:.875rem;line-height:1.45;font-weight:400}
-.reg .reg-country{gap:11px}
-.reg .reg-country .agency-thumb,.reg-country .agency-thumb{display:block;flex:none;width:40px;height:40px;background-size:cover;background-position:center;border-radius:9px}
-.reg .reg-country img{width:30px;height:auto;max-height:32px}
 /* Use explicit outcomes. Some official documents are refusals. */
 .reg [data-tone=approved]{--status:#086448}
 .reg [data-tone=declined]{--status:#a22c3c}
@@ -87,16 +58,8 @@
 .reg .reg-person .reg-task .reg-attachment{padding:12px;background:var(--hover)}
 .reg .reg-person .reg-task .reg-attachment>small{font-size:.9rem}
 .reg .reg-person .reg-task .reg-attachment[data-drag=true]{background:var(--selected)}
-.reg .reg-scroll tr:has(.case-select:checked) td{background:var(--hover)}
 .reg .case-selection-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding-block:6px}
 .reg .case-selection-toolbar button{min-height:44px}
-.reg .reg-scroll .reg-pick strong{font-weight:680;letter-spacing:-.012em}
-.reg[dir=rtl] .reg-scroll .reg-pick strong{letter-spacing:normal}
-.reg .reg-status:hover,.reg .reg-pick:hover strong{text-decoration:underline;text-underline-offset:3px}
-.reg-scroll td:nth-child(5){font-size:.875rem;color:var(--muted)}
-.reg .reg-pages{justify-content:flex-end;flex-wrap:wrap;font-size:.875rem;gap:16px;padding-block:12px}
-.reg-pages label{margin-inline-end:auto}
-.reg .reg-side{min-width:0;border-inline-start:1px solid var(--line);padding-inline-start:clamp(20px,2.25vw,34px);position:sticky;top:92px}
 .reg .reg-person{overflow-wrap:anywhere;animation:reg-in 185ms var(--ease);font-size:.9375rem}
 .reg .reg-landscape{height:clamp(90px,14.7vh,158px);background-position:center;background-size:cover;border-radius:13px;margin-block-end:6px}
 .reg .reg-ref{color:var(--muted);font-size:.94rem;font-weight:590;gap:8px;padding-inline:3px;overflow-wrap:anywhere}
@@ -166,125 +129,18 @@
 .reg .reg-dialog :is(header,footer){justify-content:space-between}
 .reg .reg-dialog label{display:grid;gap:5px;font-size:.875rem}
 .reg select{padding-inline:10px;min-width:0;max-width:100%}
-.reg .reg-dialog::backdrop,.reg .reg-sheet::backdrop{background:#0b1c3040}
-.reg .reg-sheet{position:fixed;inset:0;margin:auto 0 0 auto;width:min(430px,100%);height:100dvh;max-height:none;max-width:none;overscroll-behavior:contain;border-radius:14px 0 0 14px;padding:0 max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
-.reg .reg-sheet[open]{animation:reg-sheet 185ms var(--ease)}
-.reg .reg-sheet .reg-person{animation:none}
-.reg .reg-handle{position:sticky;inset-block-start:0;z-index:1;height:52px;display:flex;justify-content:flex-end;align-items:center;touch-action:none;background:var(--paper)}
-.reg-handle::before{content:"";position:absolute;left:calc(50% - 20px);width:40px;height:5px;border-radius:4px;background:var(--outline)}
+.reg .reg-dialog::backdrop{background:#0b1c3040}
 .reg .reg-toast{position:fixed;bottom:100px;inset-inline-start:50%;transform:translateX(-50%);z-index:90;background:var(--ink);color:var(--paper);border-radius:10px;padding-inline:16px 4px;width:max-content;max-width:92%;overflow-wrap:anywhere}
 .reg .reg-toast button:hover{background:#ffffff26}
 .reg[dir=rtl] [data-mark=next],.reg[dir=rtl] [data-mark=open]{transform:scaleX(-1)}
-.reg[dir=rtl] .reg-sheet{margin:auto auto 0 0;border-radius:0 14px 14px 0}
 .reg[dir=rtl] :is(h1,h2){letter-spacing:normal!important}
 @keyframes reg-check{from{stroke-dashoffset:24}}
-@keyframes reg-sheet{from{transform:translateY(24px);opacity:.5}}
 @keyframes reg-in{from{transform:translateY(4px);opacity:.35}}
-@media(max-width:1199px){.reg .reg-side{display:none}.reg .reg-scroll{max-height:none;overflow:visible}}
-@media(max-width:800px){
-  .reg .reg-head{gap:10px}
-  .reg .reg-search{min-width:0}
-  .reg .reg-tools{order:2;margin-inline-start:auto;gap:6px}
-  .reg .reg-tools .reg-button{padding-inline:10px}
-  .reg .reg-tabs{justify-content:space-between;gap:4px;margin-block:12px 6px;font-size:.875rem}
-  .reg .reg-tabs button{gap:4px!important}
-  .reg .reg-density span{display:none}
-  .reg .reg-density{margin:0;min-width:36px;justify-content:center}
-}
-
-/* The same controls and column associations serve the narrow desktop rail
-   and mobile. The intermediate tablet view has room for the full table. */
-@media(max-width:800px),(min-width:1200px){
-  .reg .reg-scroll table,.reg-scroll tbody,.reg-scroll thead{display:block}
-  .reg-scroll colgroup{display:none}
-  .reg-scroll thead{background:var(--paper)}
-  .reg-scroll thead tr,.reg-scroll tbody tr{
-    display:grid;position:relative;grid-template-columns:40px minmax(0,1fr) fit-content(30%) 44px;
-    align-items:center;border-block-end:1px solid var(--line)
-  }
-  .reg-scroll thead th{position:static;min-width:0;padding:0 2px}
-  .reg-scroll thead th:nth-child(5){grid-column:3/-1;justify-self:end;padding-inline-end:10px}
-  .reg-scroll thead th:nth-child(3),.reg-scroll thead th:nth-child(4),.reg-scroll thead th:last-child{
-    position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden
-  }
-  .reg-scroll tbody tr{padding-block:7px}
-  .reg-scroll tbody td{border:0;height:auto;display:block;padding:0 2px;min-width:0}
-  .reg-scroll tbody td:first-child{grid-row:1;grid-column:1}
-  .reg-scroll tbody td:nth-child(2){grid-row:1;grid-column:2}
-  .reg-scroll tbody td:nth-child(3){grid-row:2;grid-column:2/-1;padding-inline-end:12px}
-  .reg-scroll tbody td:nth-child(4){grid-row:3;grid-column:2/-1;padding-inline-end:12px}
-  .reg-scroll tbody td:nth-child(5){grid-row:1;grid-column:3;align-self:start;text-align:end;padding-block-start:5px}
-  .reg-scroll tbody td:last-child{grid-row:1;grid-column:4;align-self:start}
-  .reg .reg-scroll .reg-pick{padding-block:2px 4px}
-  .reg-scroll .reg-pick small{font-weight:540}
-  .reg .reg-country{font-size:.9375rem;gap:8px;font-weight:590}
-  .reg .reg-country .agency-thumb{width:25px;height:25px;border-radius:6px}
-  .reg .reg-country small{display:inline;margin-inline-start:8px;font-size:.9rem;font-weight:480}
-  .reg .reg-scroll tr:hover td,.reg .reg-scroll tr[data-active=true] td{background:transparent}
-  .reg .reg-scroll tr:has(.case-select:checked) td{background:transparent}
-  .reg .reg-scroll tbody tr:is(:hover,:has(.case-select:checked)){background:var(--hover)}
-  .reg .reg-scroll tbody tr[data-active=true]{background:var(--selected);border-radius:10px;box-shadow:inset 0 0 0 1px #a1bfd4}
-  .reg .reg-scroll tbody tr[data-active=true] .reg-pick strong{color:#092b4a}
-  .reg[data-density=compact] .reg-scroll tbody tr{padding-block:1px}
-  .reg[data-density=compact] .reg-country .agency-thumb{display:none}
-  .reg[data-density=compact] .reg-country{line-height:1.3}
-  .reg .reg-scroll .case-select{width:18px;height:18px}
-}
-@media(min-width:1200px){
-  .reg-scroll thead{position:sticky;inset-block-start:0;z-index:1}
-  .reg .reg-scroll{scroll-padding-top:52px;padding-inline-end:6px}
-  .reg .reg-side{padding-inline-start:clamp(22px,3vw,50px);padding-block-end:20px}
-  .reg .reg-person h2{font-size:1.85rem}
-  .reg .reg-side .reg-person .reg-landscape{height:clamp(90px,12dvh,148px)}
-  .reg .reg-side .reg-person[data-attached=true] .reg-landscape{height:50px}
-  .reg .reg-side .reg-task{clear:both}
-  .reg .reg-person .reg-destination{font-size:1rem}
-  .reg .reg-side .reg-person nav{gap:20px;font-size:1rem}
-}
-@media(max-width:560px){
-  .reg .reg-scroll .reg-pick strong{font-size:1.0625rem}
-  .reg .reg-pages{gap:8px}
-  .reg .reg-pages label{flex:1 0 100%}
-  .reg .reg-tabs button{min-width:0;white-space:normal}
-}
-@media(max-width:560px){
-  .reg .reg-tabs{display:grid;grid-template-columns:auto auto auto auto;gap:3px}
-  .reg .reg-tabs button[data-queue]{display:grid;gap:0!important;line-height:1.35;justify-items:center;min-height:54px;padding-block:3px 5px}
-  .reg .reg-head h1{max-inline-size:calc(100% - 48px)}
-  .reg .reg-tabs .reg-density{position:absolute;inset-inline-end:0;top:0;min-width:44px}
-  .reg .reg-filterbar .reg-search{flex:0 0 100%;order:2}
-  .reg .reg-tools{margin-inline:0;order:3;flex:0 0 100%;max-width:100%}
-  .reg .reg-tools button[aria-haspopup=dialog]{flex:auto}
-  @supports not (inset-inline-end:0){
-    .reg[dir=ltr] .reg-tabs .reg-density{right:0}
-    .reg[dir=rtl] .reg-tabs .reg-density{left:0}
-  }
-  .reg .reg-sheet{width:100%;border-radius:0}
-}
 @media(prefers-reduced-motion:reduce){.reg *,.reg *::after,.reg *::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-/* Reduce the illustration only while working on an attachment. */
-.reg .reg-person[data-attached=true] .reg-landscape{height:60px}
 .reg .reg-person[data-attached=true] .reg-task{margin-block:12px 4px;padding-block:12px}
 .reg .reg-filetools{gap:22px}
 .reg .reg-filetools button{text-decoration:underline;text-underline-offset:4px}
-.reg .reg-scroll tr:not([data-active=true]) td{border-radius:0}
-.reg .reg-tabs button[data-queue]:hover{font-weight:500}
-.reg .reg-tabs button[aria-current]{font-weight:620}
-.reg .reg-tabs button[data-queue]{gap:7px!important}
-.reg .reg-attachment .reg-primary{scroll-margin-block:84px}
-.reg .reg-scroll table .case-select{position:relative}
-.reg .reg-scroll table .case-select::before{content:"";position:absolute;inset:-11px}
-@media(min-width:801px){.workspace-agency #workspace-main .reg nav.reg-tabs{gap:clamp(20px,2.3vw,36px)}}
-@media(max-width:560px){.reg .reg-tabs button[data-queue]{gap:0!important}}
-@media(max-height:800px) and (min-width:1200px){
- .workspace-agency #workspace-main:has(.reg){padding-block-start:20px}
- .reg nav.reg-tabs{margin-block:12px}
- .reg .reg-person .reg-landscape{height:100px}
- .reg .reg-person[data-attached=true] .reg-landscape{height:48px}
- .reg .reg-side{top:80px}
- .reg .reg-task{margin-block:13px 0;padding-block:13px}
-}
 .reg-cold .reg-head{min-height:44px}
 .reg-cold .reg-grid{margin-block-start:120px;animation:reg-cold 150ms 200ms both}
 .reg-cold .reg-placeholder{height:74px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:28% 23% 21%;align-items:center;gap:7%}
@@ -292,23 +148,12 @@
 .reg-cold .reg-placeholder span{height:17px}
 @keyframes reg-cold{from{opacity:0}}
 
-/* Panorama. Keep common filters in reach on a wide desk. On smaller screens
-   the same choices remain available inside the filter dialog. */
 .reg .reg-filterbar,.reg .reg-recordbar,.reg .reg-browse{
   display:flex;align-items:center;min-inline-size:0;gap:10px;flex-wrap:wrap
 }
-.reg .reg-filterbar{flex:1 1 740px;margin-inline-start:clamp(0px,1vw,18px)}
-.reg .reg-direct{display:none}
-.reg .reg-filterbar .reg-search{min-height:46px}
-.reg .reg-filterbar .reg-search input:focus-visible{outline:none!important}
-.reg .reg-filterbar .reg-search:focus-within{outline-color:#186587}
-.reg .reg-filterbar .reg-tools>button{min-height:46px;font-weight:600}
-.reg .reg-tabs button[data-queue]{font-size:1rem;font-weight:600;letter-spacing:-.01em}
-.reg .reg-tabs button[data-queue][aria-current]{font-weight:705}
-.reg[dir=rtl] .reg-tabs button[data-queue]{letter-spacing:normal}
-.reg .reg-tabs [data-queue=attention] span:not(:empty){font-weight:670}
+ .reg .reg-filterbar .reg-tools>button{min-height:46px;font-weight:600}
 .reg .reg-loading>span:not(.sr-only){animation:reg-cold 160ms 225ms both}
-.reg .reg-list[aria-busy=true] tbody{animation:reg-refresh 160ms 230ms both}
+.reg .reg-list[aria-busy=true] ul{animation:reg-refresh 160ms 230ms both}
 @keyframes reg-refresh{to{opacity:.58}}
 .reg .reg-recordbar{justify-content:space-between;margin-block-end:6px;color:var(--muted);gap:0 8px}
 .reg .reg-browse{gap:3px;flex-wrap:nowrap;font-size:.92rem;font-weight:580}
@@ -328,33 +173,7 @@
 .reg .reg-person .reg-link{font-size:1rem;font-weight:660;border-radius:9px}
 .reg .reg-person nav{gap:0 16px}
 .reg .reg-person nav a{font-size:.95rem;line-height:1.35;min-width:0}
-.reg .reg-scroll tbody td:not(:first-child){cursor:pointer}
-.reg .reg-scroll .reg-status{font-size:.975rem;font-weight:630}
-.reg .reg-scroll .reg-country small,.reg .reg-scroll .reg-pick small{font-weight:510}
 .reg .reg-browse .reg-icon:focus-visible,.reg .reg-ref:focus-visible{outline-offset:-2px}
-@media(min-width:1100px){
-  .reg .reg-direct{display:flex;align-items:center;gap:10px;min-inline-size:0}
-  .reg .reg-direct .case-select-field{width:clamp(148px,13.5vw,200px)}
-  .reg .reg-direct .case-select-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .workspace-agency #workspace-main .reg .reg-filterbar .reg-direct .case-select-trigger{min-height:46px;font-weight:580}
-}
-@media(max-width:1099px){
-  .reg .reg-filterbar{margin-inline-start:0;flex-basis:560px}
-}
-@media(max-width:800px){
-  .reg .reg-filterbar{flex-basis:100%}
-  .reg .reg-tools{margin-inline-start:0}
-  .reg .reg-tabs button[data-queue]{font-size:.94rem}
-}
-@media(max-width:560px){
-  .reg .reg-filterbar{gap:8px}
-  .reg .reg-tabs button[data-queue]{font-size:.91rem;overflow-wrap:anywhere}
-  .reg .reg-person nav{gap:0 13px}
-  .reg .reg-person nav a{font-size:.94rem}
-}
-@media(prefers-reduced-motion:reduce){
-  .reg .reg-list[aria-busy=true] tbody,.reg .reg-loading>span:not(.sr-only){animation:none}
-}
 
 /* Panorama — keep the active case and the agency’s queue visible together. */
 .reg .reg-view,.reg .reg-view-actions button,.reg .reg-fold-buttons button,
@@ -417,32 +236,162 @@
 .reg .reg-rail li[data-state=done]>span {color:var(--good);background:#e2f4ed}
 .reg .reg-rail li[aria-current=step] {color:var(--status,var(--ink));font-weight:700}
 .reg .reg-rail li[aria-current=step]>span {background:var(--status,var(--ink));color:#fff}
-@media(min-width:1200px){
- .reg .reg-side {max-height:calc(100dvh - 110px);overflow-y:auto;scrollbar-width:thin;padding-inline-end:5px;scroll-padding-block-start:58px}
- .reg .reg-recordbar {position:sticky;top:0;background:#fff;z-index:2}
- .reg .reg-scroll .reg-pick strong {font-size:1.14rem;font-weight:695}
-}
-@media(max-width:560px){
- .reg .reg-view {padding-inline:6px;font-size:.88rem}
- .reg .reg-head>.reg-view {margin-inline-end:44px}
- .reg .reg-fold-buttons button {flex:1 1 120px;justify-content:center;padding:6px 5px}
- .reg .reg-rail {display:grid;margin:10px 0}
- .reg .reg-rail li {display:flex;align-items:center;gap:12px;padding:4px;text-align:start}
- .reg .reg-rail li>span {width:29px;height:29px;margin:0}
- .reg .reg-rail li:not(:first-child):before {left:18px;top:-50%;width:2px;height:100%}
- .reg[dir=rtl] .reg-rail li:not(:first-child):before {right:18px}
- .reg .reg-person .reg-task dl {grid-template-columns:repeat(2,minmax(0,1fr))}
- .reg .reg-person .reg-task dl div {min-width:0}
-}
 
-@supports not (inset-inline-end:0){
- .reg .reg-rail li>span {margin-inline-end:8px}
- .reg .reg-fold-buttons button{margin:2px}
- .reg .reg-recordbar {top:0}
+/* Panorama 03.6. One list, with the same detail beside or below it. */
+.workspace-agency #workspace-main .reg {
+  --ink:#0a2843;--muted:#455f75;--line:#d5e0e9;--outline:#b6cada;
+  --hover:#f1f5f8;--selected:#edf4f9;--required:#ad370f;
 }
-@media(min-width:561px) and (max-width:800px){
- .reg .reg-sheet{width:min(560px,100%)}
+#workspace-main .reg-head {gap:22px 16px;padding-block-end:22px;border-bottom:1px solid var(--line);justify-content:space-between}
+#workspace-main .reg-head h1 {font-weight:730;letter-spacing:-.04em}
+.reg .reg-heading,.reg .reg-head-actions,.reg .reg-direct,.reg .reg-preferences,.reg .reg-preferences :is(label,button),.reg .reg-attached {
+  display:flex;align-items:center;gap:10px;max-width:100%;flex-wrap:wrap
 }
-@media(min-width:801px) and (max-width:1199px){
- .reg .reg-sheet{width:min(600px,100%)}
+.reg .reg-heading {gap:14px}
+.reg .reg-home,.reg .reg-pages button,.reg .reg-browse .reg-icon {
+  display:grid;place-items:center;min-width:38px;min-height:38px;background:var(--hover);border-radius:50%
+}
+.reg .reg-home:hover,.reg .reg-pages button:enabled:hover,.reg .reg-browse button:not([aria-disabled=true]):hover{background:#e3ecf4}
+.reg .reg-head-actions{margin-inline-start:auto;justify-content:flex-end}
+.reg .reg-head-actions .reg-button{min-height:46px;font-size:1rem;font-weight:630;border-radius:12px;letter-spacing:-.015em}
+.reg .reg-head-actions .reg-primary{color:white;padding-inline:19px;font-weight:690}
+.reg .reg-head-actions [aria-pressed=true]{background:var(--selected)}
+.reg .reg-filterbar{flex:0 0 100%;gap:12px}
+.reg .reg-filterbar .reg-search{flex:1 1 228px;min-height:46px;border-color:transparent;background:var(--hover);border-radius:12px}
+.reg .reg-filterbar .reg-search input,.reg .reg-filterbar .reg-search input::placeholder{font-size:1rem}
+.reg .reg-filterbar .reg-search input:focus-visible{outline:none!important}
+.reg .reg-direct {gap:12px}
+.reg .reg-direct .case-select-field{width:auto;max-width:min(210px,100%)}
+#workspace-main .reg .reg-direct .case-select-trigger{min-height:46px;font-weight:595;font-size:.98rem;gap:10px;padding-inline:14px}
+.reg .reg-direct .case-select-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reg .reg-filterbar .reg-tools{margin:0;gap:10px}
+.reg .reg-filterbar .reg-reset{width:46px;padding:0}
+.reg .reg-filterbar .reg-reset:disabled{color:var(--muted)}
+.reg .reg-loading{margin-top:-23px}
+.reg .reg-listbar,.reg .reg-pages,.reg .reg-chooser,.reg .reg-record,.reg .reg-preferences,.reg .reg-fold-buttons{
+  display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.reg .reg-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.reg .reg-list{min-width:0}
+.reg .reg-listbar{min-height:60px;padding-inline:10px 6px}
+.reg .reg-chooser{position:relative;font-size:.94rem;min-width:0;min-height:44px;padding:0 5px;font-weight:540;gap:6px}
+.reg .reg-chooser:last-of-type{font-weight:630;margin-inline-start:auto}
+.reg .reg-chooser span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reg .reg-chooser select {position:absolute;inset:0;padding:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.reg .reg-chooser:focus-within{outline:2px solid var(--ink);border-radius:8px}
+.reg .reg-chooser:hover{text-decoration:underline;text-underline-offset:4px}
+.reg .reg-scroll{max-height:clamp(210px,28dvh,265px);scrollbar-width:thin;overflow-y:auto;padding-inline-end:8px;scroll-padding-block:4px}
+.reg .reg-scroll li {position:relative;display:flex;align-items:center;background:white;border:2px solid transparent;border-bottom:1px solid var(--line)}
+.reg .reg-scroll li:hover,.reg .reg-scroll li:has(input:checked){background:var(--hover)}
+.reg .reg-scroll li[data-active=true]{background:var(--selected);border:2px solid #a7c3da;border-radius:10px}
+.reg .reg-list .case-select {margin:0 0 0 8px;flex:none;width:18px;height:18px;accent-color:var(--ink);cursor:pointer}
+.reg .reg-scroll .reg-pick {display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;flex:1;align-items:baseline;min-width:0;padding:13px 16px;gap:3px 10px;overflow-wrap:anywhere;line-height:1.36}
+.reg .reg-scroll .reg-pick strong{font-size:1.108rem;font-weight:675;letter-spacing:-.018em}
+.reg .reg-scroll .reg-pick>span:first-of-type{color:var(--muted);font-size:.925rem;max-width:7.5rem}
+.reg .reg-scroll .reg-pick small,.reg .reg-pick .reg-status {grid-column:1/-1;font-size:.94rem;font-weight:515}
+.reg .reg-pick .reg-status{font-weight:605;margin-top:2px;gap:7px;color:var(--status,var(--ink))}
+.reg .reg-pick .reg-status svg {width:17px}
+.reg .reg-scroll .reg-pick:focus-visible{outline-offset:-3px;border-radius:8px}
+.reg .reg-scroll li:has(.reg-send) .reg-status{padding-inline-end:36px}
+.reg .reg-send{position:absolute;inset-inline-end:8px;bottom:6px;min-height:36px;width:36px;display:grid;place-items:center;background:#fff0e8;color:var(--required);border-radius:11px}
+.reg .reg-send:hover{background:#fcdfcc}
+.reg[data-density=compact] .reg-scroll .reg-pick{padding-block:7px;gap:0 6px}
+.reg[data-density=compact] .reg-scroll .reg-pick strong{font-size:1rem}
+.reg .reg-pages{padding:8px 4px;border-top:1px solid var(--line);font-size:.91rem}
+.reg .reg-preferences{font-size:.86rem;color:var(--muted);padding-inline:8px;flex-wrap:wrap}
+.reg .reg-preferences button{margin-inline-start:auto}
+.reg .reg-preferences select {min-height:36px}
+.reg .reg-side {min-width:0;scroll-margin-block-start:calc(var(--p36-bar,84px) + 14px);padding-block:28px}
+.reg .reg-back-list{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.reg .reg-back-list:focus-visible{position:static;display:flex;align-items:center;gap:8px;clip-path:none;width:auto}
+.reg .reg-record{flex-wrap:wrap;margin-bottom:19px;gap:8px 20px}
+.reg .reg-record>div{min-width:0}
+.reg .reg-record>div:first-child{flex:1 1 220px}
+.reg .reg-record h2 {font-size:clamp(1.55rem,2.2vw,2rem);letter-spacing:-.04em;scroll-margin-block:120px}
+.reg .reg-destination{font-size:1.03rem}
+.reg .reg-destination strong{color:var(--ink);font-weight:635;padding-inline-end:12px;margin-inline-end:9px;border-inline-end:1px solid var(--outline)}
+.reg .reg-recordbar{gap:4px 8px;margin:0;justify-content:flex-start}
+.reg .reg-recordbar .reg-ref{font-size:1rem}
+.reg .reg-recordbar>.reg-icon{min-height:38px;min-width:38px;border:1px solid var(--outline);color:var(--ink);border-radius:12px}
+.reg .reg-task {background:var(--hover);padding:18px 21px;border:0;border-radius:15px;margin:0}
+.reg .reg-side .reg-person .reg-task .reg-instruction{margin:3px 0 0;color:var(--ink)}
+.reg .reg-person[data-tone=required] .reg-task{background:#fff0e8}
+.reg .reg-requests .reg-request {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.reg .reg-requests .reg-request>div:first-child{flex:1 1 220px;font-size:1rem}
+.reg .reg-person .reg-task .reg-request .reg-required,.reg .reg-person .reg-task .reg-request p{margin:0}
+.reg .reg-person .reg-task .reg-request p{margin-top:4px;color:var(--ink)}
+.reg .reg-person .reg-task .reg-attachment:not(:has(.reg-filename)){background:none;padding:0;max-width:100%}
+.reg .reg-person .reg-task .reg-attachment[data-drag=true]{outline:2px dashed var(--ink)}
+.reg .reg-attachment:not(:focus-within):not([data-drag=true])>small{display:none}
+.reg .reg-person .reg-task .reg-attachment:has(.reg-filename){flex:1 0 100%;min-width:0}
+.reg .reg-request .reg-attachment>small{margin-block-start:4px}
+.reg .reg-person .reg-rail{margin:24px 0;padding:2px 0;overflow:visible}
+.reg .reg-rail li[data-state=done]:before,.reg .reg-rail li[aria-current=step]:before{background:#2c9c80}
+.reg .reg-rail li>span svg{width:17px}
+.reg .reg-person .reg-fold-buttons{gap:10px 24px;padding:18px 0;border-block:1px solid var(--line)}
+.reg .reg-fold-buttons button,.reg .reg-fold-buttons>div {background:none;display:grid;justify-items:start;text-align:start;gap:2px;padding:2px 0;font-size:.93rem;font-weight:560;color:var(--muted);min-width:0}
+.reg .reg-fold-buttons button:hover {background:none;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.reg .reg-fold-buttons button:last-child{border:1px solid var(--outline);display:flex;align-items:center;gap:8px;padding:9px 15px;font-size:1rem;color:var(--ink);font-weight:600}
+.reg .reg-fold-buttons button>span{display:flex;align-items:center}
+.reg .reg-fold-buttons button>span svg{width:16px}
+.reg .reg-fold-buttons strong{display:block;color:var(--ink);font-weight:650;font-size:1.01rem}
+.reg .reg-expanded dl{display:flex;gap:24px;flex-wrap:wrap}
+.reg .reg-expanded dl dd{font-weight:650}
+.reg .reg-attached{font-size:1.19rem;font-weight:690;margin-block:14px 4px}
+.reg .reg-attached bdi{color:var(--muted);font-weight:540;font-size:1rem}
+.reg .reg-attached svg:last-of-type{transform:rotate(90deg)}
+.reg .reg-attached[aria-expanded=true] svg:last-of-type{transform:rotate(-90deg)}
+.reg .reg-files ul{display:grid;gap:4px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+.reg .reg-files .reg-doc{flex-wrap:nowrap;border:0;gap:9px;font-size:.92rem}
+.reg .reg-doc>div{min-width:0;flex:1}
+.reg .reg-doc>svg{width:25px;height:30px;color:var(--muted)}
+.reg .reg-doc button.case-document-preview{min-height:0;display:inline;text-align:start;color:var(--ink);text-decoration:none}
+.reg .reg-doc button.case-document-preview:hover{text-decoration:underline}
+.reg .reg-doc small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reg .reg-doc a {min-width:36px;width:36px}
+.reg .reg-doc [data-state]{font-weight:550;font-size:.875rem}
+.reg .reg-doc [data-state=ACCEPTED]{color:var(--good)}
+.reg .reg-doc :is([data-state=REJECTED],[data-state=RESUBMISSION_REQUIRED]){color:var(--required)}
+.reg[dir=rtl] :is([data-mark=chevronBack],[data-mark=chevronNext]){transform:scaleX(-1)}
+.reg[dir=rtl] :is(.reg-pick strong,.reg-head-actions .reg-button){letter-spacing:normal}
+@media(min-width:960px){
+  .reg .reg-grid[data-detail=true]{grid-template-columns:31% minmax(0,1fr)}
+  .reg .reg-list{padding-inline-end:20px;position:sticky;top:calc(var(--p36-bar,84px) + 4px)}
+  .reg .reg-scroll{max-height:max(300px,calc(100dvh - 364px))}
+  .reg .reg-side{border-inline-start:1px solid var(--line);padding-inline-start:clamp(24px,3.2vw,52px);padding-inline-end:1.5%;min-height:420px}
+}
+@media(max-width:1080px){
+  .reg .reg-filterbar .reg-search {flex:1 0 100%}
+  .reg .reg-scroll .reg-pick{padding:9px;gap:2px}
+}
+@media(max-width:700px){
+  .reg .reg-filterbar,.reg .reg-direct,.reg .reg-filterbar .reg-tools{gap:8px}
+  .reg .reg-direct .case-select-field{max-width:100%}
+  .reg .reg-direct .case-select-trigger [data-mark]{display:none}
+  #workspace-main .reg .reg-direct .case-select-trigger,.reg .reg-filterbar .reg-tools>button{padding-inline:10px;min-height:40px;font-size:.94rem}
+  .reg .reg-filterbar .reg-reset{width:40px}
+  .reg .reg-home{display:none}
+  .reg .reg-listbar{padding-inline:4px}
+  .reg .reg-scroll{max-height:200px}
+  .reg .reg-side{padding-block-start:18px}
+  .reg .reg-record{gap:8px}
+  .reg .reg-recordbar{flex:1 1 100%;justify-content:end}
+  .reg .reg-ref{margin-inline-end:auto}
+  .reg .reg-person .reg-fold-buttons{gap:14px}
+  .reg .reg-task{padding:16px}
+  .reg .reg-rail li{font-size:.8rem;line-height:1.25;overflow-wrap:anywhere;padding:0 2px}
+}
+@media(max-width:475px){
+  #workspace-main .reg-head{gap:10px}
+  #workspace-main .reg-head .reg-filterbar{margin-block-start:11px}
+  .reg .reg-head-actions{max-width:100%;width:min(100%,280px)}
+  .reg .reg-direct{width:100%}
+  .reg .reg-direct .case-select-field{min-width:0;flex:0 1 auto}
+  #workspace-main .reg .reg-direct .case-select-trigger{gap:4px}
+  .reg .reg-person .reg-rail{display:grid;gap:7px;padding:0 8px}
+  .reg .reg-rail li{display:flex;align-items:center;gap:11px;min-height:32px;font-size:.945rem;text-align:start}
+  .reg .reg-rail li>span{margin:0;width:30px;height:30px}
+  .reg .reg-rail li:not(:first-child):before,.reg[dir=rtl] .reg-rail li:not(:first-child):before{width:2px;height:100%;inset-inline-start:16px;top:-50%}
+  .reg .reg-chooser{font-size:.91rem}
+  .reg .reg-files .reg-doc{gap:7px}
 }

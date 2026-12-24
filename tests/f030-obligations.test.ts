@@ -23,6 +23,7 @@ import {applyPriceAdjustment} from '@/lib/price-adjustments';
 import {postMessageAction} from '@/app/actions/communications';
 import {listTopupRequests} from '@/lib/topup';
 import AdminBillingPage from '@/app/admin/billing/page';
+import {withAppRouter} from "./helpers/app-router";
 import {renderToStaticMarkup} from 'react-dom/server';
 import {formatAmount} from '@/lib/format';
 
@@ -43,7 +44,7 @@ describe('F030 outstanding obligations and trusted target',()=>{
   await closeAgency(actor,input);
   const listed=await listTopupRequests({status:'PENDING',agencyId:approved.agencyId});
   expect(listed.find(r=>r.id===pending!.id)).toMatchObject({agencyStatus:'CLOSED',agencyBalance:'75.00',status:'PENDING'});
-  request.cookie=ownerToken;let html:string;try{html=renderToStaticMarkup(await AdminBillingPage({searchParams:Promise.resolve({agency:approved.agencyId})}));}finally{request.cookie='';}
+  request.cookie=ownerToken;let html:string;try{html=renderToStaticMarkup(withAppRouter(await AdminBillingPage({searchParams:Promise.resolve({agency:approved.agencyId})})));}finally{request.cookie='';}
   expect(html).toContain('75 DZD');expect(html).toContain('Pending top-ups and receipts are retained');
   const total=(await pool.query('select sum(balance)::text as total from agencies')).rows[0].total;
   const financialSummary=html.slice(html.indexOf('Combined balances'),html.indexOf('Ledger entries'));
@@ -150,17 +151,19 @@ describe('F030 outstanding obligations and trusted target',()=>{
   await expect(processTopupRequest({requestId:receipt.id,actor,decision:'CREDIT',decisionNote:'Must not credit a closed Wallet'})).rejects.toMatchObject({code:'INVALID_STATE'});
   expect((await db.select().from(walletTopupRequests).where(eq(walletTopupRequests.id,receipt.id)))[0]?.status).toBe('PENDING');
  });
- it('keeps open dossiers available to authorized Staff without cancellation and isolates a fresh registration with the same email',async()=>{
+ it('keeps open dossiers available to authorized Staff without cancellation and rejects email reuse and isolates a fresh registration',async()=>{
   const {actor,approved,input,data,ownerToken}=await fixture();const [programme]=await db.select().from(visaTypes).limit(1);
   const app=await createDraftApplication({agencyId:approved.agencyId,visaTypeId:programme!.id,createdBy:actor});
   await closeAgency(actor,input);
   const notes=new FormData();notes.set('applicationId',app.id);notes.set('internalNotes','Explicit ESSAFARIA follow-up after portal closure');request.cookie=ownerToken;
   try{await expect(updateInternalNotesAction(notes)).rejects.toMatchObject({digest:expect.stringContaining('ok=')});}finally{request.cookie='';}
   expect((await db.select().from(applications).where(eq(applications.id,app.id)))[0]?.internalNotes).toBe('Explicit ESSAFARIA follow-up after portal closure');
-  const reg=await submitAgencyRegistration({data,files:[],ipAddress:nextIp()}),fresh=await approveRegistration({actor,registrationId:reg.id});
+  await expect(submitAgencyRegistration({data,files:[],ipAddress:nextIp()})).rejects.toMatchObject({code:"DUPLICATE"});
+  const renewed = {...data,email:"new-contact@operations.example"};
+  const reg=await submitAgencyRegistration({data:renewed,files:[],ipAddress:nextIp()}),fresh=await approveRegistration({actor,registrationId:reg.id});
   expect(fresh.agencyId).not.toBe(approved.agencyId);expect(fresh.adminUserId).not.toBe(approved.adminUserId);
   const token=await issueAccessToken(actor,fresh.adminUserId,'ACTIVATION');await resetAccountFromToken(token.token,'Synthetic second violet river garden');
-  const authenticated=await authenticate(data.email,'Synthetic second violet river garden');
+  const authenticated=await authenticate(renewed.email,'Synthetic second violet river garden');
   const signedIn={...authenticated,role:'AGENCY_ADMIN' as const,userStatus:authenticated.status,agencyStatus:'ACTIVE',agencyName:data.legalName};expect(signedIn.agencyId).toBe(fresh.agencyId);expect(signedIn.role).toBe('AGENCY_ADMIN');
   await expect(getApplicationForUser(app.id,signedIn)).rejects.toMatchObject({code:'NOT_FOUND'});
   const wallet=(await pool.query('select balance::text from agencies where id=$1',[fresh.agencyId])).rows[0];expect(wallet.balance).toBe('0.00');

@@ -12,7 +12,9 @@ const DP = readFileSync(path.join(__dirname, "..", "src/components/date-picker.t
 describe("reusable DatePicker (Phase 2.2 §8)", () => {
   it("is a single shared client component with no new dependencies", () => {
     expect(DP).toContain('"use client"');
-    expect(DP).not.toMatch(/from "(?!react)/); // no non-react imports
+    expect(Array.from(DP.matchAll(/from "([^"]+)"/g), m => m[1])).toEqual([
+      "react", "@/components/agency-popover-controller"
+    ]);
     expect(DP).toContain("Intl.DateTimeFormat"); // localized via Intl
   });
 
@@ -55,7 +57,10 @@ describe("reusable DatePicker (Phase 2.2 §8)", () => {
   it("FilterBar forwards the page-provided interface locale", () => {
     for (const r of ["src/app/portal/applications/page.tsx", "src/app/admin/applications/page.tsx", "src/app/portal/wallet/page.tsx"]) {
       const src = readFileSync(path.join(__dirname, "..", r), "utf8");
-      expect(src, r).toContain("locale={uiLocale}");
+      if (r === "src/app/portal/applications/page.tsx") {
+        expect(src).toContain("getUiLocale(raw)");
+        expect(src).toMatch(/<Register[^>]*locale=\{locale\}/);
+      } else expect(src, r).toContain("locale={uiLocale}");
     }
   });
 });

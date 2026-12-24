@@ -1,6 +1,10 @@
 import type { Locale, RequestRow } from "./register-data";
 
 const labels={
+  select:["Sélectionner","Select","تحديد"],finish:["Terminer","Done","تم"],home:["Accueil","Home","الرئيسية"],
+  singular:["dossier","application","طلب"],plural:["dossiers","applications","طلبات"],
+  pageName:["Page","Page","الصفحة"],of:["sur","of","من"],priorityShort:["Priorité","Priority","الأولوية"],
+  replacement:["À remplacer","Replace","للاستبدال"],attached:["Pièces jointes","Attachments","المرفقات"],
   journey:["Étapes du dossier","Application stages","مراحل الطلب"],
   stageSubmit:["Réception","Received","الاستلام"],
   stageCheck:["Vérification","Review","المراجعة"],
@@ -48,12 +52,12 @@ const labels={
   cancelReview:["ESSAFARIA examine votre demande d’annulation.","ESSAFARIA is reviewing your cancellation request.","تراجع ESSAFARIA طلب الإلغاء."],
   checkDecision:["Consulter la décision","View decision","عرض القرار"],
   viewAll:["Voir tous les dossiers","View all applications","عرض جميع الطلبات"],
-  title:["Dossiers","Applications","الطلبات"],search:["Voyageur, référence ou pays","Traveller, reference or country","المسافر أو المرجع أو البلد"],
+  title:["Dossiers","Applications","الطلبات"],search:["Nom, passeport ou référence","Name, passport or reference","الاسم أو جواز السفر أو المرجع"],
   all:["Tous","All","الكل"],attention:["À compléter","To complete","للاستكمال"],active:["En cours","Active","النشطة"],completed:["Terminés","Completed","المنتهية"],
   traveller:["Voyageur","Traveller","المسافر"],country:["Destination","Destination","الوجهة"],status:["État du dossier","Case status","حالة الطلب"],activity:["Activité","Activity","النشاط"],
   normal:["Vue normale","Standard view","عرض عادي"],compact:["Vue compacte","Compact view","عرض مضغوط"],
   sort:["Trier par","Sort by","ترتيب حسب"],recent:["Dernière activité","Latest activity","أحدث نشاط"],submitted:["Dernier dépôt","Latest submission","آخر إيداع"],oldest:["Création la plus ancienne","Oldest created","الأقدم إنشاءً"],priority:["Action requise en premier","Action first","المطلوب أولاً"],name:["Voyageur, A à Z","Traveller A to Z","اسم المسافر تصاعديًا"],reverseName:["Voyageur, Z à A","Traveller Z to A","اسم المسافر تنازليًا"],earliest:["Activité la plus ancienne","Earliest activity","أقدم نشاط"],
-  allCountries:["Toutes les destinations","All destinations","كل الوجهات"],allStatuses:["Tous les états","All statuses","كل الحالات"],allViews:["Tous les dossiers","All applications","كل الطلبات"],
+  allCountries:["Toutes les destinations","All destinations","كل الوجهات"],allStatuses:["Tous les statuts","All statuses","كل الحالات"],allViews:["Tous les dossiers","All applications","كل الطلبات"],
   removeFilter:["Retirer le filtre","Remove filter","إزالة عامل التصفية"],resetFilters:["Réinitialiser","Reset filters","إعادة الضبط"],
   filters:["Filtres","Filters","التصفية"],reset:["Tout effacer","Clear all","مسح الكل"],clear:["Effacer","Clear","مسح"],apply:["Appliquer","Apply","تطبيق"],views:["Suivi","Follow-up","المتابعة"],unread:["Messages non lus","Unread messages","رسائل غير مقروءة"],cancellation:["Annulations en attente","Pending cancellations","إلغاءات معلقة"],stale:["Sans activité depuis 7 jours","Inactive for 7 days","بلا نشاط منذ 7 أيام"],decision:["Décisions","Decisions","القرارات"],missing:["Pièces manquantes","Missing files","وثائق ناقصة"],
   close:["Fermer","Close","إغلاق"],more:["Actions pour","Actions for","إجراءات"],copy:["Copier la référence","Copy reference","نسخ المرجع"],copied:["Référence copiée","Reference copied","تم نسخ المرجع"],copyError:["Copie impossible","Could not copy","تعذر النسخ"],

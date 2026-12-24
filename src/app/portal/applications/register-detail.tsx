@@ -1,5 +1,5 @@
 "use client";
-import {useRef,useState} from "react";
+import {useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import {MAX_UPLOAD_BYTES,ALLOWED_MIME_TYPES} from "@/lib/types";
 import {fileNameProblem} from "@/lib/filename";
@@ -12,7 +12,7 @@ import {requestText,registerCopy} from "./register-copy";
 
 export type Attachment={file?:File;state:"added"|"invalid"|"interrupted"|"sending"|"closed"};
 type Props={
-  row:RecordRow;context:string;locale:Locale;canUpload:boolean;
+  row:RecordRow;context:string;locale:Locale;canUpload:boolean;controls:ReactNode;
   attachments:Record<string,Attachment>;change:(id:string,value?:Attachment)=>void;
   submit:(pairs:{item:RequestRow;file:File}[])=>void;
   more:boolean;automatic:boolean;setAutomatic:(value:boolean)=>void;sent:number;refreshing:boolean;received:boolean;next:()=>void;
@@ -29,8 +29,13 @@ export function RegisterDetail(props:Props){
     : row.responsibility==="processing" ? t.processing
     : tone==="embassy" ? t.embassy : null;
   return <div className="reg-person" data-tone={tone} data-attached={!!item&&!!attachments[item.id]?.file}>
-    <h2 id="reg-name" tabIndex={-1}><bdi>{row.traveller}</bdi></h2>
-    <p className="reg-destination">{row.country} · <bdi>{row.visa}</bdi></p>
+    <div className="reg-record">
+      <div>
+        <h2 id="reg-name" tabIndex={-1}><bdi>{row.traveller}</bdi></h2>
+        <p className="reg-destination"><strong>{row.country}</strong> <bdi>{row.visa}</bdi></p>
+      </div>
+      {props.controls}
+    </div>
     <div className="reg-task">
       {received?<div role="status">
         <strong className="reg-success"><Mark name="check"/>{sent>1?t.sentBatch+" · "+sent:t.received}</strong>
@@ -40,11 +45,10 @@ export function RegisterDetail(props:Props){
         <strong className="reg-indicator"><Mark name={tone}/>{row.action==="cancellation"?t.pendingCancel:activity?.ready?t.readyVisa:row.status}</strong>
         {instruction&&<p className="reg-instruction">{instruction}</p>}
         {row.official?<CaseQuickView id={row.id} reference={row.reference} decisionTrigger locale={locale} decisionLabel={t.checkDecision}/>:null}
-        <JourneyRail activity={activity} locale={locale} row={row}/>
-        <dl>{[[t.activity,row.updated],[t.docs,row.progress==="0/0"?null:row.progress],[t.estimate,row.estimate],[t.elapsed,row.elapsed],[t.fee,row.fee]].map(([label,value])=>value?<div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>:null)}</dl>
       </>}
     </div>
     {!received&&<>
+      <JourneyRail activity={activity} locale={locale} row={row}/>
       <RegisterInspector activity={activity} key={row.id+row.updated+row.needs.length} row={row} context={context} locale={locale}/>
       <Link className="reg-link" href={row.action==="cancellation"||row.action==="cancelled"?row.actionHref:row.href} prefetch={false}>
         {row.action==="cancellation"?t.cancel:t.open}<Mark name="open"/>
@@ -83,8 +87,9 @@ function Requests({row,locale,canUpload,attachments,change,submit,automatic,setA
     </div>}
     {problem&&<p role="alert">{t.mismatch}</p>}
     {row.needs.map(request=><section className="reg-request" key={request.id}>
-      <strong className="reg-required"><Mark name="required"/>{requestText(request,locale)}</strong>
-      {request.reason&&<p dir="auto">{request.reason}</p>}
+      <div><strong className="reg-required"><Mark name="required"/>{requestText(request,locale)}</strong>
+        {request.reason&&<p dir="auto">{request.reason}</p>}
+      </div>
       {request.available&&canUpload?<Replacement item={request} locale={locale} attachment={attachments[request.id]}
         change={v=>{setProblem(false);change(request.id,v)}} locked={busy} bulk={needed.length>1?bulk:undefined}/>:
         <Link className="reg-button" href={row.actionHref}>{t.docs}</Link>}

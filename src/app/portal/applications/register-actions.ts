@@ -8,7 +8,7 @@ import { requireAgencyUser } from "@/lib/auth";
 import { hasPermission, requirePermission } from "@/lib/rbac";
 import { documents,documentRequests,walletTransactions } from "@/db/schema";
 import { AppError, MAX_UPLOAD_BYTES } from "@/lib/types";
-import { getUiLocale,localizedStatusName } from "@/lib/ui-i18n";
+import { getUiLocale,localizedDocStatus,localizedStatusName } from "@/lib/ui-i18n";
 import { assertApplicationAccess,uploadDocument,listDocumentsForApplication } from "@/lib/documents";
 import { sha256Hex } from "@/lib/file-integrity";
 import { registerData,type Criteria } from "./register-data";
@@ -69,14 +69,28 @@ export async function readRegisterSection(applicationId:string,section:string){
   const detail=await getApplicationDetail(id,actor);
   if(!actor.agencyId||!detail||detail.app.agencyId!==actor.agencyId)throw new Error("Unavailable");
   const locale=await getUiLocale();
+  async function attachments(){
+    requirePermission(actor,"documents.view.all");
+    const docs=await listDocumentsForApplication(id);
+    // Official decisions have a separate availability check and viewer.
+    const files=docs.filter(r=>r.doc.applicationId===id&&!r.documentTypeCode.startsWith("DECISION_"))
+      .map(({doc,documentTypeCode,documentTypeName})=>({
+        id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:agencyDocumentName(documentTypeCode,documentTypeName,locale),
+        version:doc.version,scope:id,family:doc.checklistItemId??undefined,large:previewExceedsLimit(doc.sizeBytes),
+        status:localizedDocStatus(doc.status,locale,doc.status),state:doc.status,
+        date:caseDateTime(doc.createdAt,locale),size:bytes(doc.sizeBytes)
+      }));
+    return {kind:"documents",files} as const;
+  }
   if(name==="activity"){
     const app=detail.app;
     const decision=["APPROVED","REJECTED","COMPLETED","REFUSED"].includes(detail.statusCode);
     const terminal=detail.isTerminal||decision||detail.statusCode==="CANCELLED";
-    const [history,vfs,rule,files]=await Promise.all([
+    const [history,vfs,rule,files,attached]=await Promise.all([
       getStatusHistory(id),detail.countryIso2==="CN"?readCaseVfsReference(id,actor):null,
       getEmbassyApplicability(app.visaTypeId,app.visaRuleSnapshot),
-      decision&&hasPermission(actor,"documents.view.all")?getDecisionDocuments(id):[]
+      decision&&hasPermission(actor,"documents.view.all")?getDecisionDocuments(id):[],
+      hasPermission(actor,"documents.view.all")?attachments().catch(()=>null):null
     ]);
     const steps=rule===null?[]:buildProgress({
       statusCode:detail.statusCode,embassyApplicability:rule,
@@ -88,20 +102,9 @@ export async function readRegisterSection(applicationId:string,section:string){
       id:h.id,title:localizedStatusName(s.code,s.name,locale),at:caseDateTime(h.createdAt,locale),
       time:new Date(h.createdAt).getTime()
     })).sort((a,b)=>b.time-a.time);
-    return {kind:"activity",vfs,events,steps,ready,status:detail.statusCode} as const;
+    return {kind:"activity",vfs,events,steps,ready,status:detail.statusCode,attached} as const;
   }
-  if(name==="documents"){
-    requirePermission(actor,"documents.view.all");
-    const docs=await listDocumentsForApplication(id);
-    // Decisions keep the separate availability check in the decision viewer.
-    const files=docs.filter(r=>r.doc.applicationId===id&&!r.documentTypeCode.startsWith("DECISION_"))
-      .map(({doc,documentTypeCode,documentTypeName})=>({
-        id:doc.id,name:doc.originalFilename,mime:doc.mimeType,label:agencyDocumentName(documentTypeCode,documentTypeName,locale),
-        version:doc.version,scope:id,family:doc.checklistItemId??undefined,large:previewExceedsLimit(doc.sizeBytes),
-        date:caseDateTime(doc.createdAt,locale),size:bytes(doc.sizeBytes)
-      }));
-    return {kind:"documents",files} as const;
-  }
+  if(name==="documents")return attachments();
   if(name==="finance"){
     requirePermission(actor,"wallet.view.own");
     requirePermission(actor,"transactions.view.own");

@@ -110,7 +110,7 @@ describe("idle, absolute, logout and agency revocation", () => {
     expect(await getSessionUser()).not.toBeNull();
     expect((await db.select().from(sessions).where(eq(sessions.tokenHash, hashToken(staffSession.token))))[0]?.lastActivityAt).toEqual(activity);
     expect(await touchCurrentSession()).toBe(true);
-    await db.update(sessions).set({ lastActivityAt: new Date(Date.now() - 31 * 60_000) }).where(eq(sessions.tokenHash, hashToken(staffSession.token)));
+    await db.update(sessions).set({ lastActivityAt: new Date(Date.now() - 61 * 60_000) }).where(eq(sessions.tokenHash, hashToken(staffSession.token)));
     expect(await getSessionUser()).toBeNull();
     expect(await touchCurrentSession()).toBe(false);
     request.cookie = agencySession.token;

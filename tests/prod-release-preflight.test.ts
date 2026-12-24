@@ -96,7 +96,13 @@ describe("current Production release manifest", () => {
   });
   it("refuses candidate MFA migration without a new Production release authorization", () => {
     const pending=pendingMigrations(APPROVED_BASELINE.ledger);
-    expect(pending).toEqual([...RELEASE_SCOPE,"0032_privileged_mfa.sql","0033_rule_provenance_and_bounded_history.sql"]);
+    expect(pending).toEqual([...RELEASE_SCOPE,"0032_privileged_mfa.sql","0033_rule_provenance_and_bounded_history.sql",
+      "0034_staff_web_push.sql",
+      "0035_staff_push_access_hardening.sql",
+      "0040_agency_registration_email_once.sql",
+      "0041_application_cancellation_requests.sql",
+      "0042_registration_guard_privileges.sql",
+    ]);
     expect(preflightFindings(approvedSnapshot(),pending)).toEqual([expect.stringContaining("pending migration set is not this release")]);
   });
 });

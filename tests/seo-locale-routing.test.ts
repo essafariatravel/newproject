@@ -71,8 +71,11 @@ describe("stable public locale URLs", () => {
     }
   });
 
-  it("limits the unified Panorama preview to private agency documents and excludes Production", () => {
-    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "codex/isolated-clean-preview-visa-os-public-agence-20261223");
+  it.each([
+    ["codex/isolated-clean-preview-agence-v2-20261221", true],
+    ["codex/isolated-clean-preview-visa-os-public-agence-20261223", false],
+  ] as const)("limits the offline rewrite to the original design reference on %s", (branch, offline) => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", branch);
     expect(config.matcher).toContain("/portal/:path*");
     const target = host + "/portal/panorama-03-6";
     for (const env of ["production", "development", "preview"]) {
@@ -80,7 +83,7 @@ describe("stable public locale URLs", () => {
       for (const method of ["GET", "HEAD", "POST"]) {
         for (const path of ["/portal", "/portal/applications"]) {
           const response = proxy(new NextRequest(host + path + "?lang=ar", { method }));
-          const displayPanorama = env === "preview" && method !== "POST";
+          const displayPanorama = offline && env === "preview" && method !== "POST";
           expect(response.headers.get("x-middleware-rewrite")).toBe(displayPanorama ? target : null);
           expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBeNull();
           expect(response.cookies.get("evos_ui_locale")).toBeUndefined();

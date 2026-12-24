@@ -25,13 +25,15 @@ describe("partnership review", () => {
     expect(result.error).toBeTruthy();
     expect(await db.select().from(agencyRegistrations).where(eq(agencyRegistrations.legalName,"Stale Consent Voyages"))).toHaveLength(0);
   });
-  it("keeps possible duplicates pending and reports matches only to Staff", async () => {
+  it("blocks repeat emails and reports other pending matches only to Staff", async () => {
     const data = registrationData();
     const first = await submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
-    const second = await submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
+    await expect(submitAgencyRegistration({data:{...data,email:data.email.toUpperCase()},files:[],ipAddress:nextIp()}))
+      .rejects.toMatchObject({code:"DUPLICATE"});
+    const second = await submitAgencyRegistration({ data: {...data, email:"other-agent@matching.example"}, files: [], ipAddress: nextIp() });
     expect(second.id).not.toBe(first.id);
     const admin = await userByEmail("admin@test.example");
-    expect((await getRegistrationDuplicateCandidates(second.id, admin)).some((match) => match.id === first.id && match.signals.includes("email"))).toBe(true);
+    expect((await getRegistrationDuplicateCandidates(second.id, admin)).some((match) => match.id === first.id && match.signals.includes("name") && !match.signals.includes("email"))).toBe(true);
     await expect(getRegistrationDuplicateCandidates(second.id, await userByEmail("a-user@test.example"))).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
   it("permits uploads only into the specific requested slot and consumes a completed link", async () => {

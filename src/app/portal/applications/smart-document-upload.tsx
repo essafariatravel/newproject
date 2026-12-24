@@ -60,15 +60,15 @@ export function SmartDocumentUpload({locale,label,submitLabel}:{locale:Locale;la
     accept(e.clipboardData.files,true);
   }}>
  <style>{`.r092-upload:focus{outline:2px solid #215777;outline-offset:3px}@media(pointer:coarse){.r092-upload .r092-paste{display:none}}`}</style>
- <input ref={input} id={id} className="r092-native" tabIndex={-1} type="file" name="file" disabled={compressing||pending} accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" aria-label={label} onChange={e=>accept(e.target.files)}/>
+ <input ref={input} id={id} className="r092-native" tabIndex={-1} type="file" name="file" disabled={compressing||pending} accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" aria-labelledby={id+'-requirement'} onChange={e=>accept(e.target.files)}/>
  {!file?<div className="r092-drop" data-drag={drag&&!compressing} onDragOver={e=>{e.preventDefault();if(!pending)setDrag(true)}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDrag(false)}} onDrop={e=>{e.preventDefault();setDrag(false);accept(e.dataTransfer.files,true)}}>
- <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><strong>{({fr:"Déposer : ",en:"Drop: ",ar:"أفلت: "}[locale])+label}</strong><span>{t.or}<span className="r092-paste"> {t.paste}</span></span><button type="button" className="btn-primary" onClick={()=>input.current?.click()} disabled={pending||compressing}>{t.browse}</button><small><bdi>{t.formats}</bdi></small></div>:<div className="r092-selected fluid-selected-file">
+ <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><strong id={id+'-requirement'}>{({fr:"Déposer : ",en:"Drop: ",ar:"أفلت: "}[locale])+label}</strong><span>{t.or}<span className="r092-paste"> {t.paste}</span></span><button type="button" className="btn-primary" onClick={()=>input.current?.click()} disabled={pending||compressing}>{t.browse}</button><small><bdi>{t.formats}</bdi></small></div>:<div className="r092-selected fluid-selected-file">
  <div className="r092-file-line">
-   <div role="status"><strong>{t.ready}</strong><p><bdi>{file.name} · {Math.ceil(file.size/1024)} {locale==="fr"?"Ko":locale==="ar"?"ك.ب":"KB"}</bdi></p></div>
+   <div role="status"><span id={id+'-requirement'} className="sr-only">{label}</span><strong>{t.ready}</strong><p><bdi>{file.name} · {Math.ceil(file.size/1024)} {locale==="fr"?"Ko":locale==="ar"?"ك.ب":"KB"}</bdi></p></div>
    <input ref={replacement} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
-     disabled={pending||compressing} aria-label={t.change+" · "+label}
+     disabled={pending||compressing} aria-labelledby={id+'-change '+id+'-requirement'}
      onChange={e=>{accept(e.currentTarget.files,true);e.currentTarget.value=""}}/>
-   <button type="button" className="btn-secondary btn-sm" disabled={pending||compressing} onClick={()=>replacement.current?.click()}>{t.change}</button>
+   <button type="button" id={id+"-change"} className="btn-secondary btn-sm" disabled={pending||compressing} onClick={()=>replacement.current?.click()}>{t.change}</button>
    <button type="button" className="btn-secondary btn-sm" disabled={pending||compressing} onClick={clear}>{t.remove}</button>
  </div>
  {problem}

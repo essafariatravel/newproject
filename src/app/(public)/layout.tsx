@@ -6,11 +6,12 @@ import { publicContactDetails } from "@/lib/public-contact";
 import { readBranding, brandLogoUrl } from "@/lib/branding";
 import { chromeT, getUiLocale } from "@/lib/ui-i18n";
 import { contentT } from "@/lib/i18n-content";
+import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import { PublicHeader } from "@/components/public-header";
 import { UiLanguageSwitcher } from "@/components/ui-language-switcher";
 import { PublicOrganizationData } from "@/components/public-organization-data";
 import { TravelPhotoCredits } from "@/components/travel-photo-credits";
-import { PublicLanguageLinks } from "@/components/public-language-links";
+import { PublicFooterLanguages } from "@/components/public-language-links";
 import {
   SEO_INDEXABLE_PUBLIC_ENTRIES,
   seoLocalizedPublicPath,
@@ -20,6 +21,7 @@ import "../public-interiors.css";
 import "../public-front.css";
 import "@/components/public-information/information.css";
 import "../public-journey.css";
+import "../public-access.css";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +89,9 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       <footer className="border-t border-white/10 bg-navy-950 text-white">
         <div className={`public-footer-grid ess-container grid grid-cols-1 gap-8 py-8 sm:grid-cols-2 ${hasContact ? "with-contact lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <div>
-            <p className="text-lg font-semibold text-white">{brandName}</p>
+            <Link href={seoLocalizedPublicPath("home", locale)} prefetch={false} className="inline-flex min-h-11 items-center" aria-label="ESSAFARIA VISA OS">
+              <PublicBrandLockup logoUrl={logoUrl} />
+            </Link>
             <p className="mt-2 max-w-xs text-base leading-relaxed text-white/65">{footerTagline}</p>
           </div>
           <div>
@@ -137,14 +141,14 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             ) : null}
           </div> : null}
         </div>
-        <div className="border-t border-white/10">
+        <div className="public-footer-meta border-t border-white/10">
           <div className="ess-container">
             <TravelPhotoCredits locale={locale} />
           </div>
           <div className="ess-container flex flex-wrap items-center justify-between gap-2 py-4 text-xs text-white/50">
             <span>© {new Date().getFullYear()} {brandName}. {tr("All rights reserved.")}</span>
             <span>{ct("Professional B2B visa operations platform.")}</span>
-            {publicPage ? <PublicLanguageLinks page={publicPage} locale={locale} label={tr("Language")} /> : null}
+            <PublicFooterLanguages initialPage={publicPage} locale={locale} label={tr("Language")} />
           </div>
         </div>
       </footer>

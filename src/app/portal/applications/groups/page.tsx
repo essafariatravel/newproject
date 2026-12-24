@@ -51,7 +51,7 @@ export default async function GroupsPage({searchParams}:{searchParams:Promise<Re
      </Link>
    </div>;
  }
- return <section className="group-wizard group-history agency-roster" dir={locale==="ar"?"rtl":"ltr"}><header className="group-heading"><h1>{t.history}</h1><Link className="btn-primary" href="/portal/applications/new?mode=group">{t.group} {arrow}</Link></header>
+ return <section className="group-wizard group-history agency-roster" dir={locale==="ar"?"rtl":"ltr"}><header className="group-heading"><h1>{t.history}</h1><Link className="btn-primary" href="/portal?start=group">{t.group} {arrow}</Link></header>
  <form className="group-history-search" role="search" action="/portal/applications/groups" method="get"><input key={q} type="search" name="q" className="input" defaultValue={q} maxLength={100} placeholder={c.search} aria-label={c.search}/>{filter!=="all"?<input type="hidden" name="filter" value={filter}/>:null}<button className="btn-secondary" type="submit">{c.apply}</button>{q?<Link className="booking-link" href={url(1,filter,"")}>{c.reset}</Link>:null}</form>
  <nav className="group-history-tabs" aria-label={t.status}>{(["all","attention","active","closed"] as const).map(k=><Link key={k} href={url(1,k)} aria-current={filter===k?"page":undefined}>{c[k]}</Link>)}</nav>
  {!entries.length?<div className="roster-empty">

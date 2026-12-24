@@ -66,7 +66,7 @@ describe("public SEO performance guardrails", () => {
     }
   });
 
-  it("serves a right-sized WebP for the repeated header brand mark", () => {
+  it("keeps the public signature inline and the agency password logo a small WebP", () => {
     const asset = "public/images/essafaria-logo-header.webp";
     const bytes = readFileSync(resolve(process.cwd(), asset));
     expect(bytes.subarray(0, 4).toString()).toBe("RIFF");
@@ -76,9 +76,16 @@ describe("public SEO performance guardrails", () => {
     const header = source("src/components/public-header.tsx");
     expect(header).toContain("<PublicBrandLockup logoUrl={logoUrl} />");
     const mark = source("src/components/public-brand-lockup.tsx");
-    expect(mark).toContain('src="/brand/visa-os/orbite.png" width="150" height="102"');
-    expect(header).toContain('src="/images/essafaria-logo-header.webp"');
-    expect(header).toMatch(/width="80"\s+height="57"/);
+    expect(mark).toContain('viewBox="0 0 773 100"');
+    expect(mark).toContain('className="essafaria-wordmark"');
+    expect(mark).toContain("src={logoUrl}");
+    expect(mark).not.toMatch(/(?:src="|data:image)/);
+    expect(Buffer.byteLength(mark)).toBeLessThan(4_000);
+    expect(header).not.toContain("essafaria-logo-header.webp");
+    expect(mark).toMatch(/width="126"\s+height="42"/);
+    const password = source("src/app/(public)/change-password/page.tsx");
+    expect(password).toContain('src="/images/essafaria-logo-header.webp"');
+    expect(password).toMatch(/width="80"\s+height="57"/);
   });
 
   it("does not embed base64 media or autoplay video in core indexable pages", () => {

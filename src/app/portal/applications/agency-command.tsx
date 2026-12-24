@@ -59,7 +59,7 @@ export function AgencyCommand({ locale, canCreate, canUpload, canWallet, canGrou
     ...(last?[{id:"last",title:h.recent,icon:"cases",href:last}]:[]),
     ...(canDirectory?[{id:"travellers",icon:"groups",title:h.people,href:"/portal/applicants"}]:[]),
     { id: "cases", title: t.cases, href: "/portal/applications" },
-    ...(canCreate ? [{ id: "new", title: t.new, href: "/portal/applications/new" }] : []),
+    ...(canCreate ? [{ id: "new", title: t.new, href: "/portal?start=visa" }] : []),
     ...(canGroup ? [{id:"groups",title:{fr:"Dossiers groupés",en:"Group applications",ar:"الطلبات الجماعية"}[locale],href:"/portal/applications/groups"}]:[]),
     ...(canUpload ? [{ id: "work", title: t.work, href: "/portal/applications?documents=requested&sort=oldest&work=1" }, { id: "documents", title: t.documents, href: "/portal/documents" }] : []),
     { id: "decisions", title: t.decisions, href: "/portal/applications?focus=decision" },

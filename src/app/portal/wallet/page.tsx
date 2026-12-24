@@ -5,6 +5,7 @@ import { canAccessGroups } from "@/lib/group-access";
 import { GROUP_MAX } from "@/lib/group-policy";
 import { AgencyDateRange } from "../agency-calendar";
 import "./wallet.css";
+import {Mark} from "../applications/register-icon";
 import {AcademyHelp} from "@/components/academy-help";
 import { businessReason } from "@/lib/business-labels";
 import Link from "next/link";
@@ -55,6 +56,7 @@ export default async function PortalWalletPage({
   }
   const flash = flashFrom(sp);
   const page = Math.min(100000, Math.max(1, Math.floor(Number(sp.page) || 1)));
+  const order=sp.order==="amountAsc"||sp.order==="amountDesc"||sp.order==="oldest"?sp.order:undefined;
   const per = Math.max(3, Math.min(12, Math.floor(Number(sp.per)||8)));
   const range = resolveLedgerPeriod({ period: sp.period, from: sp.from, to: sp.to });
   const typeFilter = sp.type && typeFilterOptions(ct,uiLocale).some((o) => o.value === sp.type) ? sp.type : undefined;
@@ -69,7 +71,7 @@ export default async function PortalWalletPage({
   const [balance, initialLedger, rechargeRows, pendingRows, bankAccounts, availableProgrammes] = await Promise.all([
     getBalance(user.agencyId),
     tab==="transactions"?listWalletTransactions({
-      agencyId: user.agencyId, // tenant scope from the session only
+      agencyId: user.agencyId, agencyViewer:user, order, // tenant scope from the session only
       type: typeFilter,
       q,
       from: range.from,
@@ -83,12 +85,12 @@ export default async function PortalWalletPage({
     activeVisaOptions().catch(()=>null),
   ]);
 
-  const ledger=initialLedger.page>initialLedger.pageCount?await listWalletTransactions({agencyId:user.agencyId,type:typeFilter,q,from:range.from,to:range.to,page:initialLedger.pageCount,pageSize:per}):initialLedger;
+  const ledger=initialLedger.page>initialLedger.pageCount?await listWalletTransactions({agencyId:user.agencyId,agencyViewer:user,order,type:typeFilter,q,from:range.from,to:range.to,page:initialLedger.pageCount,pageSize:per}):initialLedger;
   const topups=rechargeRows.slice(0,rechargeSize);
   const pendingTopup=pendingRows[0]??null;
   const bookingCapacity=availableProgrammes?capacity(balance.balance,availableProgrammes.map(p=>p.fee)):null;
   const freeProgramme=availableProgrammes?.some(p=>Number(p.fee)===0)??false;
-  const fundingCopy={fr:{capacity:"Capacité estimée",minimum:"Tarif payant le plus bas",count:"dossiers à ce tarif",shortfall:"Complément pour atteindre ce tarif",note:"Estimation au tarif affiché, hors ajustements. Le solde et le tarif sont vérifiés à la confirmation.",free:"Des programmes gratuits sont également disponibles.",linked:"Voir le crédit associé",find:"Voir la recharge associée"},en:{capacity:"Estimated capacity",minimum:"Lowest paid programme fee",count:"applications at this fee",shortfall:"Additional amount to reach this fee",note:"Estimate using the listed fee, before adjustments. Balance and fee are rechecked at checkout.",free:"Free programmes are also available.",linked:"View linked credit",find:"View linked top-up"},ar:{capacity:"تقدير القدرة",minimum:"أقل سعر لبرنامج مدفوع",count:"طلبات بهذا السعر",shortfall:"المبلغ الإضافي المطلوب لهذا السعر",note:"تقدير وفق السعر المعروض قبل التعديلات. يعاد التحقق من الرصيد والسعر عند التأكيد.",free:"تتوفر أيضاً برامج مجانية.",linked:"عرض الرصيد المرتبط",find:"عرض طلب الشحن المرتبط"}}[uiLocale];
+  const fundingCopy={fr:{capacity:"Capacité de réservation",minimum:"Tarif payant le plus bas",count:"dossiers à ce tarif",shortfall:"Complément pour atteindre ce tarif",note:"Estimation au tarif affiché, hors ajustements. Le solde et le tarif sont vérifiés à la confirmation.",free:"Des programmes gratuits sont également disponibles.",linked:"Voir le crédit associé",find:"Voir la recharge associée"},en:{capacity:"Estimated capacity",minimum:"Lowest paid programme fee",count:"applications at this fee",shortfall:"Additional amount to reach this fee",note:"Estimate using the listed fee, before adjustments. Balance and fee are rechecked at checkout.",free:"Free programmes are also available.",linked:"View linked credit",find:"View linked top-up"},ar:{capacity:"تقدير القدرة",minimum:"أقل سعر لبرنامج مدفوع",count:"طلبات بهذا السعر",shortfall:"المبلغ الإضافي المطلوب لهذا السعر",note:"تقدير وفق السعر المعروض قبل التعديلات. يعاد التحقق من الرصيد والسعر عند التأكيد.",free:"تتوفر أيضاً برامج مجانية.",linked:"عرض الرصيد المرتبط",find:"عرض طلب الشحن المرتبط"}}[uiLocale];
   const query: Record<string, string | undefined> = {
     period: sp.period,
     from: sp.from,
@@ -101,7 +103,7 @@ export default async function PortalWalletPage({
   exportQuery.set("lang", uiLocale);
   for (const [k, v] of Object.entries(query)) if (v) exportQuery.set(k, v);
 
-  const walletUrl=(changes:Record<string,string|undefined>={})=>{const p=new URLSearchParams();for(const [k,v] of Object.entries({...query,per:String(per),...changes}))if(v)p.set(k,v);return "/portal/wallet"+(p.size?"?"+p.toString():"")};
+  const walletUrl=(changes:Record<string,string|undefined>={})=>{const p=new URLSearchParams();for(const [k,v] of Object.entries({...query,order,per:String(per),...changes}))if(v)p.set(k,v);return "/portal/wallet"+(p.size?"?"+p.toString():"")};
   const rechargeCopy={fr:{reference:"Référence de recharge",all:"Tous les statuts",no:"Aucune recharge ne correspond aux filtres.",page:"Page",clear:"Réinitialiser",period:"Période de création · UTC"},en:{reference:"Top-up reference",all:"All statuses",no:"No top-up matches the filters.",page:"Page",clear:"Reset",period:"Creation period · UTC"},ar:{reference:"مرجع الشحن",all:"كل الحالات",no:"لا توجد طلبات شحن تطابق الفلاتر.",page:"الصفحة",clear:"إعادة ضبط",period:"فترة الإنشاء · UTC"}}[uiLocale];
   const rechargeUrl=(n:number)=>walletUrl({tab:"recharges",rp:n>1?String(n):undefined,rq:rechargeReference||undefined,rs:rechargeStatus,rf:sp.rf,rt:sp.rt});
   const funds = {
@@ -110,7 +112,7 @@ export default async function PortalWalletPage({
     ar:{bank:"البنك", filters:"تصفية طلبات الشحن", empty:"لم تُرسل أي طلبات شحن بعد.", sheet:"سجل المعاملات المصفّى", statement:"كشف المحفظة (PDF)", generate:"تنزيل PDF", clear:"مسح الفلاتر"},
   }[uiLocale];
   const historyFiltered=Boolean(rechargeReference || rechargeStatus || sp.rf || sp.rt || rechargePage>1);
-  const tabs=[["transactions",copy.transactions],["recharges",copy.recharges],["bank",copy.bank]] as const;
+  const tabs=[["transactions",copy.transactions],["recharges",copy.recharges]] as const;
   const periodOptions=[{value:"all",label:copy.all},{value:"this_month",label:copy.month},{value:"last_month",label:copy.previousMonth},{value:"last_3_months",label:copy.three},{value:"custom",label:copy.custom}];
   const today=new Date().toISOString().slice(0,10);
   const statementTo=range.to?new Date(range.to.getTime()-86400000).toISOString().slice(0,10):today;
@@ -145,29 +147,35 @@ export default async function PortalWalletPage({
   const pager=<div className="wallet-ledger-pagination"><small><bdi>{firstResult}–{lastResult}</bdi> {smart.of} <bdi>{ledger.total}</bdi></small>{ledger.pageCount>1?<nav aria-label={ct("page")}><span>{ledger.page}/{ledger.pageCount}</span>{ledger.page>1?<Link href={pageLink(ledger.page-1)} scroll={false} aria-label={ct("Previous")} className="wallet-page-button"><span className="directional">‹</span></Link>:<span className="wallet-page-button" aria-disabled="true">‹</span>}{ledger.page<ledger.pageCount?<Link href={pageLink(ledger.page+1)} scroll={false} aria-label={ct("Next")} className="wallet-page-button"><span className="directional">›</span></Link>:<span className="wallet-page-button" aria-disabled="true">›</span>}</nav>:null}</div>;
   return <section id="wallet" className="essafaria-wallet" dir={uiLocale==="ar"?"rtl":"ltr"}>
     <style>{walletCss+rechargeFilterCss}</style>
-    <div className="wallet-title-line"><h1>{copy.title}</h1><AcademyHelp locale={uiLocale} module="wallet"/><WalletDrawer id="wallet-help" title={finish.help} trigger={<span aria-label={finish.help}>ⓘ</span>} close={copy.close} className="wallet-help-button"><p>{ct("Your wallet is prepaid and denominated in Algerian dinars (DZD) only. Every movement is written to an immutable ledger with a numbered reference, a before/after balance and a reason — nothing can be edited or deleted, corrections are made with compensating entries.")}</p><p className="wallet-muted">{finish.local} · {finish.utc}</p></WalletDrawer></div>
+    <div className="wallet-title-line"><h1>{copy.title}</h1><AcademyHelp locale={uiLocale} module="wallet"/><WalletDrawer id="wallet-help" title={finish.help} trigger={<span aria-label={finish.help}>ⓘ</span>} close={copy.close} className="wallet-help-button"><p>{ct("Your wallet is prepaid and denominated in Algerian dinars (DZD) only. Every movement is written to an immutable ledger with a numbered reference, a before/after balance and a reason — nothing can be edited or deleted, corrections are made with compensating entries.")}</p><p className="wallet-muted">{finish.local} · {finish.utc}</p></WalletDrawer>
+      <Link className="p36-bank" href={walletUrl({tab:tab==="bank"?undefined:"bank"})} aria-current={tab==="bank"?"page":undefined}><Mark name="bank"/>{copy.bank}</Link>
+    </div>
     <Flash {...flash}/>
     <div className="wallet-overview" data-pending={Boolean(pendingTopup)}><div className="wallet-balance"><div><p>{ct("Available balance")}</p><strong><bdi>{formatAmount(balance.balance,"DZD",uiLocale)}</bdi></strong>{bookingCapacity&&bookingCapacity.shortfall>0&&!freeProgramme?<small className="wallet-warning">{fundingCopy.shortfall} : <bdi>{formatAmount(String(bookingCapacity.shortfall),"DZD",uiLocale)}</bdi></small>:null}</div>
-      {pendingTopup?null:user.role==="AGENCY_ADMIN"?<WalletDrawer id="topup" title={copy.fund} trigger={copy.fund} close={copy.close} openFromHash>
-        <FundingForm balance={balance.balance} action={requestTopupAction} locale={uiLocale}
-          back={"/portal/wallet?tab=recharges&lang="+uiLocale}
-          bank={bankAccounts.length ? <BankAccountDirectory accounts={bankAccounts} locale={uiLocale} smart/> : undefined}/>
-      </WalletDrawer>:<small>{copy.adminOnly}</small>}
-    </div>
-    {pendingTopup?<div id="topup" className="wallet-pending"><div><small className="wallet-warning">● {copy.pending}</small><strong className="wallet-pending-amount"><bdi>{formatAmount(pendingTopup.amount,"DZD",uiLocale)}</bdi></strong><small><bdi>{pendingTopup.reference}</bdi> · {localDateTime(pendingTopup.createdAt)}</small></div><div><small className="wallet-uncredited">{copy.notCredited}</small><WalletDrawer id={"pending-"+pendingTopup.id} title={copy.track} trigger={copy.track} close={copy.close}>{rechargeDetail(pendingTopup)}</WalletDrawer></div></div>:null}</div>
+    <div className="p36-balance-actions">
     {availableProgrammes?.length?<div className="p36-capacity">
       <WalletDrawer id="wallet-estimate" openFromHash title={fundingCopy.capacity} close={copy.close} className="p36-calculate"
-        trigger={<>{fundingCopy.capacity}<svg width="18" height="18" className="directional" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></>}>
+        trigger={<><Mark name="calculate"/>{fundingCopy.capacity}</>}>
         <BookingEstimate locale={uiLocale} note={fundingCopy.note} balance={balance.balance} limit={canAccessGroups(user)?GROUP_MAX:1}
           canCreate={hasPermission(user,"applications.create")}
           funding={pendingTopup?{id:"pending-"+pendingTopup.id,label:copy.track}:user.role==="AGENCY_ADMIN"?{id:"topup",label:copy.fund}:null}
           offers={availableProgrammes.map(p=>({countryId:p.countryId,country:countryName({name:p.countryName,iso2:p.countryIso2},uiLocale),id:p.id,name:configName(p,uiLocale),fee:String(p.fee)})).sort((a,b)=>Number(a.fee)-Number(b.fee))}/>
       </WalletDrawer>
-      {bookingCapacity?<small>{fundingCopy.minimum} · <bdi>{formatAmount(bookingCapacity.minimum)}</bdi></small>:freeProgramme?<small>{fundingCopy.free}</small>:null}
+      {bookingCapacity?<small className="sr-only">{fundingCopy.minimum} · <bdi>{formatAmount(bookingCapacity.minimum)}</bdi></small>:freeProgramme?<small className="sr-only">{fundingCopy.free}</small>:null}
     </div>:null}
-    <nav className="wallet-tabs" aria-label={copy.title}>{tabs.map(([key,label])=><Link key={key} href={walletUrl({tab:key==="transactions"?undefined:key})} aria-current={tab===key?"page":undefined}>{key==="bank"?<><span className="wallet-full-tab">{label}</span><span className="wallet-short-tab">{funds.bank}</span></>:label}</Link>)}</nav>
-    {tab==="transactions"?<>
-      <WalletFilters q={q??""} type={typeFilter??""} today={today} period={range.period} from={sp.from??""} to={sp.to??""} types={[{value:"",label:ct("All")},...typeFilterOptions(ct,uiLocale)]} periods={periodOptions} locale={uiLocale} labels={{search:copy.search,type:ct("Type"),period:copy.period,reset:ct("Reset"),from:ct("From"),to:ct("To"),apply:ct("Filter"),loading:smart.loading,all:copy.all,more:smart.more}} exportControl={<WalletDrawer id="wallet-exports" title={copy.export} trigger={<><span className="wallet-export-name">{copy.export}</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></>} close={copy.close} className="btn-secondary">
+      {pendingTopup?null:user.role==="AGENCY_ADMIN"?<WalletDrawer id="topup" title={copy.fund} trigger={<><Mark name="plus"/>{copy.fund}</>} close={copy.close} openFromHash>
+        <FundingForm balance={balance.balance} action={requestTopupAction} locale={uiLocale}
+          back={"/portal/wallet?tab=recharges&lang="+uiLocale}
+          bank={bankAccounts.length ? <BankAccountDirectory accounts={bankAccounts} locale={uiLocale} smart/> : undefined}/>
+      </WalletDrawer>:<small>{copy.adminOnly}</small>}
+    </div>
+    </div>
+    {pendingTopup?<div id="topup" className="wallet-pending"><div><small className="wallet-warning">● {copy.pending}</small><strong className="wallet-pending-amount"><bdi>{formatAmount(pendingTopup.amount,"DZD",uiLocale)}</bdi></strong><small><bdi>{pendingTopup.reference}</bdi> · {localDateTime(pendingTopup.createdAt)}</small></div><div><small className="wallet-uncredited">{copy.notCredited}</small><WalletDrawer id={"pending-"+pendingTopup.id} title={copy.track} trigger={copy.track} close={copy.close}>{rechargeDetail(pendingTopup)}</WalletDrawer></div></div>:null}</div>
+    <div className="p36-ledger-nav">
+      <nav className="wallet-tabs" aria-label={copy.title}>
+        {tabs.map(([key,label])=><Link key={key} href={walletUrl({tab:key==="transactions"?undefined:key})} aria-current={tab===key?"page":undefined}>{label}</Link>)}
+      </nav>
+      {tab==="transactions"&&<WalletDrawer id="wallet-exports" title={copy.export} trigger={<><span className="wallet-export-name">{copy.export}</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></>} close={copy.close} className="btn-secondary">
         <div className="wallet-export-info"><h3>{funds.sheet}</h3><p className="wallet-muted">{copy.exportLimit}</p></div>
         <div className="wallet-export-links"><a className="btn-secondary" href={"/api/agency/wallet/export?"+exportQuery.toString()}>{ct("Export CSV")}</a><a className="btn-secondary" href={"/api/agency/wallet/export?"+exportQuery.toString()+"&format=xlsx"}>{ct("Export Excel")}</a></div>
         {user.role==="AGENCY_ADMIN"?<WalletStatementForm
@@ -185,36 +193,62 @@ export default async function PortalWalletPage({
             defaultFrom={pdfFrom}
             dateRange={<AgencyDateRange key={pdfFrom+pdfTo} locale={uiLocale} label={copy.period} from={pdfFrom} to={pdfTo} todayValue={today} max={today} fromName="from" toName="to"/>}
           />:null}
-      </WalletDrawer>}/>
+      </WalletDrawer>}
+    </div>
+    {tab==="transactions"?<>
+      <WalletFilters q={q??""} type={typeFilter??""} today={today} period={range.period} from={sp.from??""} to={sp.to??""} types={[{value:"",label:({fr:"Tous les types",en:"All types",ar:"كل الأنواع"}[uiLocale])},...typeFilterOptions(ct,uiLocale)]} periods={periodOptions} locale={uiLocale} labels={{search:copy.search,type:ct("Type"),period:copy.period,reset:ct("Reset"),from:ct("From"),to:ct("To"),apply:ct("Filter"),loading:smart.loading,all:copy.all,more:smart.more}}/>
       <h2 className="sr-only">{copy.history}</h2>
       <WalletViewport per={per} page={ledger.page}/>
       {ledger.rows.length===0?<EmptyState title={filtered?copy.noResults:ct("No transactions yet")} body={filtered?undefined:ct("Wallet credits and application charges will appear here. DZD only.")}/>:<>
         {filtered&&Number.isSafeInteger(netCents)?<div className="p36-net" role="status">
           <span>{ledger.pageCount>1?{fr:"Variation nette sur cette page",en:"Net change on this page",ar:"صافي التغيير في هذه الصفحة"}[uiLocale]:{fr:"Variation nette",en:"Net change",ar:"صافي التغيير"}[uiLocale]}</span>
           <strong><bdi>{netCents>0?"+":""}{formatAmount(netCents/100)}</bdi></strong></div>:null}
-        <div className="wallet-list-toolbar"><small><span className="wallet-full-tab">{finish.local}</span><bdi className="wallet-short-tab" dir="ltr" aria-label={finish.local}>UTC+1</bdi></small>{pager}</div><div className="wallet-ledger-list" aria-label={copy.history}><div className="wallet-ledger-head"><span>{ct("Type")}</span><span>{smart.linked}</span><span>{finish.amount}</span></div>
-        {ledger.rows.map(({tx,applicationReference,topupRequestId,topupReference},index)=>{
+        <div className="wallet-ledger-list" aria-label={copy.history}>
+          <div className="p36-ledger-heading" data-order={order??"newest"}>
+            <Link scroll={false} prefetch={false} href={walletUrl({order:order==="oldest"?undefined:"oldest",page:undefined})}
+              title={finish.local}>{ct("Date")}<Mark name={order?.startsWith("amount")?"both":"sort"}/></Link>
+            <span>{ct("Reference")}</span>
+            <span>{{fr:"Opération",en:"Transaction",ar:"العملية"}[uiLocale]}</span>
+            <Link scroll={false} prefetch={false} href={walletUrl({order:order==="amountDesc"?"amountAsc":"amountDesc",page:undefined})}>{ct("Amount")}<Mark name={order?.startsWith("amount")?"sort":"both"}/></Link>
+            <span>{copy.after}</span>
+          </div>
+        {ledger.rows.map(({tx,applicationReference,topupRequestId,topupReference,traveller,destination,destinationIso},index)=>{
           const creditEffect=Number(tx.balanceAfter)>Number(tx.balanceBefore);
           const typeLabel=tx.type==="COMMERCIAL_DISCOUNT"?ct("Commercial discount/refund"):tx.type==="COMMERCIAL_SURCHARGE"?ct("Commercial surcharge"):tx.type==="APPLICATION_CHARGE"?ct("Application charge"):tx.type==="CREDIT"?ct("Credit"):tx.type==="DEBIT"?ct("Debit"):tx.type.replaceAll("_"," ");
           const reason=businessReason(tx.reason,tx.type,applicationReference,uiLocale);
           const amount=(creditEffect?"+":"−")+formatAmount(tx.amount,"DZD",uiLocale);
           const prior=ledger.rows[index-1];
-          const newDay=!prior||dateKey(prior.tx.createdAt)!==dateKey(tx.createdAt);
-          return <div className="wallet-ledger-item" key={tx.id}>{newDay?<h3 className="wallet-date-group">{dateLabel(tx.createdAt)}</h3>:null}
+          const place=destination?countryName({name:destination,iso2:destinationIso},uiLocale):"";
+          const operation=tx.type==="APPLICATION_CHARGE"?ct("Debit"):typeLabel;
+          return <div className="wallet-ledger-item" key={tx.id}>
           <WalletDrawer id={"tx-"+tx.id} openFromHash neighbours={{
             previous:prior ? "tx-"+prior.tx.id : null,
             next:ledger.rows[index+1] ? "tx-"+ledger.rows[index+1]!.tx.id : null,
             locale:uiLocale
-          }} title={copy.details} close={copy.close} className="wallet-ledger-trigger" trigger={<><span className="wallet-movement" data-credit={creditEffect} aria-hidden="true">{creditEffect?"↓":"↑"}</span><span className="wallet-ledger-title"><strong>{typeLabel}</strong><small><bdi>{tx.reference??"—"}</bdi> · {timeLabel(tx.createdAt)}</small></span><span className="wallet-ledger-context" title={reason}><strong><bdi>{applicationReference??topupReference??reason}</bdi></strong></span><span className="wallet-ledger-values"><strong className="wallet-money" data-credit={creditEffect}><bdi>{amount}</bdi></strong><small><bdi>{formatAmount(tx.balanceAfter,"DZD",uiLocale)}</bdi></small></span><span className="wallet-ledger-chevron" aria-hidden="true">›</span></>}>
+          }} title={copy.details} close={copy.close} className="wallet-ledger-trigger" trigger={<>
+            <time className="p36-ledger-date" dateTime={tx.createdAt.toISOString()} title={dateLabel(tx.createdAt)+" · "+timeLabel(tx.createdAt)+" · "+finish.local}>
+              <bdi dir="ltr">{uiLocale==="en"?dateKey(tx.createdAt):dateKey(tx.createdAt).split("-").reverse().join("/")}</bdi>
+            </time>
+            <strong className="p36-reference"><bdi>{applicationReference??topupReference??tx.reference??"—"}</bdi></strong>
+            <span className="p36-operation"><strong>{operation}</strong>
+              <small><bdi>{[place,traveller].filter(Boolean).join(" · ")||reason}</bdi></small>
+              <span className="sr-only"><bdi>{tx.reference}</bdi> · {timeLabel(tx.createdAt)}</span>
+            </span>
+            <strong className="wallet-money" data-credit={creditEffect}><bdi>{amount}</bdi></strong>
+            <span className="p36-after"><bdi>{formatAmount(tx.balanceAfter,"DZD",uiLocale)}</bdi></span>
+            <span className="p36-ledger-more" aria-hidden="true"><Mark name="chevronNext"/></span>
+          </>}>
             <div className="wallet-detail-hero"><small>{typeLabel}</small><strong className="wallet-money" data-credit={creditEffect}><bdi>{amount}</bdi></strong><small>{smart.recorded} · {localDateTime(tx.createdAt)}</small></div>
             <dl className="wallet-detail-list"><div><dt>{ct("Reference")}</dt><dd><bdi>{tx.reference??"—"}</bdi></dd></div><div><dt>{copy.before}</dt><dd><bdi>{formatAmount(tx.balanceBefore,"DZD",uiLocale)}</bdi></dd></div><div><dt>{copy.after}</dt><dd><bdi>{formatAmount(tx.balanceAfter,"DZD",uiLocale)}</bdi></dd></div><div><dt>{ct("Reason")}</dt><dd>{reason}</dd></div>{applicationReference||topupReference?<div><dt>{smart.linked}</dt><dd><bdi>{applicationReference??topupReference}</bdi></dd></div>:null}</dl>
             {user.role === "AGENCY_ADMIN" && tx.reference ? (
               <TransactionReceipt transactionId={tx.id} reference={tx.reference} locale={uiLocale} />
             ) : null}
             {applicationReference&&tx.applicationId?<Link className="btn-primary" href={"/portal/applications/"+tx.applicationId}>{smart.view} · {applicationReference}</Link>:null}{topupRequestId?<>{topupReference?<Link className="btn-secondary" href={walletUrl({tab:"recharges",rq:topupReference})+"#recharge-"+encodeURIComponent(topupRequestId)}>{fundingCopy.find} <span aria-hidden="true">{uiLocale==="ar"?"←":"→"}</span></Link>:null}<section className="wallet-receipt-section"><h3>{finish.receipt}</h3><WalletReceipt id={topupRequestId} name={topupReference??finish.receipt} locale={uiLocale} label={finish.receipt} preview={finish.preview} download={finish.download}/></section></>:null}{tx.reference?<WalletCopy value={tx.reference} label={smart.copy} done={smart.copied} failed={smart.failed}/>:null}
-          </WalletDrawer></div>
+          </WalletDrawer>
+          {user.role==="AGENCY_ADMIN"&&tx.reference&&<TransactionReceipt compact transactionId={tx.id} reference={tx.reference} locale={uiLocale}/>}
+          </div>
         })}</div>
-
+        <div className="wallet-list-toolbar"><small>{finish.local}</small>{pager}</div>
       </>}
     </>:tab==="recharges"?<><div className="wallet-ledger-summary"><h2>{ct("Top-up requests")}</h2><small>{finish.local}</small></div>{topups.length>0||historyFiltered ? <details className="wallet-history-filters" key={JSON.stringify([rechargeReference,rechargeStatus,sp.rf,sp.rt])} open={historyFiltered}>
       <summary>{funds.filters}</summary>

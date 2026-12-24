@@ -42,6 +42,7 @@ import {
   visaTypes,
   walletTransactions,
 } from "@/db/schema";
+import { hasPermission } from "@/lib/rbac";
 import { STAFF_ROLES, type AuthUser } from "@/lib/types";
 import { resolveStaffProfile, STAFF_PROFILE_PREFIX } from '@/lib/staff-profile';
 
@@ -1057,6 +1058,9 @@ export async function listAuditLogs(filters: { q?: string; agencyId?: string; ac
 }
 
 export interface WalletLedgerFilters {
+  /** Optional, server-derived agency context. Billing and exports omit personal fields. */
+  agencyViewer?: AuthUser;
+  order?: "oldest" | "amountAsc" | "amountDesc";
   agencyId?: string;
   /** CREDIT | DEBIT | APPLICATION_CHARGE | COMMERCIAL_DISCOUNT | COMMERCIAL_SURCHARGE */
   type?: string;
@@ -1075,6 +1079,16 @@ export interface WalletLedgerFilters {
  * an agencyId is supplied, always server-side paginated (§57).
  */
 export async function listWalletTransactions(filters: WalletLedgerFilters) {
+  const {agencyViewer:viewer,agencyId}=filters;
+  if (viewer && (!agencyId || viewer.agencyId!==agencyId || viewer.agencyStatus!=="ACTIVE"
+    || viewer.mustChangePassword || viewer.userStatus!=="ACTIVE" || !hasPermission(viewer,"transactions.view.own"))) {
+    throw Error("Unavailable");
+  }
+  const showCase=Boolean(viewer&&hasPermission(viewer,"applicants.view.all"));
+  const linkedCase=and(eq(walletTransactions.applicationId,applications.id),eq(walletTransactions.agencyId,applications.agencyId));
+  const signed=sql`${walletTransactions.balanceAfter} - ${walletTransactions.balanceBefore}`;
+  const byDate=filters.order==="oldest"?asc:desc;
+  const primary=filters.order==="amountAsc"?[asc(signed)]:filters.order==="amountDesc"?[desc(signed)]:[];
   const pageSize = Number.isFinite(filters.pageSize)?Math.min(100,Math.max(1,Math.floor(filters.pageSize!))):PAGE_SIZE;
   const page = Number.isFinite(filters.page)?Math.max(1,Math.floor(filters.page!)):1;
   const conditions = [];
@@ -1108,16 +1122,21 @@ export async function listWalletTransactions(filters: WalletLedgerFilters) {
       tx: walletTransactions,
       agencyName: sql<string>`(select coalesce(a.trading_name, a.legal_name) from ${sql.raw(qualifiedTable("agencies"))} a where a.id = wallet_transactions.agency_id)`,
       applicationReference: applications.reference,
-      topupRequestId: sql<string | null>`(select t.id from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id)`,
-      topupReference: sql<string | null>`(select t.reference from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id)`,
+      traveller: showCase ? applicationSelection.applicantSummary : sql<null>`null`,
+      destination: showCase ? applications.countryName : sql<null>`null`,
+      destinationIso: showCase ? sql<string | null>`(select c.iso2 from ${sql.raw(qualifiedTable("countries"))} c where c.id = applications.country_id)` : sql<null>`null`,
+      topupRequestId: sql<string | null>`(select t.id from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id and t.agency_id = wallet_transactions.agency_id)`,
+      topupReference: sql<string | null>`(select t.reference from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id and t.agency_id = wallet_transactions.agency_id)`,
     })
     .from(walletTransactions)
-    .leftJoin(applications, eq(walletTransactions.applicationId, applications.id))
+    .leftJoin(applications,linkedCase)
     .where(where)
-    .orderBy(desc(walletTransactions.createdAt),desc(walletTransactions.id))
+    // Group charges share PostgreSQL's transaction timestamp. Their immutable
+    // WLT-YYYY-NNNNNN references follow posting order, unlike random UUIDs.
+    .orderBy(...primary,byDate(walletTransactions.createdAt),byDate(walletTransactions.reference),byDate(walletTransactions.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
-  const totalRows = await db.select({ total: count() }).from(walletTransactions).leftJoin(applications, eq(walletTransactions.applicationId, applications.id)).where(where);
+  const totalRows = await db.select({ total: count() }).from(walletTransactions).leftJoin(applications, linkedCase).where(where);
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
@@ -1172,6 +1191,58 @@ export async function listAllDocuments(filters: { focusId?: string; currentRevie
     .where(where);
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+/** Private, paginated register. Only the latest version of an open checklist
+ * request is actionable. Older versions retain their recorded review state. */
+export async function agencyDocumentRegister(user:AuthUser,filters:{page:number;q:string;status?:string}){
+  if(!user.agencyId||user.agencyStatus!=="ACTIVE"||user.userStatus!=="ACTIVE"||user.mustChangePassword||
+     !hasPermission(user,"documents.view.all")||!hasPermission(user,"applicants.view.all"))throw Error("Unavailable");
+
+  const currentRequest=sql<boolean>`(
+    ${documents.checklistItemId} is not null and not ${statuses.isTerminal}
+    and ${statuses.code} not in ('APPROVED','COMPLETED','CANCELLED','REJECTED','REFUSED')
+    and exists (select 1 from ${sql.raw(qualifiedTable("document_requests"))} r
+      where r.application_id = ${applications.id} and r.checklist_item_id = ${documents.checklistItemId} and r.status = 'OPEN')
+    and ${documents.id} = (select d.id from ${sql.raw(qualifiedTable("documents"))} d
+      where d.application_id = ${applications.id} and d.checklist_item_id = ${documents.checklistItemId}
+      order by d.version desc, d.created_at desc, d.id desc limit 1)
+  )`;
+  const decision=inArray(documentTypes.code,["DECISION_VISA_APPROVAL","DECISION_REFUSAL_LETTER"]);
+  const state=sql<string>`case when ${currentRequest} then 'RESUBMISSION_REQUIRED' else ${documents.status} end`;
+  const status=filters.status;
+  const view=status==="DECISIONS"?decision:status==="ACTION"?currentRequest:status?eq(state,status):undefined;
+  const term="%"+filters.q.trim().slice(0,160)+"%";
+  const scope=and(eq(applications.agencyId,user.agencyId),term==="%%"?undefined:
+    or(ilike(documents.originalFilename,term),ilike(applications.reference,term),
+       ilike(applicationSelection.applicantSummary,term),ilike(documentTypes.name,term),ilike(documentTypes.nameFr,term),ilike(documentTypes.nameAr,term)));
+  const [counts]=await db.select({
+    all:count(),action:sql<number>`count(*) filter(where ${currentRequest})::int`,
+    decisions:sql<number>`count(*) filter(where ${decision})::int`,
+    total:view?sql<number>`count(*) filter(where ${view})::int`:count()
+  }).from(documents)
+    .innerJoin(applications,eq(documents.applicationId,applications.id))
+    .innerJoin(documentTypes,eq(documents.documentTypeId,documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
+    .where(scope);
+  const total=Number(counts?.total??0),size=8;
+  const pageCount=Math.max(1,Math.ceil(total/size));
+  const page=Math.max(1,Math.min(pageCount,Number.isSafeInteger(filters.page)?filters.page:1));
+  const rows=await db.select({
+    doc:{id:documents.id,applicationId:documents.applicationId,checklistItemId:documents.checklistItemId,
+      mimeType:documents.mimeType,originalFilename:documents.originalFilename,version:documents.version,
+      createdAt:documents.createdAt,sizeBytes:documents.sizeBytes,status:state},
+    applicationReference:applications.reference,traveller:applicationSelection.applicantSummary,
+    country:applications.countryName,iso2:countries.iso2,action:currentRequest,
+    code:documentTypes.code,name:documentTypes.name,nameFr:documentTypes.nameFr,nameAr:documentTypes.nameAr,
+  }).from(documents)
+    .innerJoin(applications,eq(documents.applicationId,applications.id))
+    .innerJoin(documentTypes,eq(documents.documentTypeId,documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
+    .leftJoin(countries,eq(countries.id,applications.countryId))
+    .where(and(scope,view))
+    .orderBy(desc(documents.createdAt),desc(documents.id)).limit(size).offset((page-1)*size);
+  return {rows,total,page,pageCount,counts:{"":Number(counts?.all??0),ACTION:Number(counts?.action??0),DECISIONS:Number(counts?.decisions??0)}};
 }
 
 export async function listApplicants(filters: { q?: string; page?: number; agencyId?: string }) {
