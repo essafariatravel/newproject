@@ -1,5 +1,6 @@
 import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { NextResponse } from "next/server";
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { getSessionUser } from "@/lib/auth";
 import { topupRequestById } from "@/lib/topup";
 import { storageProvider } from "@/lib/storage";
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
-  if (user.mustChangePassword) return NextResponse.json({ error: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
+  if (staleWorkspace(_request,user)) return NextResponse.json({code:"SESSION_CHANGED"},{status:409,headers:{"Cache-Control":"private, no-store"}});
+  if (user.mustChangePassword || user.mfaPending) return NextResponse.json({ error: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
   const { id } = await params;
   try {
     const row = await topupRequestById(id, user);

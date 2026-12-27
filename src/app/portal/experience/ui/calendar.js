@@ -156,7 +156,7 @@
         if(field.selectionStart!==s.length)return;
         let digits=s.replace(/\D/g,'').slice(0,8);field.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/')
       };
-      layer.querySelector('[data-key=apply]').onclick=e=>{
+      /** @type {HTMLButtonElement} */(layer.querySelector('[data-key=apply]')).onclick=e=>{
         e.stopPropagation();
         const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(field.value.trim());
         const t=m?parse(m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'),null):null;
@@ -208,11 +208,11 @@
         (range ? '<button type="button" data-key="apply"' + (selected === null ? ' disabled' : '') + '>Appliquer</button>' :
         '<button type="button" data-key="today"' + (today < lo || today > hi ? ' disabled' : '') + '>Aujourd’hui</button>') + '</div>';
       paint(null);
-      layer.querySelector('[data-key="prev"]').disabled = start <= lo;
-      layer.querySelector('[data-key="next"]').disabled = end >= hi;
+      /** @type {HTMLButtonElement} */(layer.querySelector('[data-key="prev"]')).disabled = start <= lo;
+      /** @type {HTMLButtonElement} */(layer.querySelector('[data-key="next"]')).disabled = end >= hi;
       position();
-      var el = target && layer.querySelector('[data-key="' + target + '"]');
-      if (!el || el.disabled) el = layer.querySelector('[tabindex="0"]');
+      var el = /** @type {HTMLButtonElement} */(target && layer.querySelector('[data-key="' + target + '"]'));
+      if (!el || el.disabled) el = /** @type {HTMLButtonElement} */(layer.querySelector('[tabindex="0"]'));
       focus(el);
       if (el && layer.scrollHeight > layer.clientHeight) {
         if (el.offsetTop < layer.scrollTop) layer.scrollTop = el.offsetTop;
@@ -271,7 +271,7 @@
       }
       if (!layer.contains(e.target)) return;
       if (!range&&mode==='day'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-9]$/.test(key)){e.preventDefault();direct34(key);return}
-      if(mode==='entry'&&key==='Enter'&&e.target.id==='entry34'){e.preventDefault();layer.querySelector('[data-key=apply]').click();return}
+      if(mode==='entry'&&key==='Enter'&&e.target.id==='entry34'){e.preventDefault();/** @type {HTMLButtonElement} */(layer.querySelector('[data-key=apply]')).click();return}
       if (key === 'Tab') {
         var all = layer.querySelectorAll('input,button:not([disabled]):not([tabindex="-1"])');
         var first = all[0], last = all[all.length-1];
@@ -305,7 +305,8 @@
     if (range) {
       layer.addEventListener('mouseover', function(e) {
         if (last || !selected || mode !== 'day') return;
-        var cell = e.target.closest('[data-iso]');
+        if (!(e.target instanceof Element)) return;
+        var cell = /** @type {HTMLButtonElement} */(e.target.closest('[data-iso]'));
         paint(cell && !cell.disabled ? Number(cell.getAttribute('data-value')) : null);
       });
       layer.addEventListener('mouseleave',function(){ if (selected && !last) paint(null); });

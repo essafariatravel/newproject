@@ -40,7 +40,8 @@
  const field=(key,name,v)=>'<label><span>'+name+'</span><input class="field" autocomplete="off" id="pr-'+key+'" maxlength="80" value="'+esc(v)+'"></label>';
  const pick=(key,name,options,v)=>'<label><span>'+name+'</span><select class="field" id="pr-'+key+'">'+options.map(([k,t])=>'<option value="'+esc(k)+'" '+(v===k?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
  const check=(k,t,on)=>'<label class="prCheck"><input type="checkbox" id="pr-'+k+'" '+(on?'checked':'')+'>'+t+'</label>';
- const val=k=>id('pr-'+k).value.trim();
+ const editField=k=>/** @type {HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement} */(id('pr-'+k));
+ const val=k=>editField(k).value.trim();
  const done=msg=>{
   closeDrawer(false);
   if(tab==='help'&&route==='profile'){
@@ -113,11 +114,11 @@
    note('PNG, JPG ou WebP · 2 Mo maximum')+B('prLogo','Enregistrer le logo','Upload')+
    (agency.logo?B('prRemoveLogo','Retirer le logo','Trash2'):'')+
    '<div class="sticky34">'+primary('prSave','Enregistrer','Check')+B('prRevert','Effacer les modifications','RotateCcw','sbtn')+'</div>');
-  const form=id('pr-tel').closest('.pr3'),revert=q('[data-do=prRevert]',form),upload=q('[data-do=prLogo]',form);
+  const form=/** @type {HTMLElement} */(id('pr-tel').closest('.pr3')),revert=q('[data-do=prRevert]',form),upload=q('[data-do=prLogo]',form);
 
   form.closest('.sheet').classList.add('prAgency36');
-  for(const k in personal34||{})id('pr-'+k).value=personal34[k];
-  const update=()=>{if(undo34&&q('#alerts .undo34'))hideAlert34();upload.disabled=!id('pr-logo').files.length;const keys=editable;personal34=keys.every(k=>agency[k]===id('pr-'+k).value)?null:Object.fromEntries(keys.map(k=>[k,id('pr-'+k).value]));revert.hidden=!personal34;q('[data-do=prSave]',form).disabled=!personal34;syncDraft36()};
+  for(const k in personal34||{})editField(k).value=personal34[k];
+  const update=()=>{if(undo34&&q('#alerts .undo34'))hideAlert34();upload.disabled=!id('pr-logo').files.length;const keys=editable;personal34=keys.every(k=>agency[k]===editField(k).value)?null:Object.fromEntries(keys.map(k=>[k,editField(k).value]));revert.hidden=!personal34;q('[data-do=prSave]',form).disabled=!personal34;syncDraft36()};
   id('pr-tel').type='tel';id('pr-tel').maxLength=40;id('pr-addr').maxLength=300;
   form.addEventListener('input',update);form.addEventListener('change',update);update();
   form.addEventListener('keydown',e=>{
@@ -259,7 +260,7 @@
     if(e.key==='Escape'&&input.value){e.preventDefault();input.value='';showFAQ()}
     if(e.key==='Enter'||e.key==='ArrowDown'){
      const result=q('#prAnswers details[open] button,#prAnswers summary,#prAnswers button');
-     if(result){e.preventDefault();if(e.key==='Enter'&&result.matches('summary'))result.parentElement.open=true;focus34(result,true)}
+     if(result){e.preventDefault();if(e.key==='Enter'&&result.matches('summary')&&result.parentElement instanceof HTMLDetailsElement)result.parentElement.open=true;focus34(result,true)}
     }
    })
   }
@@ -273,15 +274,15 @@
    id('pr-news').onclick=e=>{e.preventDefault();if(channelState)showChannels(channelState)};
 
    q('.detail3.pr3',view).addEventListener('change',e=>{
-    if(e.target.closest('.prGrid')&&!['pr-service','pr-news'].includes(e.target.id))savePrefs()
+    if(e.target instanceof Element&&e.target.closest('.prGrid')&&!['pr-service','pr-news'].includes(e.target.id))savePrefs()
    })
   }
  };
  function escShort(){return agency.name}
 
  window.helpContact3=function(ref=''){mode=ref;contact();mode=''};
- document.addEventListener('input',e=>{if(e.target.id==='pr-search')showFAQ();if(e.target.id==='pr-ref')fillMail()});
- document.addEventListener('change',e=>{if(e.target.id==='pr-topic')showFAQ();if(e.target.id==='pr-subject')fillMail()});
+ document.addEventListener('input',e=>{if(!(e.target instanceof Element))return;if(e.target.id==='pr-search')showFAQ();if(e.target.id==='pr-ref')fillMail()});
+ document.addEventListener('change',e=>{if(!(e.target instanceof Element))return;if(e.target.id==='pr-topic')showFAQ();if(e.target.id==='pr-subject')fillMail()});
 
  window.accountAction3=function(b,a,v,inside){
   if(!['profile3','logout3','lang3'].includes(a)&&!a.startsWith('pr'))return false;

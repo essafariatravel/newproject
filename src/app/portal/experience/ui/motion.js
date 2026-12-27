@@ -57,7 +57,7 @@ function panel34(replacing){
  if(replacing)overlay.firstElementChild.classList.add('inner34');
  for(const el of [view,q('.shell')])el.setAttribute('inert','');
  pane.addEventListener('keydown',e=>{
-  if(e.key!=='Enter'||e.isComposing||e.defaultPrevented||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey||!e.target.matches('input[type=text],input:not([type]),input[type=email],input[type=tel]'))return;
+  if(!(e.target instanceof HTMLInputElement)||e.key!=='Enter'||e.isComposing||e.defaultPrevented||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey||!e.target.matches('input[type=text],input:not([type]),input[type=email],input[type=tel]'))return;
   if(pane.classList.contains('picker3')||q('.evcal')||popup||e.target.hasAttribute('list'))return;
   const inputs=qa('input:not([type=hidden]):not([disabled]),textarea,select',pane).filter(x=>x.offsetWidth&&x.type!=='file'&&!['checkbox','radio'].includes(x.type));
   const i=inputs.indexOf(e.target);
@@ -113,6 +113,7 @@ function slideTabs34(el,old){
 }
 
 document.addEventListener('click',e=>{
+ if(!(e.target instanceof Element))return;
  const b=e.target.closest('button');
  if(!b||b.disabled)return;
  const root=b.closest('.chips3,.side3,.docTabs33');
@@ -129,12 +130,12 @@ document.addEventListener('click',e=>{
  const k=b.dataset[token],index=b.dataset.i;
  requestAnimationFrame(()=>{
   if(!keyMode||document.activeElement!==document.body||b.isConnected)return;
-  const same=qa('[data-'+token+']',topLayer?overlay:view).find(x=>x.dataset[token]===k&&x.dataset.i===index&&x.offsetWidth&&!x.disabled);
+  const same=qa('[data-'+token+']',topLayer?overlay:view).find(x=>x.dataset[token]===k&&x.dataset.i===index&&x.offsetWidth&&!x.matches(':disabled'));
   if(same)focus34(same,true)
  })
 },true);
 document.addEventListener('toggle',e=>{
- if(e.target.tagName!=='DETAILS'||!e.target.open)return;
+ if(!(e.target instanceof HTMLDetailsElement)||!e.target.open)return;
  if(e.target.closest('#prAnswers'))qa('#prAnswers details[open]').filter(n=>n!==e.target).forEach(n=>n.open=false);
  for(const a of Array.from(e.target.children).slice(1))reveal34(a,4)
 },true);

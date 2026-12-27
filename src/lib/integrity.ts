@@ -2,6 +2,7 @@ import { configuredStorageProvider } from "@/lib/storage-config";
 import { pool } from "@/lib/db";
 import { databaseSchema, qualifiedTable } from "@/lib/database-schema";
 import { qualifiedPurgedDecisionSql } from "@/lib/document-retention-receipts";
+import { walletIncident } from "@/lib/wallet-monitor";
 import { logErrorOnce, logEvent } from "@/lib/observability";
 
 export interface IntegrityCounts {
@@ -292,6 +293,15 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
       (checks.legacyMissingDocumentBlobs ?? 0);
     const degraded = !violation && legacyAnomalies > 0;
 
+    if(walletIncident(checks)){
+      logEvent({eventName:"wallet.integrity",severity:"critical",classification:"DATA_INTEGRITY_FAILURE",
+        action:"wallet_reconciliation",result:"violation",metadata:{
+          arithmetic:checks.walletArithmeticAnomalies,continuity:checks.walletLedgerContinuityAnomalies,
+          balance:checks.walletBalanceMismatches,duplicate_charges:checks.duplicateApplicationCharges,
+          topups:checks.processedTopupAnomalies,negative_balances:checks.negativeBalances,
+          currency:checks.postCutoverNonDzdWalletRows+checks.postCutoverNonDzdAgencyWallets,
+        }});
+    }
     if (violation) {
       logEvent({
         eventName: "integrity.violation",

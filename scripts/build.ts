@@ -6,7 +6,9 @@
  *   variables can be missing or scoped to other branches, and every route is
  *   dynamic with graceful database fallbacks — a missing variable must fail
  *   queries at runtime, never the build.
- * - On Vercel PREVIEW builds only, when DATABASE_URL is present, the
+ * - The isolated hardening branch requires a connected Preview target and
+ *   disables all database changes. Other protected branches also skip them.
+ * - On ordinary Vercel PREVIEW builds only, when DATABASE_URL is present, the
  *   repository's existing idempotent migrations are applied first
  *   (ledger-guarded, advisory-lock serialized, no reset, no data deletion), so
  *   a fresh Supabase project becomes usable without anyone writing SQL.
@@ -19,6 +21,7 @@
  */
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { assertHardeningTarget } from "./lib/hardening-policy";
 import { automaticDatabaseChangesForbidden } from "./lib/build-policy";
 import { consolidatedProductionEnabled, consolidatedPreviewEnabled } from "../src/lib/traveller-hub-policy";
 import { configuredStorageProvider } from "../src/lib/storage-config";
@@ -29,6 +32,8 @@ function run(script: string, args: string[]): number {
 }
 
 function main(): void {
+  assertHardeningTarget(process.env);
+  if (run("node_modules/tsx/dist/cli.mjs", ["scripts/verify-hardening.ts"]) !== 0) process.exit(1);
   console.log(`[build] Verified storage provider: ${configuredStorageProvider()}`);
   // Dependency-free policy/EN-FR-AR verification in both Preview and Production.
   // No database connection, no session mutations, and no external service calls.

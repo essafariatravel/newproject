@@ -139,7 +139,7 @@ function openPlaces32(){
   let str='<span class="destName32">'+esc(translate3(p))+'</span>'+(prefs3.favorites.includes(p)?icon('Star',15):'')+'<span class="cost32"><span>Dès</span> <b dir="ltr">'+money(price3(p))+'</b></span>';
   return '<div role="option" class="answer32" aria-selected="false" data-index="'+n+'" id="ans32-'+n+'">'+thumb+str+'</div>'
  }).join('')||'<p role="status" class="empty32">Aucun visa trouvé. Essayez un autre pays.</p>';
- lst.scrollTop=0;lst.onmousedown=e=>{if(e.target.closest('[data-index]'))e.preventDefault()};lst.onclick=e=>{let opt=e.target.closest('[data-index]');if(opt)setPlace32(results32[+opt.dataset.index])};
+ lst.scrollTop=0;lst.onmousedown=e=>{if(e.target instanceof Element&&e.target.closest('[data-index]'))e.preventDefault()};lst.onclick=e=>{if(!(e.target instanceof Element))return;const opt=e.target.closest('[data-index]');if(opt instanceof HTMLElement)setPlace32(results32[+opt.dataset.index])};
  fitPlaces32()
 }
 function fitPlaces32(){
@@ -173,12 +173,12 @@ window.landingAction32=(b,a,v)=>{
  if(a==='visa'||a==='pick32'){startChoice32(v);return true}
  return false
 };
-document.addEventListener('click',e=>{if(panel32&&!e.target.closest('#finder32'))dismiss32()},true);
-document.addEventListener('pointerdown',e=>{if(panel32&&!e.target.closest('#finder32'))dismiss32()},true);
+document.addEventListener('click',e=>{if(panel32&&e.target instanceof Element&&!e.target.closest('#finder32'))dismiss32()},true);
+document.addEventListener('pointerdown',e=>{if(panel32&&e.target instanceof Element&&!e.target.closest('#finder32'))dismiss32()},true);
 document.addEventListener('keydown',e=>{
  if(route!=='home')return;
  if(e.key==='Escape'&&panel32){e.preventDefault();dismiss32();return}
- if((e.key==='/'&&!e.target.closest('input,textarea,select')&&!topLayer&&!popup)&&id('place32')){e.preventDefault();id('place32').focus()}
+ if((e.key==='/'&&e.target instanceof Element&&!e.target.closest('input,textarea,select')&&!topLayer&&!popup)&&id('place32')){e.preventDefault();id('place32').focus()}
  if((e.key==='k'&&(e.ctrlKey||e.metaKey))||e.key==='Tab'&&panel32==='where')dismiss32()
 
 },true);
@@ -247,7 +247,7 @@ function selectCountry3(opts={}){
  const list=countries3.filter(p=>norm([p,translate3(p),...catalog3[p].flatMap(o=>[o.name,translate3(o.name)])].join(' ')).includes(s)||norm(catalog3[p][0].iso)===s)
  .sort((a,b)=>{let i=fav.indexOf(a),j=fav.indexOf(b);return(i>=0?i:10)-(j>=0?j:10)||translate3(a).localeCompare(translate3(b),document.documentElement.lang)});
  id('countryLabel33').textContent=s?'Résultats':'Destinations';
- id('numCountries33').textContent=list.length;
+ id('numCountries33').textContent=String(list.length);
  id('countryResults').innerHTML=list.map(p=>{
    const active=fav.includes(p),l=catalog3[p].length;
    const info='<span class="miniPhoto33" data-highlight="'+esc(p)+'"><img alt="" src="'+photos[p]+'"></span><span><strong>'+esc(p)+'</strong><small>'+(l===1?'':'<span>Dès</span> ')+'<b dir="ltr">'+money(price3(p))+'</b><span class="per33"> / pers.</span></small></span>';
@@ -255,7 +255,7 @@ function selectCountry3(opts={}){
  }).join('')||'<p class="empty">Aucune destination trouvée.</p>';
  id('countryResults').scrollTop=0;
  };
- showCount33();f.oninput();f.focus();f.onkeydown=e=>listKeys3(e,'countryResults')
+ showCount33();f.oninput(new InputEvent('input'));f.focus();f.onkeydown=e=>listKeys3(e,'countryResults')
 }
 function renderNews3(){
  const hero='<section class="newsHero33"><img src="'+photos['Égypte']+'" alt=""><div><h2>Une demande pour toute la famille</h2><p>Réunissez de deux à cinq voyageurs pour la même formule.</p>'+A3('family33','Choisir le pays'+icon('ArrowRight',18),'white33')+'</div></section>';
@@ -269,7 +269,7 @@ function renderNews3(){
    const delta=storyDelta(stories3[k]);
    return '<div class="newsRow36">'+A3('story3:'+k,'<span class="journey33"><img src="'+photos[p]+'" alt=""><span>'+esc(p)+'</span></span><span class="headline33"><b>'+esc(title)+'</b><small>'+type+'</small></span>'+delta+'<time>'+day+'</time>'+icon('ChevronRight',18),'newsLine3')+action('newsStart36:'+k,icon('Plus',17)+'<span>Demande</span>','offerAction36','title="'+esc(translate3('Nouvelle demande')+' · '+translate3(o.name))+'" aria-label="'+esc(translate3('Nouvelle demande')+' · '+translate3(o.name))+'"')+'</div>'
   }).join('')||'<div class="empty"><p>Aucun changement pour cette recherche.</p>'+B3('emptyNews34','Effacer les filtres','RotateCcw','sbtn')+'</div>'
- };input.oninput()
+ };input.oninput(new InputEvent('input'))
 }
 function story3(i){
  const [day,type,p,j,title,body]=stories3[i],o=catalog3[p][j],n=flatCatalog3.findIndex(x=>x.p===p&&x.name===o.name);

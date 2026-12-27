@@ -26,6 +26,16 @@ async function sessionAgedBy(email: string, minutes: number) {
 }
 
 describe("server-enforced session idle windows: agencies 120m, all Staff 60m", () => {
+  it("rejects the stale Panorama tab on its next read without renewing or ending the replacement session",async()=>{
+    const {tokenHash,lastActivityAt}=await sessionAgedBy("a-admin@test.example",8);
+    const response=await getSessionStatus(new Request("https://preview.test/api/session",{headers:{"x-panorama-scope":"previous"}}));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({authenticated:false,code:"SESSION_CHANGED"});
+    expect((await getSessionStatus()).status).toBe(200);
+    const [session]=await db.select().from(sessions).where(eq(sessions.tokenHash,tokenHash));
+    expect(session?.lastActivityAt).toEqual(lastActivityAt);
+  });
+
   it("keeps absolute expiry unchanged (24h agency; 12h Staff) and warns at 5m", () => {
     expect(SESSION_POLICIES.agency).toEqual({ idleMs: 120 * 60_000, absoluteMs: 24 * 60 * 60_000 });
     expect(SESSION_POLICIES.staff).toEqual({ idleMs: 60 * 60_000, absoluteMs: 12 * 60 * 60_000 });

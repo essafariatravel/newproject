@@ -1,4 +1,5 @@
 import type { DatabaseObservabilitySnapshot } from "@/lib/database-observability";
+import { walletIncident } from "@/lib/wallet-monitor";
 import type { IntegrityReport } from "@/lib/integrity";
 import type { ReleaseProtectionReport } from "@/lib/release-protections";
 
@@ -18,8 +19,10 @@ export function classifyPreviewWatchdog(input: {
 }): WatchdogClassification {
   const reasons: string[] = [];
 
-  if (input.integrity.status === "violation") {
+  const financial=walletIncident(input.integrity.checks);
+  if (input.integrity.status === "violation"||financial) {
     reasons.push("post_cutover_integrity_violation");
+    if(financial)reasons.push("wallet_integrity_anomaly");
     return { status: "incident", severity: "SEV1", reasons };
   }
 

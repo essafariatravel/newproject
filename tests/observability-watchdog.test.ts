@@ -88,6 +88,15 @@ describe("observability watchdog classification", () => {
       expect(classifyPreviewWatchdog({database,integrity:integrity("healthy"),releaseProtections:protections()}))
         .toMatchObject({severity,reasons:[reason]});
     });
+  it.each(["walletArithmeticAnomalies","walletLedgerContinuityAnomalies","walletBalanceMismatches",
+    "duplicateApplicationCharges","processedTopupAnomalies","negativeBalances"] as const)(
+    "identifies %s as a wallet incident even when a stale summary says healthy",key=>{
+      const report=integrity("healthy");
+      report.checks![key]=1;
+      const result=classifyPreviewWatchdog({integrity:report,database:healthyDatabase(),releaseProtections:protections()});
+      expect(result.severity).toBe("SEV1");
+      expect(result.reasons).toContain("wallet_integrity_anomaly");
+    });
   it("pages SEV1 only for post-cutover integrity violation", () => {
     expect(
       classifyPreviewWatchdog({

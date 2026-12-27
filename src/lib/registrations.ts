@@ -375,14 +375,14 @@ export async function submitAgencyRegistration(params: {
     throw new AppError("STORAGE_WRITE_FAILED", "Could not store the uploaded documents.");
   }
 
+  let committing = false;
   // 2. Database, one transaction (registration + documents + history + audits).
   let reference: string;
   try {
-    reference = await persistRegistration(id, data, stored);
+    reference = await persistRegistration(id, data, stored, () => { committing = true; });
   } catch (err) {
-    // This boundary covers only a failed commit. Post-commit delivery failures
-    // must never delete files belonging to a persisted registration.
-    for (const s of stored) await storageProvider().delete(s.key).catch(() => {});
+    // Only a pre-commit failure proves these files can be removed safely.
+    if (!committing) for (const s of stored) await storageProvider().delete(s.key).catch(() => {});
     throw err;
   }
 
@@ -401,6 +401,7 @@ async function persistRegistration(
   id: string,
   data: RegistrationData,
   stored: Array<{ key: string; file: RegistrationFileInput; sha256: string }>,
+  beforeCommit: () => void,
 ): Promise<string> {
   let lastError: unknown = null;
   // Retry only on (practically impossible) reference collisions.
@@ -534,6 +535,7 @@ async function persistRegistration(
           }
         }
         await storageReferenceCommitted(tx, stored.map(({ key }) => key));
+        beforeCommit();
         return reference;
       });
     } catch (err) {

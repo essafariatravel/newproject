@@ -168,6 +168,7 @@ async function putLogo(key: string, upload: LogoUpload, actor: AuthUser, mutate:
   validateLogoContent(upload);
   const external=externalLogoStorage();
   if (external) await storageProvider().put(key,upload.data,upload.mimeType);
+  let committing = false;
   try {
     await db.transaction(async tx => {
       await currentOperationActor(tx,actor);
@@ -176,10 +177,11 @@ async function putLogo(key: string, upload: LogoUpload, actor: AuthUser, mutate:
       if (external) {
         await storageReferenceCommitted(tx, key);
         if (previous && previous !== key) await storageDeletionQueued(tx, previous);
+        committing = true;
       }
     });
   } catch(error) {
-    if (external) await storageProvider().delete(key).catch(() => {});
+    if (external && !committing) await storageProvider().delete(key).catch(() => {});
     throw error;
   }
 }

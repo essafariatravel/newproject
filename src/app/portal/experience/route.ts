@@ -1,3 +1,4 @@
+import { monitorAgency } from "@/lib/agency-observability";
 import { randomBytes } from "node:crypto";
 import { portalPageUser } from "@/lib/page-auth";
 import { safeTravellerRenewals } from "@/lib/traveller-renewals";
@@ -20,6 +21,7 @@ export async function GET(request:Request){
   // A document handler does not inherit layout.tsx. Keep membership, password
   // renewal, traveller reminders and permission checks at this boundary.
   const member=await portalPageUser();
+  return monitorAgency("workspace",async()=>{
   await safeTravellerRenewals(member);
   const lang=new URL(request.url).searchParams.get("lang")??undefined;
   const [art,data]=await Promise.all([artwork(),readWorkspace(member,lang)]);
@@ -73,5 +75,6 @@ if(CSS.supports("selector(select:open)"))window.addEventListener("keydown",event
 ${art.notices}</body></html>`,{
     headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; font-src data:; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`}
+  });
   });
 }

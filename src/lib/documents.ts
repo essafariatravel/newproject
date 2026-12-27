@@ -246,6 +246,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
   await provider.put(storageKey, input.file.data, input.file.type);
   let doc: typeof documents.$inferSelect;
   let fulfilledRequest = false;
+  let committing = false;
   try {
     doc = await db.transaction(async (tx) => {
       input = { ...input, actor: await currentOperationActor(tx,input.actor,'read') };
@@ -312,10 +313,12 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
         entityId: created!.id, agencyId: access.agencyId, metadata: { replaces: resubmittedDocumentId, applicationId: input.applicationId },
         ipAddress: input.ipAddress ?? null }, tx);
       await storageReferenceCommitted(tx,storageKey);
+      // Drizzle may lose the reply after committing this reference.
+      committing = true;
       return created!;
     });
   } catch (error) {
-    await provider.delete(storageKey).catch(() => {});
+    if (!committing) await provider.delete(storageKey).catch(() => {});
     throw error;
   }
 

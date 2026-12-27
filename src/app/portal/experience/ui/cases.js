@@ -206,7 +206,7 @@ function dsSelection(){
  const active=dsMulti?ordered().filter(r=>dsSel.has(r.ref)).length:0;
  const other=dsSel.size-active;
  const before=q('#dsSelect .dsCount34')?.textContent;
- const focusPage=document.activeElement?.dataset?.do==='dsSelectPage';
+ const focusPage=document.activeElement instanceof HTMLElement&&document.activeElement.dataset.do==='dsSelectPage';
  id('dsModeTxt').textContent=dsMulti?'Terminer':'Sélectionner';
  q('[data-do=dsMode]').setAttribute('aria-pressed',String(dsMulti));
  id('dsSelect').innerHTML=dsMulti?'<div class="dsSelect">'+action('dsSelectPage',onPage?'Décocher la page':'Toute la page','tiny',boxes.length?'':'disabled')+action('dsExport',icon('Download',17)+'CSV <b class="dsCount34">'+active+'</b>','sbtn',(active?'':'disabled ')+'title="Exporter la sélection visible"')+'</div>'+(other?'<div class="dsAside34"><b>'+other+'</b><span>Hors filtre, exclus du CSV</span></div>':''):'';
@@ -221,11 +221,11 @@ function updateTable(reveal=false){
  id('count').textContent=list.length;id('plural').textContent=list.length>1?' dossiers':' dossier';id('sortby').textContent=orderOpts[caseOrder];
  const extra=f.scope&&f.scope!=='all';viewShortcut36();
  for(let [k,txt,sel] of [['statusval',statusOpts[f.status],f.status!=='all'],['destval',f.country||'Destination',f.country],['dateval',dateText(),f.from||f.to],['dsAdvanced',extra?dsScopes[f.scope]:'Filtres',extra||f.filed]]){
-  id(k).textContent=txt;id(k).parentNode.title=k==='dateval'?(filters.filed?'Date de dépôt':'Dernière activité'):txt;id(k).parentNode.classList.toggle('filtered',!!sel)
+  id(k).textContent=txt;id(k).parentElement.title=k==='dateval'?(filters.filed?'Date de dépôt':'Dernière activité'):txt;id(k).parentElement.classList.toggle('filtered',!!sel)
  }
  const field=id('caseSearch');
  if(field.value!==f.search)field.value=f.search;
- field.parentNode.querySelector('button').hidden=!f.search;field.parentNode.classList.toggle('filled',!!f.search);
+ field.parentNode.querySelector('button').hidden=!f.search;field.parentElement.classList.toggle('filled',!!f.search);
  id('resetFilters').disabled=!(f.country||f.status!=='all'||f.search||f.from||f.to||extra||f.filed);
  if(!list.some(r=>r.ref===chosen))chosen=list.length?list[0].ref:'';
  dsPage=Math.max(0,Math.floor(list.findIndex(r=>r.ref===chosen)/dsPageSize));
@@ -454,7 +454,7 @@ function dsRequest(r){
  if(route==='home'&&more){
   q('h2',card).outerHTML='<select class="field" id="dsSwitch35" aria-label="Pièces demandées">'+rows.filter(dsTodo).map(x=>'<option value="'+esc(x.ref)+'" '+(x===r?'selected':'')+'>'+esc(x.name)+' · '+esc(x.ref)+'</option>').join('')+'</select>';
   q('p.muted',card).textContent=r.country+' · '+r.program;
-  id('dsSwitch35').onchange=e=>{dsBatch=id('dsBatch').checked;dsRequest(getCase(e.target.value));dsFocus34(id('dsSwitch35'))}
+  id('dsSwitch35').onchange=()=>{dsBatch=id('dsBatch').checked;dsRequest(getCase(id('dsSwitch35').value));dsFocus34(id('dsSwitch35'))}
  }
  const batch=id('dsFiles35');
  function bulk(files){
@@ -473,7 +473,7 @@ function dsRequest(r){
  }
  if(batch)batch.onchange=()=>{bulk(Array.from(batch.files));batch.value=''};
  for(const [i,req] of requests.entries()){
-  const input=id('dsFile34-'+i),box=q('[data-req-box="'+i+'"]',card),err=q('.dsError34',box);
+  const input=id(`dsFile34-${i}`),box=q('[data-req-box="'+i+'"]',card),err=q('.dsError34',box);
   function take(files){
    if(!box.isConnected||!files?.length)return;
    if(files.length>1&&batch&&requests.some(x=>!memo.files.has(x.id)))return bulk(Array.from(files));
@@ -486,7 +486,7 @@ function dsRequest(r){
   }
   input.onchange=()=>{take(input.files);input.value=''};
   box.ondragover=e=>{e.preventDefault();box.classList.add('drag34')};
-  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('drag34')};
+  box.ondragleave=e=>{if(!(e.relatedTarget instanceof Node)||!box.contains(e.relatedTarget))box.classList.remove('drag34')};
   box.ondrop=e=>{e.preventDefault();box.classList.remove('drag34');take(e.dataTransfer.files)}
  }
  dsRequestSync34(r)
@@ -602,7 +602,8 @@ function dsCountry34(button){
 }
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||popup||topLayer||route!=='cases')return;
- const row=e.target.closest('.queueRow'),box=e.target.id==='caseSearch';
+ if(!(e.target instanceof Element))return;
+ const row=/** @type {HTMLElement} */(e.target.closest('.queueRow')),box=e.target.id==='caseSearch';
  if(!row&&!box)return;
  if(box&&e.key!=='ArrowDown'&&e.key!=='Enter')return;
  if(!box&&e.key===' '&&dsMulti){e.preventDefault();row.parentNode.querySelector('input').click();return}
@@ -677,6 +678,7 @@ function dsLibRender(){
  return '<tr><td>'+td1+'</td><td>'+td2+'</td><td style="'+tones(k)+'">'+td3+'</td><td>'+td4+'</td><td>'+when(d.day)+'</td><td>'+td6+'</td></tr>'}).join('')+'</tbody></table></div>'+dsPages(list.length,dsLib.page,'dsLibPage',size)
 }
 document.addEventListener('input',e=>{
+ if(!(e.target instanceof HTMLInputElement))return;
  if(e.target.id==='dsLibQ'){dsLib.q=e.target.value;dsLib.page=0;dsLibRender()}
  if(e.target.hasAttribute('data-dsbox')){const ref=e.target.dataset.dsbox;e.target.checked?dsSel.add(ref):dsSel.delete(ref);dsSelection()}
 });
@@ -840,11 +842,11 @@ function dsPreview35(d,step=1){
  const control=(delta,label)=>'<button class="ico-btn" data-step="'+delta+'" aria-label="'+label+'" title="'+label+'" '+(list[i+delta]?'':'disabled')+'>'+icon(delta===1?'ChevronRight':'ChevronLeft',17)+'</button>';
  wrap.insertAdjacentHTML('beforebegin','<div class="dsBrowse35"><b dir="auto">'+esc(d.owner)+'</b>'+control(-1,'Document précédent')+'<span dir="ltr" aria-live="polite">'+(i+1)+' / '+list.length+'</span>'+control(1,'Document suivant')+'</div>');
  const bar=q('.dsBrowse35',overlay),dir=document.documentElement.dir==='rtl'?-1:1;
- const btn=delta=>q('[data-step="'+delta+'"]',bar);
+ const btn=delta=>/** @type {HTMLButtonElement} */(q('[data-step="'+delta+'"]',bar));
  for(const delta of [-1,1])btn(delta).onclick=()=>dsPreview35(list[i+delta],delta);
  bar.parentElement.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
-  if(q('.sample3.big',overlay)&&wrap.contains(e.target))return;
+  if(q('.sample3.big',overlay)&&e.target instanceof Node&&wrap.contains(e.target))return;
   e.preventDefault();btn(e.key==='ArrowLeft'?-dir:dir).click()
  });
  if(keyMode)dsFocus34(btn(btn(step).disabled?-step:step))

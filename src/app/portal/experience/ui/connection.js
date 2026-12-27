@@ -27,9 +27,11 @@ async function withDeadline(run,ms=45000){
     throw error;
   }finally{clearTimeout(timer)}
 }
+/** @param {string} path @param {BodyInit} body @param {Record<string,string>} [headers] */
 function post(path,body,headers={}){
   return withDeadline(signal=>sendPortalRequest(path,body,headers,signal),path==='/api/agency/groups'?90000:45000);
 }
+/** @param {string} path @param {BodyInit} body @param {Record<string,string>} headers @param {AbortSignal} signal */
 async function sendPortalRequest(path,body,headers,signal){
   const response=await fetch(path,{method:'POST',signal,body,headers:{...headers,'x-panorama-scope':live.scope},credentials:'same-origin',cache:'no-store',redirect:'error'});
   const result=await response.json().catch(()=>null);
@@ -45,9 +47,11 @@ async function sendPortalRequest(path,body,headers,signal){
 function jsonPost(path,values){
   return post(path,JSON.stringify(values),{'Content-Type':'application/json'});
 }
+/** @param {PanoramaActionName} action @param {Record<string,unknown>} [fields] */
 function operation(action,fields={}){
   return post('/portal/experience/operations',dataForm({...fields,action}));
 }
+/** @param {PanoramaError} e */
 function failureText(e){
   if(e?.code?.startsWith('STORAGE_'))return 'Stockage indisponible. Vérifiez vos documents avant de réessayer.';
   if(e?.status>=500||['INTERNAL','SERVICE_UNAVAILABLE','UNAVAILABLE'].includes(e?.code))
@@ -87,6 +91,7 @@ function validScope(data){
 function warnUnavailable(){
   if(live.unavailable?.length)toast('Certaines informations sont indisponibles. Nouvelle tentative automatique.','info');
 }
+/** @param {...PanoramaSection} parts @returns {Promise<void>} */
 function refreshWorkspace(...parts){
   if(!parts.length)return Promise.resolve();
   latestRefresh++;
@@ -113,7 +118,9 @@ function refreshWorkspace(...parts){
   for(const part of parts)queuedRead.fields.add(part);
   return queuedRead.promise;
 }
+/** @param {{kind:string}[]} items @returns {PanoramaSection[]} */
 function partsForNotices(items){
+  /** @type {Set<PanoramaSection>} */
   const fields=new Set();
   for(const n of items){
     if(n.kind==='person')fields.add('people');
@@ -127,12 +134,13 @@ function partsForNotices(items){
   }
   return [...fields];
 }
+/** @param {'messages'|'finance'} section @param {()=>void} resume */
 function waitForSection(section,resume){
   const wallet=section==='finance';
   if(wallet?(!live.can.ledger||!live.finance.deferred):!!live.messages)return false;
   const ticket=++navigationTicket,from=route,layer=topLayer;
   if(!loadingSections.has(section)){
-    const read=refreshWorkspace(section,...(wallet?['agency']:[]));
+    const read=wallet?refreshWorkspace(section,'agency'):refreshWorkspace(section);
     loadingSections.set(section,read);
     read.then(()=>loadingSections.delete(section),()=>loadingSections.delete(section));
   }
@@ -180,7 +188,7 @@ function openAttachment(file,preview=true){
       element.style.cssText='display:block;width:100%;height:52dvh;border:none';
       host.style.cssText='width:100%;max-width:100%;aspect-ratio:auto;padding:0;overflow:auto';
       zoom.onclick=()=>{host.classList.toggle('big');element.style.height=host.classList.contains('big')?'78dvh':'52dvh'};
-    }else element.alt=file.title||file.name;
+    }else element.setAttribute('alt',file.title||file.name);
     element.src=object;
     host.replaceChildren(element);
     const dispose=new MutationObserver(()=>{if(!host.isConnected){dispose.disconnect();URL.revokeObjectURL(object)}});
@@ -192,8 +200,8 @@ function verifiedAttachment(address,file,preview=false){
 }
 async function readPortalAttachment(address,file,preview,signal){
   if(!/^\/api\/(?:documents|agency\/travellers)\//.test(address))throw Error('path');
-  const response=await fetch(address,{signal,cache:'no-store',redirect:'error',headers:{'X-Document-Intent':preview?'preview':'download'}});
-  if(response.status===401)endSession();
+  const response=await fetch(address,{signal,cache:'no-store',redirect:'error',headers:{'x-panorama-scope':live.scope,'X-Document-Intent':preview?'preview':'download'}});
+  if(response.status===401||response.status===409)endSession();
   if(!response.ok)throw Error('download');
   const blob=await response.blob();
   if(!blob.size||preview&&blob.type.split(';')[0]!==file.mime)throw Error('mime');
@@ -213,15 +221,18 @@ function observeSession(){
     if(checking||leavingPortal)return;
     checking=true;
     try{
+      /** @type {PanoramaSession|null} */
       const s=await withDeadline(async signal=>{
-        const response=await fetch('/api/session',{signal,cache:'no-store',redirect:'error'});
-        if(response.status===401){endSession();return null}
+        const response=await fetch('/api/session',{signal,cache:'no-store',redirect:'error',headers:{'x-panorama-scope':live.scope}});
+        if(response.status===401||response.status===409){endSession();return null}
         return response.ok?response.json():null;
       },12000);
       if(!s)return;
       if(!s.authenticated)return endSession();
       const end=Date.parse(s.absoluteExpiresAt),idle=Date.parse(s.idleDeadlineAt);
-      allowedUntil=Date.now()+Math.min(end,idle)-Date.parse(s.serverNow);
+      const now=Date.parse(s.serverNow);
+      if(![end,idle,now].every(Number.isFinite))return;
+      allowedUntil=Date.now()+Math.min(end,idle)-now;
       absolute=end<=idle;
       if(allowedUntil-Date.now()>300000)id('sessionWarning')?.remove();
     }catch{/* Keep the last confirmed expiry when temporarily offline. */}

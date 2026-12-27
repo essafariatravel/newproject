@@ -14,7 +14,7 @@ const namestr=(v,fallback='À renseigner')=>v?esc(v):fallback;
 const field=(label,key,val='',attr='')=>'<label class="cxField"><span>'+label+'</span><input class="field" id="cx'+key+'" autocomplete="off" value="'+esc(val)+'" '+attr+'></label>';
 const date=(label,key,val,min='1900-01-01',max='2100-12-31')=>'<div class="cxField"><span>'+label+'</span>'+x('date:'+key,'<span>'+(val?shortdate(val):'Choisir')+'</span>'+icon('CalendarDays',17),'field cxDate','id="cx'+key+'" data-val="'+esc(val||'')+'" data-min="'+min+'" data-max="'+max+'" aria-label="'+esc(label)+'"')+'</div>';
 const sel=(label,key,pairs,value)=>'<label class="cxField">'+(label?'<span>'+label+'</span>':'')+'<select class="field" id="cx'+key+'">'+pairs.map(([v,s])=>'<option value="'+esc(v)+'" '+(String(value)===String(v)?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>';
-const input=key=>id('cx'+key).value.trim(), iso=key=>id('cx'+key).dataset.val;
+const input=key=>/** @type {HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement} */(id('cx'+key)).value.trim(), iso=key=>id('cx'+key).dataset.val;
 const search=(key,label,v)=>'<label class="cxSearch">'+icon('Search',19)+'<input id="cx'+key+'" type="search" autocomplete="off" value="'+esc(v)+'" placeholder="'+label+'" aria-label="'+label+'"></label>';
 const sheet=(name,body)=>drawer(name,'<div class="cxSheet">'+body+'<p class="warn" role="alert" id="cxErr"></p></div>','clients');
 
@@ -32,7 +32,8 @@ function switchWallet35(next,clear=false){
 }
 
 const normalDigits = s => String(s).replace(/[٠-٩۰-۹]/g, c=>String(c.charCodeAt(0)%16));
-const named = k => id('cx'+k);
+/** @template {string} K @param {K} k */
+const named = k => /** @type {K extends 'amount'|'file'|'name'|'note'|'search'|'wsearch'?HTMLInputElement:HTMLElement} */(id('cx'+k));
 function clearErr34(el){
  const out=named('Err');if(!out)return;
  const old=q('[aria-invalid=true]',q('.cxSheet',overlay));
@@ -391,7 +392,7 @@ window.openRecharge3=function(proposed=0,retryNote=null){
  const short=offer?Math.max(0,offer.price*(d.count||1)-account):0;
  const suggestion=proposed||short;
  if(pending())return proof(topups.indexOf(pending()));
- sheet('Nouvelle recharge','<h2>Déclarer un virement</h2><p class="muted">La somme sera créditée après confirmation des fonds.</p>'+field('Montant en DZD','amount',suggestion||10000,'inputmode="numeric" maxlength="14" dir="ltr" required')+(suggestion&&retryNote===null?'<div class="cxMissing"><span>Montant manquant pour la demande</span>'+x('amount:'+suggestion,money(suggestion),'cxFill35')+'</div>':'')+'<div class="cxPresets">'+[10000,20000,50000].map(n=>x('amount:'+n,money(n),'tiny')).join('')+'</div><div id="cxNet" aria-live="polite" aria-atomic="true"></div>'+field('Note facultative','note',retryNote||'','maxlength="90"')+'<strong>Justificatif du virement</strong>'+pickFile()+x('deposit','Envoyer la demande','btn primary'));bindDraft34('recharge',['amount','note'],()=>openRecharge3(proposed,retryNote));
+ sheet('Nouvelle recharge','<h2>Déclarer un virement</h2><p class="muted">La somme sera créditée après confirmation des fonds.</p>'+field('Montant en DZD','amount',String(suggestion||10000),'inputmode="numeric" maxlength="14" dir="ltr" required')+(suggestion&&retryNote===null?'<div class="cxMissing"><span>Montant manquant pour la demande</span>'+x('amount:'+suggestion,money(suggestion),'cxFill35')+'</div>':'')+'<div class="cxPresets">'+[10000,20000,50000].map(n=>x('amount:'+n,money(n),'tiny')).join('')+'</div><div id="cxNet" aria-live="polite" aria-atomic="true"></div>'+field('Note facultative','note',retryNote||'','maxlength="90"')+'<strong>Justificatif du virement</strong>'+pickFile()+x('deposit','Envoyer la demande','btn primary'));bindDraft34('recharge',['amount','note'],()=>openRecharge3(proposed,retryNote));
  if(pendingFile36)showFile34(named('file'),pendingFile36.file,true);
  if(valid(amount())){named('amount').value=money(amount()).split('DZD')[0].trim();named('amount').select()}net()
 };
@@ -403,6 +404,7 @@ function net(){let sum=amount();qa('.cxPresets [data-cx]').forEach(b=>b.setAttri
  if(q('.cxFill35'))q('.cxFill35').hidden=sum===Number(id('cxamount').defaultValue);
  id('cxNet').innerHTML=detail('Solde après confirmation',valid(sum)?money(account+sum):'—')}
 const valid=n=>Number.isSafeInteger(n)&&n>=1&&n<1000000000;
+/** @type {PanoramaTransfer|null} */
 let proofAttempt=null;
 async function deposit(){
  if(pending())return;
@@ -477,13 +479,15 @@ function workbook(table) {
 }
 async function downloadRecord(path,filename,pdf=false){
  if(!live.can.ledger)return;
- const response=await fetch(path,{cache:'no-store',redirect:'error',headers:{'x-panorama-scope':live.scope}});
+ return withDeadline(async signal=>{
+ const response=await fetch(path,{signal,cache:'no-store',redirect:'error',headers:{'x-panorama-scope':live.scope}});
  if(response.status===401||response.status===409)return endSession();
  if(response.status===429)throw bookingError('RATE_LIMITED');
  if(!response.ok||response.headers.get('content-type')?.includes('json'))throw bookingError('UNAVAILABLE');
  const blob=await response.blob();
  if(!blob.size||pdf&&await blob.slice(0,5).text()!=='%PDF-')throw bookingError('UNAVAILABLE');
  downloadFile(filename,blob)
+ });
 }
 async function receipt36(i){
  const t=ledger()[i];if(!t)return;
@@ -520,7 +524,7 @@ async function exportList(type){
 }
 
 document.addEventListener('focusout',e=>{
- if(e.target.id!=='cxamount'||!e.target.isConnected)return;
+ if(!(e.target instanceof HTMLInputElement)||e.target.id!=='cxamount'||!e.target.isConnected)return;
  const n=amount();if(!valid(n))return;
  e.target.value=new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g,' ')
 });
@@ -543,8 +547,8 @@ function showFile34(el,file,restored=false){
 
 }
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||q('.evcal')||!e.target.closest||topLayer||popup)return;
- if(['cxsearch','cxwsearch'].includes(e.target.id)){
+ if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||q('.evcal')||!(e.target instanceof Element)||topLayer||popup)return;
+ if(e.target instanceof HTMLInputElement&&['cxsearch','cxwsearch'].includes(e.target.id)){
   const people=e.target.id==='cxsearch';
   if(e.key==='Escape'&&e.target.value){e.preventDefault();e.target.value='';e.target.dispatchEvent(new Event('input',{bubbles:true}));return}
   const first=q(people?'.cxPerson':'button.cxGrid');
@@ -567,12 +571,13 @@ document.addEventListener('keydown',e=>{
  const row=e.target.closest('.cxPerson,.cxTabs button,button.cxGrid');if(!row)return;
  const horiz=row.closest('.cxTabs'),prev=horiz?(document.dir==='rtl'?'ArrowRight':'ArrowLeft'):'ArrowUp',next=horiz?(document.dir==='rtl'?'ArrowLeft':'ArrowRight'):'ArrowDown';
  if(![prev,next].includes(e.key))return;
- const items=row.classList.contains('cxGrid')?qa('button.cxGrid'):qa('button',row.parentElement),i=items.indexOf(row),el=items[i+(e.key===prev?-1:1)];
+ const items=row.classList.contains('cxGrid')?qa('button.cxGrid'):qa('button',row.parentElement),i=items.findIndex(el=>el===row),el=items[i+(e.key===prev?-1:1)];
  if(el){e.preventDefault();keyMode=true;el.focus();if(horiz||row.classList.contains('cxPerson'))el.click()}
 });
-document.addEventListener('dragenter',e=>{if(e.target.id==='cxfile')e.target.closest('.cxFile').classList.add('cxOver34')});
-for(const k of ['dragleave','drop'])document.addEventListener(k,e=>{if(e.target.id==='cxfile')e.target.closest('.cxFile').classList.remove('cxOver34')});
+document.addEventListener('dragenter',e=>{if(e.target instanceof HTMLInputElement&&e.target.id==='cxfile')e.target.closest('.cxFile').classList.add('cxOver34')});
+for(const k of ['dragleave','drop'])document.addEventListener(k,e=>{if(e.target instanceof HTMLInputElement&&e.target.id==='cxfile')e.target.closest('.cxFile').classList.remove('cxOver34')});
 document.addEventListener('input',e=>{
+ if(!isFormControl(e.target))return;
  const {id,value}=e.target;
  if(id==='cxsearch'){query=value;searchPassport(e.target,()=>list(true));list(true)}
  if(e.target.closest('.cxSheet')&&id!=='cxfile')clearErr34(e.target)
@@ -581,7 +586,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const f=e.target;
- if(f.id==='cxfile'){
+ if(!isFormControl(f))return;
+ if(f instanceof HTMLInputElement&&f.id==='cxfile'){
   const file=f.files[0];if(!file&&named('amount')&&pendingFile36)return;
   showFile34(f,file);
   if(f.files.length>1||file&&!validFile(file)){
@@ -595,7 +601,8 @@ document.addEventListener('change',e=>{
  if(f.id==='cxcountry'||f.id==='cxoffer')reveal34(named('Capacity'))
 });
 document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-cx]');if(!b||b.disabled)return;
+ if(!(e.target instanceof Element))return;
+ const b=/** @type {HTMLButtonElement} */(e.target.closest('[data-cx]'));if(!b||b.disabled)return;
  const [k,v,z]=b.dataset.cx.split(':'),p=find(current);
  const tabPos=b.closest('.cxTabs')?.querySelector('[aria-pressed=true]')?.getBoundingClientRect();
  if(popup){const same=b===anchor;closePop(false,true);if(same)return}

@@ -58,6 +58,7 @@ async function checkBeforeSend(offer,members){
   if(checks.some(c=>Number(c.balance)<members.length*offer.price))throw bookingError('INSUFFICIENT_FUNDS');
   return checks.find(c=>c.possibleDuplicate);
 }
+/** @param {{group:string;persons:string[]}} key @returns {Promise<PanoramaOrder>} */
 async function prepareApplication(offer,members,departure,key){
   const estimate=members.flatMap(p=>Object.values(p.files).flat());
   if(members.length>1&&(estimate.length>30||estimate.reduce((v,f)=>v+f.bytes,0)>24*1024*1024))throw bookingError('GROUP_TOO_LARGE');
@@ -79,9 +80,10 @@ async function prepareApplication(offer,members,departure,key){
     travellerProfileId:entry.profileId,passportNumber:entry.passport,passportExpiry:entry.expiry,
     notes:entry.notes,fullName:entry.name,nationality:entry.nationality,tokens:entry.files.map(f=>f.token)}};
 }
+/** @param {PanoramaOrder} order @param {unknown} reply @returns {PanoramaReceipt[]} */
 function verifiedReceipts(order,reply){
   const grouped=order.path===agencyGroups,expected=grouped?order.request.members.length:1;
-  const list=grouped?reply?.applications:[reply];
+  const list=grouped?(reply&&typeof reply==='object'&&'applications' in reply?reply.applications:null):[reply];
   if(!Array.isArray(list)||list.length!==expected||grouped&&(expected<2||expected>5))
     throw bookingError('INVALID_RECEIPT');
   const ids=new Set(),references=new Set();
@@ -97,6 +99,7 @@ function verifiedReceipts(order,reply){
   }
   return list;
 }
+/** @param {PanoramaOrder} order @returns {Promise<PanoramaReceipt[]>} */
 async function confirmApplication(order){
   if(order.sent){
     // An uncertain write is read back first. A missing receipt is not a
@@ -119,6 +122,7 @@ async function confirmApplication(order){
     throw e;
   }
 }
+/** @param {PanoramaTransfer} order @returns {Promise<string>} */
 async function confirmTransfer(order){
   const checking=order.sent;
   order.sent=true;
@@ -136,6 +140,7 @@ async function confirmTransfer(order){
     throw e;
   }
 }
+/** @param {PanoramaError} e */
 function purchaseFeedback(e){
   const labels={
     TRAVELLER_CHANGED:'Les informations de ce voyageur ont changé. Sélectionnez-le à nouveau.',

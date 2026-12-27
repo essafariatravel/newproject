@@ -49,7 +49,7 @@ function command3(previous=''){
  modal3('Recherche rapide',field3('glob3','Voyageur, dossier, document ou action',typeof previous==='string'?previous:'')+'<div id="globResults" class="list3"></div>','picker3');
  q('.sheet',overlay).classList.add('searchPanel36');
  let f=id('glob3');f.oninput=()=>{
- searchPassport(f,()=>f.oninput());
+ searchPassport(f,()=>f.oninput(new InputEvent('input')));
  const flat=x=>norm(x).replace(/[٠-٩۰-۹]/g,x=>String(x.charCodeAt(0)&15)).replace(/[\s._—–'’/-]+/g,'');
  const s=flat(f.value),terms=norm(f.value).split(/\s+/).map(flat).filter(Boolean);
  const finds=x=>{const t=flat(x);return t.includes(s)||terms.every(w=>t.includes(w))};
@@ -61,7 +61,7 @@ function command3(previous=''){
  const pane=id('globResults');
  pane.innerHTML=results36(s,finds,actions,dest,matches,travellers,quick)||'<div class="searchEmpty34"><p>Aucun résultat.</p>'+B3('clear:glob3','Effacer la recherche','X','sbtn')+'</div>';
  pane.scrollTop=0;
- };f.oninput();f.focus();f.onkeydown=e=>listKeys3(e,'globResults');
+ };f.oninput(new InputEvent('input'));f.focus();f.onkeydown=e=>listKeys3(e,'globResults');
 }
 function follow3(){follow36()}
 function route3(where){
@@ -81,11 +81,11 @@ function globalAction3(b,a,v,inside){
 }
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&route!=='out'){e.preventDefault();if(topLayer||q('.evcal')){const search=q('input[type=search]',overlay);if(search){search.focus();search.select()}return}command3();return}
- if(!q('.picker3')||e.target.tagName!=='BUTTON'||e.defaultPrevented)return;
- if(q('.searchPanel36')&&e.target.closest('#globResults')&&!e.ctrlKey&&!e.metaKey&&e.key.length===1&&!/\s/.test(e.key)&&!e.altKey){const f=id('glob3');e.preventDefault();f.focus();f.value+=e.key;f.oninput();return}
+ if(!q('.picker3')||!(e.target instanceof HTMLButtonElement)||e.defaultPrevented)return;
+ if(q('.searchPanel36')&&e.target.closest('#globResults')&&!e.ctrlKey&&!e.metaKey&&e.key.length===1&&!/\s/.test(e.key)&&!e.altKey){const f=id('glob3');e.preventDefault();f.focus();f.value+=e.key;f.oninput(new InputEvent('input'));return}
  const side=['ArrowLeft','ArrowRight'].includes(e.key)&&q('.countryGrid33')&&innerWidth>850;
  if(!side&&!['ArrowUp','ArrowDown'].includes(e.key))return;
- const list=qa('.picker3 .list3 button:not(.star31):not(.ico-btn)'),i=list.indexOf(e.target);
+ const list=qa('.picker3 .list3 button:not(.star31):not(.ico-btn)'),i=list.findIndex(el=>el===e.target);
  if(i>=0){e.preventDefault();
  const step=side?(e.key==='ArrowLeft'?-1:1)*(document.dir==='rtl'?-1:1):(q('.countryGrid33')&&innerWidth>850?2:1)*(e.key==='ArrowUp'?-1:1);
  const next=i+step;if(next<0)(q('.picker3 input')||list[list.length-1]).focus();else if(next<list.length)list[next].focus()

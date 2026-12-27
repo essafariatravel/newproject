@@ -46,6 +46,7 @@ function reset(){
 }
 reset();
 window.resetVisaDrafts=reset;
+/** @param {string|number} [i] */
 function btn(a,body,cls='vsLite',i='',attrs=''){
  return '<button type="button" data-vs="'+a+'" class="'+cls+'" data-i="'+i+'" '+attrs+'>'+body+'</button>'
 }
@@ -222,7 +223,7 @@ function session(country){
   const field=id(edit&&first?first:'vsName');
   field.focus({preventScroll:true});field.scrollIntoView({block:'nearest'});
   q('.vsFields',overlay).addEventListener('keydown',e=>{
-   if(e.isComposing||e.key!=='Enter'||e.target.tagName!=='INPUT')return;
+   if(e.isComposing||e.key!=='Enter'||!(e.target instanceof HTMLInputElement))return;
    e.preventDefault();
    const keys=['vsName','vsNat','vsPass','vsExpiry'];
    const next=keys[keys.indexOf(e.target.id)+1];if(!next)return;
@@ -261,7 +262,7 @@ function session(country){
   };
   id('vsMatches').onkeydown=e=>{
    if(!['ArrowDown','ArrowUp'].includes(e.key)||e.isComposing)return;
-   const options=qa('#vsMatches button:not([disabled])',overlay),index=options.indexOf(e.target);
+   const options=qa('#vsMatches button:not([disabled])',overlay),index=options.findIndex(el=>el===e.target);
    if(index===-1)return;
    e.preventDefault();focus34(options[index+(e.key==='ArrowDown'?1:-1)]||id('vsFind'),true)
   }
@@ -316,6 +317,7 @@ function session(country){
  }
  function primaryAction(){
   if(checkout)return btn('retry',checkout.sent?'Vérifier l’envoi':'Renvoyer la même demande','btn primary vsSend');
+  /** @param {string|number} [idx] */
   const action=(key,label,symbol='ArrowRight',idx='')=>btn(key,label+icon(symbol,19),'btn primary vsSend',idx);
   if(total()>account)return live.can.fund?action('wallet','Recharger le portefeuille','Wallet'):btn('done','Solde insuffisant','btn primary vsSend','','disabled');
   const p=person();
@@ -406,7 +408,7 @@ function session(country){
   if(window.dismissCalendar)window.dismissCalendar();
   const old=first?null:beforeUpdate();
   const focused=document.activeElement;
-  const key=focused?.dataset?.vs;
+  const key=focused instanceof HTMLElement?focused.dataset.vs:undefined;
   shell.innerHTML=pick<0?picker():workspace();
   if(active===api&&location.pathname===paths.visa)linkVisa();
   if(first){q('h1',shell).focus({preventScroll:true});window.scrollTo(0,0)}
@@ -442,7 +444,7 @@ function session(country){
   const modified=labels.map((el,k)=>el.textContent!==old.files[k]||k===i?k:-1).filter(n=>n>=0);
   modified.forEach((n,index)=>{
    const row=labels[n].closest('.vsFile');row.classList.add('vsMoved');
-   row.style.setProperty('--vs-delay',Math.min(index,4)*25+'ms')
+   if(row instanceof HTMLElement)row.style.setProperty('--vs-delay',Math.min(index,4)*25+'ms')
   });
   if(modified.length)q('.vsCount',shell)?.classList.add('vsChange34');
   if(modified.length&&q('.vsComplete',shell))q('.vsComplete',shell).classList.add('vsChange34');
@@ -553,7 +555,10 @@ function session(country){
   }
   Object.assign(person().files,result); closeDrawer(false);refresh(-1);staged=[];target=-1
  }
- let checkout=null,confirmed=null;
+ /** @type {PanoramaOrder|null} */
+ let checkout=null;
+ /** @type {PanoramaReceipt[]|null} */
+ let confirmed=null;
  function receiptError(e,unknown){
   const title=unknown?'Vérifier l’envoi':e?.code==='CATALOGUE_CHANGED'?'Le tarif a changé':'Envoi interrompu';
   const hint=e?.code==='NO_RECEIPT'?'Aucun reçu trouvé. Vérifiez vos dossiers avant de renvoyer la même demande.':unknown?'Vérifiez la réception de cette demande avant de recommencer.':purchaseFeedback(e);
@@ -590,7 +595,7 @@ function session(country){
     checkout=prepared;
    }
    if(!confirmed)confirmed=await confirmApplication(checkout);
-   await refreshWorkspace('cases','people','agency','notices',...(live.can.ledger?['finance']:[]));
+   await (live.can.ledger?refreshWorkspace('cases','people','agency','notices','finance'):refreshWorkspace('cases','people','agency','notices'));
    const done=confirmed.map(receipt=>rows.find(r=>r.id===receipt.applicationId));
    if(done.some((r,i)=>!r||confirmed[i].reference&&confirmed[i].reference!==r.ref))throw bookingError('INVALID_RECEIPT');
    drafts.delete(id36);
@@ -761,7 +766,7 @@ function session(country){
     }
     members=next;current=0;closeDrawer(false);draw(false,'member');break
    }
-   case 'rename':id('vsList').value=lists[i].label;id('vsList').dataset.index=i;id('vsList').focus();q('[data-vs=saveGroup]',overlay).textContent='Enregistrer le nom';break;
+   case 'rename':id('vsList').value=lists[i].label;id('vsList').dataset.index=String(i);id('vsList').focus();q('[data-vs=saveGroup]',overlay).textContent='Enregistrer le nom';break;
    case 'deleteList':openVS('Mes groupes','<h2>'+esc(lists[i].label)+'</h2><p class="vsNote">Supprimer cette liste enregistrée ? Les voyageurs restent dans votre carnet.</p>'+btn('confirmDeleteList','Supprimer','btn primary',i)+btn('lists','Annuler','btn vsDone'));break;
    case 'confirmDeleteList':await savedLists('remove',{id:lists[i].id,version:lists[i].version});break;
    case 'saveGroup':
@@ -783,7 +788,7 @@ function session(country){
     break
    }
    case 'native35':{
-    const native=id('vsNative35');native.value='';native.dataset.slot=i;native.click();break
+    const native=id('vsNative35');native.value='';native.dataset.slot=String(i);native.click();break
    }
    case 'preview35':batchSlot=i;preview(0);break;
    case 'vault35':{
@@ -812,7 +817,7 @@ function session(country){
    case 'inspect':showCase(v);break;
    case 'pause':kept36=true;go('home');toast('Brouillon conservé dans cet onglet');break;
    case 'send':submit();break;
-   case 'confirmed':case 'retry':closeDrawer(false);submit(true);break;
+   case 'confirmed':case 'retry':closeDrawer(false);submit(a==='confirmed');break;
    case 'reloadOffer':await reloadOffer();break;
    case 'done':closeDrawer();break;
   }
@@ -932,11 +937,12 @@ window.startVisa=country=>{
 
 window.visaDraft3=()=>drafts36()[0]||null;
 document.addEventListener('click',e=>{
- const b=e.target.closest('[data-vs]');
+ if(!(e.target instanceof Element))return;
+ const b=/** @type {HTMLButtonElement} */(e.target.closest('[data-vs]'));
  if(active&&route==='visa'&&b&&!b.disabled&&b.isConnected)active.click(b).catch(e=>reportFailure(e,id('vsError')))
 });
-document.addEventListener('input',e=>{if(active&&route==='visa'&&e.target.matches('input:not([type=file]),textarea'))active.changes(e.target)});
-document.addEventListener('change',e=>{if(active&&route==='visa'&&(e.target.tagName==='SELECT'||e.target.type==='file'))active.changes(e.target)});
+document.addEventListener('input',e=>{if(active&&route==='visa'&&e.target instanceof Element&&e.target.matches('input:not([type=file]),textarea'))active.changes(e.target)});
+document.addEventListener('change',e=>{if(active&&route==='visa'&&(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&e.target.type==='file'))active.changes(e.target)});
 for(const t of ['dragover','drop','dragleave'])document.addEventListener(t,e=>{if(active&&route==='visa')active.drag(e)});
 })();
 

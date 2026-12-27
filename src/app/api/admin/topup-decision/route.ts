@@ -7,6 +7,7 @@ import {db} from "@/lib/db";
 import {walletTopupRequests,walletTransactions} from "@/db/schema";
 import {processTopupRequest,TOPUP_PROCESSING_ROLES} from "@/lib/topup";
 import {AppError} from "@/lib/types";
+import {acceptsSameOriginForm} from "@/lib/versioned-form";
 import {readRequestBodyLimited} from "@/lib/http-body";
 import {verifiedTopupState} from "@/lib/topup-decision-state";
 import {logEvent,logErrorOnce} from "@/lib/observability";
@@ -38,7 +39,7 @@ export async function GET(request:Request){try{await actor();return json(await s
 export async function POST(request:Request){
  const started=performance.now();
  try{
-  if(request.headers.get("origin")!==new URL(request.url).origin)return json({code:"FORBIDDEN"},403);
+  if (!acceptsSameOriginForm(request)) return json({code:"FORBIDDEN"},403);
   const staff=await actor();
   const data=input.parse(JSON.parse((await readRequestBodyLimited(request,8192)).toString("utf8")));
   await processTopupRequest({...data,actor:staff,amount:data.decision==="CREDIT"?data.amount:undefined});

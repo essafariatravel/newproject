@@ -1,3 +1,5 @@
+import { monitorAgency } from "@/lib/agency-observability";
+import { authorizeOperation } from "../permissions";
 import { requestReceipt } from "../../applications/new/request-receipt";
 import { caseIdentity, findByPassport } from "../dossiers";
 import { marketingPreferenceFor,saveMarketingPreference } from "@/lib/marketing-preferences-data";
@@ -31,7 +33,7 @@ import { UI_LOCALE_COOKIE, UI_LOCALES } from "@/lib/ui-locale-values";
 import { experienceEnabled } from "../routing";
 import { sessionScope } from "@/lib/agency-workspace-scope";
 import { catalogueForWorkspace } from "../catalogue";
-import { caseHistoryFor,readWorkspaceParts,workspaceParts,noticesFor,readWorkspace,soundCookie,canReadLedger,orderCookie } from "../workspace";
+import { caseHistoryFor,readWorkspaceParts,workspaceParts,noticesFor,readWorkspace,soundCookie,orderCookie } from "../workspace";
 import { assertMember,type Member } from "../dossiers";
 
 export const dynamic="force-dynamic";
@@ -59,8 +61,7 @@ async function preferences(user:Member,form:FormData) {
 
 async function operate(member:Member,form:FormData){
   const id=()=>uuid.parse(form.get("id"));
-  const admin=()=>{if(member.role!=="AGENCY_ADMIN")throw new AppError("FORBIDDEN","Unavailable")};
-  switch(text(form,"action")){
+  switch(authorizeOperation(member,text(form,"action"))){
     case "channels":{
       const value=await marketingPreferenceFor(member);
       const lang=z.enum(UI_LOCALES).parse(form.get("lang"));
@@ -79,7 +80,6 @@ async function operate(member:Member,form:FormData){
     case "bulletin":{
       // Reuse the explicit consent and suppression rules of the agency profile.
       // This operation is unavailable on all hosted Previews.
-      admin();
       await saveMarketingPreference(member,form);
       revalidatePath("/portal/profile/marketing");
       break;
@@ -127,13 +127,9 @@ async function operate(member:Member,form:FormData){
       break;
     }
     case "topupReceipt":{
-      admin();
-      if(!canReadLedger(member))throw new AppError("FORBIDDEN","Unavailable");
       return {reference:await topupReceipt(member,uuid.parse(form.get("attempt")))};
     }
     case "topup":{
-      admin();
-      if(!canReadLedger(member))throw new AppError("FORBIDDEN","Unavailable");
       const amount=z.string().regex(/^\d{1,9}(?:\.\d{1,2})?$/).parse(form.get("amount"));
       const result=await createTopupRequest({
         actor:member,agencyId:member.agencyId,amount:Number(amount),note:text(form,"note").trim(),
@@ -163,15 +159,14 @@ async function operate(member:Member,form:FormData){
       (await cookies()).set(UI_LOCALE_COOKIE,lang,{path:"/",sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:31536000});
       break;
     }
-    case "contact":admin();await updateAgencyContact(member,form);break;
+    case "contact":await updateAgencyContact(member,form);break;
     case "logo":{
-      admin();
       const file=await fileOf(form);
       validateLogoUpload(file.name,file.type,file.size);
       await setAgencyLogo(member.agencyId,{mimeType:file.type,data:file.data},member);
       break;
     }
-    case "removeLogo":admin();await clearAgencyLogo(member.agencyId,member);break;
+    case "removeLogo":await clearAgencyLogo(member.agencyId,member);break;
     case "security":{
       // The most recent password change can predate the twelve visible events.
       const [{devices,events},[lastChange]]=await Promise.all([
@@ -198,17 +193,21 @@ async function operate(member:Member,form:FormData){
 // Session membership and same-origin checks happen before parsing files. A tab
 // from an earlier login must never send its draft under a replacement session.
 export async function POST(request:Request){
-  if(!experienceEnabled()||!acceptsSameOriginForm(request))return reply({code:"UNAVAILABLE"},404);
-  try{
-    const member=await requireAgencyUser();
-    assertMember(member);
-    if(request.headers.get("x-panorama-scope")!==sessionScope(member))return reply({code:"SESSION_CHANGED"},409);
-    if(!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return reply({code:"VALIDATION"},415);
-    const bytes=await readRequestBodyLimited(request,MAX_UPLOAD_BYTES+65536);
-    const form=await new Request(request.url,{method:"POST",headers:request.headers,body:new Uint8Array(bytes)}).formData().catch(()=>{throw new AppError("VALIDATION","Malformed form")});
-    return reply(await operate(member,form));
-  }catch(e){
-    const {code,status}=agencyFailure(e);
-    return reply({code},status);
-  }
+  return monitorAgency("operation",async trace=>{
+    if(!experienceEnabled()||!acceptsSameOriginForm(request))return reply({code:"UNAVAILABLE"},404);
+    try{
+      const member=await requireAgencyUser();
+      assertMember(member);
+      if(request.headers.get("x-panorama-scope")!==sessionScope(member))return reply({code:"SESSION_CHANGED"},409);
+      if(!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return reply({code:"VALIDATION"},415);
+      const bytes=await readRequestBodyLimited(request,MAX_UPLOAD_BYTES+65536);
+      const form=await new Request(request.url,{method:"POST",headers:request.headers,body:new Uint8Array(bytes)}).formData().catch(()=>{throw new AppError("VALIDATION","Malformed form")});
+      trace.action(text(form,"action"));
+      return reply(await operate(member,form));
+    }catch(e){
+      const {code,status}=agencyFailure(e);
+      trace.failure(code);
+      return reply({code},status);
+    }
+  });
 }

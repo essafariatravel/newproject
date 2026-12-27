@@ -1,6 +1,9 @@
 let lastRoom34='',caret34={};
 let pinnedMsg31='',ma3='',msgMode3='Tous',msgSort3='Récents',drafts3={},waiting3={},conv3={},notSearch3='',notTab3='Toutes',notGroup3='Date',matchPos3=0;
-const sendingThreads=new Set(),pendingMessages=new Map();
+/** @type {Set<string>} */
+const sendingThreads=new Set();
+/** @type {Map<string,{body:string;attempt:string}>} */
+const pendingMessages=new Map();
 function setNoticeRead(items,read){
  const changes=items.filter(item=>item.read!==read);
  if(!changes.length)return Promise.resolve();
@@ -53,7 +56,7 @@ const latestMsg33=k=>{const log=conv3[k];return log.length?log[log.length-1][3]:
 const bodyMsg33=message=>message[4]?message[1]:translate3(message[1]);
 
 const visibleNotes3=()=>notice3.filter(n=>n.kind!=='wallet'||isAdmin3());
-function syncNotices3(){let b=id('bellcount');if(!b)return;const n=visibleNotes3().filter(r=>!r.read).length;const prev=b.textContent;b.textContent=n>0?String(n):'';if(prev!==b.textContent&&prev)pulse34(b);b.parentNode.setAttribute('aria-label','Notifications · '+n+(n===1?' non lue':' non lues'))}
+function syncNotices3(){let b=id('bellcount');if(!b)return;const n=visibleNotes3().filter(r=>!r.read).length;const prev=b.textContent;b.textContent=n>0?String(n):'';if(prev!==b.textContent&&prev)pulse34(b);b.parentElement.setAttribute('aria-label','Notifications · '+n+(n===1?' non lue':' non lues'))}
 function markThread3(ref){
  const changes=notice3.filter(n=>n.ref===ref&&n.kind==='message'&&!n.read);
  const r=getCase(ref);if(!changes.length||!r)return;
@@ -117,7 +120,7 @@ function nextAction36(list){
 function canDownload36(r){return !!r?.decision&&r.status==='ready'&&!r.cancelPending}
 function renderMessages(){
  view.innerHTML=H3('Messages','',B3('write3','Nouveau message','SquarePen','btn primary'))+`<div class="post3"><div class="postLeft3">${field3('searchMsg3','Voyageur, référence ou message',ma3)}<div id="msgfilters3"></div><div id="threads3"></div></div><div id="room3"></div></div>`;
- id('searchMsg3').oninput=e=>{ma3=e.target.value;pinnedMsg31='';matchPos3=0;threads3()};threads3()
+ id('searchMsg3').oninput=()=>{ma3=id('searchMsg3').value;pinnedMsg31='';matchPos3=0;threads3()};threads3()
 }
 function threads3(){
  if(inlineThread35){room3();return}
@@ -165,7 +168,7 @@ function room3(){
   f.style.height='0px';f.style.height=Math.min(125,Math.max(innerHeight>=800?60:44,f.scrollHeight+2))+'px'
  };
  f.onblur=remember;f.onselect=remember;f.onclick=remember;f.onkeyup=remember;
- if(caret34[r.ref])f.setSelectionRange(...caret34[r.ref]);
+ if(caret34[r.ref])f.setSelectionRange(caret34[r.ref][0],caret34[r.ref][1]);
  f.onfocus=()=>{pinnedMsg31=msgId;markThread3(r.ref);let dot=q('.selected3 .dot3');if(dot)dot.remove();if(id('msgCount33'))id('msgCount33').textContent=msgCount33()};
  f.oninput=()=>{remember();drafts3[r.ref]=f.value;write();let z=q('.selected3 .excerpt3');if(z)z.textContent=excerpt33(msgId);if(!inlineThread35&&msgMode3==='Brouillons'&&id('msgCount33')){const n=msgCount33();if(id('msgCount33').textContent!==n)id('msgCount33').textContent=n}};
  f.onkeydown=e=>{if(!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();q('[data-do="sendMsg3"]').click()}};write();
@@ -174,7 +177,7 @@ function room3(){
 function showMatch3(){let list=qa('#threadflow3 mark');if(!list.length)return;list.forEach(n=>n.classList.remove('focus3'));let target=list[matchPos3%list.length];target.classList.add('focus3');target.scrollIntoView({block:'nearest',behavior:motion34.matches?'auto':'smooth'})}
 function compose3(){
  modal3('Choisir un dossier',field3('recipient3','Nom ou référence')+'<div id="targets3" class="list3"></div>','picker3');
- let f=id('recipient3');f.oninput=()=>{id('targets3').innerHTML=rows.filter(r=>r.status!=='draft'&&norm(r.name+' '+r.ref+' '+r.country+' '+translate3(r.country)).includes(refTerm34(f.value))).map(r=>opt3('message:'+r.ref,r.name,'Folder',r.country+' · '+r.ref)).join('')||'<p>Aucun dossier.</p>'};f.oninput();f.focus();f.onkeydown=e=>listKeys3(e,'targets3')
+ let f=id('recipient3');f.oninput=()=>{id('targets3').innerHTML=rows.filter(r=>r.status!=='draft'&&norm(r.name+' '+r.ref+' '+r.country+' '+translate3(r.country)).includes(refTerm34(f.value))).map(r=>opt3('message:'+r.ref,r.name,'Folder',r.country+' · '+r.ref)).join('')||'<p>Aucun dossier.</p>'};f.oninput(new InputEvent('input'));f.focus();f.onkeydown=e=>listKeys3(e,'targets3')
 }
 const templates3=[['Suivi du dossier','Bonjour, pouvez-vous me préciser où en est ce dossier ? Merci.'],['Document remplacé','Bonjour, la pièce demandée vient d’être remplacée. Pourriez-vous confirmer sa réception ?'],['Délai indicatif','Bonjour, quel est le délai indicatif pour cette demande ?']];
 const types3={case:['Dossiers','Folders'],doc:['Documents','Paperclip'],message:['Messages','MessageCircle'],wallet:['Portefeuille','Wallet'],catalog:['Actualités','Newspaper'],person:['Voyageurs','UsersRound']};
@@ -194,7 +197,7 @@ function visaLink36(n){
 }
 function renderNotices3(){
  view.innerHTML=H3('Notifications','',`<div class="row">${B3('markall3','Tout marquer comme lu','CheckCheck')}</div>`)+`<div class="split3"><aside class="side3" id="noteTabs3"></aside><section class="detail3"><div class="between row">${field3('noteSearch3','Chercher une notification',notSearch3)}${B3('by3',notGroup3==='Date'?'Par date':'Par dossier','ListFilter')}${B3('sound3',prefs3.sound?'Son activé':'Son coupé',prefs3.sound?'Volume2':'VolumeX')}</div><div id="noteList3"></div></section></div>`;
- id('noteSearch3').oninput=e=>{notSearch3=e.target.value;drawNotes3()};drawNotes3()
+ id('noteSearch3').oninput=()=>{notSearch3=id('noteSearch3').value;drawNotes3()};drawNotes3()
 }
 function drawNotes3(){
  const visible=visibleNotes3(),groups=['Toutes','Non lues',...Object.keys(types3).filter(k=>k!=='wallet'||isAdmin3())];
@@ -250,7 +253,7 @@ function comAction3(b,a,v,inside){
      q('.restoreMsg34').select();return
    }
    drafts3[ref]=old+(current?'\n'+current:'');
-   if(same){box.value=drafts3[ref];box.setSelectionRange(...saved);box.dispatchEvent(new Event('input'));focus34(box)}else if(route==='messages')threads3()
+   if(same){box.value=drafts3[ref];box.setSelectionRange(saved[0],saved[1]);box.dispatchEvent(new Event('input'));focus34(box)}else if(route==='messages')threads3()
   });break}
  case 'sendMsg3':sendToThread(b);break;
 
@@ -303,10 +306,10 @@ Trier par nom|Sort by name|الترتيب حسب الاسم
 document.addEventListener('keydown',e=>{
  if(!['messages','notices'].includes(route)||e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||popup||topLayer||q('.evcal'))return;
  const search=id(route==='messages'?'searchMsg3':'noteSearch3');
- if(!search)return;
+ if(!search||!(e.target instanceof Element))return;
  if(e.key==='/'&&!e.target.matches('textarea,input,select,[contenteditable]')){e.preventDefault();focus34(search,true);search.select();return}
  const rows=qa(route==='messages'?'#threads3 .thread3':'#noteList3 .event3 [data-do^="alert3:"]');
- const i=rows.indexOf(e.target);
+ const i=rows.findIndex(row=>row===e.target);
  if(i<0&&e.target!==search)return;
  if(e.key==='Escape'){
   e.preventDefault();focus34(search,true);

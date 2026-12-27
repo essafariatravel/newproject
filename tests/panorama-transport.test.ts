@@ -46,6 +46,20 @@ it("also bounds stalled document bodies after headers have arrived",async()=>{
   expect(await result).toMatchObject({code:"TIMEOUT"});
 });
 
+it("asks again about a similar dossier after a failed preflight, unless explicitly confirmed",async()=>{
+  const booking=readFileSync("src/app/portal/experience/ui/booking.js","utf8");
+  const start=booking.indexOf("async function click(b)");
+  const end=booking.indexOf("function changes(el)",start);
+  expect(start).toBeGreaterThan(0);
+  expect(end).toBeGreaterThan(start);
+  const submit=vi.fn((confirmed=false)=>confirmed);
+  const click=new Script(booking.slice(start,end)+"\nclick").runInNewContext({
+    freezed:false,undo34:false,checkout:null,person:()=>({}),closeDrawer:()=>{},submit,
+  }) as (button:{dataset:{vs:string}})=>Promise<void>;
+  for(const vs of ["send","retry","confirmed"])await click({dataset:{vs}});
+  expect(submit.mock.results.map(result=>result.value)).toEqual([false,false,true]);
+});
+
 it("keeps a deadline on public authentication forms without replay",async()=>{
   const api=vi.fn<typeof fetch>(async()=>Response.json({ok:true}));
   vi.stubGlobal("fetch",api);

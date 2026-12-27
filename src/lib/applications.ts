@@ -764,6 +764,7 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
   const sha256 = sha256Hex(f.data);
   const storageKey = buildStorageKey(app.id, documentId);
   await storageProvider().put(storageKey, f.data, f.type);
+  let committing = false;
   try {
     return await db.transaction(async (tx) => {
       const { currentOperationActor } = await import("@/lib/operation-identity");
@@ -822,10 +823,12 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
       }));
       if (events.length) await tx.insert(notifications).values(events);
       await storageReferenceCommitted(tx,storageKey);
+      // Preserve the official file if the final database reply is lost.
+      committing = true;
       return { documentId, statusCode: to.code };
     });
   } catch (error) {
-    await storageProvider().delete(storageKey).catch(() => {});
+    if (!committing) await storageProvider().delete(storageKey).catch(() => {});
     throw error;
   }
 }

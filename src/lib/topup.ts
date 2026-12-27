@@ -165,6 +165,8 @@ export async function createTopupRequest(params: {
   const requestId = randomUUID();
   const key = `topup-proofs/${params.agencyId}/${requestId}/${randomUUID()}`;
   await storageProvider().put(key, proof.data, proof.type);
+  // A lost COMMIT acknowledgement must never erase a referenced proof.
+  let committing=false;
   try {
     const result = await db.transaction(async (tx) => {
       const actor = await currentOperationActor(tx, params.actor);
@@ -186,12 +188,13 @@ export async function createTopupRequest(params: {
       if (staff.length) await tx.insert(notifications).values(staff.map((u) => ({ userId: u.id, type: "TOPUP_REQUESTED", title: `Wallet top-up request ${row!.reference}`,
         body: `${actor.agencyName ?? "Agency"} requested ${amountAbs} DZD.`, link: `/admin/billing#topup-${row!.id}`, topupRequestId: row!.id, agencyId: params.agencyId })));
       await storageReferenceCommitted(tx, key);
+      committing=true;
       return { id: row!.id, reference: row!.reference, amount: row!.amount, reused: false };
     });
     if (result.reused) await storageProvider().delete(key).catch(() => {});
     return { id: result.id, reference: result.reference, amount: result.amount };
   } catch (error) {
-    await storageProvider().delete(key).catch(() => {});
+    if(!committing) await storageProvider().delete(key).catch(() => {});
     throw error;
   }
 }

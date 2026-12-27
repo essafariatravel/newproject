@@ -1,5 +1,6 @@
 import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { NextResponse } from "next/server";
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { getSessionUser } from "@/lib/auth";
 import { getDocumentForUser } from "@/lib/documents";
 import { storageProvider } from "@/lib/storage";
@@ -24,7 +25,8 @@ export async function GET(
   if (!user) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
-  if (user.mustChangePassword) {
+  if (staleWorkspace(_request,user)) return NextResponse.json({code:"SESSION_CHANGED"},{status:409,headers:{"Cache-Control":"private, no-store"}});
+  if (user.mustChangePassword || user.mfaPending) {
     return NextResponse.json({ error: "You must set a new password before continuing.", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
   }
   const { id } = await params;

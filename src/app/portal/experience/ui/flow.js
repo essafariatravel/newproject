@@ -31,7 +31,7 @@ function options35(p,opts={}){
  if(keyMode)first.scrollIntoView({block:'nearest'});
  el.onkeydown=e=>{
   if(!['ArrowUp','ArrowDown'].includes(e.key)||e.isComposing)return;
-  e.preventDefault();const all=qa('.offer35',el),i=all.indexOf(e.target);
+  e.preventDefault();const all=qa('.offer35',el),i=all.findIndex(item=>item===e.target);
   focus34(all[(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length],true)
  }
 }

@@ -1,3 +1,4 @@
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { and, eq } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -10,11 +11,13 @@ export const dynamic = "force-dynamic";
  * Read-only, server-authoritative expiry information for both workspaces.
  * Background polling never renews activity. No token or PII is exposed.
  */
-export async function GET() {
+export async function GET(request?:Request) {
   const user = await getSessionUser();
   const headers = { "Cache-Control": "no-store" };
   if (!user?.sessionId) return Response.json({ authenticated: false }, { status: 401, headers });
 
+  if (request && staleWorkspace(request,user))
+    return Response.json({authenticated:false,code:"SESSION_CHANGED"},{status:409,headers});
   const [session] = await db.select({
     lastActivityAt: sessions.lastActivityAt,
     expiresAt: sessions.expiresAt,

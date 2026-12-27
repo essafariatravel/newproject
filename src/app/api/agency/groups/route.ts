@@ -1,3 +1,4 @@
+import { monitorAgency } from "@/lib/agency-observability";
 import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {NextResponse} from "next/server";
@@ -30,26 +31,29 @@ async function receipt(agency:string,author:string,id:string,manifest?:string){
  if(r.rows.length!==g.rows[0].member_count)throw new AppError("INTERNAL","Receipt incomplete");return r.rows;
 }
 export async function POST(request:Request){
- if (!groupEnabled()) return reply({error:"Unavailable"},404);
- if (!acceptsSameOriginForm(request)) return reply({error:"Unavailable"},404);
- try{const actor=await requireAgencyUser();
- if (staleWorkspace(request, actor)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
- if(!canAccessGroups(actor))throw new AppError("FORBIDDEN","Unavailable");
- await db.transaction(async tx=>{await currentOperationActor(tx,actor,"read")});
- const payload=await readRequestBodyLimited(request,65536);
- let raw;
- try{raw=JSON.parse(payload.toString("utf8"))}
- catch{throw new AppError("VALIDATION","Invalid request")}
- if(raw?.action==="receipt"){const id=uuid.parse(raw.id);return reply({applications:await receipt(actor.agencyId,actor.id,id)})}
- const input=schema.parse(raw);if(!groupWithinBudget(input.members.length,input.members.reduce((n,m)=>n+m.files.length,0),0))throw new AppError("VALIDATION","Group limit");
- const manifest=sha256Hex(Buffer.from(JSON.stringify(input)));
- const old=await receipt(actor.agencyId,actor.id,input.id,manifest);if(old)return reply({applications:old});
- const inputs:SubmitVisaRequestInput[]=[];let bytes=0;
- for(const m of input.members){const docs=await resolveRequestUploads(actor,m.attempt,input.visaTypeId,m.files.map(f=>f.token));for(const [i,d] of docs.entries()){if(sha256Hex(d.file.data)!==m.files[i]?.sha256)throw new AppError("VALIDATION","Document changed");bytes+=d.file.data.length;if(!groupWithinBudget(input.members.length,input.members.reduce((n,x)=>n+x.files.length,0),bytes))throw new AppError("VALIDATION","Group limit");}
- inputs.push({actor,idempotencyKey:m.attempt,agencyNotes:m.notes,visaTypeId:input.visaTypeId,countryId:input.countryId,expectedFee:input.expectedFee,expectedCatalogue:input.expectedCatalogue,travellers:[{fullName:m.name,nationality:m.nationality,passportNumber:m.passport,passportExpiryDate:m.expiry,travellerProfileId:m.profileId}],documents:docs});}
- const results=await submitVisaGroup(actor,input.id,manifest,inputs);await Promise.allSettled(input.members.map(m=>clearRequestUploads(actor,m.attempt)));revalidatePath("/portal","layout");revalidatePath("/admin","layout");return reply({applications:results.map(r=>({applicationId:r.applicationId,reference:r.reference}))});
- }catch(e){
-   const {code,status}=agencyFailure(e);
-   return reply({code,error:requestErrorMessage(code,await getUiLocale())},status);
- }
+  return monitorAgency("groups",async trace=>{
+   if (!groupEnabled()) return reply({error:"Unavailable"},404);
+   if (!acceptsSameOriginForm(request)) return reply({error:"Unavailable"},404);
+   try{const actor=await requireAgencyUser();
+   if (staleWorkspace(request, actor)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+   if(!canAccessGroups(actor))throw new AppError("FORBIDDEN","Unavailable");
+   await db.transaction(async tx=>{await currentOperationActor(tx,actor,"read")});
+   const payload=await readRequestBodyLimited(request,65536);
+   let raw;
+   try{raw=JSON.parse(payload.toString("utf8"))}
+   catch{throw new AppError("VALIDATION","Invalid request")}
+   if(raw?.action==="receipt"){const id=uuid.parse(raw.id);return reply({applications:await receipt(actor.agencyId,actor.id,id)})}
+   const input=schema.parse(raw);if(!groupWithinBudget(input.members.length,input.members.reduce((n,m)=>n+m.files.length,0),0))throw new AppError("VALIDATION","Group limit");
+   const manifest=sha256Hex(Buffer.from(JSON.stringify(input)));
+   const old=await receipt(actor.agencyId,actor.id,input.id,manifest);if(old)return reply({applications:old});
+   const inputs:SubmitVisaRequestInput[]=[];let bytes=0;
+   for(const m of input.members){const docs=await resolveRequestUploads(actor,m.attempt,input.visaTypeId,m.files.map(f=>f.token));for(const [i,d] of docs.entries()){if(sha256Hex(d.file.data)!==m.files[i]?.sha256)throw new AppError("VALIDATION","Document changed");bytes+=d.file.data.length;if(!groupWithinBudget(input.members.length,input.members.reduce((n,x)=>n+x.files.length,0),bytes))throw new AppError("VALIDATION","Group limit");}
+   inputs.push({actor,idempotencyKey:m.attempt,agencyNotes:m.notes,visaTypeId:input.visaTypeId,countryId:input.countryId,expectedFee:input.expectedFee,expectedCatalogue:input.expectedCatalogue,travellers:[{fullName:m.name,nationality:m.nationality,passportNumber:m.passport,passportExpiryDate:m.expiry,travellerProfileId:m.profileId}],documents:docs});}
+   const results=await submitVisaGroup(actor,input.id,manifest,inputs);await Promise.allSettled(input.members.map(m=>clearRequestUploads(actor,m.attempt)));revalidatePath("/portal","layout");revalidatePath("/admin","layout");return reply({applications:results.map(r=>({applicationId:r.applicationId,reference:r.reference}))});
+   }catch(e){
+     const {code,status}=agencyFailure(e);
+      trace.failure(code);
+     return reply({code,error:requestErrorMessage(code,await getUiLocale())},status);
+   }
+  });
 }

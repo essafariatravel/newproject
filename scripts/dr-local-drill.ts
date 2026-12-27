@@ -3,7 +3,7 @@
  *
  * Purpose:
  * - exercise the real migration set;
- * - produce a real pg_dump from PostgreSQL 17;
+ * - run pg_dump against the synthetic PostgreSQL server with matching tools;
  * - encrypt it with the production DR envelope;
  * - restore it through the real dr:restore command into a second fresh DB;
  * - run wallet/storage/schema reconciliation;
@@ -12,7 +12,10 @@
  * It never contacts Production and never uses real customer data or secrets.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
+import { assertUnconfiguredCheckout, checkLocalAppPort, localTools, qualificationEnv, startQualificationCluster } from "./lib/qualification-postgres";
+import { captureRecoverySnapshot, exportEncryptedSnapshot, readEncryptedArchive } from "./lib/dr-export";
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -27,7 +30,7 @@ import {
   type BackupManifest,
 } from "./lib/dr-safety";
 import {
-  encryptFileAes256Gcm,
+  encryptStreamAes256Gcm,
   sha256File,
   storageInventorySha256,
   verifyEncryptedFileAes256Gcm,
@@ -40,7 +43,7 @@ import type {
 
 const PORT = 5441;
 const USER = "postgres";
-const PASSWORD = "postgres";
+const PASSWORD = randomBytes(24).toString("hex");
 const SOURCE_DB = "essafaria_dr_source";
 const TARGET_DB = "essafaria_dr_target";
 const APP_PORT = 3317;
@@ -64,6 +67,10 @@ function embeddedPackageSegment(): string {
 }
 
 function pgBinary(name: "pg_dump" | "pg_restore"): string {
+  if (process.env.DR_LOCAL_PG_BIN) {
+    const tools=localTools(process.env.DR_LOCAL_PG_BIN,PORT);
+    return name==="pg_dump"?tools.dump:tools.restore;
+  }
   const suffix = process.platform === "win32" ? ".exe" : "";
   const bundled = path.join(
     process.cwd(),
@@ -101,7 +108,7 @@ function connection(database: string): string {
 
 function pgEnv(database: string): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...qualificationEnv(),
     PGHOST: "127.0.0.1",
     PGPORT: String(PORT),
     PGDATABASE: database,
@@ -300,6 +307,22 @@ async function seedRecoverySignals(pool: Pool): Promise<void> {
     ],
   );
 
+  // Independently exercise the binary vault column and saved party roster.
+  const {rows:people}=await pool.query<{id:string}>(`insert into "${PRODUCTION_SCHEMA}".traveller_profiles
+    (agency_id,full_name,nationality,passport_number,passport_expiry) values
+    ($1,'Synthetic Traveller','DZ','DR000101','2038-01-01'),($1,'Synthetic Companion','DZ','DR000102','2038-01-01') returning id`,[agencyA.id]);
+  await pool.query(`insert into "${PRODUCTION_SCHEMA}".traveller_profile_links(applicant_id,agency_id,profile_id)
+    values($1,$2,$3)`,[applicant.rows[0]!.id,agencyA.id,people[0]!.id]);
+  await pool.query(`insert into "${PRODUCTION_SCHEMA}".saved_traveller_groups(agency_id,id,label,profiles)
+    values($1,gen_random_uuid(),'Synthetic family',$2::uuid[])`,[agencyA.id,people.map(p=>p.id)]);
+  await pool.query(`insert into "${PRODUCTION_SCHEMA}".traveller_vault_files
+    (agency_id,profile_id,type_id,version,original_filename,mime_type,size_bytes,sha256,data,identity_name,
+      identity_nationality,identity_passport,identity_expiry) values ($1,$2,$3,1,'vault.pdf','application/pdf',
+      $4,$5,$6,'Synthetic Traveller','DZ','DR000101','2038-01-01')`,
+    [agencyA.id,people[0]!.id,passportType.rows[0]!.id,docBytes.length,createHash("sha256").update(docBytes).digest("hex"),docBytes]);
+  await pool.query(`insert into "${PRODUCTION_SCHEMA}".communications(application_id,author_id,visibility,body)
+    values ($1,$2,'AGENCY','Synthetic follow-up')`,[applicationId,agencyAUser.id]);
+
   await pool.query(
     `insert into "${PRODUCTION_SCHEMA}".wallet_transactions
        (agency_id,type,amount,currency,balance_before,balance_after,reason,actor_id)
@@ -376,9 +399,12 @@ async function main() {
     throw new Error("Synthetic DR drill is forbidden in deployed/Production runtime.");
   }
 
+  qualificationEnv();
+  assertUnconfiguredCheckout();
+  await checkLocalAppPort(APP_PORT);
   const root = await mkdtemp(path.join(os.tmpdir(), "essafaria-dr-local-"));
   const dataDir = path.join(root, "postgres");
-  const dumpPath = path.join(root, "source.dump");
+  const inventoryPath = path.join(root,"synthetic.snapshot.enc");
   const encryptedPath = path.join(root, "synthetic.dump.enc");
   const corruptedEncryptedPath = path.join(root, "synthetic.corrupted.dump.enc");
   const manifestPath = path.join(root, "synthetic.manifest.json");
@@ -390,29 +416,41 @@ async function main() {
   const verifiedManifestPath = path.join(root, "synthetic.verified.manifest.json");
   const evidenceBundlePath = path.join(root, "synthetic.evidence-bundle.json");
   const tamperedManifestPath = path.join(root, "synthetic.tampered.manifest.json");
-  const key = Buffer.alloc(32, 73);
+  const key = randomBytes(32);
   const keyBase64 = key.toString("base64");
   const releaseSha = await resolveSyntheticReleaseSha();
-  let pg: InstanceType<typeof EmbeddedPostgres> | null = null;
+  let pg: {stop(): Promise<void>} | null = null;
+  let inventoryTables=0, inventorySequences=0, inventoryRows=0;
   let appProcess: ReturnType<typeof spawn> | null = null;
 
   try {
-    pg = new EmbeddedPostgres({
-      databaseDir: dataDir,
-    initdbFlags: ["--encoding=UTF8", "--locale=C"],
-      user: USER,
-      password: PASSWORD,
-      port: PORT,
-      persistent: false,
-    });
-    await pg.initialise();
-    await pg.start();
-    await pg.createDatabase(SOURCE_DB);
-    await pg.createDatabase(TARGET_DB);
+    if(process.env.DR_LOCAL_PG_BIN){
+      pg=await startQualificationCluster(process.env.DR_LOCAL_PG_BIN,dataDir,PORT,PASSWORD);
+    } else {
+      const embedded = new EmbeddedPostgres({
+        databaseDir: dataDir,
+        initdbFlags: ["--encoding=UTF8", "--locale=C"],
+        postgresFlags: ["-h","127.0.0.1"],
+        user: USER,
+        password: PASSWORD,
+        port: PORT,
+        persistent: true,
+      });
+      await embedded.initialise();
+      await embedded.start();
+      pg=embedded;
+      await embedded.createDatabase(SOURCE_DB);
+      await embedded.createDatabase(TARGET_DB);
+    }
 
     const sourcePool = new Pool({ connectionString: connection(SOURCE_DB) });
     try {
+      const {rows:[local]}=await sourcePool.query("select current_database() db,current_setting('data_directory') dir,inet_server_addr() ip,inet_server_port() port");
+      if(local.db!==SOURCE_DB||local.port!==PORT||local.ip!=="127.0.0.1"||path.resolve(local.dir)!==path.resolve(dataDir))
+        throw new Error("Unrecognized synthetic recovery server");
+      await sourcePool.query("create role anon nologin; create role authenticated nologin; create role service_role nologin");
       await applyMigrations(sourcePool, path.join(process.cwd(), "migrations"), PRODUCTION_SCHEMA);
+      await sourcePool.query(await readFile(path.resolve("docs/release/consolidated-group-production.sql"),"utf8"));
       await seedRecoverySignals(sourcePool);
 
       const migrationResult = await sourcePool.query<{ name: string }>(
@@ -430,18 +468,28 @@ async function main() {
           order by key`,
       );
 
-      await run(pgBinary("pg_dump"), [
-        "--format=custom",
-        "--no-owner",
-        "--no-acl",
-        `--schema=${PRODUCTION_SCHEMA}`,
-        `--file=${dumpPath}`,
-        SOURCE_DB,
-      ], pgEnv(SOURCE_DB));
-
-      await run(pgBinary("pg_restore"), ["--list", dumpPath], pgEnv(SOURCE_DB));
-      await encryptFileAes256Gcm(dumpPath, encryptedPath, key);
-      await verifyEncryptedFileAes256Gcm(encryptedPath, key);
+      // Exercise the same encrypted stream and full recovery comparison used by
+      // the operator tools, including non-critical tables, sequences and grants.
+      const source=await sourcePool.connect();
+      try {
+        await source.query("begin isolation level repeatable read read only");
+        const snapshot=await captureRecoverySnapshot(source,PRODUCTION_SCHEMA);
+        for(const name of ["applications","documents","traveller_profiles","traveller_vault_files",
+          "saved_traveller_groups","communications","wallet_transactions"]){
+          if(!Number(snapshot.tables[name]?.rows))throw new Error("Synthetic coverage missing for "+name);
+        }
+        inventoryTables=Object.keys(snapshot.tables).length;
+        inventorySequences=Object.keys(snapshot.sequences).length;
+        inventoryRows=Object.values(snapshot.tables).reduce((count,table)=>count+Number(table.rows),0);
+        const {rows:[{id}]}=await source.query("select pg_export_snapshot() id");
+        await exportEncryptedSnapshot({binary:pgBinary("pg_dump"),schema:PRODUCTION_SCHEMA,
+          snapshot:id,env:pgEnv(SOURCE_DB),output:encryptedPath,key,extensions:snapshot.extensions.map(e=>e.name)});
+        await encryptStreamAes256Gcm(Readable.from([Buffer.from(JSON.stringify(snapshot))]),inventoryPath,key);
+      } finally {
+        await source.query("rollback").catch(()=>undefined);
+        source.release();
+      }
+      await readEncryptedArchive({binary:pgBinary("pg_restore"),args:["--list"],env:pgEnv(SOURCE_DB),artifact:encryptedPath,key});
 
       const encryptedBytes = await readFile(encryptedPath);
       const corruptedBytes = Buffer.from(encryptedBytes);
@@ -479,6 +527,8 @@ async function main() {
           bytes: encryptedStats.size,
           sha256: await sha256File(encryptedPath),
           encrypted: true,
+          recoverySnapshot:{artifact:path.basename(inventoryPath),bytes:(await stat(inventoryPath)).size,
+            sha256:await sha256File(inventoryPath),encrypted:true},
           rowCounts: await criticalRowCounts(sourcePool),
           sequences: sequenceResult.rows.map((row) => row.sequence_name),
         },
@@ -538,7 +588,7 @@ async function main() {
       "--evidence-output",
       restoreEvidencePath,
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       PATH: childPath,
       NODE_ENV: "test",
       DR_ENVIRONMENT: "RESTORE_TEST",
@@ -573,7 +623,7 @@ async function main() {
           "--expected-manifest",
           manifestPath,
         ], {
-          ...process.env,
+          ...qualificationEnv(),
           PATH: childPath,
           NODE_ENV: "test",
           DR_ENVIRONMENT: "RESTORE_TEST",
@@ -610,8 +660,11 @@ async function main() {
       String(APP_PORT),
     ], {
       env: {
-        ...process.env,
+        ...qualificationEnv(),
         NODE_ENV: "production",
+        NEXT_TELEMETRY_DISABLED: "1",
+        TRANSACTIONAL_EMAIL_PROVIDER: "disabled",
+        AUTH_LOGIN_COUNTER_SECRET: randomBytes(32).toString("base64url"),
         DATABASE_URL: connection(TARGET_DB),
         DATABASE_SCHEMA: PRODUCTION_SCHEMA,
         STORAGE_PROVIDER: "db",
@@ -641,7 +694,7 @@ async function main() {
       "--tenant-evidence-output",
       tenantEvidencePath,
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       NODE_ENV: "test",
       DR_ENVIRONMENT: "RESTORE_TEST",
       DATABASE_SCHEMA: PRODUCTION_SCHEMA,
@@ -684,7 +737,7 @@ async function main() {
       "--expected-manifest",
       tamperedManifestPath,
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       PATH: childPath,
       NODE_ENV: "test",
       DR_ENVIRONMENT: "RESTORE_TEST",
@@ -729,7 +782,7 @@ async function main() {
       "--evidence-output",
       offsiteEvidencePath,
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       NODE_ENV: "test",
       DR_BACKUP_KEY_BASE64: keyBase64,
     });
@@ -755,7 +808,7 @@ async function main() {
       verifiedManifestPath,
       "--attest-external-evidence-reviewed",
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       NODE_ENV: "test",
     });
 
@@ -777,7 +830,7 @@ async function main() {
       "--output",
       evidenceBundlePath,
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       NODE_ENV: "test",
     });
 
@@ -793,7 +846,7 @@ async function main() {
       "--max-age-hours",
       "24",
     ], {
-      ...process.env,
+      ...qualificationEnv(),
       NODE_ENV: "test",
     });
 
@@ -815,6 +868,8 @@ async function main() {
       realCustomerDataUsed: false,
       migrationCount: finalAssessment.manifest?.source.migrationLedger.length ?? 0,
       encryptedBackupVerified: true,
+      inventoryTables,inventoryRows,inventorySequences,
+      fullSnapshotCompared: true,
       isolatedRestoreCompleted: true,
       walletReconciliationPassed: true,
       storageReconciliationPassed: true,
@@ -835,7 +890,7 @@ async function main() {
   } finally {
     await stopChild(appProcess).catch(() => {});
     key.fill(0);
-    if (pg) await pg.stop().catch(() => {});
+    if (pg) await pg.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
