@@ -27,6 +27,9 @@ type NotificationType =
   | "AGENCY_ONBOARDED"
   | "TOPUP_REQUESTED"
   | "WALLET_TOPUP_DECIDED"
+  | "CANCELLATION_REQUESTED"
+  | "CANCELLATION_APPROVED"
+  | "CANCELLATION_REFUSED"
   | "DOCUMENT_REQUEST_FULFILLED";
 
 /**
@@ -43,6 +46,8 @@ export async function notifyUsers(
     agencyId?: string | null;
     applicationId?: string | null;
     documentRequestId?: string | null;
+    // Keep the in-app notification if the event already has a more specific email.
+    skipGmail?: boolean;
   },
 ): Promise<void> {
   const unique = [...new Set(userIds)];
@@ -73,7 +78,7 @@ export async function notifyUsers(
   }
 
   if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api") {
-    if (payload.type === "DOCUMENT_REQUESTED" || payload.type === "APPLICATION_DECISION") {
+    if (!payload.skipGmail) {
       queueGmailUpdates(inserted.map(row => row.id));
     }
     return;

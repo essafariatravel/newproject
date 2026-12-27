@@ -12,8 +12,11 @@ const OAUTH = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 // Pin the Google user. A token for another mailbox must not silently change the sender.
 const SEND = 'https://gmail.googleapis.com/gmail/v1/users/' + encodeURIComponent(ACCOUNT) + '/messages/send';
-const ACCESS = ['ACTIVATION', 'REGISTRATION_ACTIVATION', 'PASSWORD_RESET'];
-const UPDATES = ['DOCUMENT_REQUESTED', 'APPLICATION_DECISION'];
+const ACCESS = ['ACTIVATION', 'REGISTRATION_ACTIVATION', 'PASSWORD_RESET', 'REGISTRATION_FOLLOWUP'];
+import { UPDATE_TYPES as UPDATES } from './messages/catalog.mjs';
+const registrations = ['REGISTRATION_RECEIVED','REGISTRATION_DECLINED','REGISTRATION_INFORMATION','REGISTRATION_FOLLOWUP'];
+const staffOnly = ['RECOVERY_REQUESTED','REGISTRATION_FILES_RECEIVED','REGISTRATION_SUBMITTED',
+  'APPLICATION_ASSIGNED','DOCUMENT_REQUEST_FULFILLED','TOPUP_REQUESTED','CANCELLATION_REQUESTED'];
 const secretNames = ['VISA_OS_GMAIL_CLIENT_ID', 'VISA_OS_GMAIL_CLIENT_SECRET', 'VISA_OS_GMAIL_REFRESH_TOKEN'];
 
 export function gmailReadiness(env = process.env) {
@@ -67,7 +70,7 @@ function mime(input) {
   const {subject, text} = type === 'DELIVERY_PROBE' ? {
     subject: 'Test de réception — ESSAFARIA VISA OS',
     text: 'Bonjour,\n\nCe message vérifie la réception des e-mails du portail ESSAFARIA VISA OS. Aucune action n’est nécessaire.\n\nESSAFARIA TRAVEL',
-  } : composePortalMessage({type, locale, path, expiresAt});
+  } : composePortalMessage({type, locale, path, expiresAt, audience:input.audience});
   const body = Buffer.from(text.replace(/\r?\n/g, '\r\n')).toString('base64');
   const headers = [
     'From: ' + FROM,
@@ -88,6 +91,15 @@ function mime(input) {
 // Fixed self-test. No request data, account link or customer information.
 export function internalSample() {
   return { raw: mime({to: ACCOUNT, type: 'INTERNAL_TEST', locale: 'fr'}) };
+}
+
+// No network or external input. The Preview contract checks the very same MIME builder.
+export function specimen(type, locale, audience, now = Date.now()) {
+  const route = {ACTIVATION:'reset-access', PASSWORD_RESET:'reset-access',
+    REGISTRATION_ACTIVATION:'activate',REGISTRATION_FOLLOWUP:'agency/verification'};
+  if (!UPDATES.includes(type) && !ACCESS.includes(type)) throw new TypeError('SPECIMEN_TYPE');
+  const access = ACCESS.includes(type) ? {path:'/'+route[type]+'/'+'x'.repeat(43), expiresAt:new Date(now+1800000)} : {};
+  return mime({type,locale,audience,to:'qa@example.invalid',...access});
 }
 
 function post(url, headers, body, timeoutMs) {
@@ -121,6 +133,10 @@ export async function sendGmail(pool, input) {
     if (type !== 'INTERNAL_TEST' || input.to !== ACCOUNT || input.path != null || input.expiresAt != null) return 'blocked';
   } else if (!(ACCESS.includes(type) && env.VISA_OS_GMAIL_ACCESS === '1') &&
              !(UPDATES.includes(type) && env.VISA_OS_GMAIL_UPDATES === '1')) return 'blocked';
+  if ((input.audience === 'staff' && env.VISA_OS_GMAIL_STAFF !== '1') ||
+      (staffOnly.includes(type) && input.audience !== 'staff') ||
+      (registrations.includes(type) && env.VISA_OS_GMAIL_REGISTRATIONS !== '1') ||
+      (UPDATES.includes(type) && (input.path != null || input.expiresAt != null))) return 'blocked';
   let raw;
   try { raw = mime(input); } catch { return 'invalid'; }
   try {

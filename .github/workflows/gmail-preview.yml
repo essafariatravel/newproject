@@ -81,7 +81,7 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
           checks=(scripts/gmail-qa/*.check.mjs)
-          test "${#checks[@]}" -eq 7
+          test "${#checks[@]}" -ge 8
           node --test scripts/gmail-qa/*.check.mjs
       - name: Quota on disposable PostgreSQL over a private Unix socket
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -89,3 +89,13 @@ jobs:
       - name: Preview private schema and nonce on disposable PostgreSQL
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: node scripts/gmail-preview-postgres-check.mjs --run
+      - name: Eligibility and mocked Gmail on disposable PostgreSQL
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-portal-integration.mjs --run
+      - name: Real business transactions and deferred rollback with synthetic accounts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm test -- tests/gmail-business-flows.test.ts tests/zz-teardown.test.ts
+      - name: Regression tests with a fresh disposable database
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          npm test -- tests/registration-approval.test.ts tests/registration-followup.test.ts tests/registration-e2e.test.ts tests/identity-recovery.test.ts tests/notifications-35.test.ts tests/decision-workflow.test.ts tests/wallet.test.ts tests/zz-teardown.test.ts

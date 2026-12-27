@@ -1,4 +1,5 @@
 "use server";
+import { queueAccountNotice } from "@/lib/visa-os-gmail/portal-gmail";
 import { currentOperationActor } from "@/lib/operation-identity";
 
 /**
@@ -154,7 +155,7 @@ export async function createAgencyWithAdminAction(formData: FormData): Promise<v
       throw new AppError("FORBIDDEN", "Only SUPER_ADMIN can onboard an agency with its first administrator.");
     }
     const passwordHash = await hashPassword(data.adminPassword); // hashed before any DB write
-    await db.transaction(async (tx) => {
+    const onboarded = await db.transaction(async (tx) => {
       await lockIdentityState(tx);
       const current = await currentAccountActor(tx, staff);
       if (current.role !== "SUPER_ADMIN") throw new AppError("FORBIDDEN", "Only SUPER_ADMIN can create an agency administrator.");
@@ -189,7 +190,9 @@ export async function createAgencyWithAdminAction(formData: FormData): Promise<v
       )[0]!;
       await recordIdentityAudit(tx, { actor: current, action: "AGENCY_ONBOARDED", entity: "agency", entityId: agency.id, agencyId: agency.id,
         metadata: { legalName: data.legalName, adminUsername, loginEmail: adminEmail, firstAdminUserId: admin.id, mustChangePassword: true } });
+      return {id:admin.id, version:admin.credentialVersion};
     });
+    queueAccountNotice(onboarded.id,onboarded.version,"AGENCY_ONBOARDED");
     revalidatePath("/admin/agencies");
     revalidatePath("/admin");
     return `Agency "${data.legalName}" created with administrator ${adminEmail} (password change required at first login).`;

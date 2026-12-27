@@ -1,3 +1,4 @@
+import { queueAccountNotice } from "@/lib/visa-os-gmail/portal-gmail";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
@@ -98,6 +99,7 @@ export async function createAccount(actor: AuthUser, input: {
       metadata: { username, email: created.agencyId ? undefined : created.email, role: created.role, forcedPasswordChange: true,staffPermissions:permissions } });
     return {...created,username,staffPermissions:permissions};
   });
+  queueAccountNotice(created.id,created.credentialVersion,"ACCOUNT_READY");
   return created;
 }
 
@@ -202,6 +204,7 @@ export async function changeAccountPassword(actor: AuthUser, currentPassword: st
       metadata: { forced: Boolean(target.user.mustChangePassword) } });
     return version;
   });
+  queueAccountNotice(actor.id,version,"PASSWORD_CHANGED");
   return version;
 }
 

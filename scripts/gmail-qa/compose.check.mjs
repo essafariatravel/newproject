@@ -55,7 +55,7 @@ test('Langue par défaut et variantes régionales', () => {
 });
 
 test('Types non autorisés et pollution de prototype', () => {
-  for (const type of [undefined, 'UNKNOWN', 'STATUS_CHANGED', 'prototype', 'constructor', '__proto__', 'ACTIVATION\nCc: bad', ['ACTIVATION']]) {
+  for (const type of [undefined, 'UNKNOWN', 'UNKNOWN_EVENT', 'prototype', 'constructor', '__proto__', 'ACTIVATION\nCc: bad', ['ACTIVATION']]) {
     assert.throws(() => compose({...access,type}),{message:'UNSUPPORTED_PORTAL_MESSAGE'});
   }
 });

@@ -1,4 +1,5 @@
 "use server";
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import { currentOperationActor } from "@/lib/operation-identity";
 
 /**
@@ -188,8 +189,9 @@ async function writeAssignment(tx: AuditTransaction, app: { id: string; referenc
     metadata: { reference: app.reference, oldAssignedTo: app.assignedTo, oldAssignedToName: previous?.name ?? null,
       assignedTo, assignedToName: officer?.name ?? null, assignedToUsername: officer?.username ?? null, bulk } }, tx);
   if (assignedTo && assignedTo !== actor.id) {
-    await tx.insert(notifications).values({ userId: assignedTo, type: "APPLICATION_ASSIGNED", title: `Assigned: ${app.reference}`,
-      body: `${actor.name} assigned this dossier to you.`, link: `/admin/applications/${app.id}`, agencyId: app.agencyId, applicationId: app.id });
+    const [notice] = await tx.insert(notifications).values({ userId: assignedTo, type: "APPLICATION_ASSIGNED", title: `Assigned: ${app.reference}`,
+      body: `${actor.name} assigned this dossier to you.`, link: `/admin/applications/${app.id}`, agencyId: app.agencyId, applicationId: app.id }).returning({id:notifications.id});
+    return notice?.id;
   }
 }
 
@@ -202,14 +204,15 @@ export async function assignOfficerAction(formData: FormData): Promise<void> {
     if (user.agencyId) throw new AppError("FORBIDDEN", "Staff access required.");
     const assignedToRaw = formData.get("assignedTo");
     const assignedTo = assignedToRaw && assignedToRaw !== "" ? idSchema.parse(assignedToRaw) : null;
-    await db.transaction(async (tx) => {
+    const noticeId = await db.transaction(async (tx) => {
       await currentOperationActor(tx,user);
       const [app] = await tx.select({ id: applications.id, reference: applications.reference, agencyId: applications.agencyId, assignedTo: applications.assignedTo })
         .from(applications).where(eq(applications.id, applicationId)).limit(1).for("update");
       if (!app) throw new AppError("NOT_FOUND", "Application not found.");
       await assertAgencyOperational(tx, app.agencyId,app.id);
-      await writeAssignment(tx, app, await activeOfficer(tx, assignedTo), user, false);
+      return writeAssignment(tx, app, await activeOfficer(tx, assignedTo), user, false);
     });
+    if(noticeId) queueGmailUpdates([noticeId]);
     revalidatePath(back);
     return assignedTo ? "Case officer assigned." : "Assignment cleared.";
   });
@@ -259,12 +262,15 @@ export async function bulkAssignAction(formData: FormData): Promise<void> {
       await currentOperationActor(tx,user);
       const rows = await parseBulkIds(formData, tx);
       const officer = await activeOfficer(tx, assignedTo);
+      const noticeIds:string[]=[];
       for (const row of rows) {
         const [current] = await tx.select({ assignedTo: applications.assignedTo }).from(applications).where(eq(applications.id, row.id));
-        await writeAssignment(tx, { ...row, assignedTo: current!.assignedTo }, officer, user, true);
+        const notice = await writeAssignment(tx, { ...row, assignedTo: current!.assignedTo }, officer, user, true);
+        if(notice) noticeIds.push(notice);
       }
-      return rows;
+      return {length:rows.length,noticeIds};
     });
+    if(rows.noticeIds.length) queueGmailUpdates(rows.noticeIds);
     revalidatePath("/admin/applications");
     return assignedTo ? `${rows.length} dossier(s) assigned to the selected officer.` : `Assignment cleared on ${rows.length} dossier(s).`;
   });

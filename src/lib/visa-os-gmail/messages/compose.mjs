@@ -1,12 +1,20 @@
 // Texte brut uniquement. Le transport gère les en-têtes et l'encodage MIME.
 // Ne pas enregistrer le champ text des messages d'accès dans les journaux.
+import { updateCopy } from './catalog.mjs';
+
 const ORIGIN = 'https://visa.essafariavoyages.com';
 const PORTAL = ORIGIN + '/portal';
+const STAFF = ORIGIN + '/admin';
 const HOUR_MS = 3_600_000;
 const BRAND = 'ESSAFARIA VISA OS';
 const PATH_PATTERN = /^\/reset-access\/[a-zA-Z0-9_-]{20,90}$/;
 const REGISTRATION_PATH_PATTERN = /^\/activate\/[a-zA-Z0-9_-]{20,90}$/;
-const ACCESS_HOURS = { ACTIVATION: 24, REGISTRATION_ACTIVATION: 72, PASSWORD_RESET: 2 };
+const ACCESS = {
+  ACTIVATION: { hours: 24, pattern: PATH_PATTERN },
+  REGISTRATION_ACTIVATION: { hours: 72, pattern: REGISTRATION_PATH_PATTERN },
+  REGISTRATION_FOLLOWUP: { hours: 72, pattern: /^\/agency\/verification\/[a-zA-Z0-9_-]{43}$/ },
+  PASSWORD_RESET: { hours: 2, pattern: PATH_PATTERN },
+};
 const TIMESTAMP_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
 function timestamp(value) {
@@ -40,10 +48,10 @@ const copies = {
   fr: {
     locale: 'fr-FR',
     hello: 'Bonjour,',
-    ACTIVATION: ['Activez votre compte', 'Pour activer votre compte et choisir votre mot de passe, ouvrez ce lien.'],
+    ACTIVATION: ['Activez votre compte', 'Votre accès au portail a été approuvé. Ouvrez ce lien pour activer votre compte et choisir votre mot de passe.'],
+    REGISTRATION_FOLLOWUP: ['Complétez votre inscription', 'Pour poursuivre l’examen de votre inscription, nous avons besoin de pièces complémentaires. Utilisez ce lien pour consulter la demande et déposer les pièces.'],
+    followupExpiry: (date, time) => `Ce lien temporaire expire le ${date} à ${time}, heure d’Alger. Ne le partagez pas.`,
     PASSWORD_RESET: ['Réinitialisez votre mot de passe', 'Pour choisir un nouveau mot de passe, ouvrez ce lien.'],
-    DOCUMENT_REQUESTED: ['Une pièce est demandée', 'Consultez la demande dans votre espace agence et déposez la pièce directement dans le portail.'],
-    APPLICATION_DECISION: ['Une décision est disponible', 'Connectez-vous à votre espace agence pour consulter la décision.'],
     INTERNAL_TEST: ['Test interne de messagerie', 'Ceci est un message de test. Aucune action n’est nécessaire.'],
     expiry: (date, time) => `Ce lien à usage unique expire le ${date} à ${time}, heure d’Alger. Ne le partagez pas.`,
     warning: 'Si vous n’avez pas demandé ce lien, ne l’ouvrez pas et prévenez notre équipe en répondant à ce message.',
@@ -52,10 +60,10 @@ const copies = {
   ar: {
     locale: 'ar-DZ-u-nu-latn',
     hello: 'مرحبًا،',
-    ACTIVATION: ['تفعيل حسابك', 'لتفعيل حسابك واختيار كلمة المرور، افتح الرابط التالي.'],
+    ACTIVATION: ['تفعيل حسابك', 'تمت الموافقة على طلبك للدخول إلى البوابة. افتح الرابط التالي لتفعيل حسابك واختيار كلمة المرور.'],
+    REGISTRATION_FOLLOWUP: ['استكمال تسجيل وكالتك', 'نحتاج إلى مستندات إضافية لمتابعة دراسة طلب التسجيل. استخدم الرابط التالي للاطّلاع على الطلب وإيداع المستندات.'],
+    followupExpiry: (date, time) => `تنتهي صلاحية هذا الرابط المؤقت يوم ${date} على الساعة ${time} بتوقيت الجزائر. لا تشاركه مع أي شخص.`,
     PASSWORD_RESET: ['إعادة تعيين كلمة المرور', 'لاختيار كلمة مرور جديدة، افتح الرابط التالي.'],
-    DOCUMENT_REQUESTED: ['مطلوب مستند', 'اطّلع على الطلب في مساحة الوكالة وأرفق المستند المطلوب مباشرة عبر البوابة.'],
-    APPLICATION_DECISION: ['القرار متاح الآن', 'سجّل الدخول إلى مساحة الوكالة للاطلاع على القرار.'],
     INTERNAL_TEST: ['اختبار داخلي للبريد الإلكتروني', 'هذه رسالة اختبار. لا يلزم اتخاذ أي إجراء.'],
     expiry: (date, time) => `هذا الرابط صالح لمرة واحدة وينتهي يوم ${date} على الساعة ${time} بتوقيت الجزائر. لا تشاركه مع أي شخص.`,
     warning: 'إذا لم تطلب هذا الرابط، فلا تفتحه وأبلغ فريقنا بالرد على هذه الرسالة.',
@@ -64,10 +72,10 @@ const copies = {
   en: {
     locale: 'en-GB',
     hello: 'Hello,',
-    ACTIVATION: ['Activate your account', 'Use the link below to activate your account and choose a password.'],
+    ACTIVATION: ['Activate your account', 'Your portal access has been approved. Use the link below to activate your account and choose a password.'],
+    REGISTRATION_FOLLOWUP: ['Complete your registration', 'We need additional documents to continue reviewing your registration. Use this link to check the request and upload the documents.'],
+    followupExpiry: (date, time) => `This temporary link expires on ${date} at ${time} (Algiers time). Do not share it.`,
     PASSWORD_RESET: ['Reset your password', 'Use the link below to choose a new password.'],
-    DOCUMENT_REQUESTED: ['A document is required', 'Sign in to your agency workspace to review the request and upload the document directly to the portal.'],
-    APPLICATION_DECISION: ['A decision is available', 'Sign in to your agency workspace to view the decision.'],
     INTERNAL_TEST: ['Internal email test', 'This is a test message. No action is required.'],
     expiry: (date, time) => `This single-use link expires on ${date} at ${time} (Algiers time). Do not share it.`,
     warning: 'If you did not request this link, leave it unopened and reply to this email to let our team know.',
@@ -76,38 +84,50 @@ const copies = {
 };
 
 /**
- * @param {{type: string, locale?: string, expiresAt?: Date|string, path?: string, now?: Date|string}} input
+ * @param {{type: string, locale?: string, audience?: 'staff'|'agency', expiresAt?: Date|string, path?: string, now?: Date|string}} input
  * @returns {{subject: string, text: string}}
  */
-export function composePortalMessage({ type, locale, expiresAt, path, now = new Date() }) {
+export function composePortalMessage({ type, locale, audience, expiresAt, path, now = new Date() }) {
   const lang = typeof locale === 'string' ? /^(fr|ar|en)(?:-[a-z]{2})?$/i.exec(locale)?.[1]?.toLowerCase() : undefined;
-  const copy = copies[lang ?? 'fr'];
+  const language = lang ?? 'fr';
+  const copy = copies[language];
   const registration = type === 'REGISTRATION_ACTIVATION';
   const template = registration ? 'ACTIVATION' : type;
   const body = [copy.hello];
+  let subject;
   switch (type) {
+    case 'REGISTRATION_FOLLOWUP':
     case 'REGISTRATION_ACTIVATION':
     case 'ACTIVATION':
     case 'PASSWORD_RESET': {
-      const pattern = registration ? REGISTRATION_PATH_PATTERN : PATH_PATTERN;
+      const { pattern, hours } = ACCESS[type];
       if (typeof path !== 'string' || !pattern.test(path)) throw new TypeError('INVALID_ACCESS_PATH');
       const expiry = timestamp(expiresAt);
       const remaining = expiry - timestamp(now);
-      const max = ACCESS_HOURS[type] * HOUR_MS;
+      const max = hours * HOUR_MS;
       if (remaining <= 0 || remaining > max) throw new RangeError('INVALID_ACCESS_LIFETIME');
-      body.push(copy[template][1], ORIGIN + path, copy.expiry(...formatExpiry(expiry, copy.locale)), copy.warning);
+      subject = copy[template][0];
+      const followup = type === 'REGISTRATION_FOLLOWUP';
+      const describeExpiry = followup ? copy.followupExpiry : copy.expiry;
+      body.push(copy[template][1], ORIGIN + path, describeExpiry(...formatExpiry(expiry, copy.locale)),
+        followup ? copy.support : copy.warning);
       break;
     }
-    case 'DOCUMENT_REQUESTED':
-    case 'APPLICATION_DECISION':
-      body.push(copy[template][1], PORTAL, copy.support);
-      break;
     case 'INTERNAL_TEST':
-      body.push(copy[template][1]);
+      subject = copy.INTERNAL_TEST[0];
+      body.push(copy.INTERNAL_TEST[1]);
       break;
-    default:
-      throw new TypeError('UNSUPPORTED_PORTAL_MESSAGE');
+    default: {
+      if ((type === 'RECOVERY_REQUESTED' || type === 'REGISTRATION_FILES_RECEIVED') && audience !== 'staff') {
+        throw new TypeError('INVALID_MAIL_AUDIENCE');
+      }
+      const update = updateCopy(type, language);
+      subject = update.subject;
+      body.push(update.message);
+      if (update.showPortal) body.push(audience === 'staff' ? STAFF : PORTAL);
+      body.push(copy.support);
+    }
   }
   body.push(BRAND);
-  return { subject: copy[template][0] + ' — ' + BRAND, text: body.join('\n\n') };
+  return { subject: subject + ' — ' + BRAND, text: body.join('\n\n') };
 }

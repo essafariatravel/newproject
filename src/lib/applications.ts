@@ -621,6 +621,7 @@ export async function changeApplicationStatus(params: {
 
   const aIds = await agencyUserIds(app.agencyId);
   await notifyUsers(aIds, {
+    skipGmail: to.code === "DOCUMENTS_REQUESTED",
     type: to.code === "COMPLETED" ? "APPLICATION_COMPLETED" : "STATUS_CHANGED",
     title: `Application ${app.reference}: ${to.name}`,
     body: params.reason?.trim()

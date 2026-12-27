@@ -62,7 +62,7 @@ import { recordAudit } from "@/lib/audit";
 import {attachReferral} from "@/lib/growth-2027-referral-attribution";
 import {emailFingerprint, MARKETING_ENTITY} from "@/lib/marketing-preferences";
 import {ONBOARDING_VERSION,REGISTRATION_MARKETING_EVENT,parseRegistrationMarketingChoice,type RegistrationMarketingChoice} from "@/lib/marketing-onboarding";
-import { queueGmailAccess } from "@/lib/visa-os-gmail/portal-gmail";
+import { queueGmailAccess, queueRegistrationNotice, queueAccountNotice, canSendActivation } from "@/lib/visa-os-gmail/portal-gmail";
 import { notifyUsers, staffUserIds } from "@/lib/notifications";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
 import type { RegistrationCopy, RegistrationLocale } from "@/lib/i18n";
@@ -388,6 +388,7 @@ export async function submitAgencyRegistration(params: {
   }
 
   // 3. Optional delivery follows the audited commit, outside rollback cleanup.
+  queueRegistrationNotice(id, "REGISTRATION_RECEIVED");
   const staff = await staffUserIds([...REGISTRATION_DECIDE_ROLES]).catch(() => [] as string[]);
   await notifyUsers(staff, {
     type: "REGISTRATION_SUBMITTED",
@@ -735,6 +736,7 @@ export async function requestMoreInformation(id: string, actor: AuthUser, note: 
     await tx.insert(agencyRegistrationHistory).values({ registrationId: id, kind: "INFO_REQUEST", fromStatus: reg.status, toStatus: "MORE_INFORMATION_REQUIRED", actorId: actor.id, note: clean });
     await registrationAudit(tx, id, actor, "REGISTRATION_INFO_REQUESTED", { note: clean }, ipAddress);
   });
+  queueRegistrationNotice(id, "REGISTRATION_INFORMATION");
 }
 
 export async function rejectRegistration(id: string, actor: AuthUser, reason: string, ipAddress?: string | null): Promise<void> {
@@ -750,6 +752,7 @@ export async function rejectRegistration(id: string, actor: AuthUser, reason: st
     await tx.insert(agencyRegistrationHistory).values({ registrationId: id, kind: "STATUS", fromStatus: reg.status, toStatus: "REJECTED", actorId: actor.id, note: clean });
     await registrationAudit(tx, id, actor, "REGISTRATION_REJECTED", { reason: clean }, ipAddress);
   });
+  queueRegistrationNotice(id, "REGISTRATION_DECLINED");
 }
 
 export async function addInternalNote(id: string, actor: AuthUser, note: string, ipAddress?: string | null): Promise<void> {
@@ -809,6 +812,7 @@ export async function approveRegistration(params: {
   const q = qualifiedTable;
   const client = await pool.connect();
   let result: ApprovalResult;
+  let firstLink: string | null = null;
   try {
     await client.query("begin");
     actor=await currentOperationActorPg(client,actor);
@@ -943,6 +947,17 @@ export async function approveRegistration(params: {
       await client.query(`insert into ${q("audit_logs")} (actor_id,actor_email,actor_role,agency_id,action,entity,entity_id,metadata,ip_address) values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,[actor.id,actor.email,actor.role,agencyId,event.action,event.entity,event.id,JSON.stringify(event.metadata),params.ipAddress??null]);
     }
 
+    // Only a recovery manager can issue access. This new user cannot have any
+    // earlier link. A replay returns above without replacing a live credential.
+    if (actor.role === "SUPER_ADMIN" && !actor.agencyId && canSendActivation()) {
+      firstLink = generateSessionToken();
+      const expiresAt = new Date(Date.now() + ACTIVATION_TTL_HOURS * 3600000);
+      await client.query(`insert into ${q("account_activation_tokens")} (user_id,token_hash,purpose,expires_at,created_by)
+        values ($1,$2,'AGENCY_ADMIN_ACTIVATION',$3,$4)`, [adminUserId,hashToken(firstLink),expiresAt,actor.id]);
+      await client.query(`insert into ${q("audit_logs")} (actor_id,actor_email,actor_role,agency_id,action,entity,entity_id,metadata)
+        values ($1,$2,$3,$4,'ACTIVATION_LINK_CREATED','user',$5,$6::jsonb)`,
+        [actor.id,actor.email,actor.role,agencyId,adminUserId,JSON.stringify({registrationId,expiresAt:expiresAt.toISOString()})]);
+    }
     await client.query("commit");
     result = {
       agencyId,
@@ -959,11 +974,14 @@ export async function approveRegistration(params: {
     client.release();
   }
 
+  if (firstLink) queueGmailAccess({type:"REGISTRATION_ACTIVATION",token:firstLink,userId:result.adminUserId,
+    agencyId:result.agencyId,issuedTo:result.contactEmail});
   // Only the registering agency's newly created administrator receives this
   // confirmation. Staff already decided and can consult the audited history.
   // One notification also serves as the account-ready welcome message.
   await notifyUsers([result.adminUserId], {
     type: "REGISTRATION_APPROVED",
+    skipGmail: Boolean(firstLink),
     title: `Registration approved — ${result.legalName}`,
     body: "Your registration has been approved. Your agency workspace is ready. Activate your account with the secure link provided by ESSAFARIA to access your portal.",
     link: "/portal",
@@ -1108,6 +1126,7 @@ export async function activateAccount(
       metadata: { method: "activation_link" }, ipAddress: ipAddress ?? null });
     return { row, credentialVersion };
   });
+  queueAccountNotice(row.u.id, credentialVersion, "ACCOUNT_READY");
   return {
     id: row.u.id,
     email: row.u.email,

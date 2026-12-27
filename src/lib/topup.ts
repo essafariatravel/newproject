@@ -1,3 +1,4 @@
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import { requirePermission } from "@/lib/rbac";
 import {logEvent,logErrorOnce} from "@/lib/observability";
 import { configuredStorageProvider } from "@/lib/storage-config";
@@ -161,12 +162,13 @@ export async function createTopupRequest(params: {
         action: "WALLET_TOPUP_REQUESTED", entity: "wallet_topup_request", entityId: row!.id, agencyId: params.agencyId,
         metadata: { reference: row!.reference, amount: amountAbs, currency: "DZD", evidenceIntegrity: "SHA256_RECORDED" } });
       const staff = await tx.select({ id: users.id }).from(users).where(sql`${users.agencyId} is null and ${users.status} = 'ACTIVE' and ${users.role} in ('SUPER_ADMIN','ADMIN','VISA_AGENT','ACCOUNTING')`);
-      if (staff.length) await tx.insert(notifications).values(staff.map((u) => ({ userId: u.id, type: "TOPUP_REQUESTED", title: `Wallet top-up request ${row!.reference}`,
-        body: `${actor.agencyName ?? "Agency"} requested ${amountAbs} DZD.`, link: `/admin/billing#topup-${row!.id}`, topupRequestId: row!.id, agencyId: params.agencyId })));
+      const mailIds = staff.length ? (await tx.insert(notifications).values(staff.map((u) => ({ userId: u.id, type: "TOPUP_REQUESTED", title: `Wallet top-up request ${row!.reference}`,
+        body: `${actor.agencyName ?? "Agency"} requested ${amountAbs} DZD.`, link: `/admin/billing#topup-${row!.id}`, topupRequestId: row!.id, agencyId: params.agencyId }))).returning({id:notifications.id})).map(n=>n.id) : [];
       await storageReferenceCommitted(tx, key);
-      return { id: row!.id, reference: row!.reference, amount: row!.amount, reused: false };
+      return { id: row!.id, reference: row!.reference, amount: row!.amount, reused: false, mailIds };
     });
     if (result.reused) await storageProvider().delete(key).catch(() => {});
+    else if (result.mailIds?.length) queueGmailUpdates(result.mailIds);
     return { id: result.id, reference: result.reference, amount: result.amount };
   } catch (error) {
     await storageProvider().delete(key).catch(() => {});

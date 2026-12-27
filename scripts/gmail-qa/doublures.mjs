@@ -1,6 +1,9 @@
 // In-memory model of the small subset of Drizzle used by portal-gmail.ts.
 // No network, no database and no real user data. Node 24 test harness only.
 const table = name => new Proxy({table:name},{get:(obj,field)=> field==='table'?name:{name,field}});
+export const agencyRegistrationFollowupTokens=table('agencyRegistrationFollowupTokens'),
+  agencyRegistrationRequests=table('agencyRegistrationRequests'), accountRecoveryRequests=table('accountRecoveryRequests'),
+  applicationPriceAdjustments=table('applicationPriceAdjustments');
 export const notifications=table('notifications'), users=table('users'), agencies=table('agencies'),
   agencyRegistrations=table('agencyRegistrations'), accountAccessTokens=table('accountAccessTokens'),
   accountActivationTokens=table('accountActivationTokens'), applications=table('applications'), documentRequests=table('documentRequests');

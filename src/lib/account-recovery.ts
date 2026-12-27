@@ -6,7 +6,7 @@ import { AppError, type AuthUser, type Role } from "@/lib/types";
 import { assertAccountManager } from "@/lib/identity-policy";
 import { currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
-import { queueGmailAccess } from "@/lib/visa-os-gmail/portal-gmail";
+import { queueGmailAccess, queueStaffNotice, queueAccountNotice } from "@/lib/visa-os-gmail/portal-gmail";
 import { sendSecureAccessEmail } from "@/lib/transactional-email";
 import { assertSafePassword } from '@/lib/password-policy';
 import { readStaffProfile } from '@/lib/staff-profile';
@@ -28,7 +28,7 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
     if (!identifierAllowed) return RECOVERY_ACKNOWLEDGEMENT;
     const normalized = raw;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return RECOVERY_ACKNOWLEDGEMENT;
-    await db.transaction(async (tx) => {
+    const queued = await db.transaction(async (tx) => {
       await lockIdentityState(tx);
       const [duplicate] = await tx.select({ id: accountRecoveryRequests.id }).from(accountRecoveryRequests)
         .where(and(eq(accountRecoveryRequests.identifier, normalized), eq(accountRecoveryRequests.status, "PENDING"))).limit(1);
@@ -39,8 +39,11 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
       // Keep the public response indistinguishable, but do not persist attacker-
       // controlled unknown identifiers into the privileged recovery queue.
       if (!user) return;
-      await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id });
+      const [created] = await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id })
+        .returning({id:accountRecoveryRequests.id});
+      return created?.id;
     });
+    if (queued) queueStaffNotice(queued,"RECOVERY_REQUESTED");
   } catch (err) {
     console.error("[recovery] request could not be queued", err instanceof Error ? err.name : "unknown");
   }
@@ -99,7 +102,7 @@ export async function resetAccountFromToken(token: string, password: string): Pr
   if (!tokenShape.test(token)) throw new AppError("INVALID_TOKEN", "This access link is invalid or has expired.");
   assertSafePassword(password);
   const passwordHash = await hashPassword(password);
-  await db.transaction(async (tx) => {
+  const consumed = await db.transaction(async (tx) => {
     await lockIdentityState(tx);
     const [row] = await tx.select({ token: accountAccessTokens, user: users, agencyStatus: agencies.status }).from(accountAccessTokens)
       .innerJoin(users, eq(users.id, accountAccessTokens.userId)).leftJoin(agencies, eq(users.agencyId, agencies.id))
@@ -109,11 +112,13 @@ export async function resetAccountFromToken(token: string, password: string): Pr
       (row.user.agencyId && row.agencyStatus !== "ACTIVE")) throw new AppError("INVALID_TOKEN", "This access link is invalid or has expired.");
     await tx.update(accountAccessTokens).set({ usedAt: new Date() }).where(eq(accountAccessTokens.id, row.token.id));
     await tx.update(users).set({ passwordHash, activationPending: false, mustChangePassword: false, updatedAt: new Date() }).where(eq(users.id, row.user.id));
-    await revokeUserAccess(tx, row.user.id);
+    const version = await revokeUserAccess(tx, row.user.id);
     await recordIdentityAudit(tx, { actor: { id: row.user.id, email: row.user.email, username: row.user.username, name: row.user.name, role: row.user.role as Role,
       agencyId: row.user.agencyId, userStatus: row.user.status, agencyStatus: row.agencyStatus, agencyName: null }, action: "PASSWORD_RESET", entity: "user", entityId: row.user.id,
       agencyId: row.user.agencyId, metadata: { method: "single_use_access_link" } });
+    return {userId:row.user.id, purpose:row.token.purpose, version};
   });
+  queueAccountNotice(consumed.userId,consumed.version,consumed.purpose==="ACTIVATION"?"ACCOUNT_READY":"PASSWORD_CHANGED");
 }
 
 export async function listRecoveryQueue(actor: AuthUser) {

@@ -1,3 +1,4 @@
+import { queuePriceChange } from "@/lib/visa-os-gmail/portal-gmail";
 /**
  * Phase 2.2 §17/§18 — staff-only price adjustments on submitted applications.
  *
@@ -322,5 +323,6 @@ export async function applyPriceAdjustment(params: {
     client.release();
   }
 
+  if(!result.replayed) queuePriceChange(result.adjustmentId);
   return result;
 }

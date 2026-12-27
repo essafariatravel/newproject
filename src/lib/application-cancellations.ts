@@ -1,3 +1,4 @@
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import type { PoolClient } from "pg";
 import { after } from "next/server";
 import { pool } from "@/lib/db";
@@ -94,7 +95,7 @@ export async function requestApplicationCancellation(params:{applicationId:strin
   ids=await notify(client,app,"CANCELLATION_REQUESTED",reason,true);
   await client.query("commit");
  }catch(e){await client.query("rollback").catch(()=>{});throw e}finally{client.release()}
- sendPush(ids);return requestId!;
+ queueGmailUpdates(ids);sendPush(ids);return requestId!;
 }
 
 export async function decideApplicationCancellation(params:{
@@ -155,8 +156,9 @@ export async function decideApplicationCancellation(params:{
   const kind=params.decision==="APPROVED"?"CANCELLATION_APPROVED":"CANCELLATION_REFUSED";
   await recordAuditPg(client,{actor,action:kind,entity:"application",entityId:app.id,agencyId:app.agency_id,metadata:{requestId,origin:pending?"AGENCY":"STAFF",reason,refundAmount:amount,walletTransactionId:walletId,adjustmentId}});
   await client.query(`update ${table("notifications")} set read_at=coalesce(read_at,now()) where application_id=$1 and type='CANCELLATION_REQUESTED' and user_id in (select id from ${table("users")} where agency_id is null)`,[app.id]);
-  await notify(client,app,kind,reason,false);
+  const mailIds=await notify(client,app,kind,reason,false);
   await client.query("commit");
+  queueGmailUpdates(mailIds);
   return {requestId:requestId!,refundAmount:amount};
  }catch(e){await client.query("rollback").catch(()=>{});throw e}finally{client.release()}
 }

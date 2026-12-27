@@ -1,3 +1,4 @@
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import { configuredStorageProvider } from "@/lib/storage-config";
 import { validateDocumentFormat } from "@/lib/upload-validation";
 import { sha256Hex } from "@/lib/file-integrity";
@@ -243,6 +244,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
   await provider.put(storageKey, input.file.data, input.file.type);
   let doc: typeof documents.$inferSelect;
   let fulfilledRequest = false;
+  let mailIds: string[] = [];
   try {
     doc = await db.transaction(async (tx) => {
       input = { ...input, actor: await currentOperationActor(tx,input.actor,'read') };
@@ -292,12 +294,12 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
         }).where(and(eq(documentRequests.id, request.id), eq(documentRequests.status, "OPEN")));
         fulfilledRequest = true;
         const recipients = await tx.select({ id: users.id }).from(users).where(sql`${users.agencyId} is null and ${users.status} = 'ACTIVE'`);
-        if (recipients.length) await tx.insert(notifications).values(recipients.map(({ id }) => ({
+        if (recipients.length) mailIds = (await tx.insert(notifications).values(recipients.map(({ id }) => ({
           userId: id, type: "DOCUMENT_REQUEST_FULFILLED", title: `Requested document received — ${access.reference}`,
           body: name, agencyId: access.agencyId, applicationId: input.applicationId,
           documentRequestId: request!.id,
           link: `/admin/applications/${input.applicationId}?tab=documents`,
-        })));
+        }))).returning({id:notifications.id})).map(row=>row.id);
       }
       await tx.insert(auditLogs).values({ actorId: input.actor.id, actorEmail: input.actor.email,
         actorRole: input.actor.role, agencyId: access.agencyId, action: "DOCUMENT_UPLOADED", entity: "document",
@@ -315,11 +317,13 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
     throw error;
   }
 
+  if (mailIds.length) queueGmailUpdates(mailIds);
   // Notify staff if agency uploaded outside fulfillment path (draft stage)
   if (input.actor.agencyId && access.isDraft && !fulfilledRequest) {
     const sIds = await staffUserIds();
     await notifyUsers(sIds, {
       type: "DOCUMENTS_REQUIRED",
+      skipGmail: true,
       title: `Document uploaded${input.actor.agencyName ? ` by ${input.actor.agencyName}` : ""}`,
       body: `${name} was uploaded to the document pool.`,
       link: `/admin/documents`,

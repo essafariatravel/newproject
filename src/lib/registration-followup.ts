@@ -1,3 +1,4 @@
+import { queueRegistrationFollowup, queueStaffNotice } from "@/lib/visa-os-gmail/portal-gmail";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { pool } from "@/lib/db";
@@ -36,6 +37,7 @@ export async function createRegistrationFollowup(input: { actor: AuthUser; regis
     await client.query(`insert into ${q("agency_registration_history")} (registration_id,kind,from_status,to_status,actor_id,note) values ($1,'INFO_REQUEST',$2,'MORE_INFORMATION_REQUIRED',$3,$4)`, [values.registrationId,status,input.actor.id,values.note]);
     await client.query(`insert into ${q("audit_logs")} (actor_id,actor_email,actor_role,action,entity,entity_id,metadata) values ($1,$2,$3,'REGISTRATION_DOCUMENTS_REQUESTED','agency_registration',$4,$5)`, [input.actor.id,input.actor.email,input.actor.role,values.registrationId,JSON.stringify({categories:values.slots.map((s)=>s.category),expiresAt:expiresAt.toISOString()})]);
     await client.query("commit");
+    queueRegistrationFollowup(values.registrationId,token);
     return {token,expiresAt};
   } catch (error) { await client.query("rollback").catch(()=>{}); throw error; }
   finally { client.release(); }
@@ -86,6 +88,7 @@ export async function uploadRegistrationFollowup(input: {token: string; slotId: 
       await client.query(`insert into ${q("audit_logs")} (action,entity,entity_id,metadata) values ('REGISTRATION_DOCUMENT_RECEIVED','agency_registration',$1,$2)`,[registrationId,JSON.stringify({requestId:input.slotId,documentId:inserted.rows[0]!.id,sha256})]);
       await storageReferenceCommitted(client, storageKey);
       await client.query("commit"); committed=true;
+      if (!remaining.rows.length) queueStaffNotice(registrationId,"REGISTRATION_FILES_RECEIVED");
     } catch (error) { await client.query("rollback").catch(()=>{}); throw error; }
     finally { client.release(); }
   } finally { if (!committed) await storageProvider().delete(storageKey).catch(()=>{}); }
