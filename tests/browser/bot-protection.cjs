@@ -7,12 +7,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { Pool } = require('pg');
-const EmbeddedPostgres = require('embedded-postgres').default;
+const { assertUnconfiguredCheckout, checkLocalAppPort, qualificationEnv, startQualificationCluster } = require('../../scripts/lib/qualification-postgres.ts');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { applyMigrations } = require('../../scripts/lib/migrations.ts');
 const { hashPassword, hashToken } = require('../../src/lib/crypto.ts');
 const repo = process.cwd(), origin = 'http://127.0.0.1:3197';
-const databaseUrl = 'postgresql://postgres:postgres@127.0.0.1:54439/essafaria_bot_qa';
 const password = crypto.randomBytes(20).toString('hex');
 const accessToken = crypto.randomBytes(32).toString('base64url');
 const activationToken = crypto.randomBytes(32).toString('base64url');
@@ -28,19 +27,34 @@ const widgetScript = `window.qaWidgets=[]; window.qaOutcome='valid'; window.turn
 };`;
 
 async function main() {
-  assert.ok(!process.env.VERCEL, 'Local test only');
+  const env = qualificationEnv();
+  assertUnconfiguredCheckout();
+  await checkLocalAppPort(3197);
+  const bin = process.env.DR_LOCAL_PG_BIN;
+  const port = bin ? 5442 : 54439;
+  const database = bin ? 'panorama_local_test' : 'essafaria_bot_qa';
+  const key = crypto.randomBytes(24).toString('hex');
+  const databaseUrl = 'postgresql://postgres:' + key + '@127.0.0.1:' + port + '/' + database;
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'essafaria-bot-browser-'));
-  const pg = new EmbeddedPostgres({ databaseDir: directory, user: 'postgres', password: 'postgres', port: 54439, persistent: true, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
-  let pool, server, browser, serverLog;
+  const databaseDir = path.join(directory, 'pgdata');
+  let pg, pool, server, browser, serverLog;
   const evidence = [], browserErrors = [];
   try {
-    await pg.initialise(); await pg.start(); await pg.createDatabase('essafaria_bot_qa');
+    if (bin) {
+      pg = await startQualificationCluster(bin, databaseDir, port, key);
+    } else {
+      // Keep the original standalone entry point for users of embedded PostgreSQL.
+      const EmbeddedPostgres = require('embedded-postgres').default;
+      pg = new EmbeddedPostgres({ databaseDir, user: 'postgres', password: key, port, persistent: true, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
+      await pg.initialise(); await pg.start(); await pg.createDatabase(database);
+    }
     pool = new Pool({ connectionString: databaseUrl });
     pool.on('error', () => { /* An idle fixture connection may close during teardown. */ });
     const target = (await pool.query('select host(inet_server_addr()) ip,inet_server_port() port,current_database() db')).rows[0];
-    assert.deepEqual(target, { ip: '127.0.0.1', port: 54439, db: 'essafaria_bot_qa' });
-    await pool.query('create role anon nologin; create role authenticated nologin');
-    await applyMigrations(pool, path.join(repo, 'migrations'));
+    assert.deepEqual(target, { ip: '127.0.0.1', port, db: database });
+    assert.equal(path.resolve((await pool.query('show data_directory')).rows[0].data_directory), path.resolve(databaseDir));
+    await pool.query('create role anon nologin; create role authenticated nologin; create role service_role nologin');
+    await applyMigrations(pool, path.join(repo, 'migrations'), 'public');
     const agency = (await pool.query("insert into agencies(legal_name,trading_name,email) values('Synthetic QA','Synthetic QA','agency@example.test') returning id")).rows[0].id;
     const user = (await pool.query("insert into users(email,name,role,password_hash,agency_id) values('agent@example.test','Synthetic Agent','AGENCY_USER',$1,$2) returning id", [await hashPassword(password), agency])).rows[0].id;
     const staff = (await pool.query("insert into users(email,name,role,password_hash) values('staff@example.test','Synthetic Staff','VISA_AGENT',$1) returning id", [await hashPassword(password)])).rows[0].id;
@@ -54,14 +68,15 @@ async function main() {
     serverLog = fs.openSync(path.join(reports, `${stamp}-bot-server.log`), 'w');
     server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3197'], {
       cwd: repo, windowsHide: true, stdio: ['ignore', serverLog, serverLog], env: {
-        ...process.env, DATABASE_URL: databaseUrl, DATABASE_SCHEMA: 'public', STORAGE_PROVIDER: 'db', TRANSACTIONAL_EMAIL_PROVIDER: 'disabled',
+        ...env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', DATABASE_URL: databaseUrl, DATABASE_SCHEMA: 'public', STORAGE_PROVIDER: 'db', TRANSACTIONAL_EMAIL_PROVIDER: 'disabled',
         AUTH_LOGIN_COUNTER_SECRET: crypto.randomBytes(32).toString('base64url'),
         TURNSTILE_MODE: 'managed', TURNSTILE_SITE_KEY: 'synthetic_browser_site_key', TURNSTILE_SECRET: 'synthetic_browser_secret', TURNSTILE_HOSTNAMES: '127.0.0.1',
         NODE_OPTIONS: `--require "${path.join(repo, 'tests/browser/turnstile-siteverify.cjs').replaceAll('\\', '/')}"`,
       },
     });
     for (let i = 0; i < 60; i++) {
-      try { if ((await fetch(origin + '/login')).ok) break; } catch {}
+      assert.equal(server.exitCode, null, 'Local test build failed to start');
+      try { if ((await fetch(origin + '/login', { redirect: 'error', signal: AbortSignal.timeout(4000) })).ok) break; } catch {}
       if (i === 59) throw new Error('Local server did not become ready');
       await new Promise(resolve => setTimeout(resolve, 500));
     }
@@ -138,13 +153,27 @@ async function main() {
       assert.ok(await page.getByRole('button', { name: 'Recharger la page' }).isVisible());
       await ctx.close();
     }
-    for (const [locale, width] of [['en', 768], ['ar', 375]]) {
+    for (const [locale, width] of [['fr', 1440], ['en', 768], ['ar', 375]]) {
       const { ctx, page } = await context(locale, width); await page.goto(origin + '/login'); await ready(page);
+      const submit = page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]');
+      const token = page.locator('[name="cf-turnstile-response"]');
+      await page.locator('[name="identifier"]').fill('agent@example.test');
+      await page.evaluate(() => window.qaWidgets[0].opts['error-callback']());
+      await page.locator('[data-status="failed"]').waitFor();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await token.inputValue(), '');
+      await page.locator('[data-status="failed"] button').click(); await ready(page);
+      assert.equal(await page.locator('[name="identifier"]').inputValue(), 'agent@example.test');
+      assert.ok(await submit.isEnabled());
       await page.evaluate(() => { window.qaWidgets[0].opts['expired-callback'](); });
-      assert.ok(await page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]').isDisabled());
-      await page.locator('form button[type="button"]').last().click(); await ready(page);
+      await page.locator('[data-status="expired"]').waitFor();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await token.inputValue(), '');
+      await page.locator('[data-status="expired"] button').click(); await ready(page);
+      assert.ok(await submit.isEnabled());
       await checkLayout(page, `login-${locale}-${width}`); await ctx.close();
     }
+    evidence.push('widget-failure-expiry-retry-fr-en-ar');
     {
       const { ctx, page } = await context('en'); await page.goto(origin + '/login'); await ready(page);
       await page.locator('[name="identifier"]').fill('staff@example.test');
@@ -281,10 +310,11 @@ async function main() {
       assert.equal((await pool.query("select must_change_password from users where email='first-password@example.test'")).rows[0].must_change_password, false);
     }
     const directApi = await fetch(origin + '/api/agency/requests', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}' });
-    assert.ok([401, 403].includes(directApi.status), 'Anonymous API request must be rejected by auth or Origin checks');
-    // Next's standalone loopback server normalizes the Request URL to localhost.
-    const sameOriginApi = await fetch(origin + '/api/agency/requests', { method: 'POST', headers: { Origin: 'http://localhost:3197', 'Content-Type': 'application/json' }, body: '{}' });
-    assert.equal(sameOriginApi.status, 401, 'Passing Origin validation must still require an Agency session');
+    assert.equal(directApi.status, 401, 'Passing Origin validation must still require an Agency session');
+    // The Host header is 127.0.0.1, even if Next normalizes the internal URL to localhost.
+    const otherHostApi = await fetch(origin + '/api/agency/requests', { method: 'POST', headers: { Origin: 'http://localhost:3197', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(otherHostApi.status, 403, 'A different Origin must be refused before authentication');
+    evidence.push('matching-origin-no-session-401', 'different-origin-403');
     assert.equal((await fetch(origin + '/api/login', { method: 'POST', body: '{}' })).status, 404);
     assert.equal((await fetch(origin + '/api/health')).status, 200);
     assert.deepEqual(browserErrors, []);
@@ -295,7 +325,7 @@ async function main() {
     if (server && server.exitCode === null) { server.kill(); await new Promise(resolve => server.once('exit', resolve)); }
     if (serverLog) fs.closeSync(serverLog);
     if (pool) await pool.end();
-    await pg.stop();
+    if (pg) await pg.stop();
     // This is the fresh mkdtemp directory from this run, never an input path.
     assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir()) + path.sep));
     await fs.promises.rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

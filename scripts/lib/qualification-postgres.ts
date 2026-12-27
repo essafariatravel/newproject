@@ -11,7 +11,7 @@ export function assertUnconfiguredCheckout(files:readonly string[]=readdirSync("
     throw new Error("Local qualification requires an unconfigured checkout");
 }
 
-export async function checkLocalAppPort(port:3317|3528) {
+export async function checkLocalAppPort(port:3197|3317|3528) {
   // Do not mistake an unrelated local web server for this drill's child.
   await new Promise<void>((resolve,reject)=>{
     const probe=createServer();
