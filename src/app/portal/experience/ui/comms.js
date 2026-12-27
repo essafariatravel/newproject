@@ -29,7 +29,7 @@ async function sendToThread(button){
    if(receipt.messageId!==attempt)throw bookingError('INVALID_RECEIPT');
   }catch(error){
    if(error.status>=400&&error.status<500)throw error;
-   await refreshWorkspace();
+   await refreshWorkspace('messages','cases','notices');
    if(!conv3[ref]?.some(m=>m[5]===attempt))throw error;
    updated=true;
   }
@@ -37,7 +37,7 @@ async function sendToThread(button){
   if(drafts3[ref]?.trim()===body)drafts3[ref]='';
   delete caret34[ref];
   if(field.isConnected)field.value='';
-  if(!updated)await refreshWorkspace();
+  if(!updated)await refreshWorkspace('messages','cases','notices');
   if(msgId!==ref||!id('room3'))return;
   markThread3(ref);pinnedMsg31=ref;matchPos3=0;threads3();
   const log=id('threadflow3');if(log)log.scrollTop=log.scrollHeight;
@@ -70,7 +70,7 @@ function focusReply(){
  }
  focus34(id('writeBody3'))
 }
-function openThread3(ref){pinnedMsg31='';msgId=ref;msgMode3='Tous';ma3='';if(!conv3[ref])conv3[ref]=[];markThread3(ref);matchPos3=0;go('messages');selectedLink('messages',null,{thread:getCase(ref)?.id});focusReply()}
+function openThread3(ref){if(waitForSection('messages',()=>openThread3(ref)))return;pinnedMsg31='';msgId=ref;msgMode3='Tous';ma3='';if(!conv3[ref])conv3[ref]=[];markThread3(ref);matchPos3=0;go('messages');selectedLink('messages',null,{thread:getCase(ref)?.id});focusReply()}
 function threadList3(){
  const needle=refTerm34(ma3);
  const out=Object.keys(conv3).filter(k=>{

@@ -1,7 +1,7 @@
 import "server-only";
 import { sessionScope } from "@/lib/agency-workspace-scope";
 import { cookies } from "next/headers";
-import { pool } from "@/lib/db";
+import { workspaceQuery } from "./query";
 import { qualifiedTable as table } from "@/lib/database-schema";
 import { listBankAccounts } from "@/lib/bank-accounts";
 import { hasPermission } from "@/lib/rbac";
@@ -30,7 +30,7 @@ type Agency={name:string;legal:string;addr:string;city:string;country:string;ema
   bill:string|null;tax:string|null;billingEmail:string|null;balance:string|null;logo:boolean;created:Date};
 async function readAgency(member:Member){
   const financial=canReadLedger(member);
-  const result=await pool.query<Agency>(`select coalesce(nullif(g.trading_name,''),g.legal_name) name,g.legal_name legal,
+  const result=await workspaceQuery<Agency>(`select coalesce(nullif(g.trading_name,''),g.legal_name) name,g.legal_name legal,
     coalesce(g.address_line,'') addr,coalesce(g.city,'') city,coalesce(g.country,'') country,
     coalesce(g.email,'') email,coalesce(g.phone,'') tel,g.created_at created,g.logo_key is not null logo,
     ${hasPermission(member,"wallet.view.own")?"g.balance::text":"null"} balance,
@@ -44,21 +44,30 @@ async function readAgency(member:Member){
 }
 type Entry={id:string;reference:string;at:Date;before:string;after:string;ref:string|null;topup:string|null;type:string};
 type Topup={id:string;key:string;at:Date;amount:string;note:string;proof:string;status:string};
-export async function financeFor(member:Member){
+type OptionalSection="notices"|"banks"|"contact";
+async function optionalSection<T>(section:OptionalSection,unavailable:OptionalSection[],read:()=>Promise<T>){
+  try{return await read()}
+  catch(error){
+    if(error instanceof AppError&&["UNAUTHENTICATED","SESSION_CHANGED","FORBIDDEN"].includes(error.code))throw error;
+    unavailable.push(section);
+    return undefined;
+  }
+}
+export async function financeFor(member:Member,unavailable:OptionalSection[]=[]){
   assertMember(member);
   if(!canReadLedger(member))return {ledger:[],topups:[],banks:[]};
   const [entries,requests,banks]=await Promise.all([
-    pool.query<Entry>(`select w.id,w.reference,w.created_at at,w.balance_before::text "before",w.balance_after::text "after",
+    workspaceQuery<Entry>(`select w.id,w.reference,w.created_at at,w.balance_before::text "before",w.balance_after::text "after",
       a.reference ref,t.reference topup,w.type from ${table("wallet_transactions")} w
       left join ${table("applications")} a on a.id=w.application_id and a.agency_id=w.agency_id
       left join ${table("wallet_topup_requests")} t on t.wallet_transaction_id=w.id and t.agency_id=w.agency_id
       where w.agency_id=$1 and w.currency='DZD' order by w.created_at desc,w.reference desc,w.id desc`,[member.agencyId]),
-    pool.query<Topup>(`select t.reference id,t.id "key",t.created_at at,t.amount::text amount,t.note,
+    workspaceQuery<Topup>(`select t.reference id,t.id "key",t.created_at at,t.amount::text amount,t.note,
       t.proof_filename proof,t.status from ${table("wallet_topup_requests")} t
       where t.agency_id=$1 and t.currency='DZD' order by t.created_at desc,t.id desc`,[member.agencyId]),
-    listBankAccounts(member)
+    optionalSection("banks",unavailable,()=>listBankAccounts(member))
   ]);
-  return {ledger:entries.rows,topups:requests.rows,banks:banks.map(({holderName,bankName,rib})=>({holderName,bankName,rib}))};
+  return {ledger:entries.rows,topups:requests.rows,banks:(banks??[]).map(({holderName,bankName,rib})=>({holderName,bankName,rib}))};
 }
 
 export async function noticesFor(member:Member){
@@ -77,12 +86,57 @@ export async function noticesFor(member:Member){
   });
 }
 
-export async function readWorkspace(member:Member,lang?:string){
+export const workspaceParts=["agency","cases","people","finance","messages","notices","contact"] as const;
+type Part=typeof workspaceParts[number];
+
+async function messagesFor(member:Member) {
   assertMember(member);
-  const [agency,cases,people,finance,notices,locale,prefs,catalogue,contact,store]=await Promise.all([
-    readAgency(member),dossiersFor(member),peopleFor(member),financeFor(member),noticesFor(member),
-    getUiLocale({lang}),readAgencyPrefs(member.id),catalogueForWorkspace(),
-    getSiteSettings().then(publicContactDetails),cookies()
+  if(!hasPermission(member,"communications.post.agency"))throw new AppError("FORBIDDEN","Unavailable");
+  const {rows}=await workspaceQuery<{id:string;applicationId:string;agency:boolean;body:string;at:Date}>(`
+    select m.id,m.application_id "applicationId",u.agency_id is not null agency,m.body,m.created_at at
+    from ${table("communications")} m join ${table("applications")} a on a.id=m.application_id
+    join ${table("users")} u on u.id=m.author_id
+    where a.agency_id=$1 and m.visibility='AGENCY' and (u.agency_id is null or u.agency_id=a.agency_id)
+    order by m.application_id,m.created_at,m.id`,[member.agencyId]);
+  return rows;
+}
+
+export async function caseHistoryFor(member:Member,id:string){
+  const [item]=await dossiersFor(member,"history",id);
+  if(!item)throw new AppError("NOT_FOUND","Unavailable");
+  return {steps:item.steps,scope:sessionScope(member)};
+}
+
+// Only requested slices are read or returned. A failed optional read is
+// omitted so an existing tab can retain its last confirmed snapshot.
+export async function readWorkspaceParts(member:Member,parts:readonly Part[]){
+  assertMember(member);
+  const want=new Set(parts);
+  if(want.has("finance")&&!canReadLedger(member))throw new AppError("FORBIDDEN","Unavailable");
+  const unavailable:OptionalSection[]=[];
+  const [agency,cases,people,finance,messages,notices,contact]=await Promise.all([
+    want.has("agency")?readAgency(member):undefined,
+    want.has("cases")?dossiersFor(member,"index"):undefined,
+    want.has("people")?peopleFor(member):undefined,
+    want.has("finance")?financeFor(member,unavailable):undefined,
+    want.has("messages")?messagesFor(member):undefined,
+    want.has("notices")?optionalSection("notices",unavailable,()=>noticesFor(member)):undefined,
+    want.has("contact")?optionalSection("contact",unavailable,()=>getSiteSettings().then(publicContactDetails)):undefined,
+  ]);
+  return {scope:sessionScope(member),unavailable,
+    ...(agency&&{agency}),...(cases&&{cases}),...(people&&{people}),...(finance&&{finance}),
+    ...(messages&&{messages}),...(notices&&{notices}),...(contact&&{contact})};
+}
+
+export async function readWorkspace(member:Member,lang?:string,complete=false){
+  assertMember(member);
+  const unavailable:OptionalSection[]=[];
+  const [agency,cases,people,notices,locale,prefs,catalogue,contact,store,finance]=await Promise.all([
+    readAgency(member),dossiersFor(member,complete?"all":"index"),peopleFor(member),
+    optionalSection("notices",unavailable,()=>noticesFor(member)),getUiLocale({lang}),
+    readAgencyPrefs(member.id),catalogueForWorkspace(),
+    optionalSection("contact",unavailable,()=>getSiteSettings().then(publicContactDetails)),cookies(),
+    complete?financeFor(member,unavailable):undefined,
   ]);
   const today=algeriaToday();
   const ids=catalogue.offers.map(o=>o.countryId);
@@ -98,6 +152,7 @@ export async function readWorkspace(member:Member,lang?:string){
         store.get(orderCookie)?.value===member.id+".recent"?"recent":"priority",favorites:prioritizeFavorites(prefs.favorites,ids,ids),
       sound:store.get(soundCookie)?.value===member.id},
     nationalities:NATIONALITIES.map(n=>[n.code,nationalityLabel(n.code,"fr"),nationalityLabel(n.code,"en"),nationalityLabel(n.code,"ar")]),
-    agency,contact,cases,people,finance,notices,...catalogue
+    agency,contact:contact??{email:"",phone:"",address:"",officeHours:"",social:{}},cases,people,
+    finance:finance??{ledger:[],topups:[],banks:[],deferred:canReadLedger(member)},notices:notices??[],unavailable,...catalogue
   };
 }

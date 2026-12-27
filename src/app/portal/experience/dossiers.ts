@@ -1,5 +1,5 @@
 import "server-only";
-import { pool } from "@/lib/db";
+import { workspaceQuery } from "./query";
 import { qualifiedTable as table } from "@/lib/database-schema";
 import { hasPermission, requirePermission } from "@/lib/rbac";
 import { AppError, isAgencyRole, type AuthUser } from "@/lib/types";
@@ -54,18 +54,20 @@ export function statusForCase(code:string,available:boolean,open:boolean) {
 // One scoped projection, including all versions of an attachment. No object keys,
 // internal comments, operator identity, full passports, file bytes or review notes.
 // A storage-backed decision must pass exactly the same checks as its download.
-export async function dossiersFor(member:Member) {
+// Summaries feed the global search and document list. The timeline and
+// message bodies are only needed when opening their respective panels.
+export async function dossiersFor(member:Member,view:"all"|"index"|"history"="all",onlyId?:string) {
   assertMember(member);
   requirePermission(member,"documents.view.all");
-  const hub=hubEnabled();
+  const hub=hubEnabled(),groups=canAccessGroups(member);
   const provider=configuredStorageProvider();
   const localFiles=provider==="db";
   // The staff-only VFS module has its own release cycle. Never require its
   // optional table in order to open the rest of the agency portal.
   const vfs=process.env.VFS_CHINA_STAFF_BINDING_ENABLED==="true" &&
-    (await pool.query<{available:boolean}>("select to_regclass($1) is not null available",
+    (await workspaceQuery<{available:boolean}>("select to_regclass($1) is not null available",
       [table("vfs_china_bindings")])).rows[0]?.available;
-  const {rows}=await pool.query<CaseRecord>(`
+  const {rows}=await workspaceQuery<CaseRecord>(`
     select a.id, a.reference ref, a.country_name "countryName", c.iso2 iso,
       a.processing_min_days "minDays",a.processing_max_days "maxDays",a.visa_type_id "visaId", a.visa_type_name program, s.code, s.is_terminal terminal,
       coalesce(nullif(trim(t.full_name),''), nullif(concat_ws(' ',t.first_name,t.last_name),''),a.reference) name,
@@ -78,15 +80,14 @@ export async function dossiersFor(member:Member) {
       ${hub?`array(select l.profile_id from ${table("traveller_profile_links")} l
         join ${table("applicants")} other on other.id=l.applicant_id
         where l.agency_id=a.agency_id and other.application_id=a.id and other.id<>t.id)`:"array[]::uuid[]"} "otherProfiles",
-      ${canAccessGroups(member)?`(select g.group_id from ${table("visa_request_group_members")} g where g.agency_id=a.agency_id and g.application_id=a.id)`:"null"} "groupId",
-      ${canAccessGroups(member)?`(select g.position from ${table("visa_request_group_members")} g where g.agency_id=a.agency_id and g.application_id=a.id)`:"null"} "groupPosition",
+      ${groups?"grp.group_id":"null"} "groupId",${groups?"grp.position":"null"} "groupPosition",
       ${vfs?`(select x.vfs_reference from ${table("vfs_china_bindings")} x where x.application_id=a.id and c.iso2='CN' limit 1)`:"null"} vfs,
       coalesce((select json_agg(json_build_object('reason',r.request_reason,'status',r.status,'at',r.requested_at,
         'decision',r.decision_reason,'date',r.decided_at,'refund',r.refund_amount::text) order by r.requested_at desc,r.id desc)
         from ${table("application_cancellation_requests")} r where r.application_id=a.id),'[]') cancellations,
-      coalesce((select json_agg(json_build_object('code',st.code,'at',h.created_at) order by h.created_at,h.id)
+      ${view==="index"?"'[]'::json":`coalesce((select json_agg(json_build_object('code',st.code,'at',h.created_at) order by h.created_at,h.id)
         from ${table("application_status_history")} h join ${table("statuses")} st on st.id=h.to_status_id
-        where h.application_id=a.id),'[]') steps,
+        where h.application_id=a.id),'[]')`} steps,
       coalesce((select json_agg(json_build_object('id',d.id,'filename',d.original_filename,'size',d.size_bytes,
         'mime',d.mime_type,'at',d.created_at,'version',d.version,'state',d.status,'code',dt.code,'name',dt.name,
         'fr',dt.name_fr,'item',d.checklist_item_id,'decision',dt.code like 'DECISION%',
@@ -103,15 +104,16 @@ export async function dossiersFor(member:Member) {
         order by r.created_at,r.id) from ${table("document_requests")} r join ${table("document_types")} dt on dt.id=r.document_type_id
         where r.application_id=a.id and r.status='OPEN' and not s.is_terminal
         and s.code not in ('APPROVED','REJECTED','COMPLETED','REFUSED','CANCELLED','DRAFT')),'[]') needs,
-      coalesce((select json_agg(json_build_object('id',m.id,'agency',u.agency_id is not null,'body',m.body,'at',m.created_at)
+      ${view==="all"?`coalesce((select json_agg(json_build_object('id',m.id,'agency',u.agency_id is not null,'body',m.body,'at',m.created_at)
         order by m.created_at,m.id) from ${table("communications")} m join ${table("users")} u on u.id=m.author_id
-        where m.application_id=a.id and m.visibility='AGENCY' and (u.agency_id is null or u.agency_id=a.agency_id)),'[]') conversation
+        where m.application_id=a.id and m.visibility='AGENCY' and (u.agency_id is null or u.agency_id=a.agency_id)),'[]')`:"'[]'::json"} conversation
     from ${table("applications")} a join ${table("statuses")} s on s.id=a.status_id
     left join ${table("countries")} c on c.id=a.country_id
+    ${groups?`left join ${table("visa_request_group_members")} grp on grp.application_id=a.id and grp.agency_id=a.agency_id`:""}
     left join lateral (select id,full_name,first_name,last_name,nationality from ${table("applicants")}
       where application_id=a.id order by created_at,id limit 1) t on true
-    where a.agency_id=$1
-    order by activity desc,a.id desc`,[member.agencyId]);
+    where a.agency_id=$1 ${onlyId?"and a.id=$2":""}
+    order by activity desc,a.id desc`,onlyId?[member.agencyId,onlyId]:[member.agencyId]);
   // Keep storage verification bounded for agencies with several decisions.
   const toVerify=localFiles?[]:rows.filter(record=>record.files.some(d=>d.decision));
   async function checkNext(){
@@ -147,7 +149,7 @@ export async function dossiersFor(member:Member) {
 // serializes a passport number, even when the traveller profile changes.
 export async function caseIdentity(member:Member,id:string){
   assertMember(member);
-  const result=await pool.query<{name:string|null;nationality:string|null;passport:string|null;expiry:string|null;dob:string|null;notes:string|null}>(`
+  const result=await workspaceQuery<{name:string|null;nationality:string|null;passport:string|null;expiry:string|null;dob:string|null;notes:string|null}>(`
     select coalesce(nullif(t.full_name,''),concat_ws(' ',t.first_name,t.last_name)) name,t.nationality,
       t.passport_number passport,t.passport_expiry_date::text expiry,t.date_of_birth::text dob,a.agency_notes notes
     from ${table("applications")} a
@@ -163,7 +165,7 @@ export async function peopleFor(member:Member){
   assertMember(member);
   if(!hubEnabled())return [];
   const vault=vaultEnabled();
-  const {rows}=await pool.query<Person>(`select p.id,p.full_name name,p.nationality,p.version,p.passport_expiry::text expiry,
+  const {rows}=await workspaceQuery<Person>(`select p.id,p.full_name name,p.nationality,p.version,p.passport_expiry::text expiry,
     right(p.passport_number,4) passport, ${vault?"p.archived_at is not null":"false"} archived
     from ${table("traveller_profiles")} p where p.agency_id=$1 ${vault?"and p.merged_into is null":""}
     order by p.updated_at desc,p.id desc`,[member.agencyId]);
@@ -179,7 +181,7 @@ export async function findByPassport(member: Member, value: string) {
   if (!hubEnabled() || !/^[A-Z0-9]{5,20}$/.test(key) || !/\d/.test(key)) {
     return { matches: [] };
   }
-  const result=await pool.query<{id:string}>(`
+  const result=await workspaceQuery<{id:string}>(`
     select a.id from ${table("applications")} a
       join ${table("applicants")} t on t.application_id=a.id
       where a.agency_id=$1 and strpos(upper(t.passport_number),$2)>0

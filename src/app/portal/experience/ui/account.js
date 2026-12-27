@@ -25,7 +25,7 @@
   const file=id('pr-logo')?.files[0];
   if(!remove&&!file)return;
   await operation(remove?'removeLogo':'logo',remove?{}:{file});
-  await refreshWorkspace();
+  await refreshWorkspace('agency');
   Object.assign(agency,live.agency);
   closeDrawer(false);
   if(route==='profile')renderProfile3();
@@ -133,7 +133,7 @@
 
   if(val('tel')&&(!/^\+?[\d٠-٩۰-۹ .()\-]+$/.test(val('tel'))||!/^\d{6,15}$/.test(val('tel').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)).replace(/\D/g,''))))return invalid34(id('pr-tel'),'Vérifiez le numéro de téléphone.');
   await operation('contact',{phone:val('tel'),city:val('city'),addressLine:val('addr')});
-  await refreshWorkspace();Object.assign(agency,live.agency);personal34=null;
+  await refreshWorkspace('agency');Object.assign(agency,live.agency);personal34=null;
   done('Profil de l’agence mis à jour')
 
  }

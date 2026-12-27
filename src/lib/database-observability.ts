@@ -1,5 +1,7 @@
 import { pool } from "@/lib/db";
-import { databaseSchema } from "@/lib/database-schema";
+import { vaultEnabled } from "@/lib/traveller-hub-policy";
+import { vaultPressure,reportVaultPressure,type VaultPressure } from "@/lib/vault-alerts";
+import { databaseSchema,qualifiedTable } from "@/lib/database-schema";
 import { logErrorOnce } from "@/lib/observability";
 
 export interface DatabaseObservabilitySnapshot {
@@ -21,6 +23,7 @@ export interface DatabaseObservabilitySnapshot {
     rollbacksSinceReset: number;
     statsReset: string | null;
   } | null;
+  vault?: VaultPressure | null;
   storage: {
     databaseBytes: number;
     schemaBytes: number;
@@ -189,7 +192,21 @@ export async function databaseObservabilitySnapshot(): Promise<DatabaseObservabi
     const activeWaiting = Number(a.active_waiting);
     const longTransactions = Number(a.long_transactions);
 
+    let vault:VaultPressure|null=null;
+    if(vaultEnabled()){
+      const {rows}=await pool.query<{total:string;peak:string;files:string}>(`
+        select coalesce(sum(bytes),0) total,coalesce(max(bytes),0) peak,coalesce(max(files),0) files
+        from (select agency_id,sum(bytes) bytes,max(files) files from (
+          select agency_id,profile_id,sum(size_bytes) bytes,count(*) files
+          from ${qualifiedTable("traveller_vault_files")} group by agency_id,profile_id
+        ) profiles group by agency_id) agencies`);
+      vault=vaultPressure({global:Number(rows[0]?.total),agency:Number(rows[0]?.peak),
+        profile:Number(rows[0]?.files),database:Number(z.database_bytes)});
+      reportVaultPressure(vault);
+      if(!vault)throw new Error("Vault capacity unavailable");
+    }
     const degraded =
+      (vault!==null&&vault.level!=="normal")||
       utilizationPct >= 70 ||
       waitingLocks > 0 ||
       activeWaiting > 0 ||
@@ -197,6 +214,7 @@ export async function databaseObservabilitySnapshot(): Promise<DatabaseObservabi
 
     return {
       status: degraded ? "degraded" : "healthy",
+      vault,
       checkedAt,
       connections: {
         max: maxConnections,

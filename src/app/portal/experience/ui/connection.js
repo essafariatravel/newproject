@@ -76,14 +76,76 @@ function reportFailure(e,field){
   if(field?.isConnected){field.textContent=translate3(text);field.hidden=false;shake34(field)}
   else toast(text,'error');
 }
-async function refreshWorkspace(){
-  const turn=++latestRefresh;
-  const fresh=await operation('refresh');
-  if(turn!==latestRefresh)return;
-  if(fresh.scope!==live.scope)return endSession();
-  applyState(fresh);
-  window.syncFinance?.();
-  head();
+// Coalesce requests in the same turn. Reads issued after an in-flight
+// mutation never reuse an older response or overwrite a newer snapshot.
+let queuedRead=null,readTail=Promise.resolve(),navigationTicket=0;
+const loadingSections=new Map();
+function validScope(data){
+  if(!leavingPortal&&data.scope===live.scope)return;
+  endSession();throw Object.assign(new Error('SESSION_CHANGED'),{code:'SESSION_CHANGED'});
+}
+function warnUnavailable(){
+  if(live.unavailable?.length)toast('Certaines informations sont indisponibles. Nouvelle tentative automatique.','info');
+}
+function refreshWorkspace(...parts){
+  if(!parts.length)return Promise.resolve();
+  latestRefresh++;
+  if(!queuedRead){
+    const fields=new Set();
+    const promise=readTail.then(async()=>{
+      queuedRead=null;
+      if(leavingPortal)return;
+      const fresh=await operation('parts',{parts:[...fields]});
+      validScope(fresh);
+      const missing=new Set(live.unavailable);
+      for(const key of fields)missing.delete(key==='finance'?'banks':key);
+      for(const key of fresh.unavailable||[])missing.add(key);
+      const warn=missing.size>0&&!live.unavailable?.length;
+      fresh.unavailable=[...missing];
+      applyState(fresh);
+      if(fresh.finance)window.syncFinance?.();
+      if(warn)warnUnavailable();
+      head();
+    });
+    queuedRead={fields,promise};
+    readTail=promise.catch(()=>{});
+  }
+  for(const part of parts)queuedRead.fields.add(part);
+  return queuedRead.promise;
+}
+function partsForNotices(items){
+  const fields=new Set();
+  for(const n of items){
+    if(n.kind==='person')fields.add('people');
+    else if(n.kind!=='wallet')fields.add('cases');
+    if(n.kind==='message'&&live.messages)fields.add('messages');
+    if(n.kind==='case'||n.kind==='wallet'){
+      fields.add('agency');
+      if(live.can.ledger&&!live.finance.deferred)fields.add('finance');
+    }
+    if(n.kind==='case')fields.add('people');
+  }
+  return [...fields];
+}
+function waitForSection(section,resume){
+  const wallet=section==='finance';
+  if(wallet?(!live.can.ledger||!live.finance.deferred):!!live.messages)return false;
+  const ticket=++navigationTicket,from=route,layer=topLayer;
+  if(!loadingSections.has(section)){
+    const read=refreshWorkspace(section,...(wallet?['agency']:[]));
+    loadingSections.set(section,read);
+    read.then(()=>loadingSections.delete(section),()=>loadingSections.delete(section));
+  }
+  const current=()=>ticket===navigationTicket&&route===from&&layer===topLayer&&!leavingPortal;
+  view.setAttribute('aria-busy','true');
+  loadingSections.get(section).then(()=>{
+    if(current())resume();
+  }).catch(error=>{
+    if(!current())return;
+    if(!view.childElementCount)go('home');
+    reportFailure(error);
+  }).finally(()=>{if(!loadingSections.size)view.removeAttribute('aria-busy')});
+  return true;
 }
 function redrawWorkspace(){
   if(route==='home')renderHome();
@@ -183,10 +245,15 @@ function observeSession(){
       if(latestRefresh!==version)return;
       const next=readNotices(data.notices);
       if(next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
-      if(next.some(n=>!notice3.some(old=>old.id===n.id))){
-        await refreshWorkspace();
-        if(!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa')redrawWorkspace();
-      }else{notice3=next;syncNotices3()}
+      const seen=new Set(notice3.map(n=>n.id));
+      const parts=new Set(partsForNotices(next.filter(n=>!seen.has(n.id))));
+      if(live.unavailable?.includes('contact'))parts.add('contact');
+      if(live.unavailable?.includes('banks')&&live.can.ledger)parts.add('finance');
+      if(parts.size)await refreshWorkspace(...parts);
+      if(latestRefresh!==version+Number(parts.size>0))return;
+      live.notices=data.notices;notice3=next;syncNotices3();
+      live.unavailable=live.unavailable.filter(k=>k!=='notices');
+      if(parts.size&&!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa')redrawWorkspace();
     }catch{/* No synthetic feed. A later poll repeats the scoped read. */}
     finally{noticesBusy=false}
   }

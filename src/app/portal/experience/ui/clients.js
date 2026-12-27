@@ -131,7 +131,7 @@ async function changeProfile(p,action,source){
  await operation('activity');
  await jsonPost(profileApi,{action,id:p.id,version:p.version,sourceId:source?.id,sourceVersion:source?.version});
  cache34.delete('person:'+(source?.id||p.id));
- await refreshWorkspace();
+ await refreshWorkspace('people','cases');
  closeDrawer(false);
  showPerson3(p.id,source?'vault':'history');
  if(action==='archive')toast('Profil archivé','success',()=>{
@@ -251,7 +251,7 @@ async function savePerson(v,book=false){
  const version=v?find(v)?.version:undefined;
  await operation('activity');
  const reply=await jsonPost(profileApi,{action:v?'update':'create',id:v||undefined,version,name,passport,nationality,expiry,dob});
- await refreshWorkspace();
+ await refreshWorkspace('people');
  const p=find(reply.id);
  if(!p)throw bookingError('STALE');
 
@@ -298,7 +298,7 @@ async function saveDoc(){
  await operation('activity');
  const params=new URLSearchParams({type,issued:day,version:String(p.version)});
  await post(profileApi+'/'+encodeURIComponent(p.id)+'/vault?'+params,f,{'Content-Type':f.type,'x-file-name':encodeURIComponent(f.name)});
- await refreshWorkspace();
+ await refreshWorkspace('people');
  await loadProfile(find(p.id));
  closeDrawer(false);person(true);reveal34(q('.cxTabBody .cxLine'));toast('Pièce ajoutée au coffre')
 
@@ -352,6 +352,7 @@ function finance(){
  (count>7?'<div class="row cxPager">'+x('prev',icon('ChevronLeft'), 'ico-btn','aria-label="Page précédente" '+(page?'':'disabled'))+'<span>'+(page+1)+' / '+Math.ceil(count/7)+'</span>'+x('next',icon('ChevronRight'),'ico-btn','aria-label="Page suivante" '+((page+1)*7<count?'':'disabled'))+'</div>':'')
 }
 window.openBank3=function(){
+ if(waitForSection('finance',()=>openBank3()))return;
  if(!live.can.ledger)return;
  const banks=live.finance.banks;
  const block=banks.map((bank,i)=>detail('Titulaire',esc(bank.holderName))+detail('Banque',esc(bank.bankName))+
@@ -361,6 +362,7 @@ window.openBank3=function(){
 };
 const getDraft=()=>window.visaDraft3&&window.visaDraft3();
 function capacity(){
+ if(waitForSection('finance',capacity))return;
  if(!countries3.length)return toast('Aucun programme disponible.','info');const d=getDraft(),dest=d&&catalog3[d.country]?d.country:countries3[0];
  sheet('Capacité de réservation','<h2>'+money(account)+'</h2><p class="muted">Estimation au tarif sélectionné.</p>'+sel('Destination','country',Object.keys(catalog3).map(c=>[c,c]),dest)+'<div id="cxOffers"></div><div id="cxCapacity" aria-live="polite"></div>');offers()
 }
@@ -384,6 +386,7 @@ function estimate(){
  (short?x('cover',pending()?'Suivre la recharge':'Recharger le portefeuille','btn primary'):x('book',same?'Reprendre la demande':'Nouvelle demande','btn primary'))
 }
 window.openRecharge3=function(proposed=0,retryNote=null){
+ if(waitForSection('finance',()=>openRecharge3(proposed,retryNote)))return;
  if(!live.can.fund)return;const d=getDraft(),offer=d&&catalog3[d.country]&&catalog3[d.country].find(o=>o.name===d.program);
  const short=offer?Math.max(0,offer.price*(d.count||1)-account):0;
  const suggestion=proposed||short;
@@ -412,7 +415,7 @@ async function deposit(){
    proofAttempt={request:{attempt:crypto.randomUUID(),amount:a,note,file:f},sent:false};
  }
  const reference=await confirmTransfer(proofAttempt);
- await refreshWorkspace();
+ await refreshWorkspace('finance','agency','notices');
  const i=topups.findIndex(t=>t.id===reference);
  if(i<0)throw bookingError('UNAVAILABLE');
  cache34.delete('recharge');pendingFile36=null;proofAttempt=null;
@@ -428,6 +431,7 @@ function reflect35(i){
 }
 window.showTransactions=()=>{switchWallet35('transactions',true);go('wallet')};
 window.openRecharge33=function(ref=''){
+ if(waitForSection('finance',()=>openRecharge33(ref)))return;
  switchWallet35('topups',true);
  const i=topups.findIndex(t=>t.id===ref);
  if(i>=0)page=Math.floor(i/7);
@@ -647,7 +651,7 @@ document.addEventListener('click',async e=>{
   const r=getCase(v);if(!iso('from')||!iso('to')||iso('to')<iso('from'))return err('La date de fin doit être égale ou postérieure à la date de début.',!iso('from')?'from':'to');
   await operation('activity');
   await jsonPost(profileApi,{action:'visaDates',profileId:p.id,documentId:r.decision.id,from:iso('from'),until:iso('to'),version:r.decision.validity?.version||0});
-  await refreshWorkspace();closeDrawer(false);showPerson3(p.id,'visas');toast('Dates enregistrées');break}
+  await refreshWorkspace('cases','people');closeDrawer(false);showPerson3(p.id,'visas');toast('Dates enregistrées');break}
 
  case 'bank':openBank3();break;
  case 'rib':copyRef(live.finance.banks[Number(v)].rib);break;

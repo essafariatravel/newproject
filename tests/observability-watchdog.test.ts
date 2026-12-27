@@ -82,6 +82,12 @@ function protections(status: ReleaseProtectionReport["status"] = "healthy"): Rel
 }
 
 describe("observability watchdog classification", () => {
+  it.each([["warning","SEV3","vault_capacity_70"],["critical","SEV2","vault_capacity_85"]] as const)(
+    "alerts on %s vault utilization without disclosing an agency", (level,severity,reason)=>{
+      const database=healthyDatabase({status:"degraded",vault:{level,global:0,agency:0,profile:0,database:level==="critical"?85:70}});
+      expect(classifyPreviewWatchdog({database,integrity:integrity("healthy"),releaseProtections:protections()}))
+        .toMatchObject({severity,reasons:[reason]});
+    });
   it("pages SEV1 only for post-cutover integrity violation", () => {
     expect(
       classifyPreviewWatchdog({

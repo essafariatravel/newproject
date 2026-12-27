@@ -33,11 +33,14 @@ export function classifyPreviewWatchdog(input: {
     reasons.push("release_protection_drift_or_unavailable");
   }
 
+  if (input.database.vault?.level === "critical") reasons.push("vault_capacity_85");
+
   if (reasons.length > 0) {
     return { status: "incident", severity: "SEV2", reasons };
   }
 
-  if (input.database.status === "degraded") {
+  if (input.database.vault?.level === "warning") reasons.push("vault_capacity_70");
+  if (input.database.status === "degraded" || reasons.length) {
     const connections = input.database.connections;
     const transactions = input.database.transactions;
     if ((connections?.utilizationPct ?? 0) >= 70) reasons.push("db_connection_utilization_warning");

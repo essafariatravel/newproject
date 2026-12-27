@@ -1,4 +1,5 @@
 "use server";
+import { nonInteractiveStaffIds } from "@/lib/notification-audience";
 import { currentOperationActor } from "@/lib/operation-identity";
 
 /**
@@ -187,6 +188,7 @@ async function writeAssignment(tx: AuditTransaction, app: { id: string; referenc
   await recordAudit({ actor, action: "APPLICATION_ASSIGNED", entity: "application", entityId: app.id, agencyId: app.agencyId,
     metadata: { reference: app.reference, oldAssignedTo: app.assignedTo, oldAssignedToName: previous?.name ?? null,
       assignedTo, assignedToName: officer?.name ?? null, assignedToUsername: officer?.username ?? null, bulk } }, tx);
+  if (assignedTo && nonInteractiveStaffIds()?.includes(assignedTo)!==false) return;
   if (assignedTo && assignedTo !== actor.id) {
     await tx.insert(notifications).values({ userId: assignedTo, type: "APPLICATION_ASSIGNED", title: `Assigned: ${app.reference}`,
       body: `${actor.name} assigned this dossier to you.`, link: `/admin/applications/${app.id}`, agencyId: app.agencyId, applicationId: app.id });

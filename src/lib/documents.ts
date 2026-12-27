@@ -36,6 +36,7 @@ import { buildStorageKey, storageProvider, storageReferenceCommitted,storageDele
 import { recordAudit } from "@/lib/audit";
 import { currentOperationActor } from "@/lib/operation-identity";
 import { assertAgencyOperational } from "@/lib/agency-identity";
+import { staffAudience } from "@/lib/notification-audience";
 import { agencyUserIds, staffUserIds, notifyUsers } from "@/lib/notifications";
 import { getStatusByCode } from "@/lib/applications";
 
@@ -294,7 +295,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
           fulfilledDocumentId: created!.id, fulfilledAt: new Date(), updatedAt: new Date(),
         }).where(and(eq(documentRequests.id, request.id), eq(documentRequests.status, "OPEN")));
         fulfilledRequest = true;
-        const recipients = await tx.select({ id: users.id }).from(users).where(sql`${users.agencyId} is null and ${users.status} = 'ACTIVE'`);
+        const recipients = await tx.select({ id: users.id }).from(users).where(staffAudience());
         if (recipients.length) await tx.insert(notifications).values(recipients.map(({ id }) => ({
           userId: id, type: "DOCUMENT_REQUEST_FULFILLED", title: `Requested document received — ${access.reference}`,
           body: name, agencyId: access.agencyId, applicationId: input.applicationId,

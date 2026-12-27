@@ -1,3 +1,4 @@
+import { staffAudience } from "@/lib/notification-audience";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -76,6 +77,7 @@ export async function dispatchStaffPush(notificationIds: string[]): Promise<void
       eq(users.activationPending, false),
       eq(users.mustChangePassword, false),
       inArray(users.role, [...STAFF_PUSH_ROLES]),
+      staffAudience(STAFF_PUSH_ROLES),
     ));
   if (!events.length) return;
   const subs = await db.select().from(pushSubscriptions)

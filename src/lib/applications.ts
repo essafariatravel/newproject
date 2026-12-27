@@ -812,6 +812,7 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
         .where(and(
           eq(users.agencyId, app.agencyId),
           eq(users.status, "ACTIVE"),
+          eq(users.activationPending,false),eq(users.mustChangePassword,false),
           inArray(users.role, ["AGENCY_ADMIN", "AGENCY_USER"]),
         ));
       const events = recipients.map((u) => ({ userId: u.id,

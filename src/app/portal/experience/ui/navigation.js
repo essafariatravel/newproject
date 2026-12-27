@@ -11,7 +11,7 @@ const when=iso=>new Date(iso+'T12:00:00').toLocaleDateString('fr-FR',{day:'numer
 const states={review:'Documents en vérification',sent:'Demande envoyée',processing:'En traitement',replace:'Pièce à remplacer',ready:'Visa disponible'};
 const programmes=Object.create(null), tariff=Object.create(null);
 
-let rows,account,movements,unread=true,route='home',country='',lastVisa='',heroTimer,alertTimer,anchor=null,popup='',currentCase='',lastFocus,topLayer='',activeMode='all',home=false;
+let rows,account,unread=true,route='home',country='',lastVisa='',heroTimer,alertTimer,anchor=null,popup='',currentCase='',lastFocus,topLayer='',activeMode='all',home=false;
 const newState=()=>({search:'',status:'all',sort:'date',dir:-1,country:'',from:'',to:''});
 let filters=newState(),homeFilters=newState();
 
@@ -22,6 +22,9 @@ const action=(act,html,cls='',props='')=>'<button type="button" class="'+cls+'" 
 const ib=(act,ic,label,sz=19)=>action(act,icon(ic,sz),'ico-btn','aria-label="'+esc(label)+'" title="'+esc(label)+'"');
 const hint=(v)=>'<span class="muted">'+esc(v)+'</span>';
 function go(where){
+ navigationTicket++;
+ if(where==='messages'&&waitForSection('messages',()=>go(where)))return;
+ if(where==='wallet'&&waitForSection('finance',()=>go(where)))return;
  if(where!=='home'&&route==='home')homeScroll=scrollY;
  if(where!=='cases')recentReceipt35=null;
  const before=sectionStart34(),from=route;

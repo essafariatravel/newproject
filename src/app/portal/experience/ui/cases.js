@@ -335,7 +335,14 @@ function dsPopup(title,r,body,modal=false){
  drawer(title,'<h2>'+esc(r.name)+'</h2><p class="muted">'+esc(r.country)+' · '+esc(r.ref)+'</p>'+body,'dsSheet');
  overlay.firstElementChild.classList.add('dsSpec');if(modal)overlay.firstElementChild.classList.add('actmodal')
 }
-function dsHistory(r){
+async function dsHistory(r){
+ const ticket=++navigationTicket,from=route,layer=topLayer;
+ try{
+  const data=await operation('history',{id:r.id});
+  validScope(data);
+  if(ticket!==navigationTicket||route!==from||layer!==topLayer)return;
+  r={...r,steps:data.steps};
+ }catch(e){if(ticket===navigationTicket)reportFailure(e);return}
  const offer=r.minDays!=null?{min:r.minDays,max:r.maxDays}:null;
  const start=r.filed||r.day,end=dsEnd(r)?r.day:dsToday;
  const days=Math.max(0,(Date.parse(end)-Date.parse(start))/86400000);
@@ -359,6 +366,7 @@ function dsHistory(r){
  (r.cancelReason?action('dsCancel:'+r.ref,'Suivi de l’annulation'+icon('ArrowRight',17),'sbtn'):''))
 }
 function dsMoney(r){
+ if(waitForSection('finance',()=>dsMoney(r)))return;
  if(r.status==='draft'||!live.can.ledger)return;
  const entries=live.finance.ledger.filter(e=>e.ref===r.ref).reverse();
  const net=entries.reduce((sum,e)=>sum+Math.round(Number(e.before)*100)-Math.round(Number(e.after)*100),0)/100;
@@ -421,7 +429,7 @@ async function dsAnnul(r){
  try{
    await operation('cancel',{id:r.id,reason:note});
    dsMemo34(r).reason='';
-   await refreshWorkspace();
+   await refreshWorkspace('cases','notices');
    if(button.isConnected){showCase(r.ref);dsCancel(getCase(r.ref))}
  }catch(e){reportFailure(e,id('dsWarn'))}finally{button.disabled=false}
 }
@@ -529,7 +537,7 @@ async function replaceCase(ref){
    await operation('replace',{applicationId:r.id,requestId:req.id,file:chosen.file});
    selected.delete(req.id);
   }
-  await refreshWorkspace();
+  await refreshWorkspace('cases','notices');
   if(!send.isConnected)return;
   r=getCase(ref);
   r.replaced=!r.needs.length;
@@ -537,7 +545,7 @@ async function replaceCase(ref){
    card.inert=false;
    if(send.isConnected){
      dsRequestSync34(r);reportFailure(e,id('dsLocal34'));
-     try{await refreshWorkspace()}catch{/* Keep the last known view until a confirmed read. */}
+     try{await refreshWorkspace('cases','notices')}catch{/* Keep the last known view until a confirmed read. */}
      if(send.isConnected&&getCase(ref)?.needs.length!==r.needs.length){
        if(getCase(ref)?.needs.length)dsRequest(getCase(ref));
        else {closeDrawer(false);redrawWorkspace()}

@@ -707,6 +707,7 @@ Brouillon conservé. Vérifiez le nouveau tarif et les pièces avant de confirme
 Session expirée. Reconnectez-vous.|Session expired. Sign in again.|انتهت الجلسة. سجّل الدخول مرة أخرى.
 Stockage indisponible. Vérifiez vos documents avant de réessayer.|Storage unavailable. Check your documents before trying again.|التخزين غير متاح. تحقّق من وثائقك قبل إعادة المحاولة.
 Service indisponible. Vérifiez le résultat avant de réessayer.|Service unavailable. Check the result before trying again.|الخدمة غير متاحة. تحقّق من النتيجة قبل إعادة المحاولة.
+Certaines informations sont indisponibles. Nouvelle tentative automatique.|Some information is unavailable. We’ll retry automatically.|بعض المعلومات غير متاحة. سنعيد المحاولة تلقائيًا.
 Aucun reçu trouvé. Vérifiez vos recharges avant de renvoyer la demande.|No receipt found. Check your top-ups before resending the request.|لم يُعثر على إيصال. تحقّق من طلبات الشحن قبل إعادة الإرسال.
 Réception impossible à vérifier. Vérifiez le résultat avant de réessayer.|Receipt could not be verified. Check the result before trying again.|تعذّر تأكيد الاستلام. تحقّق من النتيجة قبل المحاولة من جديد.
 Cette demande a changé. Vérifiez les informations saisies.|This request has changed. Check the details you entered.|تم تغيير الطلب. راجع البيانات التي أدخلتها.

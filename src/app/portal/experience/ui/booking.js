@@ -590,7 +590,7 @@ function session(country){
     checkout=prepared;
    }
    if(!confirmed)confirmed=await confirmApplication(checkout);
-   await refreshWorkspace();
+   await refreshWorkspace('cases','people','agency','notices',...(live.can.ledger?['finance']:[]));
    const done=confirmed.map(receipt=>rows.find(r=>r.id===receipt.applicationId));
    if(done.some((r,i)=>!r||confirmed[i].reference&&confirmed[i].reference!==r.ref))throw bookingError('INVALID_RECEIPT');
    drafts.delete(id36);

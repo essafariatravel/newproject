@@ -678,8 +678,8 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
       agencyId,
       applicationId: result.applicationId,
     });
-  } catch (error) {
-    console.error("request-submit-notification-failed", error);
+  } catch {
+    console.error("request-submit-notification-failed");
   }
   return result;
 }
@@ -897,7 +897,7 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
  await storageReferenceCommitted(client,writtenKeys);
  uncertain=true;await client.query("commit");committed=true;uncertain=false;
  }catch(e){await client.query("rollback").catch(()=>{});throw e}finally{client.release()}
- try{const {staffUserIds,agencyUserIds,notifyUsers}=await import("@/lib/notifications");const [staff,agencyUsers]=await Promise.all([staffUserIds(),agencyUserIds(agencyId)]);for(const r of results){await notifyUsers(staff,{type:"APPLICATION_SUBMITTED",title:`Application ${r.reference} submitted`,body:`${cfg!.visaTypeName} (${cfg!.countryName})`,link:`/admin/applications/${r.applicationId}`,agencyId,applicationId:r.applicationId});await notifyUsers(agencyUsers,{type:"APPLICATION_SUBMITTED",title:`Application ${r.reference} submitted`,body:`Your wallet was charged ${cfg!.fee} DZD.`,link:`/portal/applications/${r.applicationId}`,agencyId,applicationId:r.applicationId});}}catch(e){console.error("group-notification-failed",e)}
+ try{const {staffUserIds,agencyUserIds,notifyUsers}=await import("@/lib/notifications");const [staff,agencyUsers]=await Promise.all([staffUserIds(),agencyUserIds(agencyId)]);for(const r of results){await notifyUsers(staff,{type:"APPLICATION_SUBMITTED",title:`Application ${r.reference} submitted`,body:`${cfg!.visaTypeName} (${cfg!.countryName})`,link:`/admin/applications/${r.applicationId}`,agencyId,applicationId:r.applicationId});await notifyUsers(agencyUsers,{type:"APPLICATION_SUBMITTED",title:`Application ${r.reference} submitted`,body:`Your wallet was charged ${cfg!.fee} DZD.`,link:`/portal/applications/${r.applicationId}`,agencyId,applicationId:r.applicationId});}}catch{console.error("group-notification-failed")}
  return results;
  }finally{if(!committed&&!uncertain)await Promise.allSettled(writtenKeys.map(k=>storageProvider().delete(k)))}
 }

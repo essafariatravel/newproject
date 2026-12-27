@@ -74,6 +74,7 @@ window.extraTranslations3+=
 
 /* Le fil garde le même brouillon depuis le dossier ou la messagerie. */
 function thread35(ref){
+ if(waitForSection('messages',()=>thread35(ref)))return;
  const r=getCase(ref);if(!r)return;
  if(route==='messages'){if(!conv3[ref])conv3[ref]=[];openThread3(ref);return}
  const prior={msgId,ma3,msgMode3,pinnedMsg31,matchPos3,lastRoom34};

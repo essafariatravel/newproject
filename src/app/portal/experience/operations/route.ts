@@ -31,7 +31,7 @@ import { UI_LOCALE_COOKIE, UI_LOCALES } from "@/lib/ui-locale-values";
 import { experienceEnabled } from "../routing";
 import { sessionScope } from "@/lib/agency-workspace-scope";
 import { catalogueForWorkspace } from "../catalogue";
-import { noticesFor,readWorkspace,soundCookie,canReadLedger,orderCookie } from "../workspace";
+import { caseHistoryFor,readWorkspaceParts,workspaceParts,noticesFor,readWorkspace,soundCookie,canReadLedger,orderCookie } from "../workspace";
 import { assertMember,type Member } from "../dossiers";
 
 export const dynamic="force-dynamic";
@@ -86,7 +86,12 @@ async function operate(member:Member,form:FormData){
     }
     case "requestReceipt":return {applicationId:await requestReceipt(uuid.parse(form.get("attempt")))};
     case "catalogue":return catalogueForWorkspace();
-    case "refresh":return readWorkspace(member);
+    case "history":return caseHistoryFor(member,id());
+    case "parts":return readWorkspaceParts(member,z.array(z.enum(workspaceParts)).min(1).max(workspaceParts.length).parse(form.getAll("parts")));
+    case "refresh":{
+      // Open tabs from the previous version still expect a complete response.
+      return readWorkspace(member,undefined,true);
+    }
     case "activity":
       if(!await touchCurrentSession())throw new AppError("UNAUTHENTICATED","Inactive session");
       return {active:true};

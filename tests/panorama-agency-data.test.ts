@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { postCaseMessage } from "@/lib/case-messages";
 import { applicants, auditLogs, communications, visaTypes, walletTransactions } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -8,7 +8,9 @@ import { uploadDocument } from "@/lib/documents";
 import { getAgencyWalletStatement } from "@/lib/wallet-statement";
 import { adjustWallet } from "@/lib/wallet";
 import { caseIdentity, dossiersFor, type Member } from "../src/app/portal/experience/dossiers";
-import { financeFor } from "../src/app/portal/experience/workspace";
+import * as banks from "@/lib/bank-accounts";
+import * as feed from "@/lib/agency-notification-center";
+import { caseHistoryFor, financeFor, readWorkspaceParts } from "../src/app/portal/experience/workspace";
 import { suiteSetup } from "./helpers/global-state";
 import { userByEmail } from "./helpers/fixtures";
 
@@ -91,6 +93,38 @@ describe("The live Panorama projection",()=>{
     const conversation=(await dossiersFor(colleague)).find(row=>row.id===id)?.conversation;
     expect(conversation?.filter(m=>m.id===attempt)).toHaveLength(1);
     expect((await dossiersFor(other)).some(row=>row.id===id)).toBe(false);
+  });
+
+  it("reads independent workspace slices, excluding message bodies, timelines and ledger entries from the index",async()=>{
+    const listing=await readWorkspaceParts(admin,["cases"]);
+    expect(Object.keys(listing).sort()).toEqual(["cases","scope","unavailable"]);
+    const entry=listing.cases?.find(c=>c.id===id);
+    expect(entry).toMatchObject({steps:[],conversation:[]});
+    expect(JSON.stringify(listing)).not.toContain("A message");
+    const history=await caseHistoryFor(admin,id);
+    expect(history.steps).toEqual((await dossiersFor(admin)).find(c=>c.id===id)?.steps);
+    await expect(caseHistoryFor(other,id)).rejects.toMatchObject({code:"NOT_FOUND"});
+    const messages=await readWorkspaceParts(colleague,["messages"]);
+    expect(messages.messages?.some(m=>m.applicationId===id&&m.body==="A message")).toBe(true);
+    expect((await readWorkspaceParts(other,["messages"])).messages?.some(m=>m.applicationId===id)).toBe(false);
+    await expect(readWorkspaceParts(colleague,["finance"])).rejects.toMatchObject({code:"FORBIDDEN"});
+    const wallet=await readWorkspaceParts(admin,["finance","agency"]);
+    expect(wallet.finance?.ledger.length).toBeGreaterThan(0);
+    expect(wallet.cases).toBeUndefined();
+  });
+
+  it("isolates a bank list or notification outage but never hides an inactive membership",async()=>{
+    const bank=vi.spyOn(banks,"listBankAccounts").mockRejectedValue(new Error("temporary failure"));
+    const notices=vi.spyOn(feed,"listAgencyNotifications").mockRejectedValue(new Error("temporary failure"));
+    try{
+      const result=await readWorkspaceParts(admin,["agency","notices","finance"]);
+      expect(result.unavailable.sort()).toEqual(["banks","notices"]);
+      expect(result.finance?.ledger.length).toBeGreaterThan(0);
+      expect(result.finance?.banks).toEqual([]);
+      expect(result.notices).toBeUndefined();
+      expect(result.agency?.balance).not.toBeNull();
+      await expect(readWorkspaceParts({...admin,userStatus:"SUSPENDED"},["notices"])).rejects.toMatchObject({code:"FORBIDDEN"});
+    }finally{bank.mockRestore();notices.mockRestore()}
   });
 
   it("keeps simultaneous group debits in the same sequence on screen and in the agency statement",async()=>{

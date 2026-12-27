@@ -87,21 +87,38 @@ function persistPreferences(){
 }
 function readInbox(){
   conv3=Object.create(null);waiting3=Object.create(null);
+  const messages=new Map();
+  for(const m of live.messages||[]){
+    if(!messages.has(m.applicationId))messages.set(m.applicationId,[]);
+    messages.get(m.applicationId).push(m);
+  }
   for(const r of rows){
-    if(!r.conversation.length){if(drafts3[r.ref]||r.ref===msgId)conv3[r.ref]=[];continue}
-    conv3[r.ref]=r.conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true,m.id]);
-    waiting3[r.ref]=!r.conversation.at(-1).agency;
+    const conversation=messages.get(r.id)||r.conversation;
+    if(!conversation.length){if(drafts3[r.ref]||r.ref===msgId)conv3[r.ref]=[];continue}
+    conv3[r.ref]=conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true,m.id]);
+    waiting3[r.ref]=!conversation.at(-1).agency;
   }
 }
 function applyState(data){
   Object.assign(live,data);
-  rows=readCases(live.cases);
-  pruneScratch34();
-  people3=live.people.map(p=>({...p,nationality:nationalityName(p.nationality),vault:[],refs:rows.filter(r=>r.personId===p.id||r.otherProfiles?.includes(p.id)).map(r=>r.ref)}));
-  account=Number(live.agency.balance);
-  movements=live.finance.ledger.map(e=>[e.ref||e.topup||e.reference,isoDay(e.at),Number(e.after)-Number(e.before)]);
-  notice3=readNotices(live.notices);
-  readInbox();
+  if(data.cases){
+    rows=readCases(live.cases);
+    pruneScratch34();
+  }
+  if(data.cases||data.people){
+    const byProfile=new Map();
+    for(const r of rows){
+      for(const key of new Set([r.personId,...(r.otherProfiles||[])])){
+        if(!key)continue;
+        if(!byProfile.has(key))byProfile.set(key,[]);
+        byProfile.get(key).push(r.ref);
+      }
+    }
+    people3=live.people.map(p=>({...p,nationality:nationalityName(p.nationality),vault:[],refs:byProfile.get(p.id)||[]}));
+  }
+  if(data.agency)account=Number(live.agency.balance);
+  if(data.notices)notice3=readNotices(live.notices);
+  if(data.cases||data.messages)readInbox();
 }
 // Read only the matches for a typed number, and discard superseded replies.
 const searchInputs=new WeakMap();
@@ -189,6 +206,7 @@ function openLocation(){
       else selectCountry3({...opts,retired:!!(programId||destination)});
       if(opts.invalidGroup||matchId&&!traveller)unavailableLink();
     }else if(target==='messages'){
+      if(waitForSection('messages',openLocation))return;
       if(record)openThread3(record.ref);
       else{go('messages');if(sp.get('compose')==='1')compose3();else if(caseId)unavailableLink()}
     }else if(target==='cases'||location.pathname.startsWith(paths.cases+'/')){
@@ -208,6 +226,7 @@ function openLocation(){
       else {go('people');if(matchId)unavailableLink()}
     }else if(target==='wallet'){
       if(!live.can.ledger)go('home');
+      else if(waitForSection('finance',openLocation))return;
       else if(tab==='recharges'||tab==='topups')openRecharge33(sp.get('rq')||'');
       else{showTransactions();if(tab==='bank')openBank3()}
     }else if(location.pathname==='/portal/profile/marketing')profile3('prefs');
@@ -225,6 +244,7 @@ function connectWorkspace(){
   document.body.dataset.density=prefs3.density;
   openLocation();
   applyLanguage3(live.preferences.lang);
+  warnUnavailable();
   window.addEventListener('popstate',openLocation);
 }
 function handleLiveAction(button,a,v){

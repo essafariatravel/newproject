@@ -1,3 +1,4 @@
+import { nonInteractiveStaffIds } from "@/lib/notification-audience";
 import type { PoolClient } from "pg";
 import { after } from "next/server";
 import { pool } from "@/lib/db";
@@ -59,9 +60,10 @@ async function notify(client: PoolClient,app: LockedApplication,kind: string,rea
  const rows=await client.query<{id:string}>(`
  insert into ${table("notifications")}(user_id,agency_id,application_id,type,title,body,link)
  select u.id,$1,$2,$3,$4,$5,$6 from ${table("users")} u
- where u.status='ACTIVE' and not u.activation_pending and
+ where u.status='ACTIVE' and not u.activation_pending and not u.must_change_password
+ and u.id<>all($7::uuid[]) and
  ${staff ? "u.agency_id is null and u.role in ('SUPER_ADMIN','ADMIN','VISA_AGENT','ACCOUNTING')" : "u.agency_id=$1 and u.role in ('AGENCY_ADMIN','AGENCY_USER')"}
- returning id`,[app.agency_id,app.id,kind,kind,reason, (staff?"/admin":"/portal")+"/applications/"+app.id+"#cancellation"]);
+ returning id`,[app.agency_id,app.id,kind,kind,reason, (staff?"/admin":"/portal")+"/applications/"+app.id+"#cancellation",staff?nonInteractiveStaffIds():[]]);
  return rows.rows.map(row=>row.id);
 }
 function sendPush(ids: string[]) {
