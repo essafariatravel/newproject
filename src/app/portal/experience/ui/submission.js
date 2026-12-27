@@ -27,6 +27,28 @@ async function stagePiece(p,ref,config,documentTypeId,slot){
   if(!result.token)throw bookingError('UPLOAD_INVALID');
   return {token:result.token,sha256};
 }
+// Stable document type IDs survive reordering and translations. Retain files
+// for retired requirements only in this traveller's in-memory shelf.
+function moveDraftFiles(person,previous,next){
+  const shelf=new Map(person.shelf);
+  previous.requirements.forEach(({id},i)=>{
+    const entries=person.files[i];
+    if(entries?.length)shelf.set(id,entries);else shelf.delete(id);
+  });
+  const files={};
+  next.requirements.forEach(({id,shared},i)=>{
+    const entries=shelf.get(id)?.filter(ref=>shared||!ref.shared);
+    if(entries?.length)files[i]=entries;
+  });
+  return {...person,files,shelf};
+}
+function rebaseDraft(previous,next,members){
+  if(!next||next.id!==previous.id||next.countryId!==previous.countryId||
+    !Array.isArray(next.requirements)||next.requirements.some(r=>!r?.id)||
+    new Set(next.requirements.map(r=>r.id)).size!==next.requirements.length)
+    throw bookingError('OFFER_UNAVAILABLE');
+  return members.map(p=>moveDraftFiles(p,previous,next));
+}
 async function checkBeforeSend(offer,members){
   const checks=await Promise.all(members.map(p=>jsonPost(agencyRequests,{
     action:'preflight',visaTypeId:offer.id,countryId:offer.countryId,expectedCatalogue:offer.fingerprint,
@@ -57,16 +79,62 @@ async function prepareApplication(offer,members,departure,key){
     travellerProfileId:entry.profileId,passportNumber:entry.passport,passportExpiry:entry.expiry,
     notes:entry.notes,fullName:entry.name,nationality:entry.nationality,tokens:entry.files.map(f=>f.token)}};
 }
+function verifiedReceipts(order,reply){
+  const grouped=order.path===agencyGroups,expected=grouped?order.request.members.length:1;
+  const list=grouped?reply?.applications:[reply];
+  if(!Array.isArray(list)||list.length!==expected||grouped&&(expected<2||expected>5))
+    throw bookingError('INVALID_RECEIPT');
+  const ids=new Set(),references=new Set();
+  for(const row of list){
+    const id=row?.applicationId,ref=row?.reference;
+    if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)||ids.has(id.toLowerCase()))
+      throw bookingError('INVALID_RECEIPT');
+    ids.add(id.toLowerCase());
+    if(grouped){
+      if(typeof ref!=='string'||!ref.trim()||references.has(ref.trim()))throw bookingError('INVALID_RECEIPT');
+      references.add(ref.trim());
+    }
+  }
+  return list;
+}
 async function confirmApplication(order){
-  if(order.path===agencyGroups&&order.sent){
-    const receipt=await jsonPost(agencyGroups,{action:'receipt',id:order.request.id});
-    if(receipt.applications?.length)return receipt.applications;
+  if(order.sent){
+    // An uncertain write is read back first. A missing receipt is not a
+    // failed payment and never starts another submission on this click.
+    const group=order.path===agencyGroups;
+    const receipt=group?await jsonPost(agencyGroups,{action:'receipt',id:order.request.id}):
+      await operation('requestReceipt',{attempt:order.request.attempt});
+    if((group?receipt.applications:receipt.applicationId)===null){
+      order.sent=false;
+      throw bookingError('NO_RECEIPT');
+    }
+    return verifiedReceipts(order,receipt);
   }
   order.sent=true;
-  const reply=await jsonPost(order.path,order.request);
-  const receipts=order.path===agencyGroups?reply.applications:[reply];
-  if(!receipts?.length||receipts.some(r=>!r.applicationId))throw bookingError('UNAVAILABLE');
-  return receipts;
+  try{
+    return verifiedReceipts(order,await jsonPost(order.path,order.request));
+  }catch(e){
+    // Only a definitive rejection permits editing the attempted request.
+    if(e.status>=400&&e.status<500&&![408,429].includes(e.status))order.rejected=true;
+    throw e;
+  }
+}
+async function confirmTransfer(order){
+  const checking=order.sent;
+  order.sent=true;
+  try{
+    const {reference}=checking?await operation('topupReceipt',{attempt:order.request.attempt}):
+      await operation('topup',order.request);
+    if(checking&&reference===null){
+      order.sent=false;
+      throw bookingError('NO_TRANSFER');
+    }
+    if(typeof reference!=='string'||!reference.trim())throw bookingError('INVALID_RECEIPT');
+    return reference;
+  }catch(e){
+    if(!checking&&e.status>=400&&e.status<500&&![408,429].includes(e.status))order.sent=false;
+    throw e;
+  }
 }
 function purchaseFeedback(e){
   const labels={

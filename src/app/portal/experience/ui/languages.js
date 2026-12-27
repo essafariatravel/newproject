@@ -702,6 +702,18 @@ Saisissez au moins deux caractères.|Enter at least two characters.|اكتب ح�
 La fiche a changé. Vérifiez ses informations.|The profile has changed. Check its details.|تغيّر ملف المسافر. راجع بياناته.
 Ce voyageur existe déjà dans le carnet.|This traveller is already in your directory.|هذا المسافر مسجل في الدليل.
 L’espace de stockage du coffre est insuffisant.|There is not enough space in the vault.|المساحة المتاحة في الخزنة غير كافية.
+Formule indisponible. Votre brouillon est conservé dans cet onglet.|Programme unavailable. Your draft is kept in this tab.|البرنامج غير متاح. تم الاحتفاظ بالمسودة في علامة التبويب هذه.
+Brouillon conservé. Vérifiez le nouveau tarif et les pièces avant de confirmer.|Draft saved. Review the new fee and documents before confirming.|تم الاحتفاظ بالمسودة. راجع السعر الجديد والوثائق قبل التأكيد.
+Session expirée. Reconnectez-vous.|Session expired. Sign in again.|انتهت الجلسة. سجّل الدخول مرة أخرى.
+Stockage indisponible. Vérifiez vos documents avant de réessayer.|Storage unavailable. Check your documents before trying again.|التخزين غير متاح. تحقّق من وثائقك قبل إعادة المحاولة.
+Service indisponible. Vérifiez le résultat avant de réessayer.|Service unavailable. Check the result before trying again.|الخدمة غير متاحة. تحقّق من النتيجة قبل إعادة المحاولة.
+Aucun reçu trouvé. Vérifiez vos recharges avant de renvoyer la demande.|No receipt found. Check your top-ups before resending the request.|لم يُعثر على إيصال. تحقّق من طلبات الشحن قبل إعادة الإرسال.
+Réception impossible à vérifier. Vérifiez le résultat avant de réessayer.|Receipt could not be verified. Check the result before trying again.|تعذّر تأكيد الاستلام. تحقّق من النتيجة قبل المحاولة من جديد.
+Cette demande a changé. Vérifiez les informations saisies.|This request has changed. Check the details you entered.|تم تغيير الطلب. راجع البيانات التي أدخلتها.
+Aucun reçu trouvé. Vérifiez vos dossiers avant de renvoyer la même demande.|No receipt found. Check your applications before resending the same request.|لم يُعثر على إيصال. تحقّق من ملفاتك قبل إعادة إرسال الطلب نفسه.
+Renvoyer la même demande|Resend the same request|إعادة إرسال الطلب نفسه
+Le serveur tarde à répondre. Vérifiez le résultat avant de réessayer.|The server is taking longer than expected. Check the result before trying again.|تأخر رد الخادم. تحقّق من النتيجة قبل المحاولة من جديد.
+Connexion interrompue. Vérifiez le résultat avant de réessayer.|Connection lost. Check the result before trying again.|انقطع الاتصال. تحقّق من النتيجة قبل المحاولة من جديد.
 Patientez avant de réessayer.|Wait a moment before trying again.|انتظر قليلًا قبل إعادة المحاولة.
 Cette action nécessite un autre niveau d’accès.|You need additional permissions for this action.|يتطلب هذا الإجراء صلاحيات إضافية.
 Vérifiez les informations saisies.|Check the details you entered.|راجع البيانات التي أدخلتها.

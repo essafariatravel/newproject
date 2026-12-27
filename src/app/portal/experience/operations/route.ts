@@ -1,3 +1,4 @@
+import { requestReceipt } from "../../applications/new/request-receipt";
 import { caseIdentity, findByPassport } from "../dossiers";
 import { marketingPreferenceFor,saveMarketingPreference } from "@/lib/marketing-preferences-data";
 import { marketingCopy } from "@/lib/marketing-preferences-copy";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { destroySession, requireAgencyUser, touchCurrentSession } from "@/lib/auth";
+import { agencyFailure } from "@/lib/agency-failure";
 import { AppError, MAX_UPLOAD_BYTES } from "@/lib/types";
 import { acceptsSameOriginForm, privateNoStore } from "@/lib/versioned-form";
 import { readRequestBodyLimited } from "@/lib/http-body";
@@ -14,7 +16,7 @@ import { updateAgencyContact } from "@/lib/agency-contact-update";
 import { clearAgencyLogo,setAgencyLogo,validateLogoUpload } from "@/lib/branding";
 import { postCaseMessage } from "@/lib/case-messages";
 import { requestApplicationCancellation } from "@/lib/application-cancellations";
-import { createTopupRequest } from "@/lib/topup";
+import { createTopupRequest, topupReceipt } from "@/lib/topup";
 import { travellerProfile } from "@/lib/traveller-hub";
 import { vaultList,vaultTypes } from "@/lib/traveller-vault";
 import { vaultEnabled } from "@/lib/traveller-hub-policy";
@@ -28,6 +30,7 @@ import { activeVisaOptions } from "@/lib/queries";
 import { UI_LOCALE_COOKIE, UI_LOCALES } from "@/lib/ui-locale-values";
 import { experienceEnabled } from "../routing";
 import { sessionScope } from "@/lib/agency-workspace-scope";
+import { catalogueForWorkspace } from "../catalogue";
 import { noticesFor,readWorkspace,soundCookie,canReadLedger,orderCookie } from "../workspace";
 import { assertMember,type Member } from "../dossiers";
 
@@ -81,8 +84,12 @@ async function operate(member:Member,form:FormData){
       revalidatePath("/portal/profile/marketing");
       break;
     }
+    case "requestReceipt":return {applicationId:await requestReceipt(uuid.parse(form.get("attempt")))};
+    case "catalogue":return catalogueForWorkspace();
     case "refresh":return readWorkspace(member);
-    case "activity":return {active:await touchCurrentSession()};
+    case "activity":
+      if(!await touchCurrentSession())throw new AppError("UNAUTHENTICATED","Inactive session");
+      return {active:true};
     case "notifications":return {notices:await noticesFor(member)};
     case "seen":{
       // Only the visible rows selected by this user are affected, including undo.
@@ -99,9 +106,10 @@ async function operate(member:Member,form:FormData){
     case "send":{
       const body=new FormData();
       body.set("body",text(form,"body"));
-      await postCaseMessage(member,id(),body);
+      if(form.has("attempt"))body.set("attempt",uuid.parse(form.get("attempt")));
+      const messageId=await postCaseMessage(member,id(),body);
       revalidatePath("/portal/communications");
-      break;
+      return {messageId};
     }
     case "replace":{
       const result=await sendRequestedFile(form);
@@ -112,6 +120,11 @@ async function operate(member:Member,form:FormData){
       await requestApplicationCancellation({actor:member,applicationId:id(),reason:text(form,"reason")});
       revalidatePath("/portal/applications");
       break;
+    }
+    case "topupReceipt":{
+      admin();
+      if(!canReadLedger(member))throw new AppError("FORBIDDEN","Unavailable");
+      return {reference:await topupReceipt(member,uuid.parse(form.get("attempt")))};
     }
     case "topup":{
       admin();
@@ -187,10 +200,10 @@ export async function POST(request:Request){
     if(request.headers.get("x-panorama-scope")!==sessionScope(member))return reply({code:"SESSION_CHANGED"},409);
     if(!request.headers.get("content-type")?.startsWith("multipart/form-data;"))return reply({code:"VALIDATION"},415);
     const bytes=await readRequestBodyLimited(request,MAX_UPLOAD_BYTES+65536);
-    const form=await new Request(request.url,{method:"POST",headers:request.headers,body:new Uint8Array(bytes)}).formData();
+    const form=await new Request(request.url,{method:"POST",headers:request.headers,body:new Uint8Array(bytes)}).formData().catch(()=>{throw new AppError("VALIDATION","Malformed form")});
     return reply(await operate(member,form));
   }catch(e){
-    const code=e instanceof AppError?e.code:e instanceof z.ZodError?"VALIDATION":"UNAVAILABLE";
-    return reply({code},code==="UNAUTHENTICATED"?401:code==="FORBIDDEN"?403:code==="UNAVAILABLE"?503:code==="RATE_LIMITED"?429:400);
+    const {code,status}=agencyFailure(e);
+    return reply({code},status);
   }
 }

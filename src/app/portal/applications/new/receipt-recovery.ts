@@ -17,16 +17,7 @@ export function isGroupReceipt(rows:unknown, count?:number): rows is GroupReceip
   return ids.size === rows.length && references.size === rows.length;
 }
 
-/** Keep the deadline active through body decoding, including on browsers
- * with AbortController but no static AbortSignal.timeout implementation. */
-export function requestTimeout(ms:number): AbortSignal {
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(ms);
-  }
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
-}
+export { requestTimeout } from "@/lib/request-timeout";
 
 /** One bounded read. A timeout, unlike a null result, can never authorize a retry. */
 export async function readReceiptOnce<T>(

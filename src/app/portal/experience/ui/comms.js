@@ -1,6 +1,6 @@
 let lastRoom34='',caret34={};
 let pinnedMsg31='',ma3='',msgMode3='Tous',msgSort3='Récents',drafts3={},waiting3={},conv3={},notSearch3='',notTab3='Toutes',notGroup3='Date',matchPos3=0;
-const sendingThreads=new Set();
+const sendingThreads=new Set(),pendingMessages=new Map();
 function setNoticeRead(items,read){
  const changes=items.filter(item=>item.read!==read);
  if(!changes.length)return Promise.resolve();
@@ -18,19 +18,26 @@ async function sendToThread(button){
  const body=field?.value.trim();
  if(!live.can.post||!r||sendingThreads.has(ref)||!body)return;
  if(body.length<2)return toast('Saisissez au moins deux caractères.','info');
- const previous=conv3[ref]?.length||0;
+ const pending=pendingMessages.get(ref);
+ const attempt=pending?.body===body?pending.attempt:crypto.randomUUID();
+ pendingMessages.set(ref,{attempt,body});
  sendingThreads.add(ref);field.readOnly=true;button.disabled=true;
  try{
-  try{await operation('send',{id:r.id,body})}
-  catch(error){
-   if(error.status&&error.status<500)throw error;
+  let updated=false;
+  try{
+   const receipt=await operation('send',{id:r.id,body,attempt});
+   if(receipt.messageId!==attempt)throw bookingError('INVALID_RECEIPT');
+  }catch(error){
+   if(error.status>=400&&error.status<500)throw error;
    await refreshWorkspace();
-   if(!conv3[ref]?.slice(previous).some(m=>m[0]===1&&m[1]===body))throw error;
+   if(!conv3[ref]?.some(m=>m[5]===attempt))throw error;
+   updated=true;
   }
+  pendingMessages.delete(ref);
   if(drafts3[ref]?.trim()===body)drafts3[ref]='';
   delete caret34[ref];
   if(field.isConnected)field.value='';
-  await refreshWorkspace();
+  if(!updated)await refreshWorkspace();
   if(msgId!==ref||!id('room3'))return;
   markThread3(ref);pinnedMsg31=ref;matchPos3=0;threads3();
   const log=id('threadflow3');if(log)log.scrollTop=log.scrollHeight;

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { applicants, visaTypes, walletTransactions } from "@/db/schema";
+import { postCaseMessage } from "@/lib/case-messages";
+import { applicants, auditLogs, communications, visaTypes, walletTransactions } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createDraftApplication, getChecklist, submitApplication } from "@/lib/applications";
 import { uploadDocument } from "@/lib/documents";
@@ -68,6 +69,28 @@ describe("The live Panorama projection",()=>{
     const ref=(await dossiersFor(admin)).find(row=>row.id===id)?.ref;
     expect(own.ledger.some(row=>row.ref===ref)).toBe(true);
     expect(another.ledger.some(row=>row.ref===ref)).toBe(false);
+  });
+
+  it("commits a lost-response retry once, including under concurrent sends",async()=>{
+    const attempt=crypto.randomUUID();
+    const send=(actor:Member,text="A message")=>{
+      const form=new FormData();
+      form.set("body",text);
+      form.set("attempt",attempt);
+      return postCaseMessage(actor,id,form);
+    };
+    expect(await Promise.all([send(admin),send(admin)])).toEqual([attempt,attempt]);
+    expect(await send(admin)).toBe(attempt);
+    const messages=await db.select().from(communications).where(eq(communications.id,attempt));
+    const logs=await db.select().from(auditLogs).where(eq(auditLogs.entityId,attempt));
+    expect(messages).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+    await expect(send(admin,"Changed")).rejects.toMatchObject({code:"ATTEMPT_CHANGED"});
+    await expect(send(colleague)).rejects.toMatchObject({code:"ATTEMPT_CHANGED"});
+    await expect(send(other)).rejects.toMatchObject({code:"NOT_FOUND"});
+    const conversation=(await dossiersFor(colleague)).find(row=>row.id===id)?.conversation;
+    expect(conversation?.filter(m=>m.id===attempt)).toHaveLength(1);
+    expect((await dossiersFor(other)).some(row=>row.id===id)).toBe(false);
   });
 
   it("keeps simultaneous group debits in the same sequence on screen and in the agency statement",async()=>{

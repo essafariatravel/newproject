@@ -403,12 +403,15 @@ const valid=n=>Number.isSafeInteger(n)&&n>=1&&n<1000000000;
 let proofAttempt=null;
 async function deposit(){
  if(pending())return;
+ if(!proofAttempt?.sent){
  const a=amount(),f=id('cxfile').files[0]||pendingFile36?.file;if(!valid(a))return err('Saisissez un montant entier positif, de neuf chiffres maximum.','amount');
  if(!validFile(f))return err('Ajoutez un justificatif valable.','file');
  const note=input('note');
- if(!proofAttempt||proofAttempt.file!==f||proofAttempt.amount!==a||proofAttempt.note!==note)
-   proofAttempt={attempt:crypto.randomUUID(),amount:a,note,file:f};
- const {reference}=await operation('topup',proofAttempt);
+ const previous=proofAttempt?.request;
+ if(!previous||previous.file!==f||previous.amount!==a||previous.note!==note)
+   proofAttempt={request:{attempt:crypto.randomUUID(),amount:a,note,file:f},sent:false};
+ }
+ const reference=await confirmTransfer(proofAttempt);
  await refreshWorkspace();
  const i=topups.findIndex(t=>t.id===reference);
  if(i<0)throw bookingError('UNAVAILABLE');

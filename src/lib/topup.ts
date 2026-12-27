@@ -107,6 +107,20 @@ function assertStoredReceipt(proof: ReceiptSnapshot, stored: { data: Buffer; mim
   }
 }
 
+/** A receipt never causes a payment or returns another operator's data. */
+export async function topupReceipt(actor: AuthUser, attempt: string): Promise<string | null> {
+  if (actor.role !== "AGENCY_ADMIN" || !actor.agencyId || actor.mustChangePassword)
+    throw new AppError("FORBIDDEN", "Unavailable");
+  const agency = actor.agencyId;
+  return db.transaction(async tx => {
+    await currentOperationActor(tx, actor, "read");
+    const [row] = await tx.select({reference: walletTopupRequests.reference}).from(walletTopupRequests)
+      .where(and(eq(walletTopupRequests.agencyId, agency), eq(walletTopupRequests.requestedBy, actor.id),
+        eq(walletTopupRequests.idempotencyKey, attempt))).limit(1);
+    return row?.reference ?? null;
+  });
+}
+
 export async function createTopupRequest(params: {
   agencyId: string;
   amount: number;
@@ -128,13 +142,20 @@ export async function createTopupRequest(params: {
   if (Number(amountAbs) <= 0) throw new AppError("INVALID_AMOUNT", "Enter an amount of at least 0.01 DZD.");
   if ((params.note?.trim().length ?? 0) > 500) throw new AppError("VALIDATION", "The note is too long.");
 
+  function checkReplay(row: typeof walletTopupRequests.$inferSelect) {
+    if (row.requestedBy !== params.actor.id || row.amount !== amountAbs ||
+        (params.proof && (row.proofSha256 !== sha256Hex(params.proof.data) || (row.note ?? "") !== (params.note?.trim() ?? "")))) {
+      throw new AppError("ATTEMPT_CHANGED", "This receipt belongs to a different request.");
+    }
+    return { id: row.id, reference: row.reference, amount: row.amount };
+  }
   if (params.idempotencyKey) {
     const existing = await db.transaction(async tx => {
       await currentOperationActor(tx, params.actor);
       const [row] = await tx.select().from(walletTopupRequests).where(and(eq(walletTopupRequests.agencyId, params.agencyId), eq(walletTopupRequests.idempotencyKey, params.idempotencyKey!)));
       return row;
     });
-    if (existing) return { id: existing.id, reference: existing.reference, amount: existing.amount };
+    if (existing) return checkReplay(existing);
   }
   validateTopupProof(params.proof);
   const proof = params.proof;
@@ -150,7 +171,7 @@ export async function createTopupRequest(params: {
       if (!agency || agency.status !== "ACTIVE") throw new AppError("FORBIDDEN", "This agency cannot request a top-up.");
       if (params.idempotencyKey) {
         const [existing] = await tx.select().from(walletTopupRequests).where(and(eq(walletTopupRequests.agencyId, params.agencyId), eq(walletTopupRequests.idempotencyKey, params.idempotencyKey)));
-        if (existing) return { id: existing.id, reference: existing.reference, amount: existing.amount, reused: true };
+        if (existing) return { ...checkReplay(existing), reused: true };
       }
       const [pending] = await tx.select({ id: walletTopupRequests.id }).from(walletTopupRequests).where(and(eq(walletTopupRequests.agencyId, params.agencyId), eq(walletTopupRequests.status, "PENDING")));
       if (pending) throw new AppError("TOPUP_PENDING", "You already have a pending top-up request.");

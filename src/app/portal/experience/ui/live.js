@@ -89,7 +89,7 @@ function readInbox(){
   conv3=Object.create(null);waiting3=Object.create(null);
   for(const r of rows){
     if(!r.conversation.length){if(drafts3[r.ref]||r.ref===msgId)conv3[r.ref]=[];continue}
-    conv3[r.ref]=r.conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true]);
+    conv3[r.ref]=r.conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true,m.id]);
     waiting3[r.ref]=!r.conversation.at(-1).agency;
   }
 }

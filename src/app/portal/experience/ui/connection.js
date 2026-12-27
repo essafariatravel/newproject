@@ -14,12 +14,30 @@ function dataForm(values){
   }
   return body;
 }
-async function post(path,body,headers={}){
-  const response=await fetch(path,{method:'POST',body,headers:{...headers,'x-panorama-scope':live.scope},credentials:'same-origin',cache:'no-store',redirect:'error'});
+// Bound both headers and body. A timeout says nothing about whether the
+// server committed a write. Only an explicit receipt check may decide that.
+/** @template T @param {(signal: AbortSignal)=>Promise<T>} run @returns {Promise<T>} */
+async function withDeadline(run,ms=45000){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),ms);
+  try{return await run(controller.signal)}
+  catch(error){
+    if(controller.signal.aborted)throw Object.assign(new Error('TIMEOUT'),{code:'TIMEOUT'});
+    if(error instanceof TypeError&&!('code' in error))throw Object.assign(error,{code:'NETWORK'});
+    throw error;
+  }finally{clearTimeout(timer)}
+}
+function post(path,body,headers={}){
+  return withDeadline(signal=>sendPortalRequest(path,body,headers,signal),path==='/api/agency/groups'?90000:45000);
+}
+async function sendPortalRequest(path,body,headers,signal){
+  const response=await fetch(path,{method:'POST',signal,body,headers:{...headers,'x-panorama-scope':live.scope},credentials:'same-origin',cache:'no-store',redirect:'error'});
   const result=await response.json().catch(()=>null);
-  if(response.status===401||result?.code==='SESSION_CHANGED'||result?.code==='UNAUTHENTICATED')endSession();
+  if(response.status===401||result?.code==='SESSION_CHANGED'||result?.code==='UNAUTHENTICATED'){
+    endSession();throw Object.assign(new Error('SESSION_CHANGED'),{code:'SESSION_CHANGED',status:401});
+  }
   if(!response.ok||!result||result.error){
-    const code=result?.code||'UNAVAILABLE';
+    const code=result?.code||(response.status===429?'RATE_LIMITED':response.status===413?'FILE_TOO_LARGE':'UNAVAILABLE');
     throw Object.assign(new Error(code),{code,status:response.status,feedback:typeof result?.error==='string'?result.error:''});
   }
   return result;
@@ -31,7 +49,18 @@ function operation(action,fields={}){
   return post('/portal/experience/operations',dataForm({...fields,action}));
 }
 function failureText(e){
+  if(e?.code?.startsWith('STORAGE_'))return 'Stockage indisponible. Vérifiez vos documents avant de réessayer.';
+  if(e?.status>=500||['INTERNAL','SERVICE_UNAVAILABLE','UNAVAILABLE'].includes(e?.code))
+    return 'Service indisponible. Vérifiez le résultat avant de réessayer.';
   const labels={
+    SESSION_CHANGED:'Session expirée. Reconnectez-vous.',
+    UNAUTHENTICATED:'Session expirée. Reconnectez-vous.',
+    OFFER_UNAVAILABLE:'Formule indisponible. Votre brouillon est conservé dans cet onglet.',
+    NO_TRANSFER:'Aucun reçu trouvé. Vérifiez vos recharges avant de renvoyer la demande.',
+    INVALID_RECEIPT:'Réception impossible à vérifier. Vérifiez le résultat avant de réessayer.',
+    ATTEMPT_CHANGED:'Cette demande a changé. Vérifiez les informations saisies.',
+    TIMEOUT:'Le serveur tarde à répondre. Vérifiez le résultat avant de réessayer.',
+    NETWORK:'Connexion interrompue. Vérifiez le résultat avant de réessayer.',
     TRAVELLER_CHANGED:'La fiche a changé. Vérifiez ses informations.',TRAVELLER_DUPLICATE:'Ce voyageur existe déjà dans le carnet.',
     VAULT_CAPACITY:'L’espace de stockage du coffre est insuffisant.',
     RATE_LIMITED:'Patientez avant de réessayer.',FORBIDDEN:'Cette action nécessite un autre niveau d’accès.',
@@ -96,9 +125,12 @@ function openAttachment(file,preview=true){
     dispose.observe(overlay,{childList:true,subtree:true});
   }).catch(()=>{label.textContent='Aperçu indisponible. Vérifiez le document ou téléchargez-le.';zoom.hidden=true});
 }
-async function verifiedAttachment(address,file,preview=false){
+function verifiedAttachment(address,file,preview=false){
+  return withDeadline(signal=>readPortalAttachment(address,file,preview,signal));
+}
+async function readPortalAttachment(address,file,preview,signal){
   if(!/^\/api\/(?:documents|agency\/travellers)\//.test(address))throw Error('path');
-  const response=await fetch(address,{cache:'no-store',redirect:'error',headers:{'X-Document-Intent':preview?'preview':'download'}});
+  const response=await fetch(address,{signal,cache:'no-store',redirect:'error',headers:{'X-Document-Intent':preview?'preview':'download'}});
   if(response.status===401)endSession();
   if(!response.ok)throw Error('download');
   const blob=await response.blob();
@@ -119,10 +151,12 @@ function observeSession(){
     if(checking||leavingPortal)return;
     checking=true;
     try{
-      const response=await fetch('/api/session',{cache:'no-store',redirect:'error'});
-      if(response.status===401)return endSession();
-      if(!response.ok)return;
-      const s=await response.json();
+      const s=await withDeadline(async signal=>{
+        const response=await fetch('/api/session',{signal,cache:'no-store',redirect:'error'});
+        if(response.status===401){endSession();return null}
+        return response.ok?response.json():null;
+      },12000);
+      if(!s)return;
       if(!s.authenticated)return endSession();
       const end=Date.parse(s.absoluteExpiresAt),idle=Date.parse(s.idleDeadlineAt);
       allowedUntil=Date.now()+Math.min(end,idle)-Date.parse(s.serverNow);
@@ -138,7 +172,7 @@ function observeSession(){
       const state=await operation('activity');
       if(!state.active)return endSession();
       await check();
-    }catch{nextTouch=0}
+    }catch{nextTouch=Date.now()+10000}
   }
   async function notices(){
     if(document.hidden||leavingPortal||noticesBusy)return;

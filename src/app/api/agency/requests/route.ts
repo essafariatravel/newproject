@@ -11,10 +11,11 @@ import { requireAgencyUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { applications, applicants, statuses, visaTypes, countries, visaCategories } from "@/db/schema";
 import { getBalance } from "@/lib/wallet";
+import { agencyFailure } from "@/lib/agency-failure";
 import { AppError, type AuthUser } from "@/lib/types";
 import { recordUploadFailure } from "@/lib/upload-diagnostics";
 import { compatibleMime, uploadExtension, UPLOAD_CODES, UPLOAD_PHASES } from "@/lib/upload-reliability";
-import { submitVisaRequest,coalesceVisaSubmission,listRequirementsForVisaType } from "@/lib/requests";
+import { assertReceiptOwner,submitVisaRequest,coalesceVisaSubmission,listRequirementsForVisaType } from "@/lib/requests";
 import { stageRequestUpload, resolveRequestUploads, clearRequestUploads } from "@/lib/request-uploads";
 import { requestErrorMessage } from "@/lib/request-feedback";
 import { getUiLocale, UI_LOCALE_COOKIE } from "@/lib/ui-i18n";
@@ -91,23 +92,25 @@ export async function POST(request: Request) {
     diagnostic={phase:"confirmation"};
     // A retry after a lost response works even after temporary files are removed.
     const id=await coalesceVisaSubmission(actor,input.attempt,async()=>{
-    const [existing] = await db.select({ id: applications.id }).from(applications)
+    const [existing] = await db.select({ id: applications.id, createdBy:applications.createdBy,
+      visaTypeId:applications.visaTypeId,countryId:applications.countryId }).from(applications)
       .where(and(eq(applications.idempotencyKey, input.attempt), eq(applications.agencyId, actor.agencyId)));
+    if(existing)assertReceiptOwner(existing,{...input,actor});
     if(!existing&&hubEnabled()&&!validApplicationPassport(input.passportNumber,input.passportExpiry,algeriaToday()))throw new AppError("PASSPORT_VALIDITY","At least seven months of passport validity are required.");
     const committedId = existing?.id ?? (await submitVisaRequest({ actor, idempotencyKey: input.attempt, countryId: input.countryId,
       visaTypeId: input.visaTypeId, expectedFee: input.expectedFee, expectedCatalogue:input.expectedCatalogue, agencyNotes: input.notes, travellers: [{ fullName: input.fullName, nationality: input.nationality,...(hubEnabled()?{passportNumber:passportKey(input.passportNumber)||null,passportExpiryDate:civilDate(input.passportExpiry),travellerProfileId:input.travellerProfileId}:{}) }],
       documents: await resolveRequestUploads(actor, input.attempt, input.visaTypeId, input.tokens) })).applicationId;
     await clearRequestUploads(actor, input.attempt).catch(() => {});
     return committedId;
-    });
+    },input);
     revalidatePath("/portal", "layout"); revalidatePath("/admin", "layout");
     const response = NextResponse.json({ applicationId: id }, { headers: { "Cache-Control": "no-store" } });
     if (input.locale) response.cookies.set(UI_LOCALE_COOKIE, input.locale, { httpOnly:false, sameSite:"lax", secure:process.env.NODE_ENV==="production", maxAge:60*60*24*365, path:"/" });
     return response;
   } catch (error) {
     const locale = await getUiLocale();
-    const code = error instanceof AppError ? error.code : error instanceof z.ZodError ? "VALIDATION" : "INTERNAL";
+    const { code, status } = agencyFailure(error);
     if(diagnosticActor&&diagnostic&&(diagnostic.phase!=="confirmation"||["EMPTY_FILE","INTERNAL","STORAGE_READ_FAILED","STORAGE_WRITE_FAILED"].includes(code)))await recordUploadFailure(diagnosticActor,request,{...diagnostic,code});
-    return NextResponse.json({ code, error: requestErrorMessage(code,locale) }, { status: code === "UNAUTHENTICATED" ? 401 : code === "FORBIDDEN" ? 403 : code === "INTERNAL" ? 500 : 400 });
+    return NextResponse.json({ code, error: requestErrorMessage(code,locale) }, { status,headers:{ "Cache-Control":"private, no-store" } });
   }
 }

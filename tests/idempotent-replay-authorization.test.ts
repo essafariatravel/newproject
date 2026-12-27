@@ -6,7 +6,7 @@ import { seedFixtures, userByEmail } from "./helpers/fixtures";
 import { db } from "@/lib/db";
 import { agencies, auditLogs, users, walletTransactions } from "@/db/schema";
 import { updateAccount } from "@/lib/account-security";
-import { createTopupRequest } from "@/lib/topup";
+import { createTopupRequest, topupReceipt } from "@/lib/topup";
 import { listRequirementsForVisaType, submitVisaRequest } from "@/lib/requests";
 import { storageProvider } from "@/lib/storage";
 import type { AuthUser } from "@/lib/types";
@@ -16,6 +16,32 @@ beforeEach(async () => { await resetData(); await seedFixtures(); });
 afterEach(() => vi.restoreAllMocks());
 const data = Buffer.from("%PDF-1.4 synthetic authorized replay fixture");
 const file = { name: "replay.pdf", type: "application/pdf", size: data.length, data };
+
+it("reads a transfer receipt for its active author only and rejects a changed replay", async () => {
+  const actor=await userByEmail("a-admin@test.example");
+  const other=await userByEmail("b-admin@test.example");
+  const agent=await userByEmail("a-user@test.example");
+  const idempotencyKey=crypto.randomUUID();
+  const input={actor,agencyId:actor.agencyId!,amount:125,note:"test",proof:file,idempotencyKey};
+  const created=await createTopupRequest(input);
+  expect(await topupReceipt(actor,idempotencyKey)).toBe(created.reference);
+  expect(await topupReceipt(other,idempotencyKey)).toBeNull();
+  await expect(topupReceipt(agent,idempotencyKey)).rejects.toMatchObject({code:"FORBIDDEN"});
+  await expect(createTopupRequest({...input,amount:127})).rejects.toMatchObject({code:"ATTEMPT_CHANGED"});
+  await expect(createTopupRequest({...input,proof:{...file,data:Buffer.from("%PDF-1.7 another proof")}})).rejects.toMatchObject({code:"ATTEMPT_CHANGED"});
+  expect(await createTopupRequest(input)).toEqual(created);
+  await revoke(actor,"suspension");
+  await expect(topupReceipt(actor,idempotencyKey)).rejects.toThrow();
+});
+
+it("never returns a paid receipt for a different author or programme",async()=>{
+  const actor=await userByEmail("a-admin@test.example");
+  const colleague=await userByEmail("a-user@test.example");
+  const input=await nativeInput(actor);
+  await submitVisaRequest(input);
+  for(const changed of [{actor:colleague},{countryId:crypto.randomUUID()},{visaTypeId:crypto.randomUUID()}])
+    await expect(submitVisaRequest({...input,...changed})).rejects.toMatchObject({code:"ATTEMPT_CHANGED"});
+});
 
 async function capturedActor() {
   const actor = await userByEmail("a-admin@test.example");

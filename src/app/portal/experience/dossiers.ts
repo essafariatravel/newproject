@@ -32,7 +32,7 @@ type CaseRecord={
   otherProfiles:string[];groupPosition:number|null;
   cancellations:{reason:string;status:string;at:string;decision:string|null;date:string|null;refund:string|null}[];
   steps:Step[];files:Attachment[];needs:Need[];
-  conversation:{agency:boolean;body:string;at:string}[];
+  conversation:{id:string;agency:boolean;body:string;at:string}[];
 };
 
 export function statusForCase(code:string,available:boolean,open:boolean) {
@@ -103,7 +103,7 @@ export async function dossiersFor(member:Member) {
         order by r.created_at,r.id) from ${table("document_requests")} r join ${table("document_types")} dt on dt.id=r.document_type_id
         where r.application_id=a.id and r.status='OPEN' and not s.is_terminal
         and s.code not in ('APPROVED','REJECTED','COMPLETED','REFUSED','CANCELLED','DRAFT')),'[]') needs,
-      coalesce((select json_agg(json_build_object('agency',u.agency_id is not null,'body',m.body,'at',m.created_at)
+      coalesce((select json_agg(json_build_object('id',m.id,'agency',u.agency_id is not null,'body',m.body,'at',m.created_at)
         order by m.created_at,m.id) from ${table("communications")} m join ${table("users")} u on u.id=m.author_id
         where m.application_id=a.id and m.visibility='AGENCY' and (u.agency_id is null or u.agency_id=a.agency_id)),'[]') conversation
     from ${table("applications")} a join ${table("statuses")} s on s.id=a.status_id

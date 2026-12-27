@@ -114,7 +114,9 @@ function validity(day){
 function session(country){
  const id36='d'+(++serial36);
  let kept36=false;
- const offers=catalog3[country];
+ // Separate snapshots prevent one draft's price refresh from silently
+ // changing the attachments or total of another in-progress order.
+ const offers=catalog3[country].slice();
  let swapPerson=null,cycle=0,draftRef='',pick=-1, members=[vacant()], current=0,date='',category='',search='',order='',lastPick=-1,freezed=false,staged=[],batchSlot=0,target=-1;
  const pendingIdentity=new WeakMap();
  let editing=null;
@@ -313,6 +315,7 @@ function session(country){
   return '<p role="status" class="vsMargin'+(d<=0?' vsWarn':'')+'">'+msg+'<small>Hors vendredi et samedi, jours fériés non déduits.</small></p>'
  }
  function primaryAction(){
+  if(checkout)return btn('retry',checkout.sent?'Vérifier l’envoi':'Renvoyer la même demande','btn primary vsSend');
   const action=(key,label,symbol='ArrowRight',idx='')=>btn(key,label+icon(symbol,19),'btn primary vsSend',idx);
   if(total()>account)return live.can.fund?action('wallet','Recharger le portefeuille','Wallet'):btn('done','Solde insuffisant','btn primary vsSend','','disabled');
   const p=person();
@@ -553,10 +556,10 @@ function session(country){
  let checkout=null,confirmed=null;
  function receiptError(e,unknown){
   const title=unknown?'Vérifier l’envoi':e?.code==='CATALOGUE_CHANGED'?'Le tarif a changé':'Envoi interrompu';
-  const hint=unknown?'Vérifiez la réception de cette demande avant de recommencer.':purchaseFeedback(e);
+  const hint=e?.code==='NO_RECEIPT'?'Aucun reçu trouvé. Vérifiez vos dossiers avant de renvoyer la même demande.':unknown?'Vérifiez la réception de cette demande avant de recommencer.':purchaseFeedback(e);
   openVS(title,'<h2>'+esc(title)+'</h2><p class="vsNote">'+esc(hint)+'</p>'+
     (e?.code==='CATALOGUE_CHANGED'?btn('reloadOffer','Actualiser le programme','btn primary'):
-     btn('retry',unknown?'Vérifier sans double débit':'Réessayer','btn primary'))+
+     btn('retry',e?.code==='NO_RECEIPT'?'Renvoyer la même demande':unknown?'Vérifier sans double débit':'Réessayer','btn primary'))+
     btn('done','Retour','btn vsDone'));
  }
  async function submit(ok=false){
@@ -589,18 +592,19 @@ function session(country){
    if(!confirmed)confirmed=await confirmApplication(checkout);
    await refreshWorkspace();
    const done=confirmed.map(receipt=>rows.find(r=>r.id===receipt.applicationId));
-   if(done.some(r=>!r))throw bookingError('UNAVAILABLE');
+   if(done.some((r,i)=>!r||confirmed[i].reference&&confirmed[i].reference!==r.ref))throw bookingError('INVALID_RECEIPT');
    drafts.delete(id36);
    if(!currentScreen()){redrawWorkspace();toast('Demande reçue');return}
    active=null;closeDrawer(false);finishVisa(done)
   }catch(e){
-   if(!confirmed&&e.status>=400&&e.status<500&&![408,429].includes(e.status))checkout=null;
+   if(!confirmed&&checkout?.rejected)checkout=null;
+   if(!checkout&&e?.code==='VISA_TYPE_INVALID')e=bookingError('CATALOGUE_CHANGED');
    if(currentScreen())receiptError(e,!!checkout);else toast(purchaseFeedback(e),'error');
   }finally{
    freezed=false;
    if(currentScreen()){
     const button=q('.vsSend',shell);
-    if(button)button.outerHTML=checkout?btn('retry','Vérifier l’envoi','btn primary vsSend'):primaryAction();
+    if(button)button.outerHTML=primaryAction();
    }
   }
  }
@@ -637,18 +641,34 @@ function session(country){
    }).catch(e=>{if(active===api)reportFailure(e)})
  }
 
+ async function reloadOffer(){
+  if(checkout||pick<0)return;
+  const seq=++cycle,previous=sel();
+  freezed=true;
+  try{
+   const fresh=await operation('catalogue');
+   if(seq!==cycle||active!==api||!shell.isConnected)return;
+   const updated=fresh.offers.find(o=>o.id===previous.id&&o.countryId===previous.countryId);
+   const draft=rebaseDraft(previous,updated,members);
+   if(updated.country!==country)throw bookingError('OFFER_UNAVAILABLE');
+   const next=makeCatalogue([updated])[country][0];
+   const position=catalog3[country].findIndex(o=>o.id===previous.id);
+   if(position<0)throw bookingError('OFFER_UNAVAILABLE');
+   draft.forEach((p,i)=>Object.assign(members[i],p));
+   offers[pick]=catalog3[country][position]=next;
+   live.offers=live.offers.map(o=>o.id===previous.id?updated:o);
+   const flat=flatCatalog3.find(o=>o.id===previous.id);
+   if(flat)Object.assign(flat,next);
+   if(programmes[country]===previous.name){programmes[country]=next.name;tariff[country]=next.price}
+   window.lastPrograms3[country]=next.name;
+   closeDrawer(false);draw(true);
+   toast('Brouillon conservé. Vérifiez le nouveau tarif et les pièces avant de confirmer.');
+  }catch(e){if(seq===cycle&&active===api)reportFailure(e)}
+  finally{freezed=false}
+ }
  function choose(i){
-  if(lastPick!==-1&&lastPick!==i){
-   members.forEach(p=>{
-    const keep=p.shelf||(p.shelf=new Map());
-    offers[lastPick].docs.forEach((label,k)=>{
-     if(p.files[k]&&p.files[k].length)keep.set(label,p.files[k]);
-     else keep.delete(label)
-    });
-    p.files={};
-    offers[i].docs.forEach((label,k)=>{if(keep.has(label))p.files[k]=keep.get(label)})
-   });
-  }
+  if(lastPick!==-1&&lastPick!==i)
+   members.forEach(p=>Object.assign(p,moveDraftFiles(p,offers[lastPick],offers[i])));
   pick=lastPick=i;window.lastPrograms3[country]=sel().name;draw(true)
  }
  async function click(b){
@@ -793,7 +813,7 @@ function session(country){
    case 'pause':kept36=true;go('home');toast('Brouillon conservé dans cet onglet');break;
    case 'send':submit();break;
    case 'confirmed':case 'retry':closeDrawer(false);submit(true);break;
-   case 'reloadOffer':location.reload();break;
+   case 'reloadOffer':await reloadOffer();break;
    case 'done':closeDrawer();break;
   }
  }
@@ -811,7 +831,7 @@ function session(country){
   if(el.id==='vsList'&&el.getAttribute('aria-describedby')==='vsError')clearError();
   if(el.id==='vsFind'){const refreshMatches=()=>{id('vsMatches').innerHTML=searchPeople(el.value)};searchPassport(el,refreshMatches);refreshMatches();return}
   if(el.id==='vsImport'){importFiles(el.files,batchSlot);return}
-  if(el.id==='vsNative35'&&shell.contains(el)&&!freezed&&!topLayer){
+  if(el.id==='vsNative35'&&shell.contains(el)&&!freezed&&!checkout&&!topLayer){
    const files=Array.from(el.files);el.value='';if(!files.length)return;
    staged=[];target=-1;batchSlot=files.length===1?Number(el.dataset.slot):-1;
    importFiles(files,batchSlot,true);return
@@ -835,7 +855,7 @@ function session(country){
   }
   if(!e.dataTransfer||!Array.from(e.dataTransfer.types||[]).includes('Files')&&!e.dataTransfer.files.length)return;
   e.preventDefault();
-  if(freezed||pick<0){clear();return}
+  if(freezed||checkout||pick<0){clear();return}
   const dest=e.target.closest(topLayer?'.vsDrop':'.vsDocuments');
   if(!dest){clear();e.dataTransfer.dropEffect='none';return}
   e.dataTransfer.dropEffect='copy';

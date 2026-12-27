@@ -1,4 +1,4 @@
-import { consolidatedProductionEnabled, panoramaAgencyPreview } from "@/lib/traveller-hub-policy";
+import { consolidatedProductionEnabled, livePanoramaBranch, panoramaAgencyPreview } from "@/lib/traveller-hub-policy";
 
 // Only documents in the agency workspace use the signed-off, single-document UI.
 // Leave Flight, server actions, special programmes and the other deployments alone.
@@ -12,7 +12,7 @@ export const experiencePath = "/portal/experience";
 
 export function experienceEnabled() {
   return consolidatedProductionEnabled() || (panoramaAgencyPreview() &&
-    (!process.env.VERCEL_ENV || process.env.VERCEL_GIT_COMMIT_REF === "codex/isolated-clean-preview-visa-os-public-agence-20261223"));
+    (!process.env.VERCEL_ENV || livePanoramaBranch(process.env.VERCEL_GIT_COMMIT_REF)));
 }
 
 export function agencyDocument(request: Request, url: URL) {

@@ -20,6 +20,9 @@ function localPanorama(env: Record<string, string | undefined>) {
   } catch { return false; }
 }
 
+export function livePanoramaBranch(ref:string|undefined){
+  return ref==="codex/isolated-clean-preview-visa-os-public-agence-20261223" || ref==="codex/isolated-clean-preview-hardening-20261227";
+}
 /** The reference and unified Previews use the directory, vault and group workflow.
  * Leave document intelligence, notifications and build job switches unchanged. */
 export function panoramaAgencyPreview(env:Record<string,string|undefined>=process.env){
@@ -27,7 +30,7 @@ export function panoramaAgencyPreview(env:Record<string,string|undefined>=proces
  return env.VERCEL_ENV==="preview"&&(!env.VERCEL_TARGET_ENV||env.VERCEL_TARGET_ENV==="preview")&&
    env.DATABASE_SCHEMA==="visa_os_preview"&&
    (env.VERCEL_GIT_COMMIT_REF==="codex/isolated-clean-preview-agence-v2-20261221"||
-    env.VERCEL_GIT_COMMIT_REF==="codex/isolated-clean-preview-visa-os-public-agence-20261223");
+    livePanoramaBranch(env.VERCEL_GIT_COMMIT_REF));
 }
 export function hubEnabled(env:Record<string,string|undefined>=process.env){return panoramaAgencyPreview(env)||consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)||env.VERCEL_ENV==="preview"&&env.DATABASE_SCHEMA==="visa_os_preview"&&env.VERCEL_GIT_COMMIT_REF===HUB_BRANCH}
 export function documentIntelligenceEnabled(env:Record<string,string|undefined>=process.env){return consolidatedProductionEnabled(env)||consolidatedPreviewEnabled(env)}

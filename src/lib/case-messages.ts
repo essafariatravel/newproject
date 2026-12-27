@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { currentOperationActor } from "@/lib/operation-identity";
 import { assertAgencyOperational } from "@/lib/agency-identity";
@@ -30,10 +30,12 @@ export async function postCaseMessage(user:AuthUser, applicationId:string, formD
   const app = await appContextFor(applicationId, user);
   const data = z
     .object({
+      attempt: z.string().uuid().transform(value=>value.toLowerCase()).optional(),
       body: z.string().trim().min(2, "Write a message first.").max(4000),
       visibility: z.enum(["AGENCY", "INTERNAL"]).optional(),
     })
     .parse({
+      attempt: formData.get("attempt") ?? undefined,
       body: formData.get("body"),
       visibility: formData.get("visibility") || undefined,
     });
@@ -51,24 +53,35 @@ export async function postCaseMessage(user:AuthUser, applicationId:string, formD
   const agencyAllowed = user.agencyId ? await consumeAuthRateLimit("message-agency-hour", user.agencyId, 100, 60 * 60_000) : true;
   if (!userAllowed || !agencyAllowed) throw new AppError("RATE_LIMITED", "Too many messages. Please wait before posting again.");
 
-  await db.transaction(async (tx) => {
-  await currentOperationActor(tx,user);
-  await assertAgencyOperational(tx,app.agencyId,app.id);
-  const [message] = await tx.insert(communications).values({
-    applicationId: app.id,
-    authorId: user.id,
-    visibility,
-    body: data.body,
-  }).returning({ id: communications.id });
-  await recordAudit({
-    actor: user,
-    action: "MESSAGE_POSTED",
-    entity: "communication",
-    entityId: message!.id,
-    agencyId: app.agencyId,
-    metadata: { visibility, applicationId: app.id, reference: app.reference },
-  }, tx);
+  // The message and its audit row have one commit point across workers.
+  // A collision is a receipt only for this exact author, case and content.
+  const saved = await db.transaction(async (tx) => {
+    await currentOperationActor(tx,user);
+    await assertAgencyOperational(tx,app.agencyId,app.id);
+    const [message] = await tx.insert(communications).values({
+      id: data.attempt, applicationId: app.id, authorId: user.id, visibility, body: data.body,
+    }).onConflictDoNothing({target: communications.id}).returning({ id: communications.id });
+    if (!message) {
+      if (!data.attempt) throw new AppError("INTERNAL","Message unavailable");
+      const [match] = await tx.select({id:communications.id}).from(communications).where(and(
+        eq(communications.id,data.attempt),eq(communications.authorId,user.id),
+        eq(communications.applicationId,app.id),eq(communications.visibility,visibility),
+        eq(communications.body,data.body),
+      )).limit(1);
+      if (!match) throw new AppError("ATTEMPT_CHANGED","Message unavailable");
+      return {id:match.id,reused:true};
+    }
+    await recordAudit({
+      actor: user,
+      action: "MESSAGE_POSTED",
+      entity: "communication",
+      entityId: message.id,
+      agencyId: app.agencyId,
+      metadata: { visibility, applicationId: app.id, reference: app.reference },
+    }, tx);
+    return {id:message.id,reused:false};
   });
+  if (saved.reused) return saved.id;
   if (visibility === "AGENCY") {
     const recipients = user.agencyId
       ? (await staffUserIds()).concat()
@@ -82,4 +95,5 @@ export async function postCaseMessage(user:AuthUser, applicationId:string, formD
       applicationId: app.id,
     });
   }
+  return saved.id;
 }

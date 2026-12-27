@@ -54,11 +54,11 @@ import { sha256Hex } from "@/lib/file-integrity";
 // and restarts. No pool connection or session-level advisory lock is held while
 // waiting for object I/O (including on transaction-pooler deployments).
 const pendingHttpSubmissions=new Map<string,Promise<string>>();
-export async function coalesceVisaSubmission(actor:AuthUser,attempt:string,submit:()=>Promise<string>):Promise<string>{
+export async function coalesceVisaSubmission(actor:AuthUser,attempt:string,submit:()=>Promise<string>,programme?:Pick<SubmitVisaRequestInput,"visaTypeId"|"countryId">):Promise<string>{
   if(!Number.isSafeInteger(actor.credentialVersion)||(actor.credentialVersion??-1)<0||!actor.sessionId)throw new AppError('UNAUTHENTICATED','Please sign in to continue.');
   if(!actor.agencyId||!isAgencyRole(actor.role)||actor.mustChangePassword)throw new AppError('FORBIDDEN','Agency access required.');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(attempt))throw new AppError('VALIDATION','Invalid submission attempt.');
-  const key=JSON.stringify([actor.agencyId,actor.id,actor.credentialVersion??null,attempt]);
+  const key=JSON.stringify([actor.agencyId,actor.id,actor.credentialVersion??null,attempt,programme?.visaTypeId,programme?.countryId]);
   let pending=pendingHttpSubmissions.get(key);
   if(!pending){
     if(pendingHttpSubmissions.size>=1000)throw new AppError('SERVICE_UNAVAILABLE','Please retry this submission later.');
@@ -333,6 +333,13 @@ function validateRequest(
   return usable;
 }
 
+type PaidReceipt = {id:string;reference:string;createdBy:string|null;visaTypeId:string;countryId:string};
+export function assertReceiptOwner(row:Omit<PaidReceipt,"reference"|"id">,
+  input:Pick<SubmitVisaRequestInput,"actor"|"visaTypeId"|"countryId">){
+  if(row.createdBy!==input.actor.id||row.visaTypeId!==input.visaTypeId||row.countryId!==input.countryId)
+    throw new AppError("ATTEMPT_CHANGED","Receipt unavailable for this request");
+}
+
 /**
  * The atomic gate: validate → write blobs → one transaction. Returns the
  * created (or idempotently reused) application.
@@ -345,12 +352,14 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
   const pre = await db.transaction(async tx => {
     await currentOperationActor(tx, input.actor);
     return tx
-      .select({ id: applications.id, reference: applications.reference })
+      .select({ id: applications.id, reference: applications.reference, createdBy:applications.createdBy,
+        visaTypeId:applications.visaTypeId, countryId:applications.countryId })
       .from(applications)
       .where(and(eq(applications.idempotencyKey, input.idempotencyKey), eq(applications.agencyId, agencyId)))
       .limit(1);
   });
   if (pre[0]) {
+    assertReceiptOwner(pre[0],input);
     return {
       applicationId: pre[0].id,
       reference: pre[0].reference,
@@ -442,11 +451,12 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
 
       // Idempotency, re-checked inside the transaction (covers races between the
       // pre-check above and commit).
-      const existing = await client.query<{ id: string; reference: string }>(
-        `select id, reference from ${qualifiedTable("applications")} where idempotency_key = $1 and agency_id = $2 limit 1`,
+      const existing = await client.query<PaidReceipt>(
+        `select id, reference, created_by "createdBy", visa_type_id "visaTypeId", country_id "countryId" from ${qualifiedTable("applications")} where idempotency_key = $1 and agency_id = $2 limit 1`,
         [input.idempotencyKey, agencyId],
       );
       if (existing.rows[0]) {
+        assertReceiptOwner(existing.rows[0],input);
         await client.query("commit");
         return {
           applicationId: existing.rows[0].id,
@@ -514,11 +524,12 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
           if (msg.includes("applications_idempotency_key_uq")) {
             // Concurrent identical submit won: fetch and return it.
             await client.query("rollback");
-            const winner = await client.query<{ id: string; reference: string }>(
-              `select id, reference from ${qualifiedTable("applications")} where idempotency_key=$1 and agency_id=$2 limit 1`,
+            const winner = await client.query<PaidReceipt>(
+              `select id, reference, created_by "createdBy", visa_type_id "visaTypeId", country_id "countryId" from ${qualifiedTable("applications")} where idempotency_key=$1 and agency_id=$2 limit 1`,
               [input.idempotencyKey, agencyId],
             );
             if (winner.rows[0]) {
+              assertReceiptOwner(winner.rows[0],input);
               return {
                 applicationId: winner.rows[0].id,
                 reference: winner.rows[0].reference,
@@ -739,8 +750,8 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
  const submittedId=submitted[0]?.id;if(!submittedId||!cfg)throw new AppError("CONFIG_ERROR","Workflow unavailable");
  const agency=await client.query<{status:string}>(`select status from ${qualifiedTable("agencies")} where id=$1 for update`,[agencyId]);
  if(agency.rows[0]?.status!=="ACTIVE")throw new AppError("FORBIDDEN","Agency unavailable");
- const existing=await client.query<{manifest:string}>(`select manifest from ${qualifiedTable("visa_request_groups")} where agency_id=$1 and id=$2`,[agencyId,groupId]);
- if(existing.rows[0]){if(existing.rows[0].manifest!==manifest)throw new AppError("VALIDATION","Group attempt already used");const old=await client.query<{id:string;reference:string}>(`select a.id,a.reference from ${qualifiedTable("visa_request_group_members")} m join ${qualifiedTable("applications")} a on a.id=m.application_id and a.agency_id=m.agency_id where m.agency_id=$1 and m.group_id=$2 order by m.position`,[agencyId,groupId]);if(old.rows.length!==inputs.length)throw new AppError("INTERNAL","Group receipt incomplete");await client.query("rollback");return old.rows.map(r=>({applicationId:r.id,reference:r.reference,reused:true,charge:{balanceBefore:"0",balanceAfter:"0",transactionId:""}}));}
+ const existing=await client.query<{manifest:string;created_by:string}>(`select manifest,created_by from ${qualifiedTable("visa_request_groups")} where agency_id=$1 and id=$2`,[agencyId,groupId]);
+ if(existing.rows[0]){if(existing.rows[0].created_by!==actor.id)throw new AppError("ATTEMPT_CHANGED","Receipt unavailable");if(existing.rows[0].manifest!==manifest)throw new AppError("VALIDATION","Group attempt already used");const old=await client.query<{id:string;reference:string}>(`select a.id,a.reference from ${qualifiedTable("visa_request_group_members")} m join ${qualifiedTable("applications")} a on a.id=m.application_id and a.agency_id=m.agency_id where m.agency_id=$1 and m.group_id=$2 order by m.position`,[agencyId,groupId]);if(old.rows.length!==inputs.length)throw new AppError("INTERNAL","Group receipt incomplete");await client.query("rollback");return old.rows.map(r=>({applicationId:r.id,reference:r.reference,reused:true,charge:{balanceBefore:"0",balanceAfter:"0",transactionId:""}}));}
  const enough=await client.query<{ok:boolean}>(`select balance >= $2::numeric*$3::int as ok from ${qualifiedTable("agencies")} where id=$1`,[agencyId,cfg.fee,inputs.length]);if(!enough.rows[0]?.ok)throw new AppError("INSUFFICIENT_FUNDS","Insufficient group balance");
  const currentPriority=await client.query<{id:string}>(`select id from ${qualifiedTable("priorities")} where id=$1 and code='STANDARD' and active for share`,[priorityRow[0]!.id]);if(!currentPriority.rows[0])throw new AppError("PRIORITY_INVALID","Priority unavailable");
       const current = await client.query<VisaConfigRow>(
