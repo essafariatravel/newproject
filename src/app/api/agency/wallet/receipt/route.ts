@@ -1,4 +1,5 @@
 /** A receipt documents one recorded movement, never a pending bank transfer. */
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { agencies, applications, walletTransactions } from "@/db/schema";
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
     const user = await getSessionUser();
     if (!user) return failure(401, "AUTH_REQUIRED");
     if (user.mustChangePassword) return failure(403, "PASSWORD_CHANGE_REQUIRED");
+    if (staleWorkspace(request, user)) return failure(409, "SESSION_CHANGED");
     if (user.role !== "AGENCY_ADMIN" || !user.agencyId || !hasPermission(user, "transactions.view.own"))
       return failure(403, "FORBIDDEN");
     if (!await consumeAuthRateLimit("wallet-receipt-user-minute", user.id, 6, 60_000))

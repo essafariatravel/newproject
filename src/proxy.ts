@@ -1,3 +1,4 @@
+import { agencyDocument, experiencePath } from "./app/portal/experience/routing";
 import { panoramaPreview, panoramaRoute } from "./app/portal/panorama-03-6/preview";
 import { NextResponse, type NextRequest } from "next/server";
 import { legacyActionRecovery } from "@/lib/legacy-action-recovery";
@@ -35,6 +36,12 @@ export function proxy(request: NextRequest) {
     destination.pathname = panoramaRoute;
     destination.search = "";
     return NextResponse.rewrite(destination);
+  }
+
+  if (pathname.startsWith("/portal") && agencyDocument(request, request.nextUrl)) {
+    const target = request.nextUrl.clone();
+    target.pathname = experiencePath;
+    return NextResponse.rewrite(target);
   }
 
   const locale = pathname === "/fr" || pathname.startsWith("/fr/")

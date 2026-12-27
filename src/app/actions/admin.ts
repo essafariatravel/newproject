@@ -1,4 +1,5 @@
 "use server";
+import { updateAgencyContact } from "@/lib/agency-contact-update";
 import { currentOperationActor } from "@/lib/operation-identity";
 
 /**
@@ -107,15 +108,7 @@ export async function toggleAgencyStatusAction(formData: FormData): Promise<void
 export async function updateOwnAgencyContactAction(formData: FormData): Promise<void> {
   await runAction("/portal/profile", async () => {
     const user = await requireUser();
-    if (user.role !== "AGENCY_ADMIN" || !user.agencyId) throw new AppError("FORBIDDEN", "Only the agency administrator can update contact details.");
-    const data = z.object({ phone: z.string().trim().max(40), addressLine: z.string().trim().max(300), city: z.string().trim().max(80) }).parse(Object.fromEntries(formData));
-    await db.transaction(async (tx) => {
-      await lockIdentityState(tx);
-      const current = await currentAccountActor(tx, user);
-      if (current.role !== "AGENCY_ADMIN" || !current.agencyId) throw new AppError("FORBIDDEN", "Only the agency administrator can update contact details.");
-      await tx.update(agencies).set({ ...data, updatedAt: new Date() }).where(eq(agencies.id, current.agencyId));
-      await recordIdentityAudit(tx, { actor: current, action: "AGENCY_CONTACT_UPDATED", entity: "agency", entityId: current.agencyId, agencyId: current.agencyId, metadata: data });
-    });
+    await updateAgencyContact(user, formData);
     revalidatePath("/portal/profile");
     return "Agency saved.";
   });

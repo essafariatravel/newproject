@@ -1,3 +1,4 @@
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {canAccessGroups} from "@/lib/group-access";
 import {saveVisaDates} from "@/lib/traveller-visa-dates";
@@ -17,7 +18,9 @@ export async function POST(request:Request){
  if (!hubEnabled()) return reply({error:"Not found"},404);
  if (!acceptsSameOriginForm(request)) return reply({error:"Not found"},404);
  try{
- const user=await requireAgencyUser();if(!hasPermission(user,"applicants.view.all"))return reply({error:"Forbidden"},403);
+ const user=await requireAgencyUser();
+ if (staleWorkspace(request, user)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+ if(!hasPermission(user,"applicants.view.all"))return reply({error:"Forbidden"},403);
  const data=JSON.parse((await readRequestBodyLimited(request,2048)).toString("utf8"));
  if(data?.action!=="directorySearch"&&!hasPermission(user,"applications.create"))return reply({error:"Forbidden"},403);
  if(data?.action==="groupDirectory"){if(!canAccessGroups(user))return reply({error:"Forbidden"},403);const q=typeof data.q==="string"?data.q.slice(0,100):"";const page=Number.isSafeInteger(data.page)&&data.page>0?Math.min(data.page,100):1;const result=await directory(user,q,page,"all");return reply({hasNext:result.hasNext,rows:result.rows.map(r=>({id:r.id,name:r.name,nationality:r.nationality,reference:r.reference,passport:maskPassport(r.passport),expiry:r.expiry}))})}

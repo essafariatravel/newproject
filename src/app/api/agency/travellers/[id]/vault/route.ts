@@ -1,3 +1,4 @@
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {NextResponse} from "next/server";
 import {requireAgencyUser} from "@/lib/auth";
@@ -9,7 +10,9 @@ export const dynamic="force-dynamic";export const runtime="nodejs";
 export async function POST(request:Request,{params}:{params:Promise<{id:string}>}){
  if (!vaultEnabled()) return NextResponse.json({error:"Not found"},{status:404});
  if (!acceptsSameOriginForm(request)) return NextResponse.json({error:"Not found"},{status:404});
- try{const user=await requireAgencyUser();const {id}=await params;const url=new URL(request.url),type=url.searchParams.get("type"),version=Number(url.searchParams.get("version"));
+ try{const user=await requireAgencyUser();
+ if (staleWorkspace(request, user)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+ const {id}=await params;const url=new URL(request.url),type=url.searchParams.get("type"),version=Number(url.searchParams.get("version"));
  if(!uuid(id)||!uuid(type))return NextResponse.json({error:"Invalid request"},{status:400});
  const name=decodeURIComponent(request.headers.get("x-file-name")??""),mime=request.headers.get("content-type")??"";
  const data=await readRequestBodyLimited(request,2097152);

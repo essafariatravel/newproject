@@ -1,3 +1,4 @@
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {stageTravellerReference} from "@/lib/traveller-reference-stage";
 import {algeriaToday} from "@/lib/travel-deadline";
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     // Session cookies alone do not authorize a cross-site mutation.
     if (!acceptsSameOriginForm(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const actor = await requireAgencyUser();
+    if (staleWorkspace(request, actor)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
     diagnosticActor=actor;
     if(request.headers.get("content-type")?.startsWith("multipart/form-data"))diagnostic={phase:"staging"};
     const maxBodyBytes = 3 * 1024 * 1024;

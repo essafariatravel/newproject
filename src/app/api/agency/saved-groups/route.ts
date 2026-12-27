@@ -1,3 +1,4 @@
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import {NextResponse} from "next/server";
 import {cookies} from "next/headers";
@@ -20,6 +21,7 @@ export async function POST(request:Request){
  if (!acceptsSameOriginForm(request)) return reply({error:"Unavailable"},404);
  try{
  const user=await requireAgencyUser();if(!canAccessGroups(user))return reply({error:"Forbidden"},403);
+ if (staleWorkspace(request,user)) return reply({code:"SESSION_CHANGED"},409);
  const raw=JSON.parse((await readRequestBodyLimited(request,4096)).toString("utf8"));
  if(!["list","load","save","remove","import"].includes(raw?.action))return reply({error:"Invalid"},400);
  const mutating=["save","remove","import"].includes(raw.action),agency=user.agencyId,c=await pool.connect();
