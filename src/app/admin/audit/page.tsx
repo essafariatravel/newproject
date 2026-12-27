@@ -22,16 +22,22 @@ const ENTITY_LABELS: Record<string, string> = {
   status_transition: "Status transition", site_settings: "Settings",
 };
 
-function auditTarget(entity: string, id: string | null, metadata: Record<string, unknown> | null) {
+function auditTarget(entity: string, id: string | null, metadata: Record<string, unknown> | null, accounts: Map<string,string>) {
   const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   if (!uuid(id)) return undefined;
   if (entity === "application") return `/admin/applications/${id}`;
   if (entity === "agency") return `/admin/agencies/${id}`;
-  if (entity === "user") return `/admin/users/${id}`;
+  if (entity === "user") {
+    const view = accounts.get(id);
+    return view ? `/admin/users?view=${view}&focusId=${id}#account-${id}` : undefined;
+  }
   if (["registration","agency_registration"].includes(entity)) return `/admin/registrations/${id}`;
   if (entity === "legacy_reconciliation") return "/admin/reconciliation";
   if (uuid(metadata?.applicationId)) return `/admin/applications/${metadata.applicationId}`;
-  if (["document","document_request"].includes(entity)) return `/admin/documents?q=${encodeURIComponent(id)}`;
+  if (entity === "document") return `/admin/documents?focusId=${id}#document-${id}`;
+  if (entity === "country") return `/admin/config/countries?focusId=${id}#country-${id}`;
+  if (entity === "visa_category") return `/admin/config/visa-categories?focusId=${id}#category-${id}`;
+  if (entity === "visa_type") return `/admin/config/visa-types/${id}`;
   return undefined;
 }
 
@@ -88,13 +94,16 @@ export default async function AdminAuditPage({
   const flash = flashFrom(sp);
   const value = (key: string) => typeof sp[key] === "string" ? sp[key] as string : undefined;
   const query = { q: value("q"), actor: value("actor"), action: value("action"), entity: value("entity"), agency: value("agency"), from: value("from"), to: value("to") };
-  const page = Number(value("page") ?? "1");
+  const activeFilters = Object.values(query).filter(Boolean).length;
+  const requested = Number(value("page"));
+  const page = Number.isSafeInteger(requested) && requested >= 1 && requested <= 10000 ? requested : 1;
   const per = resolvePageSize(sp.per);
   const [result, actors, agencies] = await Promise.all([
     listAuditLogs({ q: query.q, actorId: query.actor, action: query.action, entity: query.entity, agencyId: query.agency, from: query.from, to: query.to, page, pageSize: per }),
     listUsers(),
     listAgencies(),
   ]);
+  const accounts = new Map<string,string>(actors.map(({user}) => [user.id, user.agencyId ? "agency" : "staff"]));
   const uploadLabel={fr:"Incidents de téléversement",en:"Upload incidents",ar:"أخطاء رفع الملفات"}[uiLocale];
   const uploadMonitor=query.entity==="upload_failure";
   const entityLabel = (entity: string) => entity==="upload_failure"?uploadLabel:ct(ENTITY_LABELS[entity] ?? "Other");
@@ -111,6 +120,8 @@ export default async function AdminAuditPage({
       <Flash {...flash} />
       {result.filterError ? <Flash error={ct(result.filterError)} /> : null}
 
+      <details className="ops-controls" open={!!result.filterError || activeFilters > 0}>
+        <summary>{{fr:"Rechercher dans le journal",en:"Search the log",ar:"البحث في السجل"}[uiLocale]}{activeFilters ? ` · ${activeFilters}` : ""}</summary>
       <FilterBar locale={uiLocale} action="/admin/audit" hidden={{ per: String(per) }} fields={[
         { name: "q", label: ct("Search"), type: "text", value: query.q, placeholder: ct("Action, entity or actor email…") },
         { name: "actor", label: ct("Actor"), type: "select", value: query.actor, options: [{ value: "system", label: ct("System") }, ...actors.map(({ user }) => ({ value: user.id, label: `${user.name} · ${user.email}` }))] },
@@ -122,6 +133,7 @@ export default async function AdminAuditPage({
       ]} />
       <p className="mb-4 text-xs text-slate-500">{ct("Dates use UTC. The end date includes the full day.")}</p>
 
+      </details>
       {result.rows.length === 0 ? (
         <div className="card"><EmptyState title={ct(result.filterError ? "Update the filters to view audit entries." : "No audit entries found")} /></div>
       ) : (
@@ -152,7 +164,7 @@ export default async function AdminAuditPage({
                   <td className="td">
                     <span className="badge bg-navy-900/5 text-navy-800">{log.action==="UPLOAD_FAILED"?{fr:"Échec d’envoi",en:"Upload failed",ar:"فشل الرفع"}[uiLocale]:businessLabel(log.action, uiLocale)}</span>
                   </td>
-                  <td className="td text-xs text-slate-500">{auditTarget(log.entity, log.entityId, log.metadata) ? <Link href={auditTarget(log.entity, log.entityId, log.metadata)!} className="text-navy-800 underline">{entityLabel(log.entity)}</Link> : entityLabel(log.entity)}</td>
+                  <td className="td text-xs text-slate-500">{auditTarget(log.entity, log.entityId, log.metadata, accounts) ? <Link href={auditTarget(log.entity, log.entityId, log.metadata, accounts)!} className="text-navy-800 underline">{entityLabel(log.entity)}</Link> : entityLabel(log.entity)}</td>
                   <td className="td max-w-[260px]">
                     <details><summary className="cursor-pointer font-semibold text-navy-800">{ct("Details")}</summary><p className="my-2 text-xs">{log.action} · {log.entityId}</p>{readableMetadata(log.metadata)}</details>
                   </td>

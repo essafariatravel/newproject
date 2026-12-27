@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PublicLanguageLinks } from "@/components/public-language-links";
-import { SEO_INDEXABLE_PUBLIC_ENTRIES, SEO_PUBLIC_LOCALES, seoLocalizedPublicPath } from "@/lib/seo-manifest";
+import { SEO_INDEXABLE_PUBLIC_ENTRIES, SEO_PUBLIC_LOCALES, seoLocalizedPublicPath, seoPublicPageFromPathname } from "@/lib/seo-manifest";
 
 describe("SEO V2 crawlable multilingual discovery", () => {
   it("renders direct HTML links for every approved route in every locale", () => {
@@ -24,7 +24,15 @@ describe("SEO V2 crawlable multilingual discovery", () => {
   });
   it("renders language discovery only on approved public pages and includes a localized FAQ link", () => {
     const layout = readFileSync("src/app/(public)/layout.tsx", "utf8");
-    expect(layout).toContain("{publicPage ? <PublicLanguageLinks");
+    expect(layout).toContain("<PublicFooterLanguages initialPage={publicPage}");
+    for (const { key } of SEO_INDEXABLE_PUBLIC_ENTRIES) {
+      for (const lang of SEO_PUBLIC_LOCALES) {
+        expect(seoPublicPageFromPathname(seoLocalizedPublicPath(key, lang))).toBe(key);
+      }
+    }
+    for (const path of ["/agency/register", "/agency/register/success", "/login", "/ar/portal", "/fr/admin", "/api"]) {
+      expect(seoPublicPageFromPathname(path)).toBeNull();
+    }
     expect(layout).toContain('seoLocalizedPublicPath("faq", locale)');
     expect(layout).toContain("<UiLanguageSwitcher");
   });

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { formatAmount, formatDateTime } from "@/lib/format";
 
@@ -29,39 +30,43 @@ const SHARED_COMPONENTS: Record<string, string> = {
   applicationDetail: "src/components/application-detail.tsx",
 };
 
-/** Raw multi-word (or capitalized) English text nodes between >…< */
-const TEXT_NODE = />([^<>{}\n]*[A-Za-z][a-z]+[^<>{}\n]*)</g;
-/** Raw human strings in common props */
-const PROP_STRING = /(?:title|subtitle|placeholder|pendingLabel|aria-label|label)="((?:[^"\\]|\\.){4,})"/g;
+// Parse TSX instead of interpreting comparisons, arrow functions and ternaries as text.
+const copyAttributes = new Set(["title", "subtitle", "placeholder", "pendingLabel", "aria-label", "label"]);
+
+function rawCopy(src: string, allow: Set<string>): string[] {
+  const tree = ts.createSourceFile("audit.tsx", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lines = src.split("\n");
+  const hits = new Set<string>();
+  function record(node: ts.Node, value: string, prop = false) {
+    const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line;
+    if (lines[line]?.includes("// ALLOW:")) return;
+    const text = value.trim().replace(/\s+/g, " ");
+    if (!/[A-Za-z][a-z]+/.test(text) || allow.has(text)) return;
+    hits.add((prop ? "prop:" : "") + text.slice(0, 60));
+  }
+  function visit(node: ts.Node) {
+    if (ts.isJsxText(node)) record(node, node.text);
+    if (ts.isJsxAttribute(node) && copyAttributes.has(node.name.getText(tree)) && node.initializer) {
+      const value = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      if (value && ts.isStringLiteralLike(value)) record(node, value.text, true);
+    }
+    if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent) && node.expression && ts.isStringLiteralLike(node.expression)) {
+      record(node, node.expression.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return [...hits];
+}
 
 function findRaw(file: string, allow: Set<string>): string[] {
-  const src = readFileSync(path.join(ROOT, file), "utf8");
-  // strip lines explicitly suppressed
-  const lines = src.split("\n");
-  const kept: string[] = [];
-  lines.forEach((l) => {
-    if (l.includes("// ALLOW:")) return;
-    kept.push(l);
-  });
-  const body = kept.join("\n");
-  const hits: string[] = [];
-  for (const m of body.matchAll(TEXT_NODE)) {
-    const txt = m[1]!.trim();
-    if (txt.length < 3) continue;
-    if (/^[A-Z0-9_ /·|—\-:.,()+%→←*$€£]+$/.test(txt)) continue; // acronyms/symbols
-    if (allow.has(txt)) continue;
-    if (txt.startsWith("{") || txt.includes("ct(") || txt.includes("t(\"")) continue;
-    hits.push(txt.slice(0, 60));
-  }
-  for (const m of body.matchAll(PROP_STRING)) {
-    const txt = m[1]!;
-    if (!/[A-Za-z][a-z]+/.test(txt)) continue;
-    if (txt.startsWith("!") || txt.startsWith("/")) continue; // icon/classnames
-    if (allow.has(txt)) continue;
-    hits.push(`prop:${txt.slice(0, 50)}`);
-  }
-  return [...new Set(hits)];
+  return rawCopy(readFileSync(path.join(ROOT, file), "utf8"), allow);
 }
+
+it("distinguishes literal JSX and accessible names from code in compact templates", () => {
+  const fixture = '<p title="Help" aria-label={"Details"}>Open case {count>0&&count<5?<b>{ct("Status")}</b>:null}</p>';
+  expect(rawCopy(fixture, new Set())).toEqual(["prop:Help", "prop:Details", "Open case"]);
+});
 
 describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
   it("public homepage has no raw English copy outside the dictionary", () => {
@@ -71,10 +76,14 @@ describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
   it("portal applications list: search/status/filter chrome is localized", () => {
     expect(findRaw(SURFACES.portalApplications!, new Set())).toEqual([]);
     const src = readFileSync(path.join(ROOT, SURFACES.portalApplications!), "utf8");
-    expect(src).toContain("localizedStatusName"); // status options localized by code
-    expect(src).toContain('label: ct("Search")');
-    expect(src).toContain('label: ct("Status")');
-    expect(src).toContain("locale={uiLocale}");
+    const data = readFileSync(path.join(ROOT, "src/app/portal/applications/register-data.ts"), "utf8");
+    const view = readFileSync(path.join(ROOT, "src/app/portal/applications/register.tsx"), "utf8");
+    expect(findRaw("src/app/portal/applications/register.tsx", new Set())).toEqual([]);
+    expect(data).toContain("localizedStatusName(s.code,s.name,locale)");
+    expect(data).toContain("localizedStatusName(r.statusCode,r.statusName,locale)");
+    expect(view).toContain("aria-label={t.search}");
+    expect(view).toContain("label={t.status}");
+    expect(src).toContain("locale={locale}");
   });
 
   it("portal application detail: applicant form + panels localized", () => {
@@ -89,7 +98,8 @@ describe("Phase 2.3 — Bug 1 localization audit (hard guards)", () => {
   it("portal wallet: About-your-wallet paragraph localized", () => {
     expect(findRaw(SURFACES.portalWallet!, new Set())).toEqual([]);
     const src = readFileSync(path.join(ROOT, SURFACES.portalWallet!), "utf8");
-    expect(src).toContain('ct("About your wallet")');
+    expect(src).toContain('id="wallet-help" title={finish.help}');
+    expect(src).toContain('aria-label={finish.help}');
     expect(src).not.toContain('>About your wallet<');
   });
 

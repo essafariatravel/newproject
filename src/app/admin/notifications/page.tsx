@@ -12,7 +12,10 @@ export default async function AdminNotificationsPage({ searchParams }: {
   const sp = await (searchParams ?? Promise.resolve({}));
   const locale = await getUiLocale(sp);
   return <>
-    <PushSettings locale={locale} />
     <NotificationsPage user={user} sp={sp} basePath="/admin/notifications" />
+    <details className="ops-controls">
+      <summary>{{fr:"Notifications sur cet appareil",en:"Notifications on this device",ar:"إشعارات هذا الجهاز"}[locale]}</summary>
+      <PushSettings locale={locale} />
+    </details>
   </>;
 }

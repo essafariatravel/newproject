@@ -1,8 +1,11 @@
+import "../catalogue.css";
+import { catalogueAccess, catalogueLabels, catalogueQuery } from "../catalogue-view";
+import { CountryFlag } from "@/components/country-flag";
 import { ConfigTranslations } from "@/components/config-translations";
 import { configDescription, configName } from "@/lib/config-localization";
 import { countryName } from "@/lib/country-names";
 import { listCountries, listVisaCategories } from "@/lib/applications-exports";
-import { formatProcessingDays } from "@/lib/format";
+import { formatVisaProcessingDays } from "@/lib/format";
 import Link from "next/link";
 import {RuleGovernanceForm} from "@/components/rule-governance";
 import { notFound } from "next/navigation";
@@ -31,7 +34,8 @@ export default async function VisaTypeDetailPage({
   const { id } = await params;
   const sp = await searchParams;
   const staff = await pageUser();
-  const locale = await getUiLocale();
+  const locale = await getUiLocale(sp);
+  const t = catalogueLabels[locale];
   const ct = contentT(locale);
   if (!hasPermission(staff, "config.view")) notFound();
 
@@ -54,21 +58,37 @@ export default async function VisaTypeDetailPage({
   const flash = flashFrom(sp);
   const missingDocTypes = docTypes.filter((d) => !requirements.some((r) => r.req.documentTypeId === d.id));
 
+  const destination = countries.find(c => c.id === vt.countryId);
+  const category = categories.find(c => c.id === vt.categoryId);
+  const state = catalogueAccess(vt, destination, category);
+  const required = requirements.filter(({req,docType}) => req.active && docType.active && req.required);
   return (
-    <>
+    <section className="visa-catalogue" dir={locale === "ar" ? "rtl" : "ltr"}>
       <PageHeader
         title={configName(vt, locale)}
-        subtitle={`${vt.code} · ${ct(vt.active ? "Published to agencies" : "Not published")} — ${ct("Existing applications keep their snapshot; new applications use these values.")}`}
+        subtitle={vt.code}
         actions={
           <>
-            <Link href="/admin/config/visa-types" className="btn-secondary btn-sm">{ct("← All visa types")}</Link>
+            <Link href={"/admin/config/visa-types"+catalogueQuery(sp)} className="btn-secondary btn-sm">{ct("← All visa types")}</Link>
           </>
         }
       />
       <Flash {...flash} />
+      <dl className="vc-summary">
+        <div><dt>{ct("Country")}</dt><dd>{destination ? <><CountryFlag iso={destination.iso2}/><bdi>{countryName(destination, locale)}</bdi></> : "—"}</dd></div>
+        <div><dt>{ct("Fee (DZD)")}</dt><dd><bdi dir="ltr">{vt.currency === "DZD" ? formatAmount(vt.fee,"DZD",locale) : "—"}</bdi></dd></div>
+        <div><dt>{ct("Processing")}</dt><dd>{formatVisaProcessingDays(vt.code,vt.processingMinDays,vt.processingMaxDays,locale)}</dd></div>
+        <div><dt>{t.required}</dt><dd><a href="#vc-documents">{required.length}</a></dd></div>
+        <div><dt>{t.access}</dt><dd><span className="vc-status" data-access={state}>{t[state]}</span></dd></div>
+      </dl>
+      <nav className="vc-nav" aria-label={t.heading}>
+        <a href="#vc-documents">{ct("Document requirements")}</a>
+        <a href="#vc-publication">{ct("Publication")}</a>
+        {canManage ? <a href="#vc-editor">{t.notes}</a> : null}
+      </nav>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+        <div id="vc-documents" tabIndex={-1} className="space-y-4 xl:col-span-2">
           <Card>
             <CardHeader
               title={ct("Document requirements")}
@@ -99,7 +119,11 @@ export default async function VisaTypeDetailPage({
                       </span>
                     </td>
                     <td className="td tabular-nums text-xs">{req.sortOrder}</td>
-                    <td className="td max-w-[220px] truncate text-xs text-slate-500" title={req.notes ?? ""}>{req.notes ?? "—"}</td>
+                    <td className="td vc-notes">
+                      {req.notes && req.notes.length > 60
+                        ? <details><summary>{t.details}</summary><p dir="auto">{req.notes}</p></details>
+                        : <bdi>{req.notes || "—"}</bdi>}
+                    </td>
                     <td className="td">
                       <span className={`badge ${req.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-500"}`}>
                         {ct(req.active ? "Active" : "Inactive")}
@@ -127,7 +151,7 @@ export default async function VisaTypeDetailPage({
                           <form action={removeRequirementAction}>
                             <input type="hidden" name="id" value={req.id} />
                             <input type="hidden" name="visaTypeId" value={id} />
-                            <SubmitButton className="btn-danger btn-sm" pendingLabel="…">{ct("Remove")}</SubmitButton>
+                            <ConfirmButton className="btn-danger btn-sm" message={configName(docType,locale)+" · "+t.confirm}>{ct("Remove")}</ConfirmButton>
                           </form>
                         </div>
                       </td>
@@ -135,7 +159,7 @@ export default async function VisaTypeDetailPage({
                   </tr>
                 ))}
                 {requirements.length === 0 ? (
-                  <tr><td colSpan={6} className="td py-8 text-center text-slate-500">{ct("No requirements yet — applications of this visa would have an empty checklist.")}</td></tr>
+                  <tr><td colSpan={canManage ? 6 : 5} className="td py-8 text-center text-slate-500">{ct("No requirements yet — applications of this visa would have an empty checklist.")}</td></tr>
                 ) : null}
               </tbody>
             </TableWrap>
@@ -177,7 +201,7 @@ export default async function VisaTypeDetailPage({
           ) : null}
         </div>
 
-        <div className="space-y-4">
+        <div id="vc-publication" tabIndex={-1} className="space-y-4">
           <Card>
             <CardHeader
               title={ct("Publication")}
@@ -185,11 +209,11 @@ export default async function VisaTypeDetailPage({
               testId="vt-section-publication"
             />
             <div className="space-y-4 px-4 py-4">
-              <span className={`badge ${vt.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
-                {ct(vt.active ? "Published to agencies" : "Not published")}
+              <span className="vc-status" data-access={state}>
+                {ct(state === "visible" ? "Published to agencies" : "Not published")}
               </span>
               <p className="text-base leading-relaxed text-slate-600">
-                {ct(vt.active
+                {vt.active && state !== "visible" ? t[state] : ct(vt.active
                   ? "Agencies can select this programme, they see its DZD price and processing time, and its document checklist is enforced on submit."
                   : "Only staff can see this programme. Agencies cannot start an application against it.")}
               </p>
@@ -220,7 +244,7 @@ export default async function VisaTypeDetailPage({
           {canManage ? (
             <Card>
               <CardHeader title={ct("Edit programme")} subtitle={ct("Existing applications keep their snapshot; new applications use these values.")} />
-              <form action={updateVisaTypeAction} className="space-y-4 px-4 py-4">
+              <form id="vc-editor" tabIndex={-1} action={updateVisaTypeAction} className="space-y-4 px-4 py-4">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="back" value={`/admin/config/visa-types/${id}`} />
                 <fieldset className="space-y-4 rounded-lg border border-line/80 bg-ivory-50/50 p-4" data-testid="vt-section-information-edit">
@@ -258,7 +282,7 @@ export default async function VisaTypeDetailPage({
                     <input id="e-fee" name="fee" type="number" step="0.01" min="0" required defaultValue={vt.fee} className="input" />
                     <input name="currency" value="DZD" type="hidden" />
                     <p className="mt-2 text-xs text-slate-500">
-                      <bdi dir="auto">{formatAmount(vt.fee, "DZD", locale)}</bdi> — {ct("Charged in Algerian dinar from the agency prepaid balance at submission. Applications already submitted keep the price they were charged at.")}
+                      <bdi dir="auto">{vt.currency === "DZD" ? formatAmount(vt.fee, "DZD", locale) : t.currency}</bdi> — {ct("Charged in Algerian dinar from the agency prepaid balance at submission. Applications already submitted keep the price they were charged at.")}
                     </p>
                   </div>
                 </fieldset>
@@ -275,7 +299,7 @@ export default async function VisaTypeDetailPage({
                     </div>
                   </div>
                   <p className="text-xs text-slate-500">
-                    {ct("Shown to agencies as")} {formatProcessingDays(vt.processingMinDays, vt.processingMaxDays, locale)}. {ct("Zero means on request, never zero days.")}
+                    {ct("Shown to agencies as")} {formatVisaProcessingDays(vt.code, vt.processingMinDays, vt.processingMaxDays, locale)}. {ct("Zero means on request, never zero days.")}
                   </p>
                 </fieldset>
                 <fieldset className="rounded-lg border border-line/80 bg-ivory-50/50 p-4" data-testid="vt-section-workflow">
@@ -307,6 +331,6 @@ export default async function VisaTypeDetailPage({
           ) : null}
         </div>
       </div>
-    </>
+    </section>
   );
 }

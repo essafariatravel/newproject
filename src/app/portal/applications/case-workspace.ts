@@ -12,7 +12,7 @@ export function caseLink(query:Record<string,string|undefined>){
  return "/portal/applications"+(suffix?"?"+suffix:"");
 }
 
-export const CASE_SORTS=["recent","submitted","oldest","priority"] as const;
+export const CASE_SORTS=["recent","submitted","oldest","priority","name","reverseName","earliest"] as const;
 export type CaseSort=typeof CASE_SORTS[number];
 export function caseSort(v:unknown):CaseSort{return CASE_SORTS.includes(v as CaseSort)?v as CaseSort:"recent"}
 export function validCaseDate(v:unknown):string|undefined{

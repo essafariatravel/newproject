@@ -1,3 +1,5 @@
+import { agencyDocument, experiencePath } from "./app/portal/experience/routing";
+import { panoramaPreview, panoramaRoute } from "./app/portal/panorama-03-6/preview";
 import { NextResponse, type NextRequest } from "next/server";
 import { legacyActionRecovery } from "@/lib/legacy-action-recovery";
 import { releaseIdentity } from "@/lib/release-identity";
@@ -26,6 +28,22 @@ export function proxy(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
+  // Only the selected agency preview serves the approved interactive document.
+  // Keep POSTs, APIs, staff, authentication and public routes on their usual paths.
+  if (panoramaPreview() && (request.method === "GET" || request.method === "HEAD")
+    && (pathname === "/portal" || pathname.startsWith("/portal/")) && pathname !== panoramaRoute) {
+    const destination = request.nextUrl.clone();
+    destination.pathname = panoramaRoute;
+    destination.search = "";
+    return NextResponse.rewrite(destination);
+  }
+
+  if (pathname.startsWith("/portal") && agencyDocument(request, request.nextUrl)) {
+    const target = request.nextUrl.clone();
+    target.pathname = experiencePath;
+    return NextResponse.rewrite(target);
+  }
+
   const locale = pathname === "/fr" || pathname.startsWith("/fr/")
     ? "fr"
     : pathname === "/ar" || pathname.startsWith("/ar/")

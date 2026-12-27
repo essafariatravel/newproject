@@ -1,48 +1,170 @@
 "use client";
+import { CaseSelectField } from "../applications/case-select-field";
+import { StaffDocumentViewer, StaffPreviewButton } from "@/components/staff-document-viewer";
+import { AgencyDateRange } from "../agency-calendar";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 
-export function WalletDrawer({id,title,trigger,close,children,className="btn-primary",openFromHash=false}:{id:string;title:string;trigger:ReactNode;close:string;children:ReactNode;className?:string;openFromHash?:boolean}){
+type Locale = "fr" | "en" | "ar";
+const movementLabels = {
+  fr: ["Transaction précédente", "Transaction suivante", "Effacer la recherche"],
+  en: ["Previous transaction", "Next transaction", "Clear search"],
+  ar: ["العملية السابقة", "العملية التالية", "مسح البحث"],
+} as const;
+
+type WalletDrawerProps = {
+  id:string; title:string; trigger:ReactNode; close:string; children:ReactNode;
+  className?:string; openFromHash?:boolean;
+  neighbours?: {previous:string | null; next:string | null; locale:Locale};
+};
+
+export function WalletDrawer({id,title,trigger,close,children,className="btn-primary",openFromHash=false,neighbours}:WalletDrawerProps){
  const dialog=useRef<HTMLDialogElement>(null);
  const button=useRef<HTMLButtonElement>(null);
- const open=()=>{if(dialog.current&&!dialog.current.open)dialog.current.showModal()};
+ const switching=useRef(false);
+ function open(){
+   const panel=dialog.current;
+   if(!panel||panel.open)return;
+   switching.current=false;
+   panel.showModal();
+   panel.scrollTop=0;
+   panel.querySelector(".wallet-drawer-body")?.scrollTo(0,0);
+ }
+ // Move only between transactions already rendered for the current page and filters.
+ function move(target:string | null){
+   if(!target||!dialog.current?.open)return;
+   const next=document.getElementById(target+"-trigger");
+   const list=button.current?.closest(".wallet-ledger-list");
+   if(!(next instanceof HTMLButtonElement)||!list?.contains(next)||next.disabled)return;
+   switching.current=true;
+   dialog.current.close();
+   next.click();
+ }
  useEffect(()=>{
    if(!openFromHash)return;
-   const check=()=>{if(window.location.hash==="#"+id&&dialog.current&&!dialog.current.open)dialog.current.showModal()};
+   const check=()=>{if(window.location.hash==="#"+id)open()};
    check();window.addEventListener("hashchange",check);return()=>window.removeEventListener("hashchange",check);
  },[id,openFromHash]);
- return <><button ref={button} type="button" className={className} aria-haspopup="dialog" aria-controls={id+"-dialog"} onClick={open}>{trigger}</button>
- <dialog id={id+"-dialog"} ref={dialog} className="wallet-drawer" aria-labelledby={id+"-title"} onClose={()=>{if(openFromHash&&window.location.hash==="#"+id)window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);if(button.current?.isConnected)button.current.focus({preventScroll:true})}}>
- <div className="wallet-drawer-head"><h2 id={id+"-title"}>{title}</h2><button type="button" className="wallet-close" onClick={()=>dialog.current?.close()} aria-label={close}>×</button></div>
- <div className="wallet-drawer-body">{children}</div></dialog></>
+ return <>
+ <button ref={button} id={id+"-trigger"} type="button" className={className} aria-haspopup="dialog" aria-controls={id+"-dialog"} onClick={open}>{trigger}</button>
+ <dialog id={id+"-dialog"} ref={dialog} className="wallet-drawer" aria-labelledby={id+"-title"}
+   onKeyDown={e=>{
+     if(!neighbours||!e.altKey||e.shiftKey||e.metaKey||e.ctrlKey||e.nativeEvent.isComposing)return;
+     if(!(e.target instanceof Element)||e.target.closest("dialog")!==e.currentTarget)return;
+     if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+       e.preventDefault();
+       move(e.key==="ArrowUp"?neighbours.previous:neighbours.next);
+     }
+   }}
+   onClose={e=>{
+     if(e.target!==e.currentTarget)return;
+     if(openFromHash&&window.location.hash==="#"+id)window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+     if(!switching.current&&button.current?.isConnected){
+       button.current.focus({preventScroll:true});
+       if(neighbours)button.current.scrollIntoView({block:"nearest"});
+     }
+   }}>
+   <div className="wallet-drawer-head">
+     <h2 id={id+"-title"}>{title}</h2>
+     {neighbours&&(neighbours.previous||neighbours.next)?<div className="wallet-step-controls" role="group" aria-label={title}>
+       {([neighbours.previous,neighbours.next] as const).map((target,index)=>{
+         const label=movementLabels[neighbours.locale][index===0?0:1];
+         return <button key={index} type="button" disabled={!target} onClick={()=>move(target)} aria-label={label}
+           title={label} aria-keyshortcuts={index===0?"Alt+ArrowUp":"Alt+ArrowDown"}>
+           <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
+             <path d={index===0?"m6 15 6-6 6 6":"m6 9 6 6 6-6"}/>
+           </svg>
+         </button>
+       })}
+     </div>:null}
+     <button type="button" className="wallet-close" onClick={()=>dialog.current?.close()} aria-label={close}>×</button>
+   </div>
+   <div className="wallet-drawer-body">{children}</div>
+ </dialog></>
 }
-type Option={value:string;label:string};
-export function WalletFilters({q,type,period,from,to,types,periods,locale,labels,exportControl}:{q:string;type:string;period:string;from:string;to:string;types:Option[];periods:Option[];locale:string;labels:{search:string;type:string;period:string;reset:string;from:string;to:string;apply:string;loading:string;all:string;more:string};exportControl:ReactNode}){
- const router=useRouter();
- const [busy,startTransition]=useTransition();
- const [search,setSearch]=useState(q);
- const [draftFrom,setFrom]=useState(from),[draftTo,setTo]=useState(to);
- const [menu,setMenu]=useState<"type"|"period"|null>(null);
- const [custom,setCustom]=useState(period==="custom");
- const root=useRef<HTMLDivElement>(null);
- const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
- const leaveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
- const cancelLeave=()=>{if(leaveTimer.current)clearTimeout(leaveTimer.current);leaveTimer.current=null};
- const leave=(e:ReactPointerEvent)=>{if(e.pointerType!=="mouse")return;cancelLeave();leaveTimer.current=setTimeout(()=>setMenu(null),180)};
- const clearTimer=()=>{if(timer.current){clearTimeout(timer.current);timer.current=null}};
- useEffect(()=>{if(timer.current){clearTimeout(timer.current);timer.current=null}setSearch(q);setFrom(from);setTo(to);setCustom(period==="custom");setMenu(null)},[q,type,period,from,to]);
- useEffect(()=>{function outside(e:PointerEvent){if(!root.current?.contains(e.target as Node))setMenu(null)}function escape(e:KeyboardEvent){if(e.key==="Escape")setMenu(null)}document.addEventListener("pointerdown",outside);document.addEventListener("keydown",escape);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);if(timer.current)clearTimeout(timer.current);if(leaveTimer.current)clearTimeout(leaveTimer.current)}},[]);
- function apply(next:{q?:string;type?:string;period?:string;from?:string;to?:string}={}){
-  clearTimer();const v={q:search.trim(),type,period,from,to,...next};const p=new URLSearchParams({lang:locale});const per=new URLSearchParams(window.location.search).get("per");if(per)p.set("per",per);if(v.q)p.set("q",v.q);if(v.type)p.set("type",v.type);if(v.period&&v.period!=="all")p.set("period",v.period);if(v.period==="custom"){if(v.from)p.set("from",v.from);if(v.to)p.set("to",v.to)}setMenu(null);startTransition(()=>router.replace("/portal/wallet?"+p.toString(),{scroll:false}));
- }
- const quick=types.filter(x=>["","MONEY_IN","MONEY_OUT","APPLICATION_CHARGE"].includes(x.value));
- const extra=types.filter(x=>!quick.some(y=>y.value===x.value));
- const currentPeriod=periods.find(x=>x.value===period)?.label??labels.all;
- return <div className="wallet-smart-controls" ref={root} aria-busy={busy}>
- <div className="wallet-control-top"><form className="wallet-smart-search" onSubmit={e=>{e.preventDefault();apply()}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input aria-label={labels.search} placeholder={labels.search} value={search} type="search" maxLength={120} onChange={e=>{const value=e.target.value;setSearch(value);clearTimer();timer.current=setTimeout(()=>apply({q:value.trim()}),450)}}/><button type="submit" className="sr-only">{labels.apply}</button></form><div className="wallet-control-actions"><div className="wallet-menu-anchor" onPointerEnter={cancelLeave} onPointerLeave={leave} onFocus={cancelLeave}><button className="wallet-control" type="button" aria-expanded={menu==="period"} onClick={()=>{clearTimer();setMenu(menu==="period"?null:"period")}}>{currentPeriod}<span aria-hidden="true">⌄</span></button>{menu==="period"?<div className="wallet-menu" aria-label={labels.period}>{periods.map(o=><button type="button" key={o.value} aria-pressed={period===o.value} onClick={()=>{if(o.value==="custom"){setCustom(true);setMenu(null)}else{setCustom(false);apply({period:o.value})}}}>{o.label}{period===o.value?<span aria-hidden="true">✓</span>:null}</button>)}</div>:null}</div>{exportControl}</div></div>
- <div className="wallet-control-bottom"><div className="wallet-chips" aria-label={labels.type}>{quick.map(o=><button key={o.value} type="button" aria-pressed={type===o.value} onClick={()=>apply({type:o.value})}>{o.label}</button>)}<div className="wallet-menu-anchor" onPointerEnter={cancelLeave} onPointerLeave={leave} onFocus={cancelLeave}><button type="button" className="wallet-more" aria-expanded={menu==="type"} aria-pressed={extra.some(x=>x.value===type)} onClick={()=>{clearTimer();setMenu(menu==="type"?null:"type")}}>{extra.find(x=>x.value===type)?.label??labels.more} <span aria-hidden="true">⌄</span></button>{menu==="type"?<div className="wallet-menu" aria-label={labels.type}>{extra.map(o=><button key={o.value} type="button" aria-pressed={type===o.value} onClick={()=>apply({type:o.value})}>{o.label}{type===o.value?<span aria-hidden="true">✓</span>:null}</button>)}</div>:null}</div></div>{q||type||period!=="all"?<button className="wallet-clear" type="button" onClick={()=>{setSearch("");setCustom(false);apply({q:"",type:"",period:"all",from:"",to:""})}}>{labels.reset}</button>:null}{busy?<small role="status">{labels.loading}</small>:null}</div>
- {custom?<form className="wallet-custom-range" onSubmit={e=>{e.preventDefault();if(draftFrom&&draftTo&&draftFrom<=draftTo)apply({period:"custom",from:draftFrom,to:draftTo})}}><label>{labels.from}<input className="input" type="date" required max={draftTo||undefined} value={draftFrom} onChange={e=>setFrom(e.target.value)}/></label><label>{labels.to}<input className="input" type="date" required min={draftFrom||undefined} value={draftTo} onChange={e=>setTo(e.target.value)}/></label><button type="submit" className="btn-secondary">{labels.apply}</button></form>:null}
- </div>;
+type Option = { value: string; label: string };
+export function WalletFilters({ q, type, period, from, to, types, periods, today, locale, labels }: {
+  q: string; type: string; period: string; from: string; to: string; types: Option[]; periods: Option[];
+  today: string; locale: "fr" | "en" | "ar";
+  labels: { search:string; type:string; period:string; reset:string; from:string; to:string; apply:string; loading:string; all:string; more:string };
+}) {
+  const router = useRouter();
+  const [busy, startTransition] = useTransition();
+  const searchInput=useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState(q);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef(q);
+  const stopTimer = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => () => stopTimer(), []);
+  useEffect(() => { if (!timer.current && pending.current === q) setSearch(q); }, [q]);
+
+  function apply(next: { q?: string; type?: string; period?: string; from?: string; to?: string }) {
+    stopTimer();
+    const v = { q: search.trim(), type, period, from, to, ...next };
+    pending.current = v.q;
+    const p = new URLSearchParams({lang: locale});
+    const per = new URLSearchParams(window.location.search).get("per");
+    if (per) p.set("per", per);
+    if (v.q) p.set("q", v.q);
+    if (v.type) p.set("type", v.type);
+    if (v.period !== "all") p.set("period", v.period);
+    if (v.period === "custom") {
+      if (v.from) p.set("from", v.from);
+      if (v.to) p.set("to", v.to);
+    }
+    startTransition(() => router.replace("/portal/wallet?" + p.toString(), { scroll: false }));
+  }
+  function schedule(value:string) {
+    stopTimer();
+    timer.current=setTimeout(()=>apply({q:value.trim()}),300);
+  }
+  function clearText() {
+    setSearch("");
+    apply({q:""});
+    searchInput.current?.focus({preventScroll:true});
+  }
+  const current = periods.find(row => row.value === period)?.label ?? labels.period;
+  return <div className="wallet-smart-controls" aria-busy={busy}>
+    <div className="wallet-control-top">
+      <form className="wallet-smart-search" role="search" onSubmit={e=>{e.preventDefault();apply({});}}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>
+        </svg>
+        <input ref={searchInput} aria-label={labels.search} placeholder={labels.search} value={search}
+          autoComplete="off" dir="auto" type="search" maxLength={120}
+          onCompositionStart={stopTimer}
+          onCompositionEnd={event=>schedule(event.currentTarget.value)}
+          onKeyDown={event=>{
+            if(event.key==="Escape" && !event.nativeEvent.isComposing && search){
+              event.preventDefault();
+              clearText();
+            }
+          }}
+          onChange={event=>{
+            setSearch(event.currentTarget.value);
+            if(!(event.nativeEvent as InputEvent).isComposing)schedule(event.currentTarget.value);
+          }}/>
+        {search&&<button type="button" className="wallet-search-remove" onClick={clearText}
+          aria-label={movementLabels[locale][2]}><svg width="16" height="16" viewBox="0 0 24 24"
+            stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>}
+        <button type="submit" className="sr-only">{labels.apply}</button>
+      </form>
+      <div className="wallet-control-actions">
+        <CaseSelectField id="wallet-filter-type" name="type" label={labels.type}
+          options={types}
+          value={type} onChange={value=>apply({type:value})}/>
+        <AgencyDateRange locale={locale} label={period==="all" || period==="custom" ? labels.period : current}
+          todayValue={today} from={period==="custom" ? from : ""} to={period==="custom" ? to : ""}
+          presets={periods.filter(o=>o.value!=="all" && o.value!=="custom")}
+          onPreset={value=>apply({period:value})}
+          onChange={(a,b)=>apply({period:a&&b?"custom":"all",from:a,to:b})}/>
+        <button className="wallet-clear" type="button" title={labels.reset} aria-label={labels.reset} disabled={!q&&!type&&period==="all"} onClick={()=>{
+          setSearch("");apply({q:"",type:"",period:"all",from:"",to:""});
+        }}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round"><path d="M3 4v6h6M3.5 9.5a9 9 0 1 1 0 6"/></svg></button>
+        </div>
+      <span role="status" className="sr-only">{busy ? labels.loading : ""}</span>
+    </div>
+  </div>;
 }
 export function WalletCopy({value,label,done,failed}:{value:string;label:string;done:string;failed:string}){
  const [status,setStatus]=useState("");
@@ -73,17 +195,14 @@ export function WalletViewport({per,page}:{per:number;page:number}){
  },[per,page,router]);
  return <div ref={anchor} className="wallet-viewport-anchor" aria-hidden="true"/>;
 }
-export function WalletReceipt({href,preview,download,loading,error,close}:{href:string;preview:string;download:string;loading:string;error:string;close:string}){
- const [asset,setAsset]=useState<{url:string;type:string}|null>(null);
- const [status,setStatus]=useState("");
- const request=useRef<AbortController|null>(null);
- const object=useRef<string|null>(null);
- const root=useRef<HTMLDivElement>(null);
- const clear=()=>{request.current?.abort();request.current=null;if(object.current)URL.revokeObjectURL(object.current);object.current=null;setAsset(null);setStatus("")};
- useEffect(()=>{const dialog=root.current?.closest("dialog");const closed=()=>clear();dialog?.addEventListener("close",closed);return()=>{dialog?.removeEventListener("close",closed);request.current?.abort();if(object.current)URL.revokeObjectURL(object.current)}},[]);
- async function open(){
-  clear();const controller=new AbortController();request.current=controller;setStatus(loading);
-  try{const response=await fetch(href,{credentials:"same-origin",cache:"no-store",signal:controller.signal});if(!response.ok)throw Error("Receipt unavailable");const blob=await response.blob();if(!["application/pdf","image/jpeg","image/png"].includes(blob.type)||blob.size===0)throw Error("Unsupported");if(blob.type==="application/pdf"){const bytes=new Uint8Array(await blob.slice(0,5).arrayBuffer());if(bytes.length!==5||![37,80,68,70,45].every((byte,index)=>bytes[index]===byte))throw Error("Invalid PDF")}if(controller.signal.aborted)return;const url=URL.createObjectURL(blob);object.current=url;setAsset({url,type:blob.type});setStatus("")}catch{if(!controller.signal.aborted)setStatus(error)}
- }
- return <div ref={root} className="wallet-receipt"><div className="wallet-export-links"><button type="button" className="btn-secondary" onClick={asset?clear:open}>{asset?close:preview}</button><a className="btn-secondary" href={href}>{download}</a></div>{status?<small role={status===error?"alert":"status"}>{status}</small>:null}{asset?asset.type==="application/pdf"?<iframe title={preview} src={asset.url} className="wallet-receipt-frame" sandbox=""/>:<img src={asset.url} alt={preview} className="wallet-receipt-image" onError={()=>{clear();setStatus(error)}}/>:null}</div>;
+export function WalletReceipt({id, name, locale, preview, download, label}: {
+  id:string; name:string; locale:"fr"|"en"|"ar"; preview:string; download:string; label:string;
+}) {
+  const href="/api/topups/"+id+"/proof";
+  return <StaffDocumentViewer locale={locale} surface="agency" files={[{id,name,href,label,mime:null}]}>
+    <div className="wallet-export-links">
+      <StaffPreviewButton id={id} className="btn-secondary">{preview}</StaffPreviewButton>
+      <a className="btn-secondary" href={href} download>{download}</a>
+    </div>
+  </StaffDocumentViewer>;
 }

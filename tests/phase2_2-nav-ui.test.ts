@@ -5,19 +5,21 @@ import { readFileSync } from "node:fs";
  * Phase 2 Final — agency portal simple nav: Dashboard, Applications, New, Wallet, Notifications, Communications, Profile.
  * No standalone Applicants/Documents. Dossier simplified to Overview/Documents/Messages/Activity.
  */
-describe("Task 7 — standalone Applicants/Documents removed from sidebars", () => {
-  it("staff sidebar keeps all sections but drops Applicants/Documents", () => {
+describe("Task 7 — permission-scoped directory and document navigation", () => {
+  it("staff directory entries require the corresponding permission", () => {
     const s = readFileSync("src/app/admin/layout.tsx", "utf8");
-    expect(s).not.toContain('"/admin/applicants"');
-    expect(s).not.toContain('"/admin/documents"');
+    for (const section of ["applicants", "documents"]) {
+      expect(s.replace(/\s/g, "")).toContain(`hasPermission(user,"${section}.view.all")?[{href:"/admin/${section}"`);
+    }
     for (const kept of ["/admin/applications", "/admin/communications", "/admin/agencies", "/admin/billing", "/admin/config/statuses"]) {
       expect(s.includes(kept), `kept entry missing: ${kept}`).toBe(true);
     }
   });
-  it("agency portal sidebar drops Applicants/Documents for AGENCY_ADMIN and AGENCY_USER", () => {
+  it("the agency only gets navigation it is permitted to use", () => {
     const s = readFileSync("src/app/portal/layout.tsx", "utf8");
-    expect(s).not.toContain('"/portal/applicants"');
-    expect(s).not.toContain('"/portal/documents"');
+    for (const section of ["applicants", "documents"]) {
+      expect(s.replace(/\s/g, "")).toContain(`hasPermission(user,"${section}.view.all")?[{href:"/portal/${section}"`);
+    }
     for (const kept of ["/portal", "/portal/applications", "/portal/applications/new", "/portal/wallet"]) {
       expect(s.includes(kept), `kept entry missing: ${kept}`).toBe(true);
     }

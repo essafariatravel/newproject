@@ -1,3 +1,4 @@
+import { acceptsSameOriginForm } from "@/lib/versioned-form";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { isAgencyRole } from "@/lib/types";
@@ -8,7 +9,7 @@ import { getUiLocale,localizedStatusName } from "@/lib/ui-i18n";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 export async function POST(request:Request){
- if(request.headers.get("origin")!==new URL(request.url).origin)return NextResponse.json({error:"Forbidden"},{status:403,headers});
+ if (!acceptsSameOriginForm(request)) return NextResponse.json({error:"Forbidden"},{status:403,headers});
  const user=await getSessionUser();
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401,headers});
  if(user.mustChangePassword||!user.agencyId||!isAgencyRole(user.role))return NextResponse.json({error:"Forbidden"},{status:403,headers});

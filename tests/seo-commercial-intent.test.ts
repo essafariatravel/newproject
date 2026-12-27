@@ -18,11 +18,12 @@ describe("Algerian B2B SEO, discovery, and confidentiality", () => {
     expect(home).not.toContain("PublicAgencyDiscovery");
     expect(home).not.toContain("PUBLIC_COMPANY_FACTS");
     expect(home).not.toContain("PublicCompanyIdentity");
-    expect(home).toContain("<PublicVisaChapters locale={locale} />");
+    expect(home).toContain("<PublicFlightCover locale={locale}>");
+    expect(home).toContain('id="visa-services"');
+    expect(home).not.toMatch(/PublicVisaChapters|PublicVisaIntake|PublicDemo/);
     expect(home).toContain('id="agency-access"');
-    for (const path of ["/b2b", "/faq", "/about", "/contact"]) {
-      expect(layout).toContain('href: "' + path + '"');
-    }
+    expect(layout).toContain('["home", "b2b", "resources", "about", "faq", "contact"]');
+    expect(layout).toContain("href: seoLocalizedPublicPath(page, locale)");
     expect(layout).toContain('seoLocalizedPublicPath("b2b", locale)');
     expect(layout).toContain('seoLocalizedPublicPath("about", locale)');
     expect(about).toContain('facts.tourismLicence');

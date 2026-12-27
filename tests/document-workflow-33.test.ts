@@ -1,3 +1,4 @@
+import {withAppRouter} from "./helpers/app-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToReadableStream } from "react-dom/server";
 import PortalApplicationDetailPage from "@/app/portal/applications/[id]/page";
@@ -121,7 +122,7 @@ describe("dossier upload accessible names",()=>{
     await requestDocumentReplacement({applicationId:submitted.app.id,checklistItemId:item.id,reason:"Synthetic accessibility replacement request.",actor:submitted.staff});
     request.cookie=(await createSession(owner.id)).token;
     for(const app of [draft,submitted.app]){
-      const stream=await renderToReadableStream(await PortalApplicationDetailPage({params:Promise.resolve({id:app.id}),searchParams:Promise.resolve({tab:"documents"})}));
+      const stream=await renderToReadableStream(withAppRouter(await PortalApplicationDetailPage({params:Promise.resolve({id:app.id}),searchParams:Promise.resolve({tab:"documents"})})));
       await stream.allReady;
       const html=await new Response(stream).text();
       const controls=[...html.matchAll(/<input\b[^>]*type="file"[^>]*>/g)].map(m=>m[0]);
@@ -141,7 +142,7 @@ describe("document request responsibility", () => {
     const item = (await getChecklist(app.id))[0]!;
     await requestDocumentReplacement({ applicationId: app.id, checklistItemId: item.id, reason: "Synthetic responsibility wording check.", actor: staff });
     request.cookie = (await createSession(staff.id)).token;
-    const staffStream = await renderToReadableStream(await StaffApplicationDetailPage({ params: Promise.resolve({ id: app.id }), searchParams: Promise.resolve({ tab: "documents" }) }));
+    const staffStream = await renderToReadableStream(withAppRouter(await StaffApplicationDetailPage({ params: Promise.resolve({ id: app.id }), searchParams: Promise.resolve({ tab: "documents" }) })));
     await staffStream.allReady;
     const staffHtml = await new Response(staffStream).text();
     const history = staffHtml.split("Document requests history")[1];
@@ -150,7 +151,7 @@ describe("document request responsibility", () => {
     expect(history).not.toContain("Awaiting your upload");
 
     request.cookie = (await createSession((await userByEmail("a-admin@test.example")).id)).token;
-    const agencyStream = await renderToReadableStream(await PortalApplicationDetailPage({ params: Promise.resolve({ id: app.id }), searchParams: Promise.resolve({ tab: "documents" }) }));
+    const agencyStream = await renderToReadableStream(withAppRouter(await PortalApplicationDetailPage({ params: Promise.resolve({ id: app.id }), searchParams: Promise.resolve({ tab: "documents" }) })));
     await agencyStream.allReady;
     expect(await new Response(agencyStream).text()).toContain("Awaiting your upload");
   });

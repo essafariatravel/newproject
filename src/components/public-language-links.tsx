@@ -1,5 +1,20 @@
-import { SEO_PUBLIC_LOCALES, seoLocalizedPublicPath, type IndexablePublicSeoPage } from "@/lib/seo-manifest";
+"use client";
+
+import { usePathname } from "next/navigation";
+import { SEO_PUBLIC_LOCALES, seoLocalizedPublicPath, seoPublicPageFromPathname, type IndexablePublicSeoPage } from "@/lib/seo-manifest";
 import { UI_LOCALE_NAMES, type UiLocale } from "@/lib/ui-locale-values";
+
+/** The public layout is reused during navigation. Its first request can be a
+ * different guide, or even an access form that has no crawlable alternatives. */
+export function PublicFooterLanguages({ initialPage, locale, label }: {
+  initialPage?: IndexablePublicSeoPage;
+  locale: UiLocale;
+  label: string;
+}) {
+  const pathname = usePathname();
+  const page = pathname ? seoPublicPageFromPathname(pathname) : initialPage;
+  return page ? <PublicLanguageLinks page={page} locale={locale} label={label} /> : null;
+}
 
 /** Crawlable language alternatives for approved marketing pages only.
  * The existing cookie-writing language selector remains unchanged.

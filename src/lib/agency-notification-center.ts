@@ -3,20 +3,50 @@ import {and,desc,eq,getTableColumns,isNull,sql} from "drizzle-orm";
 import {db} from "@/lib/db";
 import {notifications,applications,countries,visaTypes} from "@/db/schema";
 import {qualifiedTable} from "./database-schema";
-import type {NotificationFilter} from "./queries";
 import {parseNotificationSearch,escapeNotificationLike,notificationCountryCodes} from "./notification-search";
 
-// Agency-only read model derived from the existing recipient/action predicates.
-// Staff feeds and notification delivery continue to use the original query.
-export async function listAgencyNotifications(userId: string, limit: number, filter: NotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;groupPage?:{page:number;size:number}}) {
-  const conditions = [
-    eq(notifications.userId, userId),
+const table = (name: string) => sql.raw(qualifiedTable(name));
+const walletEvent = sql`(${notifications.type} like '%WALLET%' or ${notifications.type} = 'TOPUP_REQUESTED')`;
+const messageEvent = eq(notifications.type, "MESSAGE_POSTED");
+const documentEvent = sql`(${notifications.type} like 'DOCUMENT_%' or ${notifications.type} = 'RESUBMISSION_REQUIRED')`;
+const travellerEvent = sql`(${notifications.type} like 'TRAVELLER_PASSPORT_%' or ${notifications.type} like 'TRAVELLER_VISA_%')`;
+const category = {
+  wallet: walletEvent,
+  messages: messageEvent,
+  documents: documentEvent,
+  travellers: travellerEvent,
+  applications: sql`${notifications.applicationId} is not null and not (${walletEvent} or ${messageEvent} or ${documentEvent} or ${travellerEvent})`,
+};
 
-  ];
-  const table = (name: string) => sql.raw(qualifiedTable(name));
-  if (filter === "messages") conditions.push(eq(notifications.type, "MESSAGE_POSTED"));
-  if (filter === "wallet") conditions.push(sql`(${notifications.type} like '%WALLET%' or ${notifications.type} = 'TOPUP_REQUESTED')`);
-  if (filter === "applications") conditions.push(sql`(${notifications.applicationId} is not null or ${notifications.type} like 'TRAVELLER_PASSPORT_%' or ${notifications.type} like 'TRAVELLER_VISA_%') and ${notifications.type} <> 'MESSAGE_POSTED' and ${notifications.type} not like '%WALLET%'`);
+function recipientScope(userId: string, agencyId: string) {
+  return and(
+    eq(notifications.userId,userId),
+    sql`exists (select 1 from ${table("users")} recipient where recipient.id=${userId} and recipient.agency_id=${agencyId})`,
+    sql`(${notifications.agencyId} is null or ${notifications.agencyId}=${agencyId})`,
+    sql`(${notifications.applicationId} is null or ${applications.agencyId}=${agencyId})`,
+  );
+}
+
+// These are event counts even when the inbox groups events into one dossier.
+export async function agencyNotificationTotals(userId: string, agencyId: string) {
+  const [counts] = await db.select({
+    all: sql<number>`count(*)::int`,
+    unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+    applications: sql<number>`(count(*) filter (where ${category.applications}))::int`,
+    documents: sql<number>`(count(*) filter (where ${category.documents}))::int`,
+    messages: sql<number>`(count(*) filter (where ${category.messages}))::int`,
+    wallet: sql<number>`(count(*) filter (where ${category.wallet}))::int`,
+    travellers: sql<number>`(count(*) filter (where ${category.travellers}))::int`,
+  }).from(notifications).leftJoin(applications,eq(notifications.applicationId,applications.id))
+    .where(recipientScope(userId,agencyId));
+  return counts!;
+}
+
+export type AgencyNotificationFilter = keyof typeof category | "action" | "all";
+// Staff feeds and notification delivery continue to use the original query.
+export async function listAgencyNotifications(userId: string, limit: number, filter: AgencyNotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;groupPage?:{page:number;size:number}}) {
+  const conditions = [recipientScope(userId, options.agencyId)];
+  if (filter !== "action" && filter !== "all") conditions.push(category[filter]);
   // Agency action projection: the request must still be open, or the latest public message awaits a reply.
   const renewalAction=hubEnabled()?sql`(${notifications.type} like 'TRAVELLER_PASSPORT_%' and exists(select 1 from ${table("traveller_renewal_events")} e join ${table("traveller_profiles")} p on p.id=e.profile_id and p.agency_id=e.agency_id where e.notification_id=${notifications.id} and e.agency_id=${options.agencyId} and e.user_id=${userId} and ${vaultEnabled()?sql`p.archived_at is null`:sql`true`} and p.passport_expiry=e.expiry and p.passport_expiry<((now() at time zone 'Africa/Algiers')::date+interval '7 months')::date and e.stage=case when p.passport_expiry<=(now() at time zone 'Africa/Algiers')::date then 'EXPIRED' when p.passport_expiry<=(now() at time zone 'Africa/Algiers')::date+30 then 'URGENT' else 'RENEW' end))`:sql`false`;
   const visaAction=vaultEnabled()?sql`(${notifications.type} like 'TRAVELLER_VISA_%' and exists(select 1 from ${table("traveller_visa_renewal_events")} e join ${table("traveller_visa_dates")} v on v.document_id=e.document_id join ${table("traveller_profiles")} p on p.id=v.profile_id and p.agency_id=v.agency_id and p.archived_at is null where e.notification_id=${notifications.id} and e.user_id=${userId} and v.agency_id=${options.agencyId} and v.valid_until=e.expiry and v.valid_until<=(now() at time zone 'Africa/Algiers')::date+30 and e.stage=case when v.valid_until<(now() at time zone 'Africa/Algiers')::date then 'EXPIRED' else 'URGENT' end))`:sql`false`;
@@ -49,10 +79,6 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
   const txMatch=sql`tx.agency_id=${options.agencyId} and tx.currency='DZD' and ((${notifications.type}='WALLET_ADJUSTED' and tx.reference=substring(${notifications.body} from 'Reference (WLT-[0-9]{4}-[0-9]+)[.]$')) or (${notifications.type}='WALLET_TOPUP_DECIDED' and exists (select 1 from ${table("wallet_topup_requests")} topup where ${topupMatch} and topup.wallet_transaction_id=tx.id and topup.status='PROCESSED')))`;
   if (filter === "action") conditions.push(actionCondition);
   if (options) {
-    // Agency opt-in only. Never change the shared Staff feed defaults.
-    conditions.push(sql`exists (select 1 from ${table("users")} recipient where recipient.id=${userId} and recipient.agency_id=${options.agencyId})`);
-    conditions.push(sql`(${notifications.agencyId} is null or ${notifications.agencyId}=${options.agencyId})`);
-    conditions.push(sql`(${notifications.applicationId} is null or ${applications.agencyId}=${options.agencyId})`);
     if (options.unread) conditions.push(isNull(notifications.readAt));
     if(options.excludeAction) conditions.push(sql`not (${actionCondition})`);
     if(options.q?.trim()){
@@ -123,7 +149,7 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
       currentStatusFr:options.detail?sql<string|null>`(select st.name_fr from ${table("statuses")} st where st.id=${applications.statusId})`:sql<string|null>`null`,
       currentStatusAr:options.detail?sql<string|null>`(select st.name_ar from ${table("statuses")} st where st.id=${applications.statusId})`:sql<string|null>`null`,
       pendingDocumentCount:options.detail?sql<number|null>`case when ${applications.id} is not null then (select count(*)::int from ${table("document_requests")} req join ${table("applications")} app on app.id=req.application_id join ${table("statuses")} st on st.id=app.status_id where req.application_id=${applications.id} and app.agency_id=${options.agencyId} and req.status='OPEN' and not st.is_terminal) else null end`:sql<number|null>`null`,
-      travellerName: sql<string | null>`coalesce(${hubEnabled()?sql`(select p.full_name from ${table("traveller_renewal_events")} e join ${table("traveller_profiles")} p on p.id=e.profile_id and p.agency_id=e.agency_id where e.notification_id=${notifications.id} and e.agency_id=${options.agencyId} and e.user_id=${userId} limit 1)`:sql`null`},(select coalesce(traveller.full_name, concat_ws(' ',traveller.first_name,traveller.last_name)) from ${table("applicants")} traveller where traveller.application_id = ${table("notifications")}.application_id limit 1))`,
+      travellerName: sql<string | null>`coalesce(${hubEnabled()?sql`(select p.full_name from ${table("traveller_renewal_events")} e join ${table("traveller_profiles")} p on p.id=e.profile_id and p.agency_id=e.agency_id where e.notification_id=${notifications.id} and e.agency_id=${options.agencyId} and e.user_id=${userId} limit 1)`:sql`null`},(select coalesce(traveller.full_name, concat_ws(' ',traveller.first_name,traveller.last_name)) from ${table("applicants")} traveller where traveller.application_id = ${notifications.applicationId} limit 1))`,
       destination: applications.countryName,
       countryIso2: countries.iso2,
       visaName: applications.visaTypeName,
@@ -144,4 +170,3 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
   if(options.groupPage)return selection;
   return selection.limit(Number.isFinite(limit)?Math.min(100,Math.max(1,Math.floor(limit))):50).offset(options?Math.max(0,Math.min(100000,Math.floor(options.offset??0))):0);
 }
-

@@ -18,7 +18,7 @@ it("installs the embassy applicability constraint in a second isolated schema ev
     );
     expect(publicFunctionExecute.rows[0].exposed).toBe(false);
     const unsafeSearchPath=await pool.query(
-      "select count(*)::int n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$1 and not coalesce(array_to_string(p.proconfig,','),'') like ('%search_path=pg_catalog, ' || $1 || '%')",
+      "select count(*)::int n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$1 and not coalesce(p.proconfig @> array[case when p.proname='enforce_application_cancellation_workflow' then 'search_path=pg_catalog' else 'search_path=pg_catalog, ' || $1 end], false)",
       [schema],
     );
     expect(Number(unsafeSearchPath.rows[0].n)).toBe(0);

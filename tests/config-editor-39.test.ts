@@ -113,10 +113,14 @@ describe("shared list standard (search, region filter, 20/50/100)", () => {
     expect(read("src/app/(public)/layout.tsx")).not.toMatch(/href:\s*["']\/(countries|visas)["']/);
   });
 
-  it("agency application list renders cards for phones and keeps the table for desktop", () => {
-    const page = read("src/app/portal/applications/page.tsx");
-    expect(page).toContain('data-testid="applications-cards"');
-    expect(page).toContain("md:hidden");
-    expect(page).toContain("hidden md:block");
+  it("keeps the agency register and selected dossier available side by side and on phones", () => {
+    const page = read("src/app/portal/applications/register.tsx");
+    const css = read("src/app/portal/applications/register.css");
+    expect(page).toContain('<ul aria-label={t.title}>');
+    expect(page).toContain('aria-controls="reg-details"');
+    expect(page).toContain('<aside className="reg-side" id="reg-details"');
+    expect(page).toContain('<RegisterDetail');
+    expect(css).toMatch(/\.reg \.reg-grid\s*\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+    expect(css).toMatch(/@media\(min-width:960px\)[\s\S]*?\.reg-grid\[data-detail=true\]\{grid-template-columns:31% minmax\(0,1fr\)/);
   });
 });

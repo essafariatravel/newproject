@@ -11,6 +11,6 @@ export function PublicOrganizationData({
 }) {
   const jsonLd = publicOrganizationJsonLd(page, env);
   return jsonLd ? (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+    <script type="application/ld+json">{jsonLd}</script>
   ) : null;
 }

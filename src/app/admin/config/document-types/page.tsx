@@ -1,3 +1,5 @@
+import "../visa-types/catalogue.css";
+import { catalogueLabels, catalogueText } from "../visa-types/catalogue-view";
 import { ConfigDialog } from "@/components/config-dialog";
 import { ConfigTranslations } from "@/components/config-translations";
 import { count } from "drizzle-orm";
@@ -52,12 +54,14 @@ export default async function DocumentTypesConfigPage({
 }) {
   const sp = await searchParams;
   const staff = await pageUser();
-  const locale = await getUiLocale();
+  const locale = await getUiLocale(sp);
   const ct = contentT(locale);
   if (!hasPermission(staff, "config.view")) {
     return <div className="card"><EmptyState title={ct("Not authorized")} /></div>;
   }
   const flash = flashFrom(sp);
+  const focusId = typeof sp.focusId === "string" ? sp.focusId : "";
+  const t = catalogueLabels[locale];
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const status = sp.status === "active" || sp.status === "inactive" ? sp.status : "";
   const [allRows, usageRows] = await Promise.all([
@@ -67,7 +71,7 @@ export default async function DocumentTypesConfigPage({
   const usage = new Map(usageRows.map((row) => [row.id, row.total]));
   const canManage = hasPermission(staff, "config.manage");
 
-  const rows = allRows.filter((d) => configMatches(d, q) && (!status || d.active === (status === "active")));
+  const rows = allRows.filter((d) => (!focusId || d.id === focusId) && (configMatches(d, q) || catalogueText(configName(d,locale)).includes(catalogueText(q))) && (!status || d.active === (status === "active")));
   const total = rows.length;
   const per = resolvePageSize(sp.per);
   const pageCount = Math.max(1, Math.ceil(total / per));
@@ -87,7 +91,7 @@ export default async function DocumentTypesConfigPage({
             </select>
             <input type="hidden" name="per" value={per} />
             <button type="submit" className="btn-secondary btn-sm">{ct("Search")}</button>
-            {q || status ? <Link href="/admin/config/document-types" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
+            {q || status || focusId ? <Link href="/admin/config/document-types" className="btn-secondary btn-sm">{ct("Clear")}</Link> : null}
           </form>
         }
       />
@@ -116,12 +120,12 @@ export default async function DocumentTypesConfigPage({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {paged.map((d) => (
-            <tr key={d.id} className="tr-hover">
+            <tr id={"document-"+d.id} key={d.id} className="tr-hover vc-target">
               <td className="td font-semibold text-navy-900">{configName(d, locale)}</td>
               <td className="td"><span className="badge bg-navy-900/5 text-navy-800">{d.code}</span></td>
               <td className="td max-w-[320px] truncate text-xs text-slate-500" title={configDescription(d, locale)}>{configDescription(d, locale) || "—"}</td>
               <td className="td tabular-nums text-xs">{d.sortOrder}</td>
-              <td className="td tabular-nums text-xs">{usage.get(d.id) ?? 0} {ct("Visa types")}</td>
+              <td className="td tabular-nums text-xs">{(usage.get(d.id) ?? 0) > 0 ? <Link className="vc-usage" aria-label={t.link+" · "+configName(d,locale)+" · "+(usage.get(d.id) ?? 0)} href={"/admin/config/visa-types?documentId="+encodeURIComponent(d.id)+"&lang="+locale}>{usage.get(d.id) ?? 0}<span aria-hidden="true">{locale==="ar"?"←":"→"}</span></Link> : 0}</td>
               <td className="td">
                 {d.agencyUploadable ? (
                   <span className="badge bg-teal-50 text-teal-700">{ct("Agency")}</span>

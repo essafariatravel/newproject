@@ -13,7 +13,7 @@ import { applyMigrations } from "../../scripts/lib/migrations";
 const PORT = 5434;
 
 /** Mirror Supabase's built-in API roles only in the disposable local test cluster. */
-async function ensureLocalSupabaseRoles(pool: Pool): Promise<void> {
+export async function ensureLocalSupabaseRoles(pool: Pool): Promise<void> {
   const rows = await pool.query<{rolname: string}>(
     "select rolname from pg_roles where rolname in ('anon', 'authenticated','service_role')",
   );

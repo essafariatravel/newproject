@@ -32,8 +32,10 @@ describe("Phase 2.3 — Bug 14: DRAFT/CANCELLED hidden from agency default list"
   });
 
   it("portal status filter dropdown no longer offers DRAFT / CANCELLED", () => {
-    const src = readFileSync("src/app/portal/applications/page.tsx", "utf8");
-    expect(src).toContain('.filter((s) => !["DRAFT", "CANCELLED"].includes(s.code))');
+    const src = readFileSync("src/app/portal/applications/register-data.ts", "utf8");
+    const options=src.slice(src.indexOf("export async function registerStatuses"),src.indexOf("export async function registerCountries",src.indexOf("export async function registerStatuses")));
+    expect(options).toContain('notInArray(statuses.code,["DRAFT","CANCELLED"])');
+    expect(options).toContain("eq(applications.agencyId,user.agencyId)");
     const q = readFileSync("src/lib/queries.ts", "utf8");
     expect(q).toContain('notInArray(statuses.code, ["DRAFT", "CANCELLED"])');
   });

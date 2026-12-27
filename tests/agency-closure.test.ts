@@ -133,7 +133,7 @@ describe("controlled agency closure", () => {
     await expect(closeAgency(actor, input(approved.agencyId, data.legalName))).rejects.toMatchObject({ code: "OBLIGATIONS_ACKNOWLEDGEMENT_REQUIRED" });
   });
 
-  it("revokes access and invitations, hides the agency, preserves its anchor and allows an independent new registration", async () => {
+  it("revokes access and invitations, hides the agency, preserves its anchor and requires an unused email for an independent new registration", async () => {
     const { actor, data, approved } = await emptyAgency();
     const activation = await issueAccessToken(actor, approved.adminUserId, "ACTIVATION");
     await resetAccountFromToken(activation.token, "OldAgency-Password-123");
@@ -149,7 +149,8 @@ describe("controlled agency closure", () => {
     await expect(toggleAgencyAccess(actor, approved.agencyId)).rejects.toMatchObject({ code: "INVALID_STATE" });
     expect((await listAgencies()).some(row => row.agency.id === approved.agencyId)).toBe(false);
     expect((await db.select().from(users).where(eq(users.agencyId, approved.agencyId))).map(row => row.id)).toEqual(oldMembers.map(row => row.id));
-    const next = await submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
+    await expect(submitAgencyRegistration({ data, files: [], ipAddress: nextIp() })).rejects.toMatchObject({code: "DUPLICATE"});
+    const next = await submitAgencyRegistration({ data: {...data,email:"new-contact@independent.example"}, files: [], ipAddress: nextIp() });
     const reprovisioned = await approveRegistration({ actor, registrationId: next.id });
     expect(reprovisioned.agencyId).not.toBe(approved.agencyId);
     expect(reprovisioned.adminUserId).not.toBe(approved.adminUserId);

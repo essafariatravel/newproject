@@ -4,7 +4,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 const state=vi.hoisted(()=>({cursor:0,view:"days",viewUpdate:undefined as unknown}));
 vi.mock("react",async()=>({...await vi.importActual<typeof import("react")>("react"),
   useMemo:(factory:()=>unknown)=>factory(),useRef:()=>({current:null}),useEffect:()=>undefined,
-  useState:(initial:unknown)=>{const index=state.cursor++;return [index===1?true:index===5?state.view:initial,(update:unknown)=>{if(index===5)state.viewUpdate=update;}];},
+  useState:(initial:unknown)=>{const index=state.cursor++;return [index===2?true:index===6?state.view:initial,(update:unknown)=>{if(index===6)state.viewUpdate=update;}];},
 }));
 let DatePicker:typeof import("@/components/date-picker").DatePicker;
 beforeAll(async()=>{vi.resetModules();({DatePicker}=await import("@/components/date-picker"));});

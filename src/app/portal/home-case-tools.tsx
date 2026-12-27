@@ -18,3 +18,9 @@ export function HomeCasePreview({locale,name,reference,destination,status,activi
  const t=labels[locale],uid=useId(),dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null);
  return <><button ref={trigger} className="home-case-preview-trigger" type="button" aria-label={t.preview+" — "+name} title={t.preview} onClick={()=>dialog.current?.showModal()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button><dialog ref={dialog} className="home-case-preview" aria-labelledby={uid} onClose={()=>trigger.current?.focus({preventScroll:true})} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}><header><div><p>{t.preview}</p><h2 id={uid}><bdi>{name}</bdi></h2></div><button type="button" aria-label={t.close} onClick={()=>dialog.current?.close()}>×</button></header><dl>{[[t.reference,reference],[t.destination,destination],[t.status,status],[t.activity,activity]].map(([key,value])=><div key={key}><dt>{key}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><Link className="btn-primary" href={href} onClick={()=>dialog.current?.close()}>{action==="documents"?t.document:action==="decision"?t.decision:t.open} →</Link></dialog></>
 }
+
+export function lastVisited(scope:string){
+ const value=recent.get(scope);
+ if(!value||Date.now()-value.at>=TTL)return;
+ return "/portal/applications/"+encodeURIComponent(value.id)+"?tab="+encodeURIComponent(value.tab);
+}

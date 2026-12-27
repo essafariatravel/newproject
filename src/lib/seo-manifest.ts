@@ -236,6 +236,11 @@ export function seoLocalizedPublicPath(
   return `/${locale}${path === "/" ? "" : path}`;
 }
 
+/** Resolve the current browser path after a localized client-side navigation. */
+export function seoPublicPageFromPathname(pathname: string): IndexablePublicSeoPage | null {
+  return seoIndexablePageForPath(pathname.replace(/^\/(?:fr|ar)(?=\/|$)/, "") || "/");
+}
+
 export function seoIndexablePageForPath(path: string): IndexablePublicSeoPage | null {
   return SEO_INDEXABLE_PUBLIC_ENTRIES.find((entry) => entry.path === path)?.key ?? null;
 }

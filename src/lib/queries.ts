@@ -42,6 +42,7 @@ import {
   visaTypes,
   walletTransactions,
 } from "@/db/schema";
+import { hasPermission } from "@/lib/rbac";
 import { STAFF_ROLES, type AuthUser } from "@/lib/types";
 import { resolveStaffProfile, STAFF_PROFILE_PREFIX } from '@/lib/staff-profile';
 
@@ -50,7 +51,9 @@ export const PAGE_SIZE = 20;
 export interface ApplicationFilters {
   q?: string;
   /** Opt-in agency case workspace ordering. */
-  caseSort?: "recent" | "submitted" | "oldest" | "priority";
+  caseSort?: "recent" | "submitted" | "oldest" | "priority" | "name" | "reverseName" | "earliest";
+  agencyRegister?: boolean;
+  agencyDestinationIds?: string[];
   caseMissing?: boolean;
   caseFocus?: "unread"|"cancellation"|"stale"|"decision";
   caseEventFrom?: Date;
@@ -123,6 +126,10 @@ const applicationSelection = {
  * call this, so an export can never drift from the filtered list on screen — and
  * the tenant scope is applied here, on the server, for every entry point.
  */
+// The agency dashboard treats an official decision as the end of processing,
+// even while Staff still has an administrative closure step.
+export const agencyRegisterCompleted=sql<boolean>`(${statuses.isTerminal} or ${statuses.code} in ('APPROVED','COMPLETED','CANCELLED','REJECTED','REFUSED'))`;
+
 export async function buildApplicationConditions(user: AuthUser, filters: ApplicationFilters) {
   const conditions = [];
 
@@ -145,11 +152,18 @@ export async function buildApplicationConditions(user: AuthUser, filters: Applic
     const p = await db.select().from(priorities).where(eq(priorities.code, filters.priorityCode)).limit(1);
     if (p[0]) conditions.push(eq(applications.priorityId, p[0].id));
   }
-  if (filters.queue === "completed") conditions.push(user.agencyId && !filters.caseSort ? inArray(statuses.code,["APPROVED","COMPLETED"]) : eq(statuses.isTerminal,true));
+  if(user.agencyId&&filters.agencyRegister&&filters.queue){
+    conditions.push(filters.queue==="completed"?agencyRegisterCompleted:sql`not ${agencyRegisterCompleted}`);
+  } else if (filters.queue === "completed") conditions.push(user.agencyId && !filters.caseSort ? inArray(statuses.code,["APPROVED","COMPLETED"]) : eq(statuses.isTerminal,true));
   else if (filters.queue) conditions.push(eq(statuses.isTerminal,false));
   if(user.agencyId&&filters.caseSort){
     const from=filters.dateFrom?caseDateBoundary(filters.dateFrom):undefined,to=filters.dateTo?caseDateBoundary(filters.dateTo,true):undefined;
-    if(from)conditions.push(gte(applications.createdAt,from));if(to)conditions.push(lt(applications.createdAt,to));
+    if(filters.agencyRegister){
+      if(from)conditions.push(sql`${agencyCaseActivity} >= ${from}`);
+      if(to)conditions.push(sql`${agencyCaseActivity} < ${to}`);
+    }else{
+      if(from)conditions.push(gte(applications.createdAt,from));if(to)conditions.push(lt(applications.createdAt,to));
+    }
     if(filters.caseFocus==="unread")conditions.push(sql`exists(select 1 from ${sql.raw(qualifiedTable("notifications"))} n where n.application_id=applications.id and n.user_id=${user.id} and n.agency_id=${user.agencyId} and n.type='MESSAGE_POSTED' and n.read_at is null)`);
     if(filters.caseFocus==="cancellation")conditions.push(sql`exists(select 1 from ${sql.raw(qualifiedTable("application_cancellation_requests"))} c where c.application_id=applications.id and c.status='PENDING')`);
     if(filters.caseFocus==="stale")conditions.push(eq(statuses.isTerminal,false),sql`${agencyCaseActivity} <= now() - interval '7 days'`);
@@ -206,6 +220,7 @@ export async function buildApplicationConditions(user: AuthUser, filters: Applic
         ilike(applications.reference, term),
         ilike(applications.visaTypeName, term),
         ilike(applications.countryName, term),
+        user.agencyId && filters.agencyDestinationIds?.length ? inArray(applications.countryId,filters.agencyDestinationIds) : undefined,
         sql`exists (select 1 from ${sql.raw(qualifiedTable("applicants"))} p where p.application_id = applications.id
               and (coalesce(nullif(p.full_name, ''), p.first_name || ' ' || p.last_name) ilike ${term}
                 or p.passport_number ilike ${term}))`,
@@ -252,10 +267,14 @@ export async function searchApplications(user: AuthUser, filters: ApplicationFil
   }
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const order = user.agencyId && filters.caseSort === "recent" ? [desc(agencyCaseActivity),desc(applications.id)]
-    : user.agencyId && filters.caseSort === "submitted" ? [desc(sql`coalesce(${applications.submittedAt},${applications.createdAt})`),desc(applications.id)]
-    : user.agencyId && filters.caseSort === "oldest" ? [asc(applications.createdAt),asc(applications.id)]
-     : user.agencyId && filters.caseSort === "priority" ? [desc(sql`case when ${activeAgencyAttentionCondition()} then 1 else 0 end`),desc(agencyCaseActivity),desc(applications.id)]
+  const tie = user.agencyId && filters.agencyRegister ? asc(applications.reference) : desc(applications.id);
+  const order = user.agencyId && filters.caseSort === "name" ? [asc(applicationSelection.applicantSummary),tie]
+    : user.agencyId && filters.caseSort === "reverseName" ? [desc(applicationSelection.applicantSummary),tie]
+    : user.agencyId && filters.caseSort === "earliest" ? [asc(agencyCaseActivity),tie]
+    : user.agencyId && filters.caseSort === "recent" ? [desc(agencyCaseActivity),tie]
+    : user.agencyId && filters.caseSort === "submitted" ? [desc(sql`coalesce(${applications.submittedAt},${applications.createdAt})`),tie]
+    : user.agencyId && filters.caseSort === "oldest" ? [asc(applications.createdAt),filters.agencyRegister?tie:asc(applications.id)]
+     : user.agencyId && filters.caseSort === "priority" ? [desc(sql`case when ${activeAgencyAttentionCondition()} then 1 else 0 end`),desc(agencyCaseActivity),tie]
     : [desc(applications.createdAt),desc(applications.id)];
   // Bound the page before evaluating dossier details. A wide OFFSET query
   // otherwise runs correlated detail reads for every discarded row.
@@ -379,8 +398,8 @@ export async function adminDashboard() {
       docsRequested: sql<number>`count(*) filter (where ${agencyAttentionCondition()})::int`,
       inProcess: sql<number>`count(*) filter (where ${statuses.code} = 'IN_PROCESS')::int`,
       embassySent: sql<number>`count(*) filter (where ${statuses.code} = 'EMBASSY_SENT')::int`,
-      unassigned: sql<number>`count(*) filter (where ${applications.assignedTo} is null and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
-      urgent: sql<number>`count(*) filter (where ${priorities.code} = 'URGENT' and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
+      unassigned: sql<number>`count(*) filter (where ${applications.assignedTo} is null and ${statuses.isTerminal} = false)::int`,
+      urgent: sql<number>`count(*) filter (where ${priorities.code} = 'URGENT' and ${statuses.isTerminal} = false)::int`,
       aging: sql<number>`count(*) filter (where ${applications.createdAt} < now() - interval '3 days' and ${statuses.code} not in ('APPROVED','REJECTED','COMPLETED','CANCELLED','REFUSED'))::int`,
     })
     .from(applications)
@@ -430,7 +449,7 @@ export async function adminDashboard() {
     .from(documents)
     .innerJoin(applications,eq(documents.applicationId,applications.id))
     .innerJoin(statuses,eq(applications.statusId,statuses.id))
-    .where(and(eq(statuses.isTerminal,false),inArray(documents.status,["UPLOADED","UNDER_REVIEW"]),sql`${documents.version}=(select max(history.version) from ${sql.raw(qualifiedTable("documents"))} history where history.application_id=${documents.applicationId} and history.document_type_id=${documents.documentTypeId})`));
+    .where(currentReviewFilter());
 
   const [pendingRegs] = await db
     .select({
@@ -1039,6 +1058,9 @@ export async function listAuditLogs(filters: { q?: string; agencyId?: string; ac
 }
 
 export interface WalletLedgerFilters {
+  /** Optional, server-derived agency context. Billing and exports omit personal fields. */
+  agencyViewer?: AuthUser;
+  order?: "oldest" | "amountAsc" | "amountDesc";
   agencyId?: string;
   /** CREDIT | DEBIT | APPLICATION_CHARGE | COMMERCIAL_DISCOUNT | COMMERCIAL_SURCHARGE */
   type?: string;
@@ -1057,6 +1079,16 @@ export interface WalletLedgerFilters {
  * an agencyId is supplied, always server-side paginated (§57).
  */
 export async function listWalletTransactions(filters: WalletLedgerFilters) {
+  const {agencyViewer:viewer,agencyId}=filters;
+  if (viewer && (!agencyId || viewer.agencyId!==agencyId || viewer.agencyStatus!=="ACTIVE"
+    || viewer.mustChangePassword || viewer.userStatus!=="ACTIVE" || !hasPermission(viewer,"transactions.view.own"))) {
+    throw Error("Unavailable");
+  }
+  const showCase=Boolean(viewer&&hasPermission(viewer,"applicants.view.all"));
+  const linkedCase=and(eq(walletTransactions.applicationId,applications.id),eq(walletTransactions.agencyId,applications.agencyId));
+  const signed=sql`${walletTransactions.balanceAfter} - ${walletTransactions.balanceBefore}`;
+  const byDate=filters.order==="oldest"?asc:desc;
+  const primary=filters.order==="amountAsc"?[asc(signed)]:filters.order==="amountDesc"?[desc(signed)]:[];
   const pageSize = Number.isFinite(filters.pageSize)?Math.min(100,Math.max(1,Math.floor(filters.pageSize!))):PAGE_SIZE;
   const page = Number.isFinite(filters.page)?Math.max(1,Math.floor(filters.page!)):1;
   const conditions = [];
@@ -1090,23 +1122,44 @@ export async function listWalletTransactions(filters: WalletLedgerFilters) {
       tx: walletTransactions,
       agencyName: sql<string>`(select coalesce(a.trading_name, a.legal_name) from ${sql.raw(qualifiedTable("agencies"))} a where a.id = wallet_transactions.agency_id)`,
       applicationReference: applications.reference,
-      topupRequestId: sql<string | null>`(select t.id from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id)`,
-      topupReference: sql<string | null>`(select t.reference from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id)`,
+      traveller: showCase ? applicationSelection.applicantSummary : sql<null>`null`,
+      destination: showCase ? applications.countryName : sql<null>`null`,
+      destinationIso: showCase ? sql<string | null>`(select c.iso2 from ${sql.raw(qualifiedTable("countries"))} c where c.id = applications.country_id)` : sql<null>`null`,
+      topupRequestId: sql<string | null>`(select t.id from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id and t.agency_id = wallet_transactions.agency_id)`,
+      topupReference: sql<string | null>`(select t.reference from ${sql.raw(qualifiedTable("wallet_topup_requests"))} t where t.wallet_transaction_id = wallet_transactions.id and t.agency_id = wallet_transactions.agency_id)`,
     })
     .from(walletTransactions)
-    .leftJoin(applications, eq(walletTransactions.applicationId, applications.id))
+    .leftJoin(applications,linkedCase)
     .where(where)
-    .orderBy(desc(walletTransactions.createdAt),desc(walletTransactions.id))
+    // Group charges share PostgreSQL's transaction timestamp. Their immutable
+    // WLT-YYYY-NNNNNN references follow posting order, unlike random UUIDs.
+    .orderBy(...primary,byDate(walletTransactions.createdAt),byDate(walletTransactions.reference),byDate(walletTransactions.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
-  const totalRows = await db.select({ total: count() }).from(walletTransactions).leftJoin(applications, eq(walletTransactions.applicationId, applications.id)).where(where);
+  const totalRows = await db.select({ total: count() }).from(walletTransactions).leftJoin(applications, linkedCase).where(where);
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
-export async function listAllDocuments(filters: { status?: string; q?: string; page?: number; agencyId?: string }) {
+// The dashboard and its filtered directory count the same pending versions.
+function currentReviewFilter() {
+  return and(
+    eq(statuses.isTerminal,false),
+    inArray(documents.status,["UPLOADED","UNDER_REVIEW"]),
+    sql`${documents.version} = (
+      select max(history.version) from ${sql.raw(qualifiedTable("documents"))} history
+      where history.application_id = ${documents.applicationId}
+        and history.document_type_id = ${documents.documentTypeId}
+        and history.checklist_item_id is not distinct from ${documents.checklistItemId}
+    )`,
+  );
+}
+
+export async function listAllDocuments(filters: { focusId?: string; currentReview?: boolean; status?: string; q?: string; page?: number; agencyId?: string }) {
   const page = Math.max(1, filters.page ?? 1);
   const conditions = [];
+  if (filters.focusId && UUID_RE.test(filters.focusId)) conditions.push(eq(documents.id, filters.focusId));
+  if (filters.currentReview) conditions.push(currentReviewFilter());
   if (filters.status) conditions.push(eq(documents.status, filters.status));
   if (filters.agencyId) conditions.push(eq(applications.agencyId, filters.agencyId));
   if (filters.q) {
@@ -1125,6 +1178,7 @@ export async function listAllDocuments(filters: { status?: string; q?: string; p
     .from(documents)
     .innerJoin(applications, eq(documents.applicationId, applications.id))
     .innerJoin(documentTypes, eq(documents.documentTypeId, documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
     .where(where)
     .orderBy(desc(documents.createdAt))
     .limit(PAGE_SIZE)
@@ -1133,9 +1187,62 @@ export async function listAllDocuments(filters: { status?: string; q?: string; p
     .select({ total: count() })
     .from(documents)
     .innerJoin(applications, eq(documents.applicationId, applications.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
     .where(where);
   const total = Number(totalRows[0]?.total ?? 0);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+/** Private, paginated register. Only the latest version of an open checklist
+ * request is actionable. Older versions retain their recorded review state. */
+export async function agencyDocumentRegister(user:AuthUser,filters:{page:number;q:string;status?:string}){
+  if(!user.agencyId||user.agencyStatus!=="ACTIVE"||user.userStatus!=="ACTIVE"||user.mustChangePassword||
+     !hasPermission(user,"documents.view.all")||!hasPermission(user,"applicants.view.all"))throw Error("Unavailable");
+
+  const currentRequest=sql<boolean>`(
+    ${documents.checklistItemId} is not null and not ${statuses.isTerminal}
+    and ${statuses.code} not in ('APPROVED','COMPLETED','CANCELLED','REJECTED','REFUSED')
+    and exists (select 1 from ${sql.raw(qualifiedTable("document_requests"))} r
+      where r.application_id = ${applications.id} and r.checklist_item_id = ${documents.checklistItemId} and r.status = 'OPEN')
+    and ${documents.id} = (select d.id from ${sql.raw(qualifiedTable("documents"))} d
+      where d.application_id = ${applications.id} and d.checklist_item_id = ${documents.checklistItemId}
+      order by d.version desc, d.created_at desc, d.id desc limit 1)
+  )`;
+  const decision=inArray(documentTypes.code,["DECISION_VISA_APPROVAL","DECISION_REFUSAL_LETTER"]);
+  const state=sql<string>`case when ${currentRequest} then 'RESUBMISSION_REQUIRED' else ${documents.status} end`;
+  const status=filters.status;
+  const view=status==="DECISIONS"?decision:status==="ACTION"?currentRequest:status?eq(state,status):undefined;
+  const term="%"+filters.q.trim().slice(0,160)+"%";
+  const scope=and(eq(applications.agencyId,user.agencyId),term==="%%"?undefined:
+    or(ilike(documents.originalFilename,term),ilike(applications.reference,term),
+       ilike(applicationSelection.applicantSummary,term),ilike(documentTypes.name,term),ilike(documentTypes.nameFr,term),ilike(documentTypes.nameAr,term)));
+  const [counts]=await db.select({
+    all:count(),action:sql<number>`count(*) filter(where ${currentRequest})::int`,
+    decisions:sql<number>`count(*) filter(where ${decision})::int`,
+    total:view?sql<number>`count(*) filter(where ${view})::int`:count()
+  }).from(documents)
+    .innerJoin(applications,eq(documents.applicationId,applications.id))
+    .innerJoin(documentTypes,eq(documents.documentTypeId,documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
+    .where(scope);
+  const total=Number(counts?.total??0),size=8;
+  const pageCount=Math.max(1,Math.ceil(total/size));
+  const page=Math.max(1,Math.min(pageCount,Number.isSafeInteger(filters.page)?filters.page:1));
+  const rows=await db.select({
+    doc:{id:documents.id,applicationId:documents.applicationId,checklistItemId:documents.checklistItemId,
+      mimeType:documents.mimeType,originalFilename:documents.originalFilename,version:documents.version,
+      createdAt:documents.createdAt,sizeBytes:documents.sizeBytes,status:state},
+    applicationReference:applications.reference,traveller:applicationSelection.applicantSummary,
+    country:applications.countryName,iso2:countries.iso2,action:currentRequest,
+    code:documentTypes.code,name:documentTypes.name,nameFr:documentTypes.nameFr,nameAr:documentTypes.nameAr,
+  }).from(documents)
+    .innerJoin(applications,eq(documents.applicationId,applications.id))
+    .innerJoin(documentTypes,eq(documents.documentTypeId,documentTypes.id))
+    .innerJoin(statuses,eq(applications.statusId,statuses.id))
+    .leftJoin(countries,eq(countries.id,applications.countryId))
+    .where(and(scope,view))
+    .orderBy(desc(documents.createdAt),desc(documents.id)).limit(size).offset((page-1)*size);
+  return {rows,total,page,pageCount,counts:{"":Number(counts?.all??0),ACTION:Number(counts?.action??0),DECISIONS:Number(counts?.decisions??0)}};
 }
 
 export async function listApplicants(filters: { q?: string; page?: number; agencyId?: string }) {

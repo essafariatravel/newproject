@@ -1,0 +1,79 @@
+/* Catalogue routes only. The agency journey has its own layout. */
+.visa-catalogue { min-inline-size:0; color:#0b1c30; }
+.visa-catalogue :where(a,button,summary,input,select):focus-visible,
+.vc-usage:focus-visible { outline:2px solid #245988; outline-offset:3px; }
+.vc-target, .visa-catalogue [id^="vc-"] { scroll-margin-block-start:7rem; }
+.vc-target:target > td { background:#f2f6f9; }
+.vc-destination,.vc-country > span,.vc-usage,.vc-status { display:inline-flex; align-items:center; gap:10px; }
+.vc-usage,.vc-results a,.vc-docs a,.vc-nav a,.vc-summary a {
+  display:inline-flex; min-block-size:44px; align-items:center; gap:8px;
+  font-size:15px; font-weight:500; color:#183f60; text-underline-offset:4px;
+}
+.vc-usage { min-inline-size:44px; font-variant-numeric:tabular-nums; }
+.vc-usage:hover,.vc-results a:hover,.vc-nav a:hover,.vc-summary a:hover,.vc-docs a:hover,
+.vc-name a:hover { text-decoration:underline; text-underline-offset:4px; }
+.vc-tools { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; align-items:flex-start; margin-block-start:16px; }
+.vc-search,.vc-results,.vc-nav { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+.vc-search { flex:1 1 540px; min-width:0; }
+.vc-search > .input { flex:0 1 380px; min-width:0; width:auto; }
+.vc-search > .input,.vc-create > button,.vc-search > button { min-block-size:44px; }
+.vc-create:empty { display:none; }
+.vc-filters[open] { flex:1 1 100%; }
+.vc-filters summary,.vc-notes summary { cursor:pointer; padding-block:10px; font-weight:500; font-size:15px; }
+.vc-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.vc-fields label { display:grid; gap:6px; min-width:0; color:#495e71; font-size:15px; }
+.vc-fields select { width:100%; min-width:0; min-block-size:44px; }
+.vc-results { margin-block:8px; min-height:44px; font-variant-numeric:tabular-nums; font-size:15px; }
+.vc-results strong { font-weight:600; }
+.vc-results a { margin-inline-start:auto; }
+.vc-results a + a { margin-inline-start:0; }
+.visa-catalogue .vc-table .table-scroll { border:0; box-shadow:none; border-radius:0; }
+.visa-catalogue .vc-table :is(.td,.th) { padding:12px 10px; text-align:start; overflow-wrap:anywhere; }
+.visa-catalogue .vc-table .td { font-size:15px; line-height:1.45; border-block-end:1px solid #e2e7eb; }
+.visa-catalogue .vc-table .th { background:white; text-transform:none; letter-spacing:normal; color:#526578; font-size:15px; font-weight:500; }
+.visa-catalogue .vc-table .vc-name { min-width:158px; max-width:350px; }
+.vc-name a { font-size:16px; font-weight:600; }
+.vc-name small { display:block; margin-block-start:3px; font-size:14px; color:#526578; }
+.visa-catalogue .vc-table .vc-number,.visa-catalogue .vc-table th:nth-child(3) { text-align:end; }
+.vc-number { white-space:nowrap; font-weight:600; }
+.vc-number,.vc-docs,.vc-summary dd { font-variant-numeric:tabular-nums; }
+.vc-docs a { min-width:44px; justify-content:center; text-decoration:underline; }
+.vc-docs a span { display:none; }
+.vc-access { min-width:118px; }
+.vc-status { color:#526578; line-height:1.45; }
+.vc-status::before { content:""; flex:none; height:7px; width:7px; border-radius:50%; background:currentColor; }
+.vc-status[data-access=visible] { color:#17644f; }
+.vc-status:not([data-access=visible],[data-access=hidden]) { color:#903b23; }
+.vc-summary { display:flex; flex-wrap:wrap; gap:18px 28px; padding-block:18px; border-block:1px solid #d9e0e5; }
+.vc-summary > div { flex:1 0 auto; max-inline-size:100%; }
+.vc-summary dt { font-size:15px; color:#526578; }
+.vc-summary dd { display:flex; align-items:center; gap:8px; min-block-size:44px; margin:0; font-size:17px; font-weight:600; }
+.vc-summary dd a { font:inherit; min-width:44px; text-decoration:underline; }
+.vc-nav { margin-block-end:14px; column-gap:24px; }
+.visa-catalogue .vc-notes { max-inline-size:255px; min-inline-size:125px; white-space:normal; overflow-wrap:anywhere; color:#455b6e; font-size:15px; }
+@media (max-width:1000px) {
+  .visa-catalogue .vc-table .table-scroll table { min-width:0; }
+  .vc-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .vc-table tbody { display:block; }
+  .vc-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 14px; padding-block:15px; border-block-start:1px solid #d9e0e5; }
+  .visa-catalogue .vc-table .td { padding:0; border:0; max-width:none; min-width:0; }
+  .vc-table .vc-country,.vc-table .vc-name,.vc-table td[colspan] { grid-column:1/-1; }
+  .vc-table .vc-number { grid-column:2; grid-row:3; }
+  .vc-table .vc-time { grid-column:1; grid-row:3; }
+  .vc-table .vc-docs { grid-column:1/-1; }
+  .vc-docs a span { display:inline; }
+  .vc-table .vc-access { align-self:center; }
+  .vc-table .vc-manage { justify-self:end; }
+  .vc-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:10px; }
+}
+@media (max-width:580px) {
+  .vc-search > .input { flex:1 1 100%; }
+  .vc-results a { margin-inline-start:0; }
+  .vc-create,.vc-create > button { inline-size:100%; }
+  .vc-fields { grid-template-columns:minmax(0,1fr); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .vc-table tbody tr { transition:background-color 160ms ease-out; }
+  .vc-fields { animation:vc-reveal 160ms ease-out; }
+  @keyframes vc-reveal { from { opacity:.4; transform:translateY(-3px); } }
+}

@@ -104,7 +104,7 @@ async function fixture(label: string, changeBeforeBackup?: (schema: string) => P
   const encrypted = Buffer.from(JSON.stringify({ version: 1, algorithm: "AES-256-GCM", iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), ciphertext: ciphertext.toString("base64") }));
   const backup = path.join(directory, `${suffix}.enc`);
   await writeFile(backup, encrypted);
-  const classifications = Object.fromEntries(tables.map(t => [t, ["schema_migrations","site_settings","legal_versions","statuses","status_transitions","document_types","priorities","currencies","countries","visa_categories","visa_types","visa_requirements"].includes(t) ? "PRESERVE_ALL" : "REMOVE_OPERATIONAL"]));
+  const classifications = Object.fromEntries(tables.map(t => [t, ["push_subscriptions","application_cancellation_requests","schema_migrations","site_settings","legal_versions","statuses","status_transitions","document_types","priorities","currencies","countries","visa_categories","visa_types","visa_requirements"].includes(t) ? "PRESERVE_ALL" : "REMOVE_OPERATIONAL"]));
   const manifest = {
     version: 1, target, archiveSchema: archive, authorizedBy: adminId, preservedUserIds: [adminId],
     inventorySha256: plan.inventorySha256, definitionSha256: plan.definitionSha256,

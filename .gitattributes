@@ -1,2 +1,6 @@
 # Migration approvals hash exact execution bytes on Windows and Ubuntu.
 migrations/** text eol=lf
+
+# The approved Panorama document is verified byte-for-byte when served.
+src/app/portal/panorama-03-6/ESSAFARIA-Panorama-03.6.html text eol=lf
+src/app/portal/panorama-03-6/fields.css text eol=lf

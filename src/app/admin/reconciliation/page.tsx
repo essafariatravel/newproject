@@ -1,3 +1,4 @@
+import "../billing/operations.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { pageUser } from "@/lib/page-auth";
@@ -17,13 +18,51 @@ export default async function ReconciliationPage({searchParams}:{searchParams:Pr
   const locale=await getUiLocale(),w=words[locale],sp=await searchParams;
   const supported=configuredStorageProvider()==="db";
   const issues=supported?await createLegacyReconciliationService(pool).list(user):[];
-  return <><PageHeader title={w.title} subtitle={w.intro}/><Flash {...flashFrom(sp)}/>
+  const labels = {
+    fr:{all:"Tous les constats", reference:"Référence du dossier", search:"Rechercher", none:"Aucun constat pour cette sélection.", clear:"Effacer les filtres"},
+    en:{all:"All findings", reference:"Case reference", search:"Search", none:"No findings for these filters.", clear:"Clear filters"},
+    ar:{all:"جميع النتائج", reference:"مرجع الملف", search:"بحث", none:"لا توجد نتائج لهذه التصفية.", clear:"مسح التصفية"},
+  }[locale];
+  const state=sp.state==="OPEN" || sp.state==="RESTORED" ? sp.state : "";
+  const reference=typeof sp.reference==="string" ? sp.reference.trim() : "";
+  const matching=issues.filter(i=>i.reference.toLowerCase().includes(reference.toLowerCase()));
+  const pending=matching.filter(i=>i.status==="OPEN");
+  const resolved=matching.filter(i=>i.status==="RESTORED");
+  const visible=state==="OPEN"?pending:state==="RESTORED"?resolved:[...pending,...resolved];
+  const links=[["",labels.all,matching.length],["OPEN",w.open,pending.length],["RESTORED",w.restored,resolved.length]] as const;
+  return <div className="ops-records" dir={locale==="ar"?"rtl":"ltr"}><PageHeader title={w.title} subtitle={w.intro}/><Flash {...flashFrom(sp)}/>
     {supported?<form action={scanReconciliationAction}><SubmitButton className="btn-secondary">{w.scan}</SubmitButton></form>:<p role="alert">{w.provider}</p>}
-    <div className="mt-6 space-y-4">{supported&&!issues.length?<p className="card p-6">{w.empty}</p>:null}
-    {issues.map(i=><section key={i.id} className="card p-6"><div className="flex flex-wrap justify-between gap-4"><h2 className="font-medium">{i.kind==="MISSING_OFFICIAL_DECISION"?w.decision:w.storage}</h2><span>{i.status==="OPEN"?w.open:w.restored}</span></div>
+    {supported && issues.length>0 && <>
+      <nav className="ops-index" aria-label={w.title}>
+        {links.map(([value,label,count])=>{
+          const params=new URLSearchParams();
+          if(value) params.set("state",value);
+          if(reference) params.set("reference",reference);
+          return <Link key={value} aria-current={value===state?"page":undefined} href={"/admin/reconciliation"+(params.size?"?"+params:"")}>{label} <bdi>{count}</bdi></Link>;
+        })}
+      </nav>
+      <form method="get" action="/admin/reconciliation" className="filter-bar flex flex-wrap items-end gap-3">
+        {state && <input type="hidden" name="state" value={state}/>}
+        <div><label htmlFor="issue-search" className="label">{labels.reference}</label>
+          <input id="issue-search" dir="ltr" className="input" name="reference" type="search" key={reference} defaultValue={reference}/></div>
+        <button type="submit" className="btn-primary">{labels.search}</button>
+        {(reference||state) && <Link className="filter-reset" href="/admin/reconciliation">{labels.clear}</Link>}
+      </form>
+      {!visible.length && <p role="status" className="ops-note">{labels.none}</p>}
+    </>}
+    <div className="ops-queue mt-6">{supported&&!issues.length?<p className="card p-6">{w.empty}</p>:null}
+    {visible.map(i=><details key={i.id} className="ops-disclosure">
+      <summary>
+        <span className="ops-subject"><strong><bdi dir="ltr">{i.reference}</bdi></strong><span>{i.kind==="MISSING_OFFICIAL_DECISION"?w.decision:w.storage}</span></span>
+        <span className="ops-state" data-open={i.status==="OPEN"}>{i.status==="OPEN"?w.open:w.restored}</span>
+        <span className="ops-date"><AuditTime iso={i.detectedAt.toISOString()} locale={locale}/></span>
+      </summary>
+      <div className="ops-expanded">
+      <div>
       <Link href={`/admin/applications/${i.applicationId}`} className="my-2 block underline"><bdi dir="ltr">{i.reference}</bdi> · {w.dossier}</Link>
-      <AuditTime iso={i.detectedAt.toISOString()} locale={locale}/>{i.storageKey?<p className="mt-2 break-all font-mono text-xs" dir="ltr">{i.storageKey}</p>:null}<p className="my-4 break-words text-sm">{i.note}</p>
+      {i.storageKey?<p className="mt-2 break-all font-mono text-xs" dir="ltr">{i.storageKey}</p>:null}<p className="my-4 break-words text-sm">{i.note}</p>
+      </div>
       <form action={recordReconciliationAction} className="space-y-4"><input type="hidden" name="issueId" value={i.id}/><label htmlFor={`note-${i.id}`} className="label">{w.note}</label><textarea id={`note-${i.id}`} name="note" required minLength={10} maxLength={2000} className="input"/>
         <div className="flex flex-wrap gap-2"><button name="outcome" value="OWNER_DISPOSITION" className="btn-secondary">{w.record}</button><button name="outcome" value="RESTORED" className="btn-secondary">{w.verify}</button></div></form>
-    </section>)}</div></>;
+    </div></details>)}</div></div>;
 }

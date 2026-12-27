@@ -1,0 +1,221 @@
+// All writes are explicit, authenticated POSTs. A message, file or payment is
+// never reported as accepted on a network error or a rejected response.
+let leavingPortal=false,latestRefresh=0;
+function endSession(expired=true){
+  if(leavingPortal)return;
+  leavingPortal=true;
+  document.body.replaceChildren();
+  location.replace('/login'+(expired?'?reason=session-expired':''));
+}
+function dataForm(values){
+  const body=new FormData();
+  for(const [key,value] of Object.entries(values)){
+    for(const entry of Array.isArray(value)?value:[value])if(entry!=null)body.append(key,entry);
+  }
+  return body;
+}
+async function post(path,body,headers={}){
+  const response=await fetch(path,{method:'POST',body,headers:{...headers,'x-panorama-scope':live.scope},credentials:'same-origin',cache:'no-store',redirect:'error'});
+  const result=await response.json().catch(()=>null);
+  if(response.status===401||result?.code==='SESSION_CHANGED'||result?.code==='UNAUTHENTICATED')endSession();
+  if(!response.ok||!result||result.error){
+    const code=result?.code||'UNAVAILABLE';
+    throw Object.assign(new Error(code),{code,status:response.status,feedback:typeof result?.error==='string'?result.error:''});
+  }
+  return result;
+}
+function jsonPost(path,values){
+  return post(path,JSON.stringify(values),{'Content-Type':'application/json'});
+}
+function operation(action,fields={}){
+  return post('/portal/experience/operations',dataForm({...fields,action}));
+}
+function failureText(e){
+  const labels={
+    TRAVELLER_CHANGED:'La fiche a changé. Vérifiez ses informations.',TRAVELLER_DUPLICATE:'Ce voyageur existe déjà dans le carnet.',
+    VAULT_CAPACITY:'L’espace de stockage du coffre est insuffisant.',
+    RATE_LIMITED:'Patientez avant de réessayer.',FORBIDDEN:'Cette action nécessite un autre niveau d’accès.',
+    VALIDATION:'Vérifiez les informations saisies.',INVALID_FILE:'Vérifiez le format et la taille du fichier.',
+    FILE_TOO_LARGE:'Ce fichier dépasse 2 Mo.',UPLOAD_INVALID:'Vérifiez le format et la taille du fichier.',
+    UPLOAD_CLOSED:'La demande de pièce est déjà traitée.',DUPLICATE:'Cette demande existe déjà.',
+    NOT_FOUND:'Cet élément n’est plus disponible.',STALE:'Cette fiche a été modifiée. Rouvrez-la avant de continuer.',
+  };
+  return labels[e?.code]||'Impossible de confirmer cette opération. Vérifiez son état avant de réessayer.';
+}
+function reportFailure(e,field){
+  const text=failureText(e);
+  if(field?.isConnected){field.textContent=translate3(text);field.hidden=false;shake34(field)}
+  else toast(text,'error');
+}
+async function refreshWorkspace(){
+  const turn=++latestRefresh;
+  const fresh=await operation('refresh');
+  if(turn!==latestRefresh)return;
+  if(fresh.scope!==live.scope)return endSession();
+  applyState(fresh);
+  window.syncFinance?.();
+  head();
+}
+function redrawWorkspace(){
+  if(route==='home')renderHome();
+  if(route==='cases')updateTable(true);
+  if(route==='docs')dsLibRender();
+  if(route==='people')renderPeople();
+  if(route==='wallet')renderWallet();
+  if(route==='messages')renderMessages();
+  if(route==='notices')renderNotices3();
+}
+function allowedFile(f){
+  return f instanceof File&&f.size>0&&f.size<=2097152&&/\.(pdf|png|jpe?g|webp|docx?)$/i.test(f.name)
+}
+function openAttachment(file,preview=true){
+  if(!file?.id)return;
+  const address=file.url||'/api/documents/'+encodeURIComponent(file.id);
+  if(!preview)return downloadAttachment(address,file);
+  drawer('Aperçu du document',`<div class="paperWrap3"><div class="sample3" id="real-file"><h3>${esc(file.title||file.name)}</h3><p class="mini3" translate="no">${esc(file.name)}</p><p role="status">Chargement…</p></div></div><div class="between"><button class="sbtn" id="scale-file">${icon('ZoomIn',18)}Zoom</button><button class="btn primary" id="save-file">${icon('Download',18)}Télécharger</button></div>`);
+  const host=id('real-file'),zoom=id('scale-file'),label=q('[role=status]',host);
+  zoom.onclick=()=>host.classList.toggle('big');
+  id('save-file').onclick=()=>downloadAttachment(address,file);
+  const mime=file.mime;
+  if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(mime)){
+    label.textContent='Téléchargez le fichier pour l’ouvrir.';zoom.hidden=true;return
+  }
+  verifiedAttachment(address,file,true).then(blob=>{
+    if(!host.isConnected)return;
+    const object=URL.createObjectURL(blob),pdf=mime==='application/pdf';
+    const element=document.createElement(pdf?'iframe':'img');
+    if(pdf){
+      element.title=file.title||file.name;
+      element.style.cssText='display:block;width:100%;height:52dvh;border:none';
+      host.style.cssText='width:100%;max-width:100%;aspect-ratio:auto;padding:0;overflow:auto';
+      zoom.onclick=()=>{host.classList.toggle('big');element.style.height=host.classList.contains('big')?'78dvh':'52dvh'};
+    }else element.alt=file.title||file.name;
+    element.src=object;
+    host.replaceChildren(element);
+    const dispose=new MutationObserver(()=>{if(!host.isConnected){dispose.disconnect();URL.revokeObjectURL(object)}});
+    dispose.observe(overlay,{childList:true,subtree:true});
+  }).catch(()=>{label.textContent='Aperçu indisponible. Vérifiez le document ou téléchargez-le.';zoom.hidden=true});
+}
+async function verifiedAttachment(address,file,preview=false){
+  if(!/^\/api\/(?:documents|agency\/travellers)\//.test(address))throw Error('path');
+  const response=await fetch(address,{cache:'no-store',redirect:'error',headers:{'X-Document-Intent':preview?'preview':'download'}});
+  if(response.status===401)endSession();
+  if(!response.ok)throw Error('download');
+  const blob=await response.blob();
+  if(!blob.size||preview&&blob.type.split(';')[0]!==file.mime)throw Error('mime');
+  if(file.mime==='application/pdf'&&await blob.slice(0,5).text()!=='%PDF-')throw Error('format');
+  return blob;
+}
+async function downloadAttachment(address,file){
+  try{
+    const blob=await verifiedAttachment(address,file);
+    save3(file.name,blob);toast('Téléchargement lancé');
+  }catch{toast('Document indisponible. Réessayez.','error')}
+}
+
+function observeSession(){
+  let nextTouch=0,checking=false,allowedUntil=Infinity,absolute=false,noticesBusy=false;
+  async function check(){
+    if(checking||leavingPortal)return;
+    checking=true;
+    try{
+      const response=await fetch('/api/session',{cache:'no-store',redirect:'error'});
+      if(response.status===401)return endSession();
+      if(!response.ok)return;
+      const s=await response.json();
+      if(!s.authenticated)return endSession();
+      const end=Date.parse(s.absoluteExpiresAt),idle=Date.parse(s.idleDeadlineAt);
+      allowedUntil=Date.now()+Math.min(end,idle)-Date.parse(s.serverNow);
+      absolute=end<=idle;
+      if(allowedUntil-Date.now()>300000)id('sessionWarning')?.remove();
+    }catch{/* Keep the last confirmed expiry when temporarily offline. */}
+    finally{checking=false}
+  }
+  async function activity(event){
+    if(!event.isTrusted||Date.now()<nextTouch||document.hidden||leavingPortal)return;
+    nextTouch=Date.now()+60000;
+    try{
+      const state=await operation('activity');
+      if(!state.active)return endSession();
+      await check();
+    }catch{nextTouch=0}
+  }
+  async function notices(){
+    if(document.hidden||leavingPortal||noticesBusy)return;
+    noticesBusy=true;
+    try{
+      const version=latestRefresh;
+      const data=await operation('notifications');
+      if(latestRefresh!==version)return;
+      const next=readNotices(data.notices);
+      if(next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
+      if(next.some(n=>!notice3.some(old=>old.id===n.id))){
+        await refreshWorkspace();
+        if(!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa')redrawWorkspace();
+      }else{notice3=next;syncNotices3()}
+    }catch{/* No synthetic feed. A later poll repeats the scoped read. */}
+    finally{noticesBusy=false}
+  }
+  for(const name of ['pointerdown','keydown','touchstart'])window.addEventListener(name,activity,{capture:true,passive:true});
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){check();notices()}});
+  check();
+  setInterval(()=>{if(!document.hidden)check()},60000);
+  setInterval(notices,45000);
+  setInterval(()=>{
+    const remaining=allowedUntil-Date.now();
+    if(remaining<=0)return endSession();
+    if(remaining>300000||id('sessionWarning'))return;
+    const warning=document.createElement('div');
+    warning.id='sessionWarning';warning.setAttribute('role','alert');warning.className='shown';
+    warning.style.cssText='position:fixed;inset:auto 1rem 1rem;z-index:10000;padding:14px;background:#102944;color:white;border-radius:12px;text-align:center';
+    warning.textContent=translate3('Votre session va expirer.')+' ';
+    const button=document.createElement('button');
+    button.className='sbtn';button.textContent=translate3(absolute?'Se reconnecter':'Rester connecté');
+    button.onclick=async e=>{
+      if(absolute){await operation('logout');endSession();return}
+      nextTouch=0;await activity(e);
+    };
+    warning.append(button);document.body.append(warning);
+  },1000);
+}
+
+// The guide never shares the operational document, a session, or any record.
+// A one-way signal either reveals it or returns focus to the agency portal.
+let guideVisible=false;
+async function openTraining(reset=false){
+  if(guideVisible)return;
+  guideVisible=true;
+  closePop(false,true);closeDrawer(false);
+  const prior=document.activeElement,frame=document.createElement('iframe');
+  const host=document.createElement('dialog');
+  let deadline;
+  const release=()=>{
+    clearTimeout(deadline);
+    window.removeEventListener('message',onMessage);
+    host.remove();frame.remove();guideVisible=false;
+    if(prior?.isConnected)prior.focus({preventScroll:true});
+  };
+  const onMessage=event=>{
+    if(event.source!==frame.contentWindow||event.origin!=='null')return;
+    if(event.data==='panorama:ready'){
+      clearTimeout(deadline);
+      frame.style.visibility='visible';host.showModal();frame.focus();
+    }else if(event.data==='panorama:exit')release();
+  };
+  try{
+    const result=await operation('guide',{reset});
+    if(!result.guide||leavingPortal)return release();
+    frame.title=translate3('Tester les 32 parcours');
+    frame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals');
+    frame.referrerPolicy='no-referrer';
+    frame.style.cssText='width:100%;height:100%;border:0;display:block;visibility:hidden';
+    host.style.cssText='position:fixed;inset:0;border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none';
+    host.addEventListener('cancel',event=>{event.preventDefault();release()});
+    window.addEventListener('message',onMessage);
+    const nonce=q('script[nonce]').nonce;
+    frame.srcdoc=result.guide.replace('__PANORAMA_FRAME_NONCE__',nonce);
+    deadline=setTimeout(()=>{release();toast('Guide indisponible. Réessayez.','error')},20000);
+    host.append(frame);document.body.append(host);
+  }catch(error){release();reportFailure(error)}
+}

@@ -1,21 +1,23 @@
 import {AcademyHelp} from "@/components/academy-help";
+import {RequestWorkspace} from "./request-modes";
+import "./workflow.css";
 import {GroupWizard} from "./group-wizard";
 import {canAccessGroups} from "@/lib/group-access";
-import {groupCopy} from "@/lib/group-copy";
-import Link from "next/link";
 import {hubEnabled,documentIntelligenceEnabled,parallelStagingEnabled,uuid,type TravellerSource} from "@/lib/traveller-hub-policy";
-import {groupReuseReady} from "@/lib/group-policy";
+import {groupReuseReady,GROUP_MAX,GROUP_MIN} from "@/lib/group-policy";
 import {pool} from "@/lib/db";
 import {qualifiedTable as qt} from "@/lib/database-schema";
-import {repeatSource} from "@/lib/traveller-hub";
-import {notFound} from "next/navigation";
+import {directory,repeatSource} from "@/lib/traveller-hub";
+import { notFound, redirect } from "next/navigation";
+import { hasPermission } from "@/lib/rbac";
 import { configName, configDescription } from "@/lib/config-localization";
 import { portalPageUser } from "@/lib/page-auth";
 import { activeVisaOptions } from "@/lib/queries";
 import { listRequirementsForVisaTypes } from "@/lib/requests";
 import { getBalance } from "@/lib/wallet";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { getUiLocale, localizedDocTypeName } from "@/lib/ui-i18n";
+import { getUiLocale } from "@/lib/ui-i18n";
+import { agencyDocumentName } from "@/app/portal/agency-document-name";
 import { contentT } from "@/lib/i18n-content";
 import { countryName } from "@/lib/country-names";
 import { NATIONALITIES, nationalityLabel } from "@/lib/nationalities";
@@ -28,7 +30,7 @@ import { RequestWizard, type WizardCountry, type WizardLabels, type WizardRequir
 export const dynamic = "force-dynamic";
 
 /**
- * Phase 2-Final — exactly THREE user-facing steps:
+ * Three conceptual steps. Identity and file preparation share a screen.
  *   1. CHOOSE VISA — country-first, then visa-type cards; single applicant
  *      (Full Name + Nationality only)
  *   2. UPLOAD DOCUMENTS (from the visa-type requirement configuration)
@@ -43,6 +45,14 @@ export default async function NewApplicationPage({
 }) {
   const sp = await searchParams;
   const user = await portalPageUser();
+  // Open the same chooser from bookmarks and the agency navigation. Keep all
+  // contextual URLs (drafts, a traveller, group rosters and programme links).
+  if (Object.keys(sp).length === 0 && hasPermission(user, "applications.create")) {
+    redirect("/portal?start=visa");
+  }
+  if (sp.mode === "group" && Object.keys(sp).length === 1 && canAccessGroups(user)) {
+    redirect("/portal?start=group");
+  }
   const [prefs,locale]=await Promise.all([readAgencyPrefs(user.id),getUiLocale(sp)]);
   const ct = contentT(locale);
   const hub=hubEnabled();const source=hub&&typeof sp.traveller==="string"?uuid(sp.traveller)?await repeatSource(user,sp.traveller):null:null;
@@ -51,9 +61,12 @@ export default async function NewApplicationPage({
   const load = await coreTimed("agency.booking.read",()=>Promise.all([
     activeVisaOptions(),
     getBalance(user.agencyId),
+    hub ? directory(user,"",1,"all","recent")
+      .then(d=>d.rows.slice(0,3).map(({id,name,reference})=>({id,name,reference})))
+      .catch(()=>[]) : [],
   ])).catch(() => null);
   if (!load) return <div className="card"><EmptyState title={ct("Visa services are temporarily unavailable")} body={ct("Please try again. Your wallet has not been charged.")} action={<a href="/portal/applications/new" className="btn-primary">{ct("Try again")}</a>} /></div>;
-  const [visaOptions, wallet] = load;
+  const [visaOptions, wallet, suggestions] = load;
 
   // Correction 3: group ACTIVE visa types under their ACTIVE destination
   // country; a country appears only when it has at least one active type.
@@ -79,17 +92,21 @@ export default async function NewApplicationPage({
     });
   }
 
+  // Sort once using the UI locale: ICU ordering can differ during hydration.
+  countries.sort((a,b)=>a.name.localeCompare(b.name,locale));
   const requirementMaps: Record<string, WizardRequirement[]> = {};
   const grouped=await coreTimed("agency.catalogue.requirements",()=>listRequirementsForVisaTypes(visaOptions.map(v=>v.id))).catch(()=>null);
   const requirementsLoaded=grouped!==null;
   const catalogueFingerprints:Record<string,string>={};
   if(grouped)for(const v of visaOptions)catalogueFingerprints[v.id]=bookingCatalogueFingerprint(v,grouped[v.id]??[]);
-  if(grouped)for(const v of visaOptions)requirementMaps[v.id]=(grouped[v.id]??[]).map(r=>({...r,name:(locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)?.trim()||localizedDocTypeName(r.code,r.name,locale)}));
+  if(grouped)for(const v of visaOptions)requirementMaps[v.id]=(grouped[v.id]??[]).map(r=>({...r,name:agencyDocumentName(r.code,r.name,locale,locale==="fr"?r.nameFr:locale==="ar"?r.nameAr:null)}));
   if (!requirementsLoaded) return <div className="card"><EmptyState title={ct("Visa services are temporarily unavailable")} body={ct("Please try again. Your wallet has not been charged.")} action={<a href="/portal/applications/new" className="btn-primary">{ct("Try again")}</a>} /></div>;
 
   // ?destination=<countryId> deep link — shareable destination, and the only
   // way to reach the programme cards without JavaScript.
-  const destinationParam = typeof sp.destination === "string" ? sp.destination : null;
+  const initialCountry = typeof sp.destination === "string" ? countryIndex.get(sp.destination) : undefined;
+  const initialVisa = initialCountry?.visaTypes.find(v=>v.id===sp.programme);
+  const destinationParam = initialCountry?.id ?? null;
 
   const errorCode = typeof sp.error === "string" ? sp.error : null;
   const serverError = errorCode
@@ -139,7 +156,7 @@ export default async function NewApplicationPage({
     confirmSubmit: ct("Confirm & submit"),
     submitApplication: ct("Submit application"),
     submitting: ct("Submitting…"),
-    missingPrefix: ct("Required documents missing"),
+    missingPrefix: ({fr:"Prochaine pièce à ajouter",en:"Next required document",ar:"الوثيقة المطلوبة التالية"})[locale],
     summaryApplicant: ct("Applicant"),
     summaryDocuments: ct("Documents"),
     noDocumentsRequired: ct("This visa programme has no document requirements."),
@@ -164,6 +181,8 @@ export default async function NewApplicationPage({
 
   const group=canAccessGroups(user);
   const groupedMode=sp.mode==="group";
+  const size=typeof sp.size==="string"?Number(sp.size):NaN;
+  const initialSize=groupedMode&&Number.isSafeInteger(size)&&size>=GROUP_MIN&&size<=GROUP_MAX?size:undefined;
   if(groupedMode&&!group)notFound();
   let initialRoster:TravellerSource[]|undefined,rosterUnavailable=false;
   const repeatId=typeof sp.repeatGroup==="string"?sp.repeatGroup:undefined;
@@ -177,17 +196,19 @@ export default async function NewApplicationPage({
       if(sources&&sources.every((x):x is TravellerSource=>Boolean(x)))initialRoster=sources;else rosterUnavailable=true;
     }else rosterUnavailable=true;
   }
-  const modes=group?<nav className="group-mode-selector" aria-label={ct("New visa request")}><Link href="/portal/applications/new" aria-current={!groupedMode?"page":undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>{groupCopy[uiLocale].single}</Link><Link href="/portal/applications/new?mode=group" aria-current={groupedMode?"page":undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 7m2 3a6 6 0 0 1 4 5v2"/></svg>{groupCopy[uiLocale].group}</Link></nav>:null;
-  if(groupedMode)return <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/>{modes}<GroupWizard key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></>;
-  return (
+  const scope=user.id+":"+user.agencyId;
+  const resume=typeof sp.resume==="string"&&uuid(sp.resume)?sp.resume:undefined;
+  const modeLabel = group ? ct("New visa request") : undefined;
+  const groupForm = group ? <><PageHeader title={ct("New visa request")} actions={<AcademyHelp locale={uiLocale} module="groups"/>}/><GroupWizard initialSize={initialSize} modeLabel={modeLabel} initialCountryId={destinationParam} initialVisaTypeId={initialVisa?.id} key={repeatId??"new"} initialRoster={initialRoster} rosterUnavailable={rosterUnavailable} locale={uiLocale} today={algeriaToday()} countries={countries} nationalities={NATIONALITIES.map(n=>({code:n.code,label:nationalityLabel(n.code,uiLocale)}))} requirementsByVisaType={requirementMaps} defaultNationality={prefs.nationality} walletBalance={wallet.balance} catalogueFingerprints={catalogueFingerprints} recoveryKey={"essafaria-group-attempt:"+user.id}/></> : null;
+  const individualForm = (
     <>
       <PageHeader
         title={ct("New visa request")}
         actions={<AcademyHelp locale={uiLocale} module="first"/>}
-        subtitle={ct("Three steps: choose the destination and visa, upload the documents, preview and submit. Nothing is saved before the final confirmation.")}
       />
-      {modes}
       <RequestWizard
+        modeLabel={modeLabel}
+        recoveryKey={"essafaria-request-attempt:"+user.id}
         documentIntelligence={documentIntelligenceEnabled()}
         travellerHub={hub}
         travellerSource={source}
@@ -204,9 +225,13 @@ export default async function NewApplicationPage({
         labels={labels}
         serverError={serverError}
         initialCountryId={destinationParam}
-        initialVisaTypeId={typeof sp.programme==="string"?sp.programme:null}
+        initialVisaTypeId={initialVisa?.id}
         topupPath="/portal/wallet"
       />
     </>
   );
+  return <RequestWorkspace key={[scope,repeatId,source?.id,resume,initialVisa?.id,initialCountry?.id,initialSize].join(":")}
+    scope={scope} suggestions={suggestions} locale={uiLocale}
+    resume={resume} initialVisaId={initialVisa?.id} initialCountryId={initialCountry?.id}
+    fingerprint={initialVisa?catalogueFingerprints[initialVisa.id]:undefined} initialGroup={groupedMode} single={individualForm} group={groupForm}/>;
 }

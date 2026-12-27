@@ -1,0 +1,80 @@
+/* Only the authenticated conversation and notification views use this field. */
+:is(.essafaria-communication, .essafaria-notifications) :is(.comm-search, .sn-search) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding-inline: 14px 2px;
+  border-radius: 10px;
+  background: white;
+  color: #526175;
+  border: 1px solid #c5cdd6;
+  &:focus-within { border-color: #0b1c30; outline: 2px solid #0b1c30; outline-offset: 1px; }
+  & > svg { flex: none; }
+  & > input {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    border: none;
+    background: none;
+    padding: 0;
+    height: 44px;
+    font-size: 16px;
+    color: #0b1c30;
+    box-shadow: none !important;
+    outline: none !important;
+    &::placeholder { color: #526175; opacity: 1; }
+    &::-webkit-search-cancel-button { display: none; }
+  }
+  & > button { display: grid; place-items: center; height: 44px; width: 44px; border-radius: 9px; }
+  & > button:hover { color: #0b1c30; }
+}
+.agency-search-error, .agency-clear-search { display: flex; gap: 12px; align-items: center; }
+.agency-search-error { color: #b33030; }
+.agency-search-error button, .agency-clear-search { color: #0b1c30; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+:is(.essafaria-communication, .essafaria-notifications) {
+  --ink: #0b1c30;
+  --muted: #526175;
+  --line: #dfe4e9;
+  --wash: #f4f7fa;
+  --urgent: #b33030;
+  --success: #126349;
+  color: var(--ink);
+  background: white;
+  line-height: 1.45;
+  font-size: 1rem;
+  min-width: 0;
+  & :is(h1,h2,h3,p,dl,dd,ol) { margin: 0; }
+  & ol { padding: 0; list-style: none; }
+  & :is(a,button) { touch-action: manipulation; }
+  & button:not(:disabled) { cursor: pointer; }
+  & button:disabled { opacity: .55; cursor: default; }
+  & :is(a,button,textarea):focus-visible { outline: 2px solid #0b1c30 !important; outline-offset: -2px !important; }
+  & :is(a,button):active:not(:disabled) { opacity: .74; }
+  & mark { color: var(--ink); border-radius: 2px; background: #d8e8f5; }
+  & time { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; }
+  & :is(.comm-title,.sn-header) h1 { font-size: 32px; line-height: 1.17; font-weight: 630; }
+  & :is(.comm-filters,.comm-picker-filters,.sn-tabs) {
+    display: flex;
+    white-space: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    max-width: 100%;
+    border-bottom: 1px solid var(--line);
+    gap: 20px;
+    & a { min-height: 44px; display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 15px; }
+    & a[aria-current] { color: var(--ink); font-weight: 620; box-shadow: inset 0 -2px var(--ink); }
+    & a:hover { color: var(--ink); }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.essafaria-communication, .essafaria-notifications) :is(.comm-search, .sn-search)[aria-busy=true] > svg { animation: agency-search-pending .76s .25s ease-in-out infinite alternate; }
+  @keyframes agency-search-pending { to { opacity: .3; } }
+}
+/* The field group owns the visible focus ring, including the clear control. */
+@layer base {
+  .workspace-agency #workspace-main :is(.essafaria-communication,.essafaria-notifications) :is(.comm-search,.sn-search) input:is(:focus,:focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}

@@ -31,17 +31,23 @@ try {
  gateStage="DATABASE_READONLY_IDENTITY";
  const who=(await client.query("select current_database() db,current_setting('transaction_read_only') ro")).rows[0];
  assert.equal(who.db,"postgres");assert.equal(who.ro,"on");
- gateStage="EXACT_LEDGER39";
+ gateStage="EXACT_LEDGER40";
  const ledger=(await client.query("select name from visa_os.schema_migrations order by name")).rows.map(r=>r.name);
- // Retain the original strict 37-migration attestation and explicitly
- // authorize only the independently verified, non-destructive email guard.
+ // Require the exact previous history plus 0042. Its actual ACLs are checked below.
  const approvedLedger37=exactWebPushLedger(APPROVED_BASELINE.ledger, QUALIFIED_RELEASE_SCOPE, QUALIFIED_BATCH_B_SCOPE);
- assertExactWebPushLedger(ledger, [...approvedLedger37, "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql"]);
+ assertExactWebPushLedger(ledger, [...approvedLedger37, "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql", "0042_registration_guard_privileges.sql"]);
  gateStage="REGISTRATION_EMAIL_UNIQUENESS_GUARD";
  const registrationGuard=(await client.query(`
    select t.tgenabled as enabled, pg_get_triggerdef(t.oid) definition,
-     pg_get_functiondef(t.tgfoid) handler
+     pg_get_functiondef(t.tgfoid) handler,
+     p.proname='agency_registration_email_once_guard' and p.pronamespace=n.oid and p.pronargs=0 as expected_function,
+     coalesce(p.proconfig @> array['search_path=pg_catalog, visa_os']::text[],false) as pinned,
+     has_function_privilege('anon',p.oid,'EXECUTE') as anon_exec,
+     has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_exec,
+     exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+            where acl.grantee=0 and acl.privilege_type='EXECUTE') as public_exec
    from pg_trigger t join pg_class c on c.oid=t.tgrelid
+   join pg_proc p on p.oid=t.tgfoid
    join pg_namespace n on n.oid=c.relnamespace
    where n.nspname='visa_os' and c.relname='agency_registrations'
      and t.tgname='agency_registration_email_once' and not t.tgisinternal
@@ -51,6 +57,12 @@ try {
  assert.match(registrationGuard[0].definition,/BEFORE INSERT OR UPDATE OF email ON visa_os\.agency_registrations/);
  assert.match(registrationGuard[0].handler,/pg_advisory_xact_lock/);
  assert.match(registrationGuard[0].handler,/agency_registration_email_once/);
+ gateStage="REGISTRATION_EMAIL_FUNCTION_PRIVILEGES";
+ assert.equal(registrationGuard[0].expected_function,true);
+ assert.equal(registrationGuard[0].pinned,true);
+ assert.equal(registrationGuard[0].anon_exec,false);
+ assert.equal(registrationGuard[0].authenticated_exec,false);
+ assert.equal(registrationGuard[0].public_exec,false);
  gateStage="CANCELLATION_PRIVATE_TABLE_AND_GUARD";
  const cancellation=(await client.query(`
   select c.relrowsecurity as rls,
@@ -119,7 +131,7 @@ try {
  console.log("ACADEMY_V1_PRODUCTION_PRIVATE_SCHEMA_SEED_PASS (8 tables, RLS, API denial, 9 professional lessons)");
  }
  await client.query("rollback");
- console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER39_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
+ console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER40_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
 }catch {
  console.error("ESSAFARIA_PRIVATE_STAGE_READONLY_GATE_BLOCKED_NO_SECRETS stage="+gateStage);process.exitCode=1;
 }finally {

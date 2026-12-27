@@ -128,6 +128,7 @@ const copy = {
   mailDescription: ["Description du problème :","Description of the issue:","وصف المشكلة:"],
   noContact: ["Les coordonnées directes ne sont pas configurées. Utilisez les canaux existants du portail.","Direct contact details are not configured. Use the existing portal channels.","بيانات الاتصال المباشر غير مهيأة. استخدم قنوات المنصة الحالية."],
   loadingProfile: ["Chargement du profil…","Loading profile…","جارٍ تحميل الملف الشخصي…"],
+  favoritesFull: ["Retirez un raccourci pour ajouter une autre destination.","Remove a shortcut to add another destination.","أزل اختصارًا لإضافة وجهة أخرى."],
   removeFavorite: ["Retirer des favoris","Remove favourite","إزالة من المفضلة"],
   addFavorite: ["Ajouter aux favoris","Add favourite","إضافة إلى المفضلة"],
   copyFailed: ["Copie indisponible ; sélectionnez l’identifiant manuellement.","Copy unavailable; select the username manually.","النسخ غير متاح؛ حدّد المعرّف يدوياً."],

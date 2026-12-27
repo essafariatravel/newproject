@@ -16,8 +16,8 @@ export const PUBLIC_OPERATIONAL_EVIDENCE: Record<UiLocale, {
   en: {
     kicker: "Inside the professional workspace",
     title: "From an agency file to a documented follow-up",
-    intro: "Here is how the same professional workflow helps an agency prepare a request, respond to a document query and follow the information available for a case. The illustration below uses a fictional demonstration file.",
-    screenshotCaption: "New application in the agency portal. This example shows the form before an agency chooses a visa programme or enters a traveller’s details.",
+    intro: "In the agency workspace you can prepare an application, answer a request for documents and check the latest status. Your team can review the history of each file.",
+    screenshotCaption: "The blank application form before a visa service is selected and traveller details are entered.",
     screenshotAlt: "The Trip and traveller step is open, with a destination search and blank traveller fields. Documents and Confirmation follow.",
     scenarios: [
       {
@@ -38,8 +38,8 @@ export const PUBLIC_OPERATIONAL_EVIDENCE: Record<UiLocale, {
   fr: {
     kicker: "Au sein de l’espace professionnel",
     title: "Du dossier préparé par l’agence au suivi documenté",
-    intro: "Voici comment le parcours professionnel permet à une agence de préparer une demande, de répondre à une question documentaire et de consulter les informations de suivi disponibles. L’illustration utilise uniquement un dossier fictif de démonstration.",
-    screenshotCaption: "Nouvelle demande dans l’espace agence. Cet exemple présente le formulaire avant le choix du programme de visa et la saisie des données du voyageur.",
+    intro: "Dans votre espace agence, préparez la demande de visa, répondez aux demandes de pièces et consultez l’avancement du dossier. Votre équipe retrouve les échanges au même endroit.",
+    screenshotCaption: "Le formulaire vierge, avant le choix de la prestation et la saisie des informations du voyageur.",
     screenshotAlt: "L’étape Voyage et voyageur affiche la recherche de destination et les champs du voyageur encore vides. Viennent ensuite Documents et Confirmation.",
     scenarios: [
       {
@@ -60,8 +60,8 @@ export const PUBLIC_OPERATIONAL_EVIDENCE: Record<UiLocale, {
   ar: {
     kicker: "داخل المساحة المهنية",
     title: "من إعداد ملف الوكالة إلى متابعة موثّقة",
-    intro: "يوضح هذا المثال كيف تُحضّر الوكالة الطلب، وتستجيب لطلب وثيقة إضافية، وتراجع معلومات المتابعة المتاحة في حسابها المهني. الصورة مأخوذة من واجهة توضيحية لملف افتراضي فقط.",
-    screenshotCaption: "طلب جديد في بوابة الوكالات. يعرض المثال الاستمارة قبل اختيار برنامج التأشيرة وإدخال بيانات المسافر.",
+    intro: "يمكن لفريقكم في مساحة الوكالة إعداد طلب التأشيرة والردّ على طلبات الوثائق الإضافية ومراجعة آخر المستجدّات وتتبّع المراسلات المرتبطة بكلّ ملف.",
+    screenshotCaption: "استمارة الطلب الفارغة قبل اختيار خدمة التأشيرة وإدخال بيانات المسافر.",
     screenshotAlt: "في خطوة «الرحلة والمسافر» يظهر البحث عن الوجهة وحقول المسافر الفارغة. تليها خطوتا «الوثائق» و«التأكيد».",
     scenarios: [
       {

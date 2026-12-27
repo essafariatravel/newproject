@@ -126,7 +126,7 @@ describe("explicitly authorized Preview password login", () => {
   it("keeps ordinary idle timeout, absolute expiry and credential-generation checks", async () => {
     const user = await passwordSession();
     expect(await getSessionUser()).not.toBeNull();
-    for (const patch of ["last_activity_at=now()-interval '31 minutes'", "expires_at=now()-interval '1 second'", "credential_version=credential_version+1"]) {
+    for (const patch of ["last_activity_at=now()-interval '61 minutes'", "expires_at=now()-interval '1 second'", "credential_version=credential_version+1"]) {
       await pool.query(`update sessions set ${patch} where user_id=$1`, [user.id]);
       expect(await getSessionUser()).toBeNull();
       await pool.query("delete from sessions where user_id=$1", [user.id]);

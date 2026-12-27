@@ -15,6 +15,7 @@ export function PasswordField(props: {
   label: string;
   required?: boolean;
   showRequiredMark?: boolean;
+  focusToggleOnClick?: boolean;
   minLength?: number;
   maxLength?: number;
   autoComplete?: string;
@@ -47,7 +48,11 @@ export function PasswordField(props: {
         />
         <button
           type="button"
-          onClick={() => setVisible((v) => !v)}
+          onClick={event => {
+            // WebKit can move focus out of the field when the visibility button is tapped.
+            if (props.focusToggleOnClick) event.currentTarget.focus({ preventScroll: true });
+            setVisible(v => !v);
+          }}
           className="absolute end-0 top-1/2 inline-flex min-h-11 -translate-y-1/2 items-center px-2 text-xs font-semibold text-slate-500 hover:text-navy-900"
           aria-pressed={visible}
           aria-label={visible ? (props.hideLabel ?? "Hide") : (props.showLabel ?? "Show")}

@@ -304,6 +304,27 @@ describe("public agency registration — duplicates & rate limiting", () => {
     expect(pgError).toMatchObject({ code: "23505", constraint: "agency_registration_email_once" });
     expect((await db.select().from(agencyRegistrations).where(eq(agencyRegistrations.id, first.id)))).toHaveLength(1);
   });
+  it("runs the email guard only through the scoped trigger after 0042", async () => {
+    const { rows } = await db.execute(sql`
+      select t.tgenabled as enabled, p.proname as handler,
+        p.proconfig @> array['search_path=pg_catalog, ' || n.nspname]::text[] as pinned,
+        has_function_privilege('anon',p.oid,'EXECUTE') as anonymous,
+        has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,
+        exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+               where acl.grantee=0 and acl.privilege_type='EXECUTE') as public_execute
+      from pg_trigger t
+      join pg_class c on c.oid=t.tgrelid
+      join pg_namespace n on n.oid=c.relnamespace
+      join pg_proc p on p.oid=t.tgfoid and p.pronamespace=n.oid
+      where t.tgrelid='agency_registrations'::regclass and t.tgname='agency_registration_email_once'
+        and not t.tgisinternal
+    `);
+    expect(rows).toEqual([{
+      enabled: "O", handler: "agency_registration_email_once_guard", pinned: true,
+      anonymous: false, authenticated: false, public_execute: false,
+    }]);
+  });
+
   it("accepts a shared mailbox already used by a platform user", async () => {
     await expect(submitAgencyRegistration({ data: registrationData({contactEmail:"a-admin@test.example"}), files:[], ipAddress:nextIp() })).resolves.toHaveProperty("reference");
   });

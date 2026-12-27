@@ -48,8 +48,12 @@ describe("§50 — public header at mobile", () => {
     expect(HEADER).toContain("min-w-0");
     expect(HEADER).toContain("shrink-0");
     expect(HEADER).toContain("whitespace-nowrap");
-    // The brand image is bounded relative to the viewport, not a fixed px width.
-    expect(HEADER).toContain("max-w-[46vw]");
+    // The new lockup scales as a single line, including custom agency artwork.
+    expect(HEADER).toContain("<PublicBrandLockup");
+    const css = read("src/app/public-journey.css");
+    expect(css).toMatch(/\.public-signature \.essafaria-wordmark\s*\{[^}]*width: 5\.95em/);
+    expect(css).toMatch(/\.public-signature \.home-configured-logo\s*\{[^}]*max-width: 5\.95em/);
+    expect(css).toMatch(/@media \(max-width: 23rem\)\s*\{[^}]*\.public-signature[^}]*min\(4\.14vw, \.9375rem\)/);
   });
 
   it("keeps the mobile CTA label and the sign-in entry point reachable", () => {

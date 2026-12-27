@@ -5,6 +5,7 @@
  * The agency scope is taken from the session — never from the request —
  * and every figure is derived server-side from the immutable ledger.
  */
+import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { AppError } from "@/lib/types";
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Please sign in to continue.", code: "AUTH_REQUIRED" }, { status: 401 });
     }
+    if (staleWorkspace(request, user)) return NextResponse.json({ code: "SESSION_CHANGED" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
     if (!await consumeAuthRateLimit("wallet-statement-user-minute", user.id, 6, 60_000)) {
       return NextResponse.json({ error: "Too many statements. Please wait before retrying.", code: "RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60" } });
     }
@@ -34,7 +36,7 @@ export async function GET(request: Request) {
       from: url.searchParams.get("from") ?? undefined,
       to: url.searchParams.get("to") ?? undefined,
     });
-    const pdf = await buildWalletStatementPdf(statement);
+    const pdf = await buildWalletStatementPdf(statement, url.searchParams.get("lang") === "fr" ? "fr" : "en");
     await recordAuditStrict({
       actor: user,
       action: "WALLET_STATEMENT_EXPORTED",

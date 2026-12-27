@@ -1,9 +1,8 @@
 import Link from "next/link";
+import { AccessMasthead } from "@/components/access-masthead";
 import type { ReactNode } from "react";
 import { LoginWindow } from "@/components/login-window";
-import { UiLanguageSwitcher } from "@/components/ui-language-switcher";
 import { premiumLoginCopy } from "@/lib/premium-login-copy";
-import { seoLocalizedPublicPath } from "@/lib/seo-manifest";
 import type { UiLocale } from "@/lib/ui-locale-values";
 
 export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, registerLabel, disclosure, children }: {
@@ -16,30 +15,10 @@ export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, regi
   children: ReactNode;
 }) {
   const copy = premiumLoginCopy[locale];
-  const home = seoLocalizedPublicPath("home", locale);
 
   return (
     <div className="premium-ui premium-login" lang={locale} dir={locale === "ar" ? "rtl" : "ltr"}>
-      <header className="login-masthead">
-        <Link href={home} className="login-brand">
-          {logoUrl ? (
-            <img className="login-custom-logo" src={logoUrl} width="1517" height="1072" alt={brandName} />
-          ) : (
-            <picture>
-              <source media="(max-width: 680px)" srcSet="/images/essafaria-logo-header.webp" width="160" height="113" />
-              <img src="/images/login/essafaria-horizontal.webp" width="612" height="187" alt="ESSAFARIA TRAVEL" />
-            </picture>
-          )}
-          <span dir="ltr">Visa OS</span>
-        </Link>
-        <Link className="login-back" href={home}>{copy.back}</Link>
-        <div className="login-languages-wide">
-          <UiLanguageSwitcher locale={locale} nextPath={returnPath} login />
-        </div>
-        <div className="login-languages-small">
-          <UiLanguageSwitcher key={locale} locale={locale} nextPath={returnPath} login compact />
-        </div>
-      </header>
+      <AccessMasthead locale={locale} brandName={brandName} logoUrl={logoUrl} returnPath={returnPath} />
       <section className="login-composition" aria-labelledby="login-welcome">
         <LoginWindow />
         <div className="login-intro">
@@ -50,7 +29,7 @@ export function PremiumLoginShell({ locale, logoUrl, brandName, returnPath, regi
         </div>
         <div className="login-controls">
           {children}
-          <p className="login-register"><Link href={`/agency/register?lang=${locale}`}>{registerLabel}</Link></p>
+          <p className="login-register">{copy.newPartner}{" "}<Link prefetch={false} href={`/agency/register?lang=${locale}`}>{registerLabel}</Link></p>
         </div>
       </section>
       <footer className="login-colophon">

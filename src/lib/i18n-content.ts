@@ -1046,6 +1046,7 @@ const CONTENT: Record<string, Entry> = {
   "Replacement received": { fr: "Remplacement reçu", ar: "تم استلام البديل" },
   "Additional document received": { fr: "Document complémentaire reçu", ar: "تم استلام المستند الإضافي" },
   "Requested": { fr: "Demandé", ar: "مطلوب" },
+  "Message posted.": { fr: "Message envoyé.", ar: "تم إرسال الرسالة." },
   "Awaiting your upload": { fr: "En attente de votre envoi", ar: "بانتظار رفعك للملف" },
   "Document requests": { fr: "Demandes de documents", ar: "طلبات المستندات" },
   "Everything ESSAFARIA asked you for, and what happened next.": { fr: "Tout ce qu’ESSAFARIA vous a demandé, et la suite donnée.", ar: "كل ما طلبته ESSAFARIA منك، وما تم بعده." },

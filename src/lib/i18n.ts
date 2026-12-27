@@ -129,7 +129,7 @@ const en: RegistrationCopy = {
     "Our partnerships team reviews your partnership request first. If specific administrative evidence is needed, ESSAFARIA will request it later through a secure link.",
   languageLabel: "Language",
   sections: {
-    company: { title: "Company", hint: "Legal information about your business, as registered." },
+    company: { title: "Your business", hint: "Use the registered name of your agency." },
     contact: { title: "Primary contact", hint: "The person authorized to represent this agency." },
     business: { title: "Your request", hint: "Share only what is useful for reviewing the B2B partnership request." },
     documents: {
@@ -192,8 +192,8 @@ const en: RegistrationCopy = {
   privacyLink: "Privacy Notice",
   submitLabel: "Submit application for review",
   submitPending: "Submitting securely…",
-  alreadyPartner: "Already a partner agency?",
-  signIn: "Sign in to your portal",
+  alreadyPartner: "Already a partner?",
+  signIn: "Sign in",
   errors: {
     required: "This field is required.",
     invalidEmail: "Enter a valid professional email address.",
@@ -261,7 +261,7 @@ const fr: RegistrationCopy = {
     "Notre équipe partenariats examine d’abord votre demande. Si un justificatif administratif précis est nécessaire, ESSAFARIA le demandera ensuite via un lien sécurisé.",
   languageLabel: "Langue",
   sections: {
-    company: { title: "Entreprise", hint: "Informations légales de votre société, telles qu'enregistrées." },
+    company: { title: "Votre entreprise", hint: "Utilisez le nom officiel de votre agence." },
     contact: { title: "Contact principal", hint: "La personne habilitée à représenter cette agence." },
     business: { title: "Votre demande", hint: "Partagez uniquement les informations utiles à l’examen de la demande de partenariat B2B." },
     documents: {
@@ -324,8 +324,8 @@ const fr: RegistrationCopy = {
   privacyLink: "Politique de Confidentialité",
   submitLabel: "Soumettre la demande pour examen",
   submitPending: "Envoi sécurisé en cours…",
-  alreadyPartner: "Déjà agence partenaire ?",
-  signIn: "Connectez-vous à votre portail",
+  alreadyPartner: "Déjà partenaire ?",
+  signIn: "Se connecter",
   errors: {
     required: "Ce champ est obligatoire.",
     invalidEmail: "Saisissez une adresse email professionnelle valide.",
@@ -393,7 +393,7 @@ const ar: RegistrationCopy = {
     "يراجع فريق الشراكات طلب الشراكة أولاً. وإذا لزم مستند إداري محدد، ستطلبه ESSAFARIA لاحقاً عبر رابط آمن.",
   languageLabel: "اللغة",
   sections: {
-    company: { title: "الشركة", hint: "البيانات القانونية لشركتكم كما هي مسجلة رسمياً." },
+    company: { title: "شركتكم", hint: "أدخلوا اسم الوكالة كما هو مسجّل رسميًا." },
     contact: { title: "جهة الاتصال الرئيسية", hint: "الشخص المخوّل بتمثيل هذه الوكالة." },
     business: { title: "طلبكم", hint: "شاركوا فقط المعلومات المفيدة لمراجعة طلب الشراكة بين الشركات." },
     documents: {
@@ -455,8 +455,8 @@ const ar: RegistrationCopy = {
   privacyLink: "إشعار الخصوصية",
   submitLabel: "إرسال الطلب للمراجعة",
   submitPending: "جارٍ الإرسال الآمن…",
-  alreadyPartner: "هل أنتم وكالة شريكة بالفعل؟",
-  signIn: "تسجيل الدخول إلى البوابة",
+  alreadyPartner: "هل أنتم شركاء؟",
+  signIn: "تسجيل الدخول",
   errors: {
     required: "هذا الحقل إلزامي.",
     invalidEmail: "يرجى إدخال بريد إلكتروني مهني صحيح.",
@@ -513,9 +513,9 @@ const ar: RegistrationCopy = {
 const DICTS: Record<RegistrationLocale, RegistrationCopy> = { en, fr, ar };
 
 const FIRST_CONTACT = {
-  en: { subtitle: "Tell us about your agency. Our team will review your request and contact you if more information is needed.", reviewNote: "Administrative documents are requested separately after review. Portal access follows approval.", agency: "Agency name", contact: "Primary contact name", email: "Shared professional agency email", phone: "Phone / WhatsApp", optional: "optional", next: ["Our team reviews your partnership request.", "If needed, we send a secure link for specific administrative documents.", "After approval, your agency administrator receives access instructions."] },
-  fr: { subtitle: "Présentez-nous votre agence. Notre équipe examine votre demande et vous contacte si des informations complémentaires sont nécessaires.", reviewNote: "Les documents administratifs sont demandés séparément après examen. L’accès au portail suit l’approbation.", agency: "Nom de l’agence", contact: "Nom du contact principal", email: "Email professionnel partagé de l’agence", phone: "Téléphone / WhatsApp", optional: "facultatif", next: ["Notre équipe examine votre demande de partenariat.", "Si nécessaire, nous envoyons un lien sécurisé pour les documents administratifs demandés.", "Après approbation, le responsable de votre agence reçoit les instructions d’accès."] },
-  ar: { subtitle: "أخبرونا عن وكالتكم. يراجع فريقنا الطلب ويتواصل معكم عند الحاجة إلى معلومات إضافية.", reviewNote: "تُطلب الوثائق الإدارية بشكل منفصل بعد المراجعة. يُمنح دخول البوابة بعد الموافقة.", agency: "اسم الوكالة", contact: "اسم جهة الاتصال الرئيسية", email: "البريد المهني المشترك للوكالة", phone: "الهاتف / واتساب", optional: "اختياري", next: ["يراجع فريقنا طلب الشراكة.", "عند الحاجة، نرسل رابطاً آمناً للوثائق الإدارية المطلوبة تحديداً.", "بعد الموافقة، يتلقى مسؤول وكالتكم تعليمات الدخول."] },
+  en: { subtitle: "We’ll review your request and contact you if we need more information.", reviewNote: "Administrative documents are requested separately after review. Portal access follows approval.", agency: "Agency name", contact: "Primary contact name", email: "Shared professional agency email", phone: "Phone / WhatsApp", optional: "optional", next: ["Our team reviews your partnership request.", "If needed, we send a secure link for specific administrative documents.", "After approval, your agency administrator receives access instructions."] },
+  fr: { subtitle: "Notre équipe examine votre demande et vous contacte si une précision est nécessaire.", reviewNote: "Les documents administratifs sont demandés séparément après examen. L’accès au portail suit l’approbation.", agency: "Nom de l’agence", contact: "Nom du contact principal", email: "Email professionnel partagé de l’agence", phone: "Téléphone / WhatsApp", optional: "facultative", next: ["Notre équipe examine votre demande de partenariat.", "Si nécessaire, nous envoyons un lien sécurisé pour les documents administratifs demandés.", "Après approbation, le responsable de votre agence reçoit les instructions d’accès."] },
+  ar: { subtitle: "يراجع فريقنا طلبكم ويتواصل معكم عند الحاجة إلى معلومات إضافية.", reviewNote: "تُطلب الوثائق الإدارية بشكل منفصل بعد المراجعة. يُمنح دخول البوابة بعد الموافقة.", agency: "اسم الوكالة", contact: "اسم جهة الاتصال الرئيسية", email: "البريد المهني المشترك للوكالة", phone: "الهاتف / واتساب", optional: "اختياري", next: ["يراجع فريقنا طلب الشراكة.", "عند الحاجة، نرسل رابطاً آمناً للوثائق الإدارية المطلوبة تحديداً.", "بعد الموافقة، يتلقى مسؤول وكالتكم تعليمات الدخول."] },
 };
 
 export function registrationCopy(locale: RegistrationLocale): RegistrationCopy {

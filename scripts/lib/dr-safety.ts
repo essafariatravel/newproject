@@ -1,11 +1,12 @@
+import { RECOVERY_HISTORY } from "./dr-ledger";
 import { targetsSupabaseProject } from "../../src/lib/database-config";
 
 export const DR_MANIFEST_VERSION = 1 as const;
 export const PRODUCTION_PROJECT_REF = "xgetzgixalrsmuvfthpf";
 export const PRODUCTION_SCHEMA = "visa_os";
 export const DR_CRITICAL_TABLES = [
-  // Preserve the full application table set for this RC, including objects
-  // introduced through migration 0031 and tables used for immutable evidence.
+  // Preserve the full application table set for this RC, including all operational
+  // tables and immutable evidence. Earlier snapshots use their own subset.
   "schema_migrations",
   "agencies",
   "users",
@@ -48,15 +49,35 @@ export const DR_CRITICAL_TABLES = [
   "legacy_reconciliation_events",
   "mfa_credentials",
   "mfa_enrollment_authorizations",
+  "push_subscriptions",
+  "application_cancellation_requests",
 ] as const;
 
 /** Restore the source's actual ledger, not unapplied future hardening tables. */
 export function requiredDrTables(ledger:readonly string[]):readonly string[]{
-  const numbers=ledger.map(name=>/^\d{4}_[a-z0-9_]+\.sql$/.test(name)?Number(name.slice(0,4)):NaN).sort((a,b)=>a-b);
-  if(!numbers.length||numbers.some((value,index)=>value!==index+1)||numbers.at(-1)!>33)throw new Error("DR source migration ledger is not a supported contiguous history.");
+  const sorted = [...ledger].sort();
+  // Recovery only. These two exact hosted snapshots include both legal changes
+  // AND the two similarly numbered push changes. Never strip a filename or
+  // accept just a prefix of this alternative history.
+  const prior = [...RECOVERY_HISTORY.slice(0, 37),
+    "0034_document_retention.sql", "0035_legal_document_kinds.sql"].sort();
+  const current = [...prior, "0042_registration_guard_privileges.sql"];
+  const same = (names: readonly string[]) =>
+    sorted.length === names.length && sorted.every((name, index) => name === names[index]);
+  if (same(prior) || same(current)) {
+    return [...DR_CRITICAL_TABLES, "document_retention_policy", "document_retention_case_events",
+      "document_retention_receipts", "legal_acceptances"];
+  }
+  // Normal recovery histories still require exact filenames and continuity.
+  if (!sorted.length || sorted.some((name, i) => name !== RECOVERY_HISTORY[i])) {
+    throw new Error("DR source migration ledger is not a supported contiguous history.");
+  }
+  const last = Number(sorted[sorted.length - 1]!.slice(0, 4));
   const introduced:Record<string,number>={agency_registrations:3,agency_registration_documents:3,agency_registration_history:3,account_activation_tokens:3,application_price_adjustments:8,document_requests:12,wallet_topup_requests:14,account_recovery_requests:20,account_access_tokens:20,auth_rate_limits:20,agency_registration_requests:22,agency_registration_followup_tokens:22,legal_versions:23,legacy_reconciliation_issues:29,legacy_reconciliation_events:29,mfa_credentials:32,mfa_enrollment_authorizations:32};
   introduced.session_presence=18;
-  return DR_CRITICAL_TABLES.filter(table=>(introduced[table]??1)<=numbers.at(-1)!);
+  introduced.push_subscriptions = 34;
+  introduced.application_cancellation_requests = 41;
+  return DR_CRITICAL_TABLES.filter(table=>(introduced[table]??1)<=last);
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -554,7 +575,8 @@ export function reconcileWalletSnapshot(
     }
     const rows = (byAgency.get(agency.id) ?? []).sort((a, b) => {
       const at = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      return at || a.id.localeCompare(b.id);
+      // A group submission shares one timestamp. Use the ledger sequence before the random UUID.
+      return at || a.reference.localeCompare(b.reference) || a.id.localeCompare(b.id);
     });
     for (let index = 1; index < rows.length; index++) {
       if (cents(rows[index - 1]!.balanceAfter) !== cents(rows[index]!.balanceBefore)) {

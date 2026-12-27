@@ -1,8 +1,15 @@
 import { portalFeatureOpen } from "@/lib/portal-feature-access";
 import { comingSoonLabel } from "@/lib/portal-feature-policy";
+import {canAccessGroups} from "@/lib/group-access";
 import {safeTravellerRenewals} from "@/lib/traveller-renewals";
-import {hubEnabled} from "@/lib/traveller-hub-policy";
+
 import "./agency-v2.css";
+import "./agency-workspace.css";
+import "./agency-choice.css";
+import "./panorama.css";
+import "./panorama-services.css";
+import "./panorama-connected.css";
+import {AgencyNavigation, AgencyWallet} from "./agency-navigation";
 import { AgencyCommand } from "./applications/agency-command";
 import { hasPermission } from "@/lib/rbac";
 import { AgencyPopoverController } from "@/components/agency-popover-controller";
@@ -22,7 +29,6 @@ import { db } from "@/lib/db";
 import { agencies } from "@/db/schema";
 import { agencyLogoUrl, brandLogoUrl, readBranding } from "@/lib/branding";
 import { chromeT, getUiLocale } from "@/lib/ui-i18n";
-import { UiLanguageSwitcher } from "@/components/ui-language-switcher";
 import type { Metadata } from "next";
 import { buildNoIndexMetadata } from "@/lib/seo";
 
@@ -37,6 +43,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 
   const agencyId=user.agencyId;
   const locale=await getUiLocale();
+  const groups=canAccessGroups(user);
   const financial=hasPermission(user,"wallet.view.own")&&hasPermission(user,"transactions.view.own");
   const scope=process.env.VERCEL_ENV==="preview"&&process.env.ESSAFARIA_NOTIFICATION_SHARING!=="false"?agencyNotificationScope(user,locale,financial):null;
   const tr=chromeT(locale);
@@ -44,7 +51,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const [unread,initialEvents,agencyRows,platformBranding]=await coreTimed("agency.shell.read",()=>Promise.all([
     unreadNotificationCount(user.id),
     agencyBellEvents(user.id,agencyId,locale,financial),
-    db.select({logoKey:agencies.logoKey,logoUploadedAt:agencies.logoUploadedAt}).from(agencies).where(eq(agencies.id,agencyId)).limit(1),
+    db.select({logoKey:agencies.logoKey,logoUploadedAt:agencies.logoUploadedAt,...(financial?{balance:agencies.balance}:{})}).from(agencies).where(eq(agencies.id,agencyId)).limit(1),
     readBranding().catch(()=>null),
   ]));
   const agencyLogo = agencyRows[0]
@@ -56,10 +63,13 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     {
       title: tr("Your agency"),
       items: [
-        { href: "/portal", label: tr("Dashboard")},
+        { href: "/portal", label: ({fr:"Accueil",en:"Home",ar:"الرئيسية"})[locale]},
         { href: "/portal/applications", label: tr("Applications")},
-        ...(hubEnabled()&&hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:tr("Applicants")}]:[]),
-        { href: "/portal/applications/new", label: tr("New Application")},
+        ...(groups?[{href:"/portal/applications/groups",label:({fr:"Dossiers groupés",en:"Group applications",ar:"الطلبات الجماعية"})[locale]}]:[]),
+        ...(hasPermission(user,"applicants.view.all")?[{href:"/portal/applicants",label:({fr:"Voyageurs",en:"Travellers",ar:"المسافرون"})[locale]}]:[]),
+        ...(hasPermission(user,"documents.view.all")?[{href:"/portal/documents",label:({fr:"Documents",en:"Documents",ar:"الوثائق"})[locale]}]:[]),
+        {href:"/portal/catalogue-updates",label:({fr:"Actualités visas",en:"Visa updates",ar:"مستجدات التأشيرات"})[locale]},
+        ...(hasPermission(user,"applications.create")?[{ href: "/portal/applications/new", label: tr("New Application")}]:[]),
       ],
     },
     {
@@ -70,7 +80,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       title: tr("Workspace"),
       items: [
         { href: "/portal/notifications", label: tr("Notifications"), badge: unread },
-        { href: "/portal/communications", label: tr("Communications")},
+        { href: "/portal/communications", label: ({fr:"Messages",en:"Messages",ar:"الرسائل"})[locale]},
         { href: "/portal/profile", label: tr("Profile")},
         { href:"/portal/academy",label:({fr:"Academy",en:"Academy",ar:"الأكاديمية"})[locale],comingSoon:academyOpen?undefined:comingSoonLabel[locale]},
         { href:"/portal/partners",label:({fr:"Programme partenaires",en:"Partner programme",ar:"برنامج الشركاء"})[locale],comingSoon:partnersOpen?undefined:comingSoonLabel[locale]},
@@ -82,6 +92,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   return (
     <AppShell
       surface="agency"
+      agencyNavigation={<AgencyNavigation sections={nav} locale={locale} canWallet={financial} canCreate={hasPermission(user,"applications.create")}/>}
       t={tr}
       user={user}
       locale={locale}
@@ -90,7 +101,11 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       agencyLogoUrl={agencyLogo}
       platformLogoUrl={platformBranding ? brandLogoUrl(platformBranding) : null}
       brandName={platformBranding?.name}
-      headerExtras={<><AgencyCommand locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} /><LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} /><UiLanguageSwitcher locale={locale} compact /></>}
+      headerExtras={<>
+        <AgencyCommand canDirectory={hasPermission(user,"applicants.view.all")} canTopup={financial&&user.role==="AGENCY_ADMIN"} key={user.id+":"+agencyId} draftScope={user.id+":"+agencyId} canGroup={groups} scope={user.id} locale={locale} canCreate={hasPermission(user,"applications.create")} canUpload={hasPermission(user,"documents.upload.own")} canWallet={hasPermission(user,"wallet.view.own")} />
+        {financial && agencyRows[0]?.balance != null && <AgencyWallet balance={String(agencyRows[0].balance)} locale={locale} canTopup={user.role==="AGENCY_ADMIN"} />}
+        <LiveNotifications key={scope??user.id} notificationScope={scope} initialEvents={initialEvents} agencyLocale={locale} refreshFirstEvent initialCount={unread} href="/portal/notifications" label={tr("Notifications")} soundLabel={contentT(locale)("Notification sounds")} closeLabel={contentT(locale)("Close")} />
+      </>}
     >
       <AgencyPopoverController />
       {children}

@@ -1,0 +1,84 @@
+/* Detailed agency case only. Keep the person's name, action and reference together. */
+#workspace-main .dossier-workspace {
+  --case-text: #0b1c30;
+  --case-muted: #526175;
+  --case-line: #dfe4e9;
+  gap: 8px !important;
+  & > :is(.case-identity,.dossier-navigation,.agency-v2-submission-receipt,.cancellation-state) { margin-block: 0 !important; }
+  & .dossier-navigation { min-height: 44px; margin: 0 0 8px; padding: 0; }
+  & .dossier-navigation .dossier-back { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+  & .case-identity, & .case-identity-meta, & .case-identity-actions {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 20px; min-width: 0;
+  }
+  & .case-identity { margin-block: 0 12px; }
+  & .case-identity-subject { min-width: 0; flex: 1 1 420px; }
+  & .case-identity h1 { font-size: clamp(1.6rem, 2.3vw, 2.1rem); font-weight: 640; color: var(--case-text); margin: 0; line-height: 1.2; letter-spacing: -.022em; overflow-wrap: anywhere; }
+  & .case-identity h1:lang(ar) { line-height: 1.45; letter-spacing: normal; }
+  & .case-identity-meta { justify-content: flex-start; color: var(--case-muted); gap: 0 12px; font-size: .97rem; margin-top: 3px; }
+  & .case-identity-meta > span { display: flex; align-items: center; gap: 9px; padding-block: 6px; min-width: 0; overflow-wrap: anywhere; }
+  & .case-identity-meta img { flex: none; }
+  & .case-identity .dossier-reference { display: inline-flex; align-items:center; gap: 4px; color: var(--case-muted); font-size: .925rem; margin: 0; }
+  & .case-identity .dossier-reference button { min-height: 44px; min-width: 44px; }
+  & .case-identity-actions { gap: 6px 20px; }
+  & .case-cancel-request { color: var(--case-muted); min-height: 44px; text-decoration: underline; text-underline-offset: 4px; font-size: .95rem; font-weight: 520; }
+  & .case-cancel-request:hover { color: var(--case-text); }
+  & .agency-v2-submission-receipt { margin: 6px 0 12px; padding: 16px 0; border-block: 1px solid var(--case-line); }
+  & .agency-v2-submission-receipt .submission-mark { color: #fff; background: #126349; }
+  & .dossier-tabs { margin-block: 0 18px; }
+  & .dossier-tabs a, & .smart-timeline-filters button, & .smart-timeline-day { min-height: 44px; }
+  & .dossier-tabs a { white-space: nowrap; }
+  & .smart-timeline-row time { font-variant-numeric: tabular-nums; }
+  & .archived-pdf { display:flex; align-items:center; flex-wrap:wrap; gap: 8px; }
+  & .case-pdf-open { display:flex; align-items:center; gap: 12px; flex-wrap:wrap; margin-block: 12px; padding-block: 18px; border-block: 1px solid var(--case-line); }
+  & .case-pdf-open > span { display:grid; place-items:center; inline-size: 44px; block-size: 54px; border: 1px solid var(--case-line); border-radius: 7px; color: var(--case-muted); font-size: .81rem; font-weight: 650; }
+  & .case-pdf-open > div { flex: 1 1 190px; min-width:0; overflow-wrap:anywhere; }
+  & .case-pdf-open small { display:block; margin-top: 4px; font-size: .92rem; color: var(--case-muted); }
+  & .r09-inspector { scroll-margin-block-start: 90px; }
+  & .cancellation-state { border: 0; border-block: 1px solid var(--case-line); border-radius: 0; padding: 12px 0; }
+  & .cancellation-state > details { margin-block-start: 4px; }
+  & .cancellation-state > details:not([open]) { margin-block-end: -6px; }
+  & .case-request-dialog[open] {
+    color: var(--case-text); margin: auto; padding: 0; width: min(550px, calc(100% - 32px)); max-width: none;
+    min-width: 0; max-height: calc(100dvh - 32px); border: none; border-radius: 16px;
+    background: white; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 15px 58px #0b1c3026;
+  }
+  & .case-request-dialog::backdrop { background: #0b1c3080; }
+  & .case-request-dialog .cancellation-dialog-inner { padding: 24px; display: grid; gap: 16px; }
+  & .case-request-dialog header, & .withdraw-subject > div, & .withdraw-help {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  & .case-request-dialog header > div { min-width: 0; flex: 1; }
+  & .case-request-dialog header > button { width: 44px; padding: 0; font-size: 1.25rem; }
+  & .case-request-dialog h2 { font-size: 1.34rem; color: var(--case-text); font-weight: 660; margin: 4px 0 0; line-height: 1.3; }
+  & .case-request-dialog :is(small,p,.withdraw-help) { margin: 0; color: var(--case-muted); font-size: .94rem; line-height: 1.45; }
+  & .withdraw-subject { border-block: 1px solid var(--case-line); padding-block: 14px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+  & .withdraw-subject > div { font-size: .95rem; }
+  & .withdraw-reason { display: grid; gap: 8px; }
+  & .withdraw-reason label { font-weight: 620; }
+  & .withdraw-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+  & .withdraw-choices button { min-height: 44px; padding: 7px 10px; border: 1px solid var(--case-line); border-radius: 9px; text-align: start; background: #fff; font-size: .9rem; }
+  & .withdraw-choices button[aria-pressed=true] { border-color: var(--case-text); background: #f3f6f8; }
+  & .withdraw-reason textarea { min-width: 0; width: 100%; border-radius: 9px; font-size: 1rem; resize: vertical; }
+  & .withdraw-help { font-variant-numeric: tabular-nums; }
+  & .withdraw-help [data-short=true] { color: #b33030; }
+  & .case-request-dialog .cancellation-dialog-footer { display: flex; margin-top: 18px; padding-top: 16px; border-block-start: 1px solid var(--case-line); justify-content: end; gap: 8px; }
+  & .case-request-dialog .cancellation-dialog-footer button { min-block-size: 46px; white-space: normal; }
+  & .case-request-dialog :is(button,textarea):focus-visible, & .case-cancel-request:focus-visible { outline: 2px solid #215777 !important; outline-offset: 3px; }
+  @media(max-width:680px) {
+    & .case-identity { gap: 0; margin-bottom: 8px; }
+    & .case-identity-meta { column-gap: 8px; font-size: .91rem; }
+    & .case-identity-meta > span { gap: 6px; }
+    & .case-identity .dossier-reference { gap: 0; }
+    & .case-identity-actions { width: 100%; gap: 4px 12px; }
+    & .dossier-navigation { margin-bottom: 4px; }
+    & .dossier-metrics { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 12px; }
+    & .dossier-metrics > div:last-child { grid-column: 1 / -1; }
+    & .case-identity .dossier-reference { font-size: .9rem; }
+    & .case-request-dialog[open] { margin: auto 0 0; max-height: calc(100dvh - 14px); width: 100%; border-radius: 16px 16px 0 0; }
+    & .case-request-dialog .cancellation-dialog-inner { padding: 16px 16px max(16px,env(safe-area-inset-bottom)); gap: 14px; }
+    & .case-request-dialog .cancellation-dialog-footer { display: grid; grid-template-columns: minmax(0,1fr); }
+    & .withdraw-choices button { font-size: .89rem; }
+    & .case-pdf-open > :is(button,a) { flex-basis: 100%; justify-content: center; }
+    & .dossier-tabs { overflow-x:auto; gap: 16px; }
+  }
+}

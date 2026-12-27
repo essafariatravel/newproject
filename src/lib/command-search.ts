@@ -140,12 +140,12 @@ export async function searchEverything(
     const items: SearchHit[] = [
       ...countryRows.map((c) => ({
         label: countryName(c, locale),
-        hint: `Country · ${c.iso2}`,
-        href: `/admin/config/countries/${c.id}`,
+        hint: `${{fr:"Pays",en:"Country",ar:"الدولة"}[locale]} · ${c.iso2}`,
+        href: `/admin/config/countries?focusId=${c.id}#country-${c.id}`,
       })),
       ...visaRows.map((v) => ({
         label: v.name,
-        hint: `Visa type · ${countryName({ name: v.countryName, iso2: v.countryIso2 }, locale)}`,
+        hint: `${{fr:"Visa",en:"Visa type",ar:"نوع التأشيرة"}[locale]} · ${countryName({ name: v.countryName, iso2: v.countryIso2 }, locale)}`,
         href: `/admin/config/visa-types/${v.id}`,
       })),
     ];
@@ -154,7 +154,7 @@ export async function searchEverything(
       .from(visaCategories)
       .where(ilike(visaCategories.name, like))
       .limit(2);
-    for (const c of categories) items.push({ label: c.name, hint: "Visa category", href: `/admin/config/visa-categories/${c.id}` });
+    for (const c of categories) items.push({ label: c.name, hint: {fr:"Catégorie de visa",en:"Visa category",ar:"فئة التأشيرة"}[locale], href: `/admin/config/visa-categories?focusId=${c.id}#category-${c.id}` });
     if (items.length > 0) groups.push({ key: "config", title: "Catalogue", items: items.slice(0, LIMIT_PER_GROUP) });
   }
 

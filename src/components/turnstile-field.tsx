@@ -74,6 +74,32 @@ export const TurnstileField = forwardRef<TurnstileHandle, {
   }, [config.enabled, onVerified]);
   useImperativeHandle(ref, () => ({ reset }), [reset]);
 
+  // Keyboard focus in a cross-origin challenge moves to a different window.
+  // Its host is the active element even when :focus-within no longer matches.
+  useEffect(() => {
+    if (!config.enabled || (action !== "password_login" && action !== "agency_registration")) return;
+    let focusedHost: HTMLElement | undefined;
+    const clear = () => {
+      focusedHost?.removeAttribute("data-access-focus");
+      focusedHost = undefined;
+    };
+    const mark = () => {
+      clear();
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && container.current?.contains(active)) {
+        focusedHost = active;
+        active.setAttribute("data-access-focus", "");
+      }
+    };
+    window.addEventListener("blur", mark);
+    window.addEventListener("focus", clear);
+    return () => {
+      window.removeEventListener("blur", mark);
+      window.removeEventListener("focus", clear);
+      clear();
+    };
+  }, [config.enabled, action, locale, attempt]);
+
   useEffect(() => {
     if (!config.enabled) { onVerified(true); return; }
     // A newly mounted or translated widget must earn its own ready state.

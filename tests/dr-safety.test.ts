@@ -85,6 +85,14 @@ it("requires only tables actually introduced by a contiguous source ledger, incl
   expect(requiredDrTables(baseline)).not.toContain("account_access_tokens");
   expect(requiredDrTables(baseline)).not.toContain("mfa_credentials");
   expect(requiredDrTables(CURRENT_MIGRATION_LEDGER)).toContain("mfa_credentials");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER)).toEqual(DR_CRITICAL_TABLES);
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 33))).not.toContain("push_subscriptions");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 34))).toContain("push_subscriptions");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 36))).not.toContain("application_cancellation_requests");
+  expect(requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(0, 37))).toContain("application_cancellation_requests");
+  expect(()=>requiredDrTables([...CURRENT_MIGRATION_LEDGER.slice(0, 33), "0034_document_retention.sql"])).toThrow();
+  expect(()=>requiredDrTables(CURRENT_MIGRATION_LEDGER.filter(n => !n.startsWith("0040_")))).toThrow();
+  expect(()=>requiredDrTables([...CURRENT_MIGRATION_LEDGER, "0043_unknown.sql"])).toThrow();
   expect(()=>requiredDrTables([...baseline,baseline[0]!])).toThrow();
   expect(()=>requiredDrTables(CURRENT_MIGRATION_LEDGER.slice(1))).toThrow();
 });
@@ -99,9 +107,8 @@ describe("DR backup manifest", () => {
     expect(result.status).toBe("VERIFIED");
     expect(result.findings).toEqual([]);
     expect(result.manifest?.source.migrationLedger).toEqual(CURRENT_MIGRATION_LEDGER);
-    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe(
-      "0033_rule_provenance_and_bounded_history.sql",
-    );
+    expect(CURRENT_MIGRATION_LEDGER[32]).toBe("0033_rule_provenance_and_bounded_history.sql");
+    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe("0042_registration_guard_privileges.sql");
   });
 
   it("does not call a merely-created archive VERIFIED", () => {
@@ -235,6 +242,42 @@ describe("DR restore target guard", () => {
   });
 });
 
+describe("exact hosted recovery histories", () => {
+  const additions = ["0034_document_retention.sql", "0035_legal_document_kinds.sql"];
+  const after = [...CURRENT_MIGRATION_LEDGER, ...additions].sort();
+  const before = after.slice(0, -1);
+  const evidence = ["document_retention_policy", "document_retention_case_events", "document_retention_receipts", "legal_acceptances"];
+
+  it("requires all four extra tables and the original set before and after 0042", () => {
+    expect(before).toHaveLength(39);
+    expect(after).toHaveLength(40);
+    for (const history of [before, after]) {
+      const required = requiredDrTables(history);
+      expect(new Set(required)).toEqual(new Set([...DR_CRITICAL_TABLES, ...evidence]));
+      const manifest = verifiedManifest();
+      manifest.source.migrationLedger = history;
+      expect(assessBackupManifest(manifest).status).toBe("INVALID");
+      for (const table of evidence) manifest.database.rowCounts[table] = 0;
+      expect(assessBackupManifest(manifest).status).toBe("VERIFIED");
+      delete manifest.database.rowCounts.legal_acceptances;
+      expect(assessBackupManifest(manifest).status).toBe("INVALID");
+    }
+  });
+
+  it("refuses incomplete, substituted, extra and duplicate migrations in these histories", () => {
+    for (const n of [...additions, "0034_staff_web_push.sql", "0035_staff_push_access_hardening.sql",
+      "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql"]) {
+      expect(() => requiredDrTables(after.filter(value => value !== n))).toThrow();
+    }
+    for (const history of [before, after]) {
+      expect(() => requiredDrTables([...history, "0036_extra.sql"])).toThrow();
+      expect(() => requiredDrTables([...history, "0043_future.sql"])).toThrow();
+      expect(() => requiredDrTables([...history, history[0]!])).toThrow();
+      expect(() => requiredDrTables(history.map(value => value === additions[0] ? "0034_not_the_same.sql" : value))).toThrow();
+    }
+  });
+});
+
 describe("wallet disaster-recovery reconciliation", () => {
   const agencies = [{ id: "agency-a", balance: "1250.00" }];
   const ledger = [
@@ -264,6 +307,26 @@ describe("wallet disaster-recovery reconciliation", () => {
 
   it("accepts a continuous immutable ledger whose tail equals the current balance", () => {
     expect(reconcileWalletSnapshot(agencies, ledger, []).ok).toBe(true);
+  });
+
+  it("checks simultaneous entries by immutable wallet reference, independent of UUID or input order", () => {
+    const credit = { ...ledger[0]!, id: "tx-z" };
+    const charge = { ...ledger[1]!, id: "tx-a", createdAt: credit.createdAt };
+    for (const rows of [[charge, credit], [credit, charge]]) {
+      expect(reconcileWalletSnapshot(agencies, rows, []).ok).toBe(true);
+    }
+
+    // Arithmetic is valid on each row, but the credit never reaches the next opening balance.
+    const gap = { ...charge, balanceBefore: "1400.00", balanceAfter: "1150.00" };
+    const result = reconcileWalletSnapshot([{ id: "agency-a", balance: "1150.00" }], [gap, credit], []);
+    expect(result.ok).toBe(false);
+    expect(result.findings.join(" ")).toContain("ledger chain breaks");
+  });
+
+  it("keeps timestamps primary even if references arrive out of order", () => {
+    const credit = { ...ledger[0]!, reference: ledger[1]!.reference };
+    const charge = { ...ledger[1]!, reference: ledger[0]!.reference };
+    expect(reconcileWalletSnapshot(agencies, [charge, credit], []).ok).toBe(true);
   });
 
   it("detects arithmetic, chain and current-balance corruption", () => {

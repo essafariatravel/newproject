@@ -4,7 +4,8 @@ import { useRef } from "react";
 import type { ReactNode } from "react";
 
 /** Native modal supplies focus trapping, Escape, inert background and focus return. */
-export function MobileNavigation({ children, openLabel, closeLabel }: {
+export function MobileNavigation({ children, openLabel, closeLabel, agency }: {
+  agency?: boolean;
   children: ReactNode; openLabel: string; closeLabel: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,7 +20,9 @@ export function MobileNavigation({ children, openLabel, closeLabel }: {
         if ((event.target as HTMLElement).closest("a")) dialog.current?.close();
       }}>
         <button type="button" className="m-4 inline-flex min-h-11 self-end items-center rounded-lg border border-white/20 px-4 text-base text-white"
-          onClick={() => dialog.current?.close()}>{closeLabel} ×</button>
+          aria-label={agency ? closeLabel : undefined} onClick={() => dialog.current?.close()}>
+          {agency ? <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M5 5l10 10M5 15 15 5"/></svg> : closeLabel+" ×"}
+        </button>
         {children}
       </div>
     </dialog>

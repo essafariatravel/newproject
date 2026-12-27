@@ -42,6 +42,11 @@ describe("Server Action export boundary", () => {
         const start = match.index ?? 0;
         const end = matches[i + 1]?.index ?? source.length;
         const body = source.slice(start, end);
+        // This wrapper requires both a signed-in agency and an open feature before returning.
+        if (name === "academy.ts" && body.includes("await openAcademyAgency()")) {
+          expect(source).toMatch(/async function openAcademyAgency\(\)\s*\{\s*const user\s*=\s*await requireAgencyUser\(\);\s*await requireOpenPortalFeature\("academy"\);\s*return user/);
+          continue;
+        }
         if (!AUTH_MARKERS.some((marker) => body.includes(marker))) {
           failures.push(`${name}:${exportName}`);
         }

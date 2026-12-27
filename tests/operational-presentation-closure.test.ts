@@ -1,5 +1,6 @@
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
+import {withAppRouter} from "./helpers/app-router";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { suiteSetup } from "./helpers/global-state";
 import { userByEmail } from "./helpers/fixtures";
 import { request } from "./helpers/request";
@@ -80,7 +81,10 @@ describe("operational presentation closure",()=>{
     await processTopupRequest({requestId:topup.id,actor:staff,decision:"CREDIT",decisionNote:"Verified synthetic bank receipt"});
     request.cookie=(await createSession(staff.id)).token;
     const page=await AdminNotificationsPage({searchParams:Promise.resolve({filter:"action"})});
-    const html=renderToStaticMarkup(await NotificationsPage(page.props));
+    const section=page.props.children.find((child:{type:unknown})=>child.type===NotificationsPage);
+    expect(section.props.user.id).toBe(staff.id);
+    expect(section.props.sp.filter).toBe("action");
+    const html=renderToStaticMarkup(await NotificationsPage(section.props));
     expect(html).not.toContain("#topup-"+topup.id);
   });
   it("links the immutable credit to its archived top-up reference and private receipt",async()=>{
@@ -89,7 +93,9 @@ describe("operational presentation closure",()=>{
     expect(match.topupReference).toMatch(/^TOP-/);expect(match.tx.type).toBe("CREDIT");
     expect(compact.find(r=>r.tx.id===match.tx.id)).toMatchObject({topupRequestId:topupId,topupReference:match.topupReference});
     request.cookie=(await createSession((await userByEmail("b-admin@test.example")).id)).token;
-    const html=renderToStaticMarkup(await PortalWalletPage({searchParams:Promise.resolve({})}));
+    const walletStream = await renderToReadableStream(withAppRouter(await PortalWalletPage({searchParams:Promise.resolve({tab:"recharges"})})));
+    await walletStream.allReady;
+    const html = await new Response(walletStream).text();
     expect(html).toContain(`/api/topups/${topupId}/proof`);expect(html).toContain(match.topupReference!);
   });
   it("stores and presents individual usernames and IDs despite one shared mailbox",async()=>{

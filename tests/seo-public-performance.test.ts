@@ -43,6 +43,8 @@ describe("public SEO performance guardrails", () => {
 
   it("keeps current core public imagery within a conservative payload budget", () => {
     const assets = [
+      ["public/brand/visa-os/inter.woff2", 72_000],
+      ["public/brand/visa-os/orbite.png", 20_000],
       ["public/images/departure-atelier.webp", 500_000],
       ["public/images/essafaria-airport-hero.webp", 250_000],
       ["public/images/essafaria-logo.png", 200_000],
@@ -64,7 +66,7 @@ describe("public SEO performance guardrails", () => {
     }
   });
 
-  it("serves a right-sized WebP for the repeated header brand mark", () => {
+  it("keeps the public signature inline and the agency password logo a small WebP", () => {
     const asset = "public/images/essafaria-logo-header.webp";
     const bytes = readFileSync(resolve(process.cwd(), asset));
     expect(bytes.subarray(0, 4).toString()).toBe("RIFF");
@@ -72,8 +74,18 @@ describe("public SEO performance guardrails", () => {
     expect(bytes.length, "header logo should not ship the full-resolution original").toBeLessThan(20_000);
 
     const header = source("src/components/public-header.tsx");
-    expect(header).toContain('src="/images/essafaria-logo-header.webp"');
-    expect(header).toMatch(/width="80"\s+height="57"/);
+    expect(header).toContain("<PublicBrandLockup logoUrl={logoUrl} />");
+    const mark = source("src/components/public-brand-lockup.tsx");
+    expect(mark).toContain('viewBox="0 0 773 100"');
+    expect(mark).toContain('className="essafaria-wordmark"');
+    expect(mark).toContain("src={logoUrl}");
+    expect(mark).not.toMatch(/(?:src="|data:image)/);
+    expect(Buffer.byteLength(mark)).toBeLessThan(4_000);
+    expect(header).not.toContain("essafaria-logo-header.webp");
+    expect(mark).toMatch(/width="126"\s+height="42"/);
+    const password = source("src/app/(public)/change-password/page.tsx");
+    expect(password).toContain('src="/images/essafaria-logo-header.webp"');
+    expect(password).toMatch(/width="80"\s+height="57"/);
   });
 
   it("does not embed base64 media or autoplay video in core indexable pages", () => {
@@ -87,13 +99,32 @@ describe("public SEO performance guardrails", () => {
 });
 
 describe("public startup performance", () => {
+  it("only requests agency access forms when a visitor follows the link", () => {
+    const files = [
+      ...INDEXABLE_PAGE_FILES,
+      "src/components/public-header.tsx",
+      "src/components/public-company-identity.tsx",
+      "src/components/premium-login-shell.tsx",
+      "src/app/(public)/login/login-form.tsx",
+      "src/app/(public)/agency/register/registration-spread.tsx",
+      "src/app/(public)/agency/register/success/page.tsx",
+    ];
+    const accessLinks = files.flatMap(path => {
+      const links = source(path).match(/<Link\b[^>]*>/g) ?? [];
+      return links.filter(link => /href=\{(?:[`"]\/(?:login|agency\/register|forgot-password)\?lang=|(?:login|register)\})/.test(link))
+        .map(link => ({ path, link }));
+    });
+    expect(accessLinks.length).toBeGreaterThan(0);
+    expect(accessLinks.filter(({ link }) => !link.includes("prefetch={false}"))).toEqual([]);
+  });
+
   it("preloads only the current marketing language heading font", () => {
     const layout = source("src/app/(public)/layout.tsx");
     expect(layout).toContain('publicPage ? <link rel="preload" as="font"');
-    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/fonts/Barlow-SemiBold.ttf"');
+    expect(layout).toContain('locale === "ar" ? "/fonts/IBMPlexSansArabic-SemiBold.ttf" : "/brand/visa-os/inter.woff2"');
     expect(layout).toContain('crossOrigin="anonymous"');
   });
-  it("reserves responsive demonstration image dimensions before image decoding", () => {
+  it("reserves responsive blank-form image dimensions before image decoding", () => {
     const component = source("src/components/public-information/intake-capture.tsx");
     const css = source("src/app/public-premium.css");
     expect(component).toContain("--proof-wide-ratio");

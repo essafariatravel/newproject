@@ -9,9 +9,12 @@ const env = { GH_TOKEN: "synthetic-read-token", PREVIEW_DEPLOYED_SHA: sha };
 
 describe("hosted Preview verification safety boundary", () => {
   const script = readFileSync("scripts/hosted-verify.sh", "utf8");
-  const bash = spawnSync("bash", ["--version"], { encoding: "utf8" });
-  it.skipIf(process.platform === "win32" && bash.error?.message.includes("ENOENT"))("is valid shell", () => {
-    const syntax = spawnSync("bash", ["-n", "scripts/hosted-verify.sh"], { encoding: "utf8" });
+  // MinGit distributes GNU Bash under its sh.exe name on Windows.
+  const bin = process.env.HOSTED_VERIFY_BASH || "bash";
+  const bash = spawnSync(bin, ["--version"], { encoding: "utf8", windowsHide: true });
+  it.skipIf(!process.env.HOSTED_VERIFY_BASH && process.platform === "win32" && bash.error?.message.includes("ENOENT"))("is valid shell", () => {
+    expect(bash.stdout).toMatch(/GNU bash/i);
+    const syntax = spawnSync(bin, ["-n", "scripts/hosted-verify.sh"], { encoding: "utf8", windowsHide: true });
     expect(syntax.status, syntax.stderr || syntax.error?.message).toBe(0);
   });
   it("validates the target before the first probe", () => {

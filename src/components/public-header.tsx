@@ -14,13 +14,15 @@
  * Desktop keeps the editorial layout: inline nav, language switcher, sign in.
  */
 import Link from "next/link";
+import { AccessMasthead } from "@/components/access-masthead";
+import { PublicBrandLockup } from "@/components/public-brand-lockup";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UiLocale } from "@/lib/ui-locale-values";
 import { PublicActionLabel } from "./public-action-label";
 import { UiLanguageSwitcher } from "./ui-language-switcher";
 import { supportsPublicLanguageQuery } from "@/lib/public-locale";
-import { seoIndexablePageForPath } from "@/lib/seo-manifest";
+import { seoPublicPageFromPathname } from "@/lib/seo-manifest";
 
 export interface PublicHeaderProps {
   locale: UiLocale;
@@ -47,7 +49,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
   const pathname = usePathname();
   const query = useSearchParams();
   const queryPage = supportsPublicLanguageQuery(pathname) && pathname !== "/login";
-  const marketingPage = seoIndexablePageForPath(pathname.replace(/^\/(?:fr|ar)(?=\/|$)/, "") || "/");
+  const marketingPage = seoPublicPageFromPathname(pathname);
   const publicLockup = queryPage || Boolean(marketingPage);
   const registration = pathname === "/agency/register" || pathname === "/agency/register/success";
   const reference = pathname === "/agency/register/success" ? query.get("ref") : null;
@@ -61,15 +63,19 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       receiptReference={receiptReference} />
   ) : localeSwitcher;
   const toggle = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
 
   // The menu never survives a route change/resize race: close it when the
   // viewport grows into the desktop layout.
   useEffect(() => {
     if (!open) return;
     const onResize = () => {
-      if (window.innerWidth >= 1280) setOpen(false);
+      if (window.matchMedia("(min-width: 70rem)").matches) setOpen(false);
     };
     window.addEventListener("resize", onResize);
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
@@ -77,49 +83,34 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       }
     };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
     };
   }, [open]);
 
+  if (registration) {
+    return <AccessMasthead locale={locale} brandName={brandName} logoUrl={logoUrl} returnPath={pathname} receiptReference={receiptReference} />;
+  }
+
   return (
-    <header className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
+    <header ref={header} data-marketing={marketingPage ?? undefined}
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        const languageMenu = event.currentTarget.querySelector<HTMLDetailsElement>(".ui-locale-menu[open]");
+        if (!languageMenu) return;
+        event.stopPropagation();
+        languageMenu.open = false;
+        languageMenu.querySelector("summary")?.focus();
+      }}
+      className={`premium-public-header sticky top-0 z-40 border-b border-white/10 bg-navy-950 text-white${publicLockup ? " home-header" : ""}`}>
       <div className="ess-container flex h-16 items-center justify-between gap-2">
-        {/* Brand — logo artwork when uploaded, otherwise monogram + wordmark */}
-        <Link prefetch={false} href={homeHref} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={brandName}>
-          {publicLockup ? (
-            <>
-              {logoUrl ? (
-                <img className="home-configured-logo" src={logoUrl} alt="" width="126" height="42" />
-              ) : (
-                <picture>
-                  <source media="(max-width: 680px)" srcSet="/images/essafaria-logo-header.webp" width="160" height="113" />
-                  <img src="/images/login/essafaria-horizontal.webp" alt="" width="612" height="187" />
-                </picture>
-              )}
-              <span className="home-brand-name">
-                <b dir="ltr">Visa OS</b>
-                <small>{labels.b2b}</small>
-              </span>
-            </>
-          ) : logoUrl ? (
-            <img
-              src={logoUrl}
-              alt={brandName}
-              className="h-10 w-auto max-w-[46vw] object-contain object-left sm:h-14 sm:max-w-[280px] rtl:object-right"
-            />
-          ) : (
-            <>
-              <img src="/images/essafaria-logo-header.webp" alt="" width="80" height="57" className="platform-mark shrink-0 object-contain" />
-              <span className="hidden min-w-0 leading-tight sm:block">
-                <span className="block truncate text-base font-semibold text-white">{brandName}</span>
-                <span className="block truncate text-xs text-white/75">
-                  {labels.b2b}
-                </span>
-              </span>
-            </>
-          )}
+        <Link prefetch={false} href={homeHref} onClick={() => setOpen(false)} className="platform-brand flex min-w-0 shrink items-center gap-2" aria-label={publicLockup ? "ESSAFARIA VISA OS" : brandName}>
+          <PublicBrandLockup logoUrl={logoUrl} />
         </Link>
 
         {/* Desktop navigation */}
@@ -140,7 +131,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
           {/* Language switcher: desktop only — mobile gets it inside the menu */}
           <span className="public-desktop-controls hidden xl:inline-flex">{languages}</span>
           {registration ? (
-            <Link prefetch={false} href={`/login?lang=${locale}`} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
+            <Link prefetch={false} href={`/login?lang=${locale}`} onClick={() => setOpen(false)} className="btn btn-sm public-partner-action whitespace-nowrap px-4 text-base">
               <PublicActionLabel locale={locale}>{labels.signIn}</PublicActionLabel>
             </Link>
           ) : (
@@ -153,6 +144,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               <Link prefetch={false}
                 href={`/agency/register?lang=${locale}`}
                 data-testid="public-register-cta"
+                onClick={() => setOpen(false)}
                 className="btn-gold btn-sm public-partner-action whitespace-nowrap px-4 text-base"
               >
                 {publicLockup ? <PublicActionLabel locale={locale}>{labels.register}</PublicActionLabel> : labels.register}
@@ -181,8 +173,8 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
       </div>
 
       {/* Mobile / tablet navigation panel — no register CTA here (one only) */}
-      {open ? (
-        <div id={panelId} className="public-menu-panel border-t border-white/10 bg-navy-950 xl:hidden">
+      <div id={panelId} hidden={!open} className="public-menu-panel border-t border-white/10 bg-navy-950 xl:hidden">
+        {open && (
           <nav className="ess-container flex flex-col py-2" aria-label={labels.menu}>
             {nav.map((item) => (
               <Link prefetch={false}
@@ -202,8 +194,8 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               </Link>}
             </div>
           </nav>
-        </div>
-      ) : null}
+        )}
+      </div>
     </header>
   );
 }

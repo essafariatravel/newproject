@@ -52,11 +52,12 @@ describe("wizard craft", () => {
   it("keeps the existing three-step workflow and adds directional continuity without changing persistence semantics", () => {
     const wizard = read("src/app/portal/applications/new/request-wizard.tsx");
     expect(wizard).toContain("The 3-step visa request wizard");
-    expect(wizard).toContain('data-testid="wizard-steps"');
+    expect(wizard.match(/data-wizard-section=/g)).toHaveLength(3);
     expect(wizard).toContain("wizard-panel");
     expect(wizard).toContain("wizardDirection");
     expect(wizard).toContain('data-direction={wizardDirection}');
-    expect(wizard).toContain("setStep(Math.min(3, step + 1))");
+    expect(wizard).toMatch(/setWizardDirection\("forward"\);\s*setStep\(3\)/);
+    expect(wizard).toMatch(/setWizardDirection\("back"\);\s*setStep\(1\)/);
     expect(wizard.match(/className="directional"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -67,16 +68,20 @@ describe("wizard craft", () => {
 });
 
 describe("visual craft restraint", () => {
-  it("removes public card lift and generic hero/benefit template patterns while keeping directional CTA motion", () => {
+  it("removes public card lift and generic hero/benefit template patterns while keeping direct agency actions and RTL direction", () => {
     const css = read("src/app/globals.css");
     const home = read("src/app/(public)/page.tsx");
     expect(css).not.toContain("public-card:hover { transform: translateY(-5px)");
     expect(home).not.toContain("backdrop-blur-sm");
     expect(home).not.toContain("B2B Visa Processing Platform");
     expect(home).not.toContain('className="public-card card p-6"');
-    expect(home).toContain('className="public-cta');
-    expect(home).toContain('className="directional-arrow"');
-    expect(css).toContain(".public-cta:hover .directional-arrow");
+    const travel = read("src/app/public-journey.css");
+    expect(home).toContain('className="flight-primary" href={register}');
+    expect(home).toContain('className="flight-login" href={login}');
+    expect(home).toContain('name="forward"');
+    expect(travel).toContain(":lang(ar) .flight-ahead");
+    expect(travel).toContain("@media (prefers-reduced-motion:reduce)");
+    expect(travel).toContain(".platform-home :is(a,button):active");
   });
 
   it("uses restrained file controls on operational upload surfaces", () => {
@@ -85,7 +90,11 @@ describe("visual craft restraint", () => {
     expect(detail).not.toContain("file:rounded-full");
     expect(profile).not.toContain("file:rounded-full");
     expect(detail).toContain("file:rounded-md");
-    expect(profile).toContain("file:rounded-md");
+    expect(profile).toContain("<LogoEditor");
+    const editor = read("src/app/portal/profile/profile-interactions.tsx");
+    expect(editor).toContain('type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label={c.logo} hidden');
+    expect(editor).toContain("validLogoFile(selected)");
+    expect(editor).not.toContain("file:rounded-full");
   });
 
   it("uses quieter workspace typography and control geometry", () => {

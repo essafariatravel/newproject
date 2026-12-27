@@ -40,7 +40,7 @@ const PORTAL_LAYOUT = SRC("src/app/portal/layout.tsx");
 /* =================================================================== */
 describe("C1 — notification counter is unread-only from one authoritative server source", () => {
   it("dashboard uses the same per-user unread function as the sidebar badge", () => {
-    expect(DASH_PAGE).toContain("agencyDashboard(user.agencyId, user.id)");
+    expect(DASH_PAGE).toMatch(/agencyDashboard\(user\.agencyId,\s*user\.id\)/);
     const queries = SRC("src/lib/queries.ts");
     const fn = queries.split("export async function agencyDashboard")[1] ?? "";
     expect(fn).toContain("await unreadNotificationCount(userId)");
@@ -126,8 +126,8 @@ describe("C2 — agency wallet summary shows only Available Balance", () => {
   it("the immutable ledger is still rendered for the agency (own history)", () => {
     // Ledger query is tenant-scoped from the session, never from the request.
     expect(PORTAL_WALLET).toContain("agencyId: user.agencyId");
-    expect(PORTAL_WALLET).toContain('ct("Wallet & Transactions")');
-    expect(PORTAL_WALLET).toContain("TableWrap");
+    expect(PORTAL_WALLET).toContain("<h1>{copy.title}</h1>");
+    expect(PORTAL_WALLET).toContain("ledger.rows.map(");
     // §10/§11 — the wallet page carries the top-up request entry point.
     expect(PORTAL_WALLET).toContain("requestTopupAction");
     expect(PORTAL_WALLET).toContain('id="topup"');
@@ -135,7 +135,8 @@ describe("C2 — agency wallet summary shows only Available Balance", () => {
 
   it("staff/admin aggregates are retained", () => {
     expect(ADMIN_BILLING).toContain('ct("Combined balances")');
-    expect(ADMIN_BILLING).toContain('ct("Ledger entries")');
+    expect(ADMIN_BILLING).toContain('ct("Transaction ledger")');
+    expect(ADMIN_BILLING).toContain("{txs.total}");
     expect(ADMIN_BILLING).toContain("listWalletTransactions");
   });
 
@@ -154,10 +155,8 @@ describe("C2 — agency wallet summary shows only Available Balance", () => {
 /* =================================================================== */
 describe("C3 — country-first step-1 UX with visa-type cards", () => {
   it("exactly three steps: choose / upload / preview", () => {
-    expect(WIZARD).toContain("{ n: 1, label: t.stepChoose }");
-    expect(WIZARD).toContain("{ n: 2, label: t.stepUpload }");
-    expect(WIZARD).toContain("{ n: 3, label: t.stepPreview }");
-    expect(WIZARD.split("data-wizard-section").length - 1).toBe(3);
+    expect([...WIZARD.matchAll(/data-wizard-section="(\d+)"/g)].map(m => m[1])).toEqual(["1", "2", "3"]);
+    expect(WIZARD).toMatch(/data-wizard-section="1"[\s\S]*wizard-destination-search[\s\S]*data-wizard-section="2"[\s\S]*wizard-file-error[\s\S]*data-wizard-section="3"[\s\S]*type="submit"/);
   });
 
   it("destination search comes first and gates the visa-programme cards", () => {
@@ -165,13 +164,13 @@ describe("C3 — country-first step-1 UX with visa-type cards", () => {
     // No giant visible country list — the destination is picked from search results.
     expect(WIZARD).not.toContain("expandedCountries");
     expect(WIZARD).toContain('data-testid="wizard-destination-selected"');
-    expect(WIZARD).toContain("setCountryId(c.id)");
+    expect(WIZARD).toContain("setCountryId(selected.id)");
     expect(WIZARD).toContain('name="countryId"'); // posted to the server
     expect(WIZARD).toContain('name="visaTypeId"');
   });
 
   it("programme cards show name, category, DZD price and processing time", () => {
-    for (const token of ["{v.name}</span>", "{v.categoryName}</span>", "formatDZD(v.fee", "processingLabel(v)"]) {
+    for (const token of ["<strong>{v.name}</strong>", "{v.categoryName}", "formatDZD(v.fee", "processingLabel(v)"]) {
       expect(WIZARD).toContain(token);
     }
     // DZD is structural: no per-row currency column/selector anywhere.
@@ -194,8 +193,10 @@ describe("C3 — country-first step-1 UX with visa-type cards", () => {
     for (const o of options) byCountry.set(o.countryId, (byCountry.get(o.countryId) ?? 0) + 1);
     for (const [, count] of byCountry) expect(count).toBeGreaterThan(0);
     // the page groups country-first from those options
-    expect(NEW_PAGE).toContain("countries.find((x) => x.id === v.countryId)");
+    expect(NEW_PAGE).toContain("countryIndex.get(v.countryId)");
+    expect(NEW_PAGE).toContain("countryIndex.set(v.countryId,c)");
     expect(NEW_PAGE).toContain("visaTypes: []");
+    expect(NEW_PAGE).toContain("c.visaTypes.push(");
     // A country whose last active visa type is deactivated disappears.
     const one = options[0]!;
     const count = (await db.execute(
@@ -225,7 +226,9 @@ describe("C4 — new-request form collects only Full Name + Nationality", () => 
     for (const banned of ["t0_dateOfBirth", "t0_passportNumber", "t0_passportExpiryDate", "t0_passportIssueDate", "t0_email", "t0_phone"]) {
       expect(WIZARD).not.toContain(banned);
     }
-    expect(WIZARD).not.toContain("DatePicker"); // no date collection at all
+    // Passport validity is a separate document check, never a new identity field.
+    expect(WIZARD.match(/<DatePicker\b/g)).toHaveLength(1);
+    expect(WIZARD).toMatch(/<DatePicker id="passport-expiry"[^>]+name="passportExpiry"/);
   });
 
   it("the server action forwards only full name + nationality for one applicant", () => {
@@ -282,11 +285,11 @@ describe("C6 — nationality selector with localized labels and Algeria default"
   });
 
   it("the wizard renders a real selector preselected to the platform default", () => {
-    expect(WIZARD).toContain('defaultValue={props.defaultNationality}');
-    // Searchable nationality list (accent-insensitive) rendering real labels.
-    expect(WIZARD).toContain("filteredNationalities.map((n)");
-    expect(WIZARD).toContain('value={n.code}'); // codes, never labels
-    expect(NEW_PAGE).toContain("defaultNationality={DEFAULT_NATIONALITY}");
+    expect(WIZARD).toContain("props.defaultNationality");
+    expect(WIZARD).toContain("props.nationalities.filter(n=>normalize(");
+    expect(WIZARD).toContain("setNationalityDraft(n.code)");
+    expect(WIZARD).toContain('name="t0_nationality" value={nationalityDraft}');
+    expect(NEW_PAGE).toContain("defaultNationality={prefs.nationality}");
     expect(NEW_PAGE).toContain("NATIONALITIES.map((n) => ({ code: n.code, label: nationalityLabel(n.code, uiLocale) })");
   });
 
@@ -323,28 +326,20 @@ describe("C6 — nationality selector with localized labels and Algeria default"
 /* =================================================================== */
 /*  Correction 7 — applications list: APPLICANT column after REFERENCE */
 /* =================================================================== */
-describe("C7 — Applications list APPLICANT column (order, search, fallback, localization)", () => {
-  it("column order includes current next action and last update after status", () => {
-    // evaluate header order INSIDE the <thead> markup (labels like "Status"
-    // also appear earlier in the filter bar).
-    const thead = LIST_PAGE.slice(LIST_PAGE.indexOf("<thead"), LIST_PAGE.indexOf("</thead>"));
-    const applicantIdx = thead.indexOf('ct("Applicant")');
-    const visaIdx = thead.indexOf('ct("Visa / Country")');
-    const docsIdx = thead.indexOf('ct("Documents")');
-    const feeIdx = thead.indexOf('ct("Fee")');
-    const statusIdx = thead.indexOf('ct("Status")');
-    const nextIdx = thead.indexOf('ct("Next action")');
-    const updatedIdx = thead.indexOf('ct("Last updated")');
-    expect(applicantIdx).toBeGreaterThan(-1);
-    expect(LIST_PAGE).toContain("{r.app.reference}</span>");
-    expect(applicantIdx).toBeLessThan(visaIdx);
-    expect(visaIdx).toBeLessThan(docsIdx);
-    expect(docsIdx).toBeLessThan(feeIdx);
-    expect(feeIdx).toBeLessThan(statusIdx);
-    expect(statusIdx).toBeLessThan(nextIdx);
-    expect(nextIdx).toBeLessThan(updatedIdx);
-    expect(LIST_PAGE).toContain("r.app.updatedAt");
-    expect(LIST_PAGE).toContain("r.applicantSummary ?? \"—\""); // safe legacy fallback
+describe("C7 — Applications register (order, search, fallback, localization)", () => {
+  it("identifies each case by applicant, activity, destination and reference and exposes its selected dossier actions", () => {
+    expect(LIST_PAGE).toContain("<Register ");
+    const register = SRC("src/app/portal/applications/register.tsx");
+    const data = SRC("src/app/portal/applications/register-data.ts");
+    const row = register.slice(register.indexOf('className="reg-pick"'), register.indexOf("</li>"));
+    const order = ["row.traveller", "row.activity", "row.country", "row.reference", "row.visa", "reg-status"];
+    expect(register).toContain("<RowActions key={active.id} row={active}");
+    const indices = order.map(key => row.indexOf(key));
+    expect(indices.every(index => index >= 0)).toBe(true);
+    expect(indices).toEqual([...indices].sort((a, b) => a - b));
+    for (const field of ['traveller:r.applicantSummary??"—"', "reference:r.app.reference", "statusCode:r.statusCode",
+      "activity:activityLabel(r.caseActivity??r.app.updatedAt", "fee:formatAmount(r.app.effectivePrice??r.app.fee",
+      "progress:p?", "actionHref:"]) expect(data).toContain(field);
   });
 
   it("queries.ts exposes a coalesced applicant summary and searches full names", () => {

@@ -44,7 +44,7 @@ function TextField({ name, label, optional, error, note, autoComplete, maxLength
   const contactName = name === "contactFirstName" || name === "contactLastName";
   return <div>
     <label htmlFor={"reg-" + name}>{label}{optional
-      ? <span className="registration-optional">{optional}</span>
+      ? <span className="registration-optional">({optional})</span>
       : <span aria-hidden="true" className="registration-mark"> *</span>}</label>
     <input id={"reg-" + name} name={name} type={type} autoComplete={autoComplete} maxLength={maxLength}
       dir={type === "email" ? "ltr" : contactName ? "auto" : undefined} className="registration-input"
@@ -79,11 +79,12 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
   const formRef = useRef<HTMLFormElement>(null);
   const [enhanced, setEnhanced] = useState(false);
   const [section, setSection] = useState<RegistrationSection>("company");
+  const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [draft, setDraft] = useState(initialDraft);
   const [touched, setTouched] = useState<ReadonlySet<FieldName>>(() => new Set());
   const [invalidConsents, setInvalidConsents] = useState<ReadonlySet<ConsentName>>(() => new Set());
   const [edited, setEdited] = useState(false);
-  const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const [focus, setFocus] = useState<{ id: string; keyboard?: boolean } | null>(null);
 
   const phone = assessRegistrationPhone(draft.phone, draft.phoneCountry);
   const problems = registrationProblems(draft, phone);
@@ -117,8 +118,18 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
   useEffect(() => {
     if (!focus) return;
     const control = document.getElementById(focus.id);
-    control?.focus({ preventScroll: true });
-    control?.scrollIntoView({ block: "nearest" });
+    // Firefox can otherwise drop the keyboard ring on a programmatically focused fieldset.
+    const options = focus.keyboard ? { preventScroll: true, focusVisible: true } : { preventScroll: true };
+    control?.focus(options);
+    // Keep the step heading in view without chasing the bottom of a long fieldset.
+    if (control instanceof HTMLFieldSetElement) {
+      const top = control.getBoundingClientRect().top;
+      if (top < 16 || top > window.innerHeight * .5) {
+        (formRef.current?.parentElement?.querySelector(".registration-index") ?? control).scrollIntoView({ block: "start" });
+      }
+    } else {
+      control?.scrollIntoView({ block: "nearest" });
+    }
   }, [focus]);
 
   function markTouched(names: readonly FieldName[]) {
@@ -134,10 +145,11 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
     return edited ? undefined : state.fieldErrors?.[name];
   }
 
-  function goTo(next: RegistrationSection, field?: FieldName) {
+  function goTo(next: RegistrationSection, field?: FieldName, keyboard = false) {
     if (botConfig.enabled && next !== "consent") setVerified(false);
+    if (next !== section) setDirection(registrationSections.indexOf(next) < registrationSections.indexOf(section) ? "back" : "forward");
     setSection(next);
-    setFocus({ id: field ? "reg-" + field : "registration-" + next });
+    setFocus({ id: field ? "reg-" + field : "registration-" + next, keyboard });
   }
 
   function firstProblem(values: RegistrationDraft, sections: readonly RegistrationSection[]) {
@@ -145,7 +157,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
     return sections.flatMap(item => fieldsBySection[item]).find(name => result[name as RegistrationField]);
   }
 
-  function changeSection(next: RegistrationSection) {
+  function changeSection(next: RegistrationSection, keyboard = false) {
     const form = formRef.current;
     if (!form || pending) return;
     const values = readRegistrationDraft(form);
@@ -156,11 +168,14 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
       const invalid = firstProblem(values, previousSections);
       if (invalid) {
         markTouched(previousSections.flatMap(item => fieldsBySection[item]));
-        goTo(fieldSection(invalid) ?? section, invalid);
+        goTo(fieldSection(invalid) ?? section, invalid, keyboard);
         return;
       }
     }
-    goTo(next);
+    // Keyboard users can start typing straight away. A tap keeps focus on the
+    // section so that phones do not open their keyboard over the instructions.
+    const firstField = next === "company" ? "legalName" : next === "contact" ? "contactFirstName" : undefined;
+    goTo(next, keyboard ? firstField : undefined, keyboard);
   }
 
   function clearAccuracy(form: HTMLFormElement) {
@@ -209,7 +224,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
     // The default form action runs only after each visible stage has been checked.
     if (enhanced && section !== "consent") {
       event.preventDefault();
-      changeSection(section === "company" ? "contact" : "consent");
+      changeSection(section === "company" ? "contact" : "consent", true);
       return;
     }
     const form = event.currentTarget;
@@ -247,25 +262,29 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
 
   return (
     <RegistrationSpread locale={locale} title={copy.title} introduction={copy.subtitle}
-      alreadyPartner={copy.alreadyPartner} signIn={copy.signIn} agencyName={draft.legalName} section={section}>
-      <nav className="registration-index" aria-label={text.navigation}>
+      alreadyPartner={copy.alreadyPartner} signIn={copy.signIn} agencyName={draft.legalName} city={draft.city} section={section}>
+      <nav className="registration-index" data-section={section} aria-label={text.navigation}>
         <ol>
           {registrationSections.map((item, index) => (
             <li key={item}><a href={"#registration-" + item} aria-current={section === item ? "step" : undefined}
-              onClick={event => { if (!enhanced) return; event.preventDefault(); changeSection(item); }}>
-              <span aria-hidden="true">{new Intl.NumberFormat(locale).format(index + 1)}</span>{text[item]}
+              onClick={event => { if (!enhanced) return; event.preventDefault(); changeSection(item, event.detail === 0); }}>
+              <span aria-hidden="true">
+                {index < registrationSections.indexOf(section)
+                  ? <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8"><path d="m3 8.5 3 3 7-7" /></svg>
+                  : new Intl.NumberFormat(locale).format(index + 1)}
+              </span>{text[item]}
             </a></li>
           ))}
         </ol>
       </nav>
       <form ref={formRef} action={formAction} onReset={event => event.preventDefault()} className="registration-form"
-        data-step={section} data-enhanced={enhanced} aria-labelledby="register-title" aria-busy={pending} noValidate={enhanced}
+        data-step={section} data-direction={direction} data-enhanced={enhanced} aria-labelledby="register-title" aria-busy={pending} noValidate={enhanced}
         onSubmit={handleSubmit}
         onKeyDown={event => {
           if (!enhanced || section === "consent" || event.key !== "Enter" || event.nativeEvent.isComposing) return;
           if (!(event.target instanceof HTMLInputElement) || event.target.type === "checkbox") return;
           event.preventDefault();
-          changeSection(section === "company" ? "contact" : "consent");
+          changeSection(section === "company" ? "contact" : "consent", true);
         }}
         onChange={event => {
           const control = event.target;
@@ -319,7 +338,12 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
             <TextField name="city" label={copy.fields.city!.label} optional={copy.fields.city!.optional} autoComplete="address-level2" maxLength={80} error={errorFor("city")} />
           </div>
           <div className="registration-stage-actions registration-step-control">
-            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("contact")}>{text.next}</button>
+            <button type="button" className="registration-action" disabled={!enhanced} onClick={event => changeSection("contact", event.detail === 0)}>
+              {text.next}
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 10h16m-6-6 6 6-6 6" />
+              </svg>
+            </button>
           </div>
         </fieldset>
 
@@ -367,8 +391,13 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
             </div>
           </div>
           <div className="registration-stage-actions registration-step-control">
-            <button type="button" className="registration-back" disabled={!enhanced} onClick={() => changeSection("company")}>{text.back}</button>
-            <button type="button" className="registration-action" disabled={!enhanced} onClick={() => changeSection("consent")}>{text.next}</button>
+            <button type="button" className="registration-back" disabled={!enhanced} onClick={event => changeSection("company", event.detail === 0)}>{text.back}</button>
+            <button type="button" className="registration-action" disabled={!enhanced} onClick={event => changeSection("consent", event.detail === 0)}>
+              {text.next}
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 10h16m-6-6 6 6-6 6" />
+              </svg>
+            </button>
           </div>
         </fieldset>
 
@@ -379,13 +408,13 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           {enhanced && <div className="registration-review">
             <div className="registration-review-heading">
               <h2>{text.company}</h2>
-              <button type="button" className="registration-back" onClick={() => changeSection("company")}>{text.edit}<span className="sr-only"> {text.company}</span></button>
+              <button type="button" className="registration-back" onClick={event => changeSection("company", event.detail === 0)}>{text.edit}<span className="sr-only"> {text.company}</span></button>
             </div>
             <p dir="auto">{draft.legalName}</p>
             {draft.city.trim() && <p dir="auto">{draft.city}</p>}
             <div className="registration-review-heading">
               <h2>{text.contact}</h2>
-              <button type="button" className="registration-back" onClick={() => changeSection("contact")}>{text.edit}<span className="sr-only"> {text.contact}</span></button>
+              <button type="button" className="registration-back" onClick={event => changeSection("contact", event.detail === 0)}>{text.edit}<span className="sr-only"> {text.contact}</span></button>
             </div>
             <p dir="auto">{draft.contactFirstName} {draft.contactLastName}</p>
             <p><bdi dir="ltr">{normalizeRegistrationEmail(draft.email)}</bdi></p>
@@ -418,7 +447,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
               <TurnstileField ref={challenge} config={botConfig} action="agency_registration" locale={locale} onVerified={setVerified} />}
             {botConfig.enabled && <noscript><p className="registration-field-message has-error">{botProtectionCopy(locale).noScript}</p></noscript>}
             <div className="registration-stage-actions">
-              {enhanced && <button type="button" className="registration-back" onClick={() => changeSection("contact")}>{text.back}</button>}
+              {enhanced && <button type="button" className="registration-back" onClick={event => changeSection("contact", event.detail === 0)}>{text.back}</button>}
               <button type="submit" disabled={pending || !verified} aria-busy={pending} className="btn-primary registration-action">
                 {pending ? <><Spinner/>{copy.submitPending}</> : copy.submitLabel}
               </button>

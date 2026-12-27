@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ErrorView } from "@/components/error-view";
 import PortalLoading from "@/app/portal/loading";
 import StaffLoading from "@/app/admin/loading";
 import { request } from "./helpers/request";
+import * as clientLocale from "@/lib/client-locale";
 describe("localized safe boundaries", () => {
   it("renders retry and home recovery in Arabic without showing server details", () => {
     const html=renderToStaticMarkup(React.createElement(ErrorView,{locale:"ar",retry:()=>undefined}));
@@ -16,7 +17,11 @@ describe("localized safe boundaries", () => {
   it.each([PortalLoading, StaffLoading])("announces workspace loading in the current interface language", async (Loading) => {
     request.cookie="fr";
     try {
-      const html=renderToStaticMarkup(await Loading());
+      const locale=vi.spyOn(clientLocale,"useClientLocale").mockReturnValue("fr");
+      let html: string;
+      try {
+        html=renderToStaticMarkup(Loading === PortalLoading ? React.createElement(PortalLoading) : await StaffLoading());
+      } finally { locale.mockRestore(); }
       expect(html).toContain('role="status"');
       expect(html).toContain("Chargement de votre espace");
     } finally {request.cookie="";}
