@@ -11,7 +11,7 @@ const features=[consolidatedProductionEnabled,hubEnabled,vaultEnabled,groupEnabl
 for(const ref of [undefined,"main","release/production","codex/auth-deployment-resilience","codex/any-future-hotfix",CONSOLIDATED_BRANCH,COMMERCIAL_RELEASE_BRANCH,FEATURE_INTEGRITY_BRANCH]){
  const e={...prod,VERCEL_GIT_COMMIT_REF:ref};
  for(const enabled of features)assert.equal(enabled(e),true,"Production feature lost on "+String(ref));
- assert.equal(vaultStorageLimits(e).database,400*1024*1024);
+ assert.equal(vaultStorageLimits(e).database,768*1024*1024);
 }
 for(const e of [{...prod,DATABASE_SCHEMA:"visa_os_preview"},{...prod,DATABASE_SCHEMA:undefined},{...prod,VERCEL_TARGET_ENV:"preview"},{...prod,VERCEL_ENV:"development"},{...prod,VERCEL_ENV:undefined}]){
  for(const enabled of features)assert.equal(enabled(e),false,"Unsafe deployment target");

@@ -113,7 +113,7 @@ export const directorySort=(v:unknown):"recent"|"name"|"expiry"=>v==="name"||v==
 /** Explicit, conservative byte budgets. Preview remains isolated; Production has per-agency fairness and a physical database guard. */
 export function vaultStorageLimits(env:Record<string,string|undefined>=process.env){
  const mib=1024*1024;
- return consolidatedProductionEnabled(env)?{global:100*mib,agency:25*mib,database:400*mib}:{global:20*mib,agency:20*mib,database:null};
+ return consolidatedProductionEnabled(env)?{global:100*mib,agency:25*mib,database:768*mib}:{global:20*mib,agency:20*mib,database:null};
 }
 export function vaultStorageFits(usage:{global:number;agency:number;database:number},bytes:number,env:Record<string,string|undefined>=process.env){
  const limit=vaultStorageLimits(env);
