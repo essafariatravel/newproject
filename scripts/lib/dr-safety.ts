@@ -55,9 +55,20 @@ export const DR_CRITICAL_TABLES = [
 
 /** Restore the source's actual ledger, not unapplied future hardening tables. */
 export function requiredDrTables(ledger:readonly string[]):readonly string[]{
-  // 0036–0039 are not part of this branch. Require exact file identities,
-  // including 0034/0035 which share prefixes with unapproved legal candidates.
   const sorted = [...ledger].sort();
+  // Recovery only. These two exact hosted snapshots include both legal changes
+  // AND the two similarly numbered push changes. Never strip a filename or
+  // accept just a prefix of this alternative history.
+  const prior = [...RECOVERY_HISTORY.slice(0, 37),
+    "0034_document_retention.sql", "0035_legal_document_kinds.sql"].sort();
+  const current = [...prior, "0042_registration_guard_privileges.sql"];
+  const same = (names: readonly string[]) =>
+    sorted.length === names.length && sorted.every((name, index) => name === names[index]);
+  if (same(prior) || same(current)) {
+    return [...DR_CRITICAL_TABLES, "document_retention_policy", "document_retention_case_events",
+      "document_retention_receipts", "legal_acceptances"];
+  }
+  // Normal recovery histories still require exact filenames and continuity.
   if (!sorted.length || sorted.some((name, i) => name !== RECOVERY_HISTORY[i])) {
     throw new Error("DR source migration ledger is not a supported contiguous history.");
   }
@@ -564,7 +575,8 @@ export function reconcileWalletSnapshot(
     }
     const rows = (byAgency.get(agency.id) ?? []).sort((a, b) => {
       const at = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      return at || a.id.localeCompare(b.id);
+      // A group submission shares one timestamp. Use the ledger sequence before the random UUID.
+      return at || a.reference.localeCompare(b.reference) || a.id.localeCompare(b.id);
     });
     for (let index = 1; index < rows.length; index++) {
       if (cents(rows[index - 1]!.balanceAfter) !== cents(rows[index]!.balanceBefore)) {
