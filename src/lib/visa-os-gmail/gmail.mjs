@@ -1,6 +1,7 @@
 // Server-only. No third-party mail SDK and no access to the inbox.
 import { Buffer } from 'node:buffer';
 import { composePortalMessage } from './messages/compose.mjs';
+import { reservePreviewSend } from './preview/reserve-preview-send.mjs';
 import { reservePortalSend } from './limites/reserve-portal-send.mjs';
 
 const ACCOUNT = 'info@essafariavoyages.com';
@@ -63,7 +64,10 @@ function mime(input) {
   if (ACCESS.includes(type) && (!(expiresAt instanceof Date) || expiresAt.getTime() < Date.now() + 60000)) {
     throw new TypeError('ACCESS_LIFETIME_TOO_SHORT');
   }
-  const {subject, text} = composePortalMessage({type, locale, path, expiresAt});
+  const {subject, text} = type === 'DELIVERY_PROBE' ? {
+    subject: 'Test de réception — ESSAFARIA VISA OS',
+    text: 'Bonjour,\n\nCe message vérifie la réception des e-mails du portail ESSAFARIA VISA OS. Aucune action n’est nécessaire.\n\nESSAFARIA TRAVEL',
+  } : composePortalMessage({type, locale, path, expiresAt});
   const body = Buffer.from(text.replace(/\r?\n/g, '\r\n')).toString('base64');
   const headers = [
     'From: ' + FROM,
@@ -120,12 +124,17 @@ export async function sendGmail(pool, input) {
   let raw;
   try { raw = mime(input); } catch { return 'invalid'; }
   try {
-    const slot = await reservePortalSend(pool, eventId);
+    const reserve = env.VERCEL_ENV === 'preview' ? reservePreviewSend : reservePortalSend;
+    const slot = await reserve(pool, eventId);
     if (!slot.allowed) return slot.reason;
   } catch { return 'reservation_failed'; }
   let token;
   try { token = await accessToken(env); } catch { return 'auth_failed'; }
   if (ACCESS.includes(type) && input.expiresAt.getTime() <= Date.now() + 15000) return 'expired';
+  return submitRaw(raw, token);
+}
+
+async function submitRaw(raw, token) {
   try {
     const res = await post(SEND, {'content-type':'application/json', authorization: 'Bearer ' + token},
       JSON.stringify({raw}), 8000);
@@ -141,4 +150,23 @@ export async function sendGmail(pool, input) {
     const data = await res.json();
     return typeof data?.id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(data.id) ? 'accepted' : 'unknown';
   } catch { return 'unknown'; }
+}
+
+// The caller supplies only the credentials obtained with the one-time consent.
+// This function never accepts an arbitrary recipient, content or event id.
+export async function serverDeliveryProbe(pool, credentials, refreshOnly = false) {
+  const env = process.env;
+  if (env.VERCEL_ENV !== 'preview' ||
+      env.VERCEL_GIT_COMMIT_REF !== 'codex/isolated-clean-preview-gmail-20261227' ||
+      env.DATABASE_SCHEMA !== 'visa_os_preview' || env.VISA_OS_GMAIL_ACCESS === '1' ||
+      env.VISA_OS_GMAIL_UPDATES === '1' || !recipient(env.VISA_OS_MAIL_PREVIEW_TO)) return 'blocked';
+  let token;
+  try { token = await accessToken(credentials); } catch { return 'auth_failed'; }
+  if (refreshOnly) return 'renewed';
+  const raw = mime({type:'DELIVERY_PROBE', to:env.VISA_OS_MAIL_PREVIEW_TO});
+  try {
+    const slot = await reservePreviewSend(pool,'edcc022e-08f1-4d0c-b635-85cd352c94c4');
+    if (!slot.allowed) return slot.reason;
+  } catch { return 'reservation_failed'; }
+  return submitRaw(raw, token);
 }

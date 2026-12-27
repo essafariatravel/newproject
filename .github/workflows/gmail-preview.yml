@@ -81,8 +81,11 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
           checks=(scripts/gmail-qa/*.check.mjs)
-          test "${#checks[@]}" -eq 5
+          test "${#checks[@]}" -eq 7
           node --test scripts/gmail-qa/*.check.mjs
       - name: Quota on disposable PostgreSQL over a private Unix socket
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: node scripts/gmail-postgres-check.mjs --run
+      - name: Preview private schema and nonce on disposable PostgreSQL
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-preview-postgres-check.mjs --run

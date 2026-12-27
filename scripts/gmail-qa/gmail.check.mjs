@@ -9,7 +9,7 @@ const base = {TRANSACTIONAL_EMAIL_PROVIDER: 'gmail-api', VERCEL_ENV: 'production
   TRANSACTIONAL_EMAIL_APP_ORIGIN:'https://visa.essafariavoyages.com', VISA_OS_GMAIL_MODE: 'transactional',
   VISA_OS_GMAIL_ACCESS:'1', VISA_OS_GMAIL_UPDATES:'1', VISA_OS_GMAIL_CLIENT_ID:'fake-client',
   VISA_OS_GMAIL_CLIENT_SECRET:'fake-secret', VISA_OS_GMAIL_REFRESH_TOKEN:'fake-refresh'};
-const pilot = {VERCEL_ENV:'preview', VISA_OS_GMAIL_MODE:'internal-test', VERCEL_URL:'unit-123.vercel.app',
+const pilot = {VERCEL_ENV:'preview',DATABASE_SCHEMA:'visa_os_preview',VERCEL_GIT_COMMIT_REF:'codex/isolated-clean-preview-gmail-20261227', VISA_OS_GMAIL_MODE:'internal-test', VERCEL_URL:'unit-123.vercel.app',
   TRANSACTIONAL_EMAIL_APP_ORIGIN:'https://unit-123.vercel.app', VISA_OS_GMAIL_ACCESS:'0', VISA_OS_GMAIL_UPDATES:'0'};
 const update = {eventId:'f373edbf-b5ad-4aa0-8880-bd8749940f0e', to:'agence+test@example.invalid', type:'DOCUMENT_REQUESTED'};
 const sample = {...update, type:'INTERNAL_TEST', to:primary};
