@@ -69,7 +69,10 @@ jobs:
           NODE
       - name: TypeScript
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: npm run typecheck
+        run: |
+          node node_modules/next/dist/bin/next typegen
+          test -s next-env.d.ts
+          npm run typecheck
       - name: ESLint
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run lint
