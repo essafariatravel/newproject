@@ -1,11 +1,12 @@
-import "server-only";
+// Shared by the Node maintenance commands and the Next server.
+import { env } from "node:process";
 import { and,eq,inArray,isNull,notInArray,sql } from "drizzle-orm";
 import { users,agencies } from "@/db/schema";
 import { AGENCY_ROLES,STAFF_ROLES } from "@/lib/types";
 
 // Existing schema has no human/service-account flag. An operator may exclude
 // service principals by immutable ID without granting any new permissions.
-export function nonInteractiveStaffIds(value=process.env.NON_INTERACTIVE_STAFF_IDS){
+export function nonInteractiveStaffIds(value=env.NON_INTERACTIVE_STAFF_IDS){
   const ids=[...new Set((value??"").split(",").map(v=>v.trim().toLowerCase()).filter(Boolean))];
   if(ids.some(id=>!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)))
     return null;

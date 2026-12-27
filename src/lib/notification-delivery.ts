@@ -1,4 +1,3 @@
-import "server-only";
 import { after } from "next/server";
 
 /** Keep provider work out of a request and out of any business transaction. */
