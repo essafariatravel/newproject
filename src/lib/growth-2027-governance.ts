@@ -1,5 +1,5 @@
 import {and,desc,eq,inArray,sql} from "drizzle-orm";
-import {auditLogs,agencies,visaTypes,countries,visaCategories,users} from "@/db/schema";
+import {auditLogs,agencies,visaTypes,countries,visaCategories} from "@/db/schema";
 import {db} from "@/lib/db";
 import {currentOperationActor} from "@/lib/operation-identity";
 import {recordAudit,type AuditTransaction} from "@/lib/audit";

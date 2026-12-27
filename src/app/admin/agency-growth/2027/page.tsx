@@ -7,7 +7,7 @@ import { requireGrowthAccess } from "@/lib/agency-growth-access";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { loadGrowth2027 } from "@/lib/growth-2027-data";
-import { TARGET, planCalendar, campaignLabel } from "@/lib/growth-2027";
+import { TARGET, campaignLabel } from "@/lib/growth-2027";
 import { GrowthSimulators } from "./simulators";
 export const dynamic="force-dynamic";
 const copy={
