@@ -130,7 +130,8 @@ export async function getAgencyWalletStatement(params: {
         lte(walletTransactions.createdAt, to),
       ),
     )
-    .orderBy(asc(walletTransactions.createdAt), asc(walletTransactions.id))
+    // Group charges share a timestamp. Follow their sequential references, as the agency ledger does.
+    .orderBy(asc(walletTransactions.createdAt), asc(walletTransactions.reference), asc(walletTransactions.id))
     .limit(STATEMENT_MAX_ROWS + 1);
 
   const truncated = rows.length > STATEMENT_MAX_ROWS;
