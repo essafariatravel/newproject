@@ -81,7 +81,7 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
           checks=(scripts/gmail-qa/*.check.mjs)
-          test "${#checks[@]}" -ge 8
+          test "${#checks[@]}" -ge 9
           node --test scripts/gmail-qa/*.check.mjs
       - name: Quota on disposable PostgreSQL over a private Unix socket
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -98,4 +98,8 @@ jobs:
       - name: Regression tests with a fresh disposable database
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
-          npm test -- tests/registration-approval.test.ts tests/registration-followup.test.ts tests/registration-e2e.test.ts tests/identity-recovery.test.ts tests/notifications-35.test.ts tests/decision-workflow.test.ts tests/wallet.test.ts tests/zz-teardown.test.ts
+          npm test -- tests/registration-approval.test.ts tests/registration-followup.test.ts tests/registration-e2e.test.ts tests/identity-recovery.test.ts tests/notifications-35.test.ts tests/decision-workflow.test.ts tests/wallet.test.ts \
+            tests/communications-36.test.ts tests/communications-security.test.ts tests/document-workflow-33.test.ts tests/application-cancellations.test.ts \
+            tests/registration-hardening-unit.test.ts tests/registration-contact-input.test.ts tests/registration-download-revocation.test.ts \
+            tests/topup.test.ts tests/topup-decision-state.test.ts tests/activation-form-40.test.ts tests/recovery-feedback.test.ts \
+            tests/notifications-localization.test.ts tests/notifications-localization-render.test.ts tests/zz-teardown.test.ts

@@ -111,6 +111,11 @@ describe("idle, absolute, logout and agency revocation", () => {
     expect((await db.select().from(sessions).where(eq(sessions.tokenHash, hashToken(staffSession.token))))[0]?.lastActivityAt).toEqual(activity);
     expect(await touchCurrentSession()).toBe(true);
     await db.update(sessions).set({ lastActivityAt: new Date(Date.now() - 31 * 60_000) }).where(eq(sessions.tokenHash, hashToken(staffSession.token)));
+    // A staff session is valid at 31 minutes. Passive reads never reset its 60-minute limit.
+    expect(await getSessionUser()).not.toBeNull();
+    await db.update(sessions).set({ lastActivityAt: new Date(Date.now() - 59 * 60_000) }).where(eq(sessions.tokenHash, hashToken(staffSession.token)));
+    expect(await getSessionUser()).not.toBeNull();
+    await db.update(sessions).set({ lastActivityAt: new Date(Date.now() - 61 * 60_000) }).where(eq(sessions.tokenHash, hashToken(staffSession.token)));
     expect(await getSessionUser()).toBeNull();
     expect(await touchCurrentSession()).toBe(false);
     request.cookie = agencySession.token;

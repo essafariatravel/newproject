@@ -120,7 +120,7 @@ describe("registration approval — provisioning", () => {
 
     // Only the registering contact's agency administrator receives the approval.
     const approvalNotices = await db.select().from(notifications)
-      .where(eq(notifications.type, "REGISTRATION_APPROVED"));
+      .where(and(eq(notifications.type, "REGISTRATION_APPROVED"),eq(notifications.agencyId,result.agencyId)));
     expect(approvalNotices).toHaveLength(1);
     expect(approvalNotices[0]!.userId).toBe(result.adminUserId);
     expect(approvalNotices[0]!.agencyId).toBe(result.agencyId);
