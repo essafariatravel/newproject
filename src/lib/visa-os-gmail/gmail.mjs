@@ -1,6 +1,8 @@
 // Server-only. No third-party mail SDK and no access to the inbox.
 import { mailEnvironment } from './mail-runtime.mjs';
 import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
+import { design } from './messages/layout.mjs';
 import { composePortalMessage } from './messages/compose.mjs';
 import { reservePreviewSend } from './preview/reserve-preview-send.mjs';
 import { reservePortalSend } from './limites/reserve-portal-send.mjs';
@@ -76,7 +78,7 @@ function mime(input) {
     subject: 'Test de réception — ESSAFARIA VISA OS',
     text: 'Bonjour,\n\nCe message vérifie la réception des e-mails du portail ESSAFARIA VISA OS. Aucune action n’est nécessaire.\n\nESSAFARIA TRAVEL',
   } : composePortalMessage({type, locale, path, expiresAt, audience:input.audience});
-  const body = Buffer.from(text.replace(/\r?\n/g, '\r\n')).toString('base64');
+
   const headers = [
     'From: ' + FROM,
     'Reply-To: ' + REPLY,
@@ -85,11 +87,26 @@ function mime(input) {
     'Subject: ' + encodedSubject(subject),
     'MIME-Version: 1.0',
     'Auto-Submitted: auto-generated',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    ...body.match(/.{1,76}/g), ''
   ];
+  const fold = data => data.match(/.{1,76}/g).join('\r\n');
+  const encoded = value => fold(Buffer.from(value.replace(/\r?\n/g, '\r\n')).toString('base64'));
+  const plain = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encoded(text)];
+  if (type === 'INTERNAL_TEST' || type === 'DELIVERY_PROBE') {
+    headers.push(...plain, '');
+  } else {
+    const {html,images}=design({type,locale,audience:input.audience,text});
+    // A readable fallback first. The HTML alternative owns the inline pictures.
+    const alt='a_'+randomUUID(), related='r_'+randomUUID();
+    headers.push('Content-Type: multipart/alternative; boundary="'+alt+'"','',
+      '--'+alt,...plain,
+      '--'+alt,'Content-Type: multipart/related; boundary="'+related+'"','',
+      '--'+related,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',encoded(html));
+    for (const img of images) {
+      headers.push('--'+related,'Content-Type: '+img.mime,'Content-ID: <'+img.id+'>',
+        'Content-Disposition: inline','Content-Transfer-Encoding: base64','',fold(img.data));
+    }
+    headers.push('--'+related+'--','--'+alt+'--','');
+  }
   return Buffer.from(headers.join('\r\n')).toString('base64url');
 }
 

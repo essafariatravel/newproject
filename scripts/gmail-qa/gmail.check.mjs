@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sendGmail, gmailReadiness } from '../../src/lib/visa-os-gmail/gmail.mjs';
 import { composePortalMessage } from '../../src/lib/visa-os-gmail/messages/compose.mjs';
+import { readMail } from '../../src/lib/visa-os-gmail/preview/read-mail.mjs';
 
 const primary = 'info@essafariavoyages.com';
 const scope = 'https://www.googleapis.com/auth/gmail.send';
@@ -57,18 +58,17 @@ function parse(s) {
   const json=JSON.parse(b.body);
   assert.deepEqual(Object.keys(json),['raw']);
   assert.match(json.raw,/^[a-zA-Z0-9_-]+$/);
-  const raw=Buffer.from(json.raw,'base64url').toString();
-  const [headers,body]=raw.split('\r\n\r\n');
+  const {headers,text:plain,html,images}=readMail(json.raw);
   assert.ok(headers.includes('From: ESSAFARIA VISA OS <notifications@essafariavoyages.com>\r\n'));
   assert.ok(headers.includes('Reply-To: visa@essafariavoyages.com\r\n'));
   assert.equal((headers.match(/^To:/gmi)??[]).length,1);
   assert.doesNotMatch(headers,/^(Bcc|Cc|Attachment|Content-Disposition):/mi);
-  assert.ok(body.split('\r\n').every(line=>line.length<=76));
+  // readMail checks the 76-character limit on every base64 leaf, including images.
   const parts=[...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)];
   assert.ok(parts.every(p=>p[0].length<=75));
   const subject=parts.map(p=>Buffer.from(p[1],'base64').toString()).join('');
-  const text=Buffer.from(body,'base64').toString().replace(/\r\n/g,'\n');
-  return {subject,text,headers};
+  const text=plain.replace(/\r\n/g,'\n');
+  return {subject,text,headers,html,images};
 }
 test('Désactivé sans environnement ni secrets',()=>assert.equal(gmailReadiness({}).ready,false));
 test('Blocage de tout mélange Preview et Production',async t=>{
@@ -91,6 +91,9 @@ test('Preview accepte uniquement un test artificiel sans lien vers la boîte int
   assert.equal(await sendGmail(s.pool,{...sample,subject:'faux',body:'secret',name:'someone'}),'accepted');
   const m=parse(s);
   assert.ok(m.headers.includes('To: '+primary+'\r\n'));
+  assert.match(m.headers,/^Content-Type: text\/plain; charset=UTF-8$/m);
+  assert.equal(m.html,'');
+  assert.deepEqual(m.images,[]);
   assert.doesNotMatch(m.text,/https?|secret|someone/);
   assert.doesNotMatch(m.subject,/faux/);
 });
@@ -126,10 +129,16 @@ for (const [type, hours, route,locale] of [
     const input={...update,type,locale, ...(route?{path:route+fixture,expiresAt:new Date(Date.now()+hours*3600000)}:{}),
       name:'name-ignored', link:'https://attacker.invalid/evil', outcome:'APPROVED',replyTo:'attacker@invalid.test',cc:'private@example.invalid'};
     assert.equal(await sendGmail(s.pool,input),'accepted');
-    const {headers,subject,text}=parse(s);
+    const {headers,subject,text,html,images}=parse(s);
     assert.ok(headers.includes('To: '+update.to+'\r\n'));
+    assert.match(headers,/^Content-Type: multipart\/alternative;/m);
     assert.deepEqual({subject,text},composePortalMessage(input));
-    assert.doesNotMatch(headers+subject+text,/attacker|name-ignored|APPROVED|private@/);
+    assert.doesNotMatch(headers+subject+text+html,/attacker|name-ignored|APPROVED|private@/);
+    const links=Array.from(html.matchAll(/\shref="([^"]*)"/gi),m=>m[1]);
+    assert.deepEqual(links,text.match(/https?:\/\/\S+/g)??[]);
+    assert.deepEqual(links,['https://visa.essafariavoyages.com'+(route?route+fixture:'/portal')]);
+    assert.ok(images.length===2 || images.length===3);
+    for (const {id} of images) assert.ok(html.includes('src="cid:'+id+'"'));
     assert.equal(await sendGmail(s.pool,input),'duplicate');
     assert.equal(s.calls.length,2);
   });
@@ -138,6 +147,26 @@ test('Aucun contact réseau si quota atteint',async t=>{
   const s=init(t,{used:1500});
   assert.equal(await sendGmail(s.pool,update),'quota');
   assert.equal(s.calls.length,0);
+});
+test('Le contrôle MIME refuse une redirection, un autre espace et une image distante',async t=>{
+  const s=init(t);
+  assert.equal(await sendGmail(s.pool,update),'accepted');
+  const raw=JSON.parse(s.calls[1].body).raw;
+  const wire=Buffer.from(raw,'base64url').toString();
+  const {html}=readMail(raw);
+  const encode=markup=>Buffer.from(markup).toString('base64').match(/.{1,76}/g).join('\r\n');
+  const initial=encode(html);
+  assert.ok(wire.includes(initial));
+  for (const altered of [
+    html.replace('/portal"','/portal?redirect=https://example.invalid/"'),
+    html.replace('/portal"','/admin"'),
+    html.replace(/src="cid:[^"]+"/,'src="https://example.invalid/image"'),
+  ]) {
+    assert.ok(altered!==html);
+    const changed=Buffer.from(wire.replace(initial,encode(altered))).toString('base64url');
+    assert.throws(()=>readMail(changed), {message:'INVALID_PREVIEW_MIME'});
+  }
+  assert.equal(s.calls.length,2);
 });
 test('Aucun contact réseau si la base est en panne',async t=>{
   const s=init(t,{failure:'db'});

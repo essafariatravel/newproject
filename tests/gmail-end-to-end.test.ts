@@ -8,6 +8,7 @@ import { testConnectionString } from "./helpers/pg";
 import { nextIp, registrationData, userByEmail } from "./helpers/fixtures";
 import { db, pool } from "@/lib/db";
 import { accountRecoveryRequests } from "@/db/schema";
+import { readMail } from "@/lib/visa-os-gmail/preview/read-mail.mjs";
 import { activateAccount, approveRegistration, submitAgencyRegistration } from "@/lib/registrations";
 import { issueAccessToken, requestAccountRecovery, resetAccountFromToken, resolveAccessToken } from "@/lib/account-recovery";
 
@@ -80,20 +81,23 @@ afterAll(() => {
 });
 
 function decode(raw: string) {
-  const [headers, body] = Buffer.from(raw, "base64url").toString().split("\r\n\r\n");
-  if (!headers || !body) throw Error("INVALID_MIME");
+  const { headers, text, html, images } = readMail(raw);
+  if (!headers || !text || !html || images.length < 2) throw Error("INVALID_MIME");
   expect(headers).toContain("From: ESSAFARIA VISA OS <notifications@essafariavoyages.com>");
   expect(headers).toContain("Reply-To: visa@essafariavoyages.com");
-  expect(headers).toContain("Content-Type: text/plain; charset=UTF-8");
+  expect(headers).toContain("Content-Type: multipart/alternative;");
+  // The first alternative must still be the UTF-8 plain-text body.
+  expect(Buffer.from(raw, "base64url").toString().includes("\r\nContent-Type: text/plain; charset=UTF-8\r\n")).toBe(true);
   expect(headers).not.toMatch(/^(?:Cc|Bcc|Content-Disposition):/im);
   const recipients = [...headers.matchAll(/^To: ([^\r\n]+)/gm)];
   expect(recipients).toHaveLength(1);
   const subject = [...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
     .map(match => Buffer.from(match[1]!, "base64").toString()).join("");
-  const text = Buffer.from(body, "base64").toString();
+  const actions = Array.from(html.matchAll(/\shref="([^"]*)"/gi), match => match[1]!);
+  expect(actions).toEqual(text.match(/https?:\/\/\S+/g) ?? []);
   expect(text.endsWith("ESSAFARIA VISA OS")).toBe(true);
-  expect(/Offline Sensitive|offline-secret|offline-refresh|offline-access|Preview-Only/.test(text)).toBe(false);
-  return { to: recipients[0]![1]!, subject, text };
+  expect(/Offline Sensitive|offline-secret|offline-refresh|offline-access|Preview-Only/.test(text + html)).toBe(false);
+  return { to: recipients[0]![1]!, subject, text, html };
 }
 
 async function flush(expected: Record<string, string>) {
@@ -111,7 +115,7 @@ async function flush(expected: Record<string, string>) {
   for (const message of messages) {
     expect(message.subject).toBe(expected[message.to] + " — ESSAFARIA VISA OS");
     if (!["Activez votre compte", "Réinitialisez votre mot de passe"].includes(expected[message.to]!)) {
-      expect(/\/(activate|reset-access)\//.test(message.text)).toBe(false);
+      expect(/\/(activate|reset-access)\//.test(message.text + message.html)).toBe(false);
     }
   }
   return messages;

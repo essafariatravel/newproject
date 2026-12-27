@@ -109,3 +109,6 @@ jobs:
       - name: End-to-end from true services to captured Gmail MIME and back to account activation
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm test -- tests/gmail-end-to-end.test.ts tests/zz-teardown.test.ts
+      - name: Chrome desktop and mobile checks for all localized templates
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-qa/browser-preview.mjs

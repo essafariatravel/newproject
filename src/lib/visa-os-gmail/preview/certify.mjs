@@ -2,6 +2,7 @@
 import { specimen } from '../gmail.mjs';
 import { UPDATE_TYPES } from '../messages/catalog.mjs';
 import { notificationAudience } from '../routing.mjs';
+import { readMail } from './read-mail.mjs';
 
 const staff = ['REGISTRATION_SUBMITTED','RECOVERY_REQUESTED','REGISTRATION_FILES_RECEIVED','APPLICATION_ASSIGNED',
   'TOPUP_REQUESTED','CANCELLATION_REQUESTED','DOCUMENT_REQUEST_FULFILLED'];
@@ -16,16 +17,19 @@ export function certify() {
   for(const type of templates) for(const language of languages) {
     const team = staff.includes(type);
     const raw=specimen(type,language,team?'staff':'agency');
-    const [headers,content]=Buffer.from(raw,'base64url').toString('utf8').split('\r\n\r\n');
+    const {headers,text:body,html,images}=readMail(raw);
     check(!/^(Bcc|Cc|Attachment|Content-Disposition):/mi.test(headers));
     check(headers.includes('Reply-To: visa@essafariavoyages.com\r\n'));
     check(headers.includes('From: ESSAFARIA VISA OS <notifications@essafariavoyages.com>\r\n'));
     check(headers.match(/^To: qa@example\.invalid\r?$/gm)?.length===1);
     const subject=Array.from(headers.matchAll(/=\?UTF-8\?B\?([\w+/=]+)\?=/g),m=>Buffer.from(m[1],'base64').toString()).join('');
     check(subject.endsWith(' — ESSAFARIA VISA OS') && !subject.includes('�'));
-    const body=Buffer.from(content,'base64').toString();
+    check(headers.includes('Content-Type: multipart/alternative;'));
+    check(html && images.length >= 2 && images.every(image=>html.includes('src="cid:'+image.id+'"')));
     check(body.startsWith(({ar:'مرحبًا،',fr:'Bonjour,',en:'Hello,'})[language]));
     const links=body.match(/https?:\/\/\S+/g)??[];
+    const hrefs=Array.from(html.matchAll(/\shref="([^"]*)"/gi),m=>m[1]);
+    check(hrefs.length===links.length && hrefs.every((href,i)=>href===links[i]));
     if(external.includes(type)) check(!links.length);
     else {
       const path=linked[type]?linked[type]+'/'+'x'.repeat(43):(team?'admin':'portal');
@@ -44,13 +48,18 @@ export function certify() {
   return {templates:templates.length,languages,rendered:count,blocked:exclusions.length,transport:'offline'};
 }
 
+export function isMailPreview(request) {
+  const env=process.env;
+  return !(env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='codex/isolated-clean-preview-gmail-20261227'
+    || env.DATABASE_SCHEMA!=='visa_os_preview'||!env.VERCEL_URL||request.headers.get('host')!==env.VERCEL_URL
+    || ['VISA_OS_GMAIL_ACCESS','VISA_OS_GMAIL_UPDATES','VISA_OS_GMAIL_REGISTRATIONS','VISA_OS_GMAIL_STAFF'].some(k=>env[k]==='1')
+    || new URL(request.url).search);
+}
+
 export function previewReport(request) {
   const env=process.env;
   const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'};
-  if (env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='codex/isolated-clean-preview-gmail-20261227'
-    || env.DATABASE_SCHEMA!=='visa_os_preview'||!env.VERCEL_URL||request.headers.get('host')!==env.VERCEL_URL
-    || ['VISA_OS_GMAIL_ACCESS','VISA_OS_GMAIL_UPDATES','VISA_OS_GMAIL_REGISTRATIONS','VISA_OS_GMAIL_STAFF'].some(k=>env[k]==='1')
-    || new URL(request.url).search) return new Response(null,{status:404,headers});
+  if(!isMailPreview(request)) return new Response(null,{status:404,headers});
   try {return Response.json({revision:env.VERCEL_GIT_COMMIT_SHA,...certify()},{headers});}
   catch {return Response.json({error:'PREVIEW_MAIL_CONTRACT'},{status:503,headers});}
 }

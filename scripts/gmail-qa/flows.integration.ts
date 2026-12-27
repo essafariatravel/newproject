@@ -5,6 +5,7 @@ import {randomBytes, randomUUID} from "node:crypto";
 import type {Pool} from "pg";
 import {hashToken} from "@/lib/crypto";
 import {notifyUsers} from "@/lib/notifications";
+import {readMail} from "@/lib/visa-os-gmail/preview/read-mail.mjs";
 import {queueGmailAccess, queueGmailUpdates, queueRegistrationNotice, queueRegistrationFollowup,
   queueAccountNotice, queueStaffNotice, queuePriceChange} from "@/lib/visa-os-gmail/portal-gmail";
 
@@ -83,19 +84,21 @@ async function install(pool: Pool, socket: string) {
 }
 
 function parse(raw: string): Delivery {
-  const [headers, body] = Buffer.from(raw,"base64url").toString().split("\r\n\r\n");
-  assert.ok(headers && body);
+  const {headers, text, html, images} = readMail(raw);
+  assert.ok(headers && text && html && images.length >= 2);
+  assert.match(headers,/^Content-Type: multipart\/alternative;/m);
   assert.equal(headers.match(/^To:/gmi)?.length, 1);
   assert.doesNotMatch(headers,/^(Cc|Bcc|Attachment|Content-Disposition):/mi);
   const to = /^To: ([a-z]+@example\.invalid)\r?$/mi.exec(headers)?.[1];
   assert.ok(to);
   const subject = [...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
     .map(m=>Buffer.from(m[1]!,"base64").toString()).join("");
-  const text = Buffer.from(body,"base64").toString();
+  const hrefs = Array.from(html.matchAll(/\shref="([^"]*)"/gi), m => m[1]!);
+  assert.deepEqual(hrefs, text.match(/https?:\/\/\S+/g) ?? []);
   assert.ok(subject.includes("ESSAFARIA VISA OS"));
   assert.ok(text.includes("ESSAFARIA VISA OS"));
   for (const sensitive of [testMarker, agency, admin, application, request, pending, registration, topup]) {
-    assert.ok(!(subject+text).includes(sensitive));
+    assert.ok(!(subject+text+html).includes(sensitive));
   }
   return {to,text,subject};
 }
