@@ -44,7 +44,7 @@ export async function agencyNotificationTotals(userId: string, agencyId: string)
 
 export type AgencyNotificationFilter = keyof typeof category | "action" | "all";
 // Staff feeds and notification delivery continue to use the original query.
-export async function listAgencyNotifications(userId: string, limit: number, filter: AgencyNotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;groupPage?:{page:number;size:number}}) {
+export async function listAgencyNotifications(userId: string, limit: number, filter: AgencyNotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;groupPage?:{page:number;size:number}}, reader: Pick<typeof db,"select"> = db) {
   const conditions = [recipientScope(userId, options.agencyId)];
   if (filter !== "action" && filter !== "all") conditions.push(category[filter]);
   // Agency action projection: the request must still be open, or the latest public message awaits a reply.
@@ -109,7 +109,7 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
   if(options.groupPage){
     const size=Math.max(3,Math.min(16,Math.floor(options.groupPage.size)));
     const page=Math.max(1,Math.min(5000,Math.floor(options.groupPage.page)));
-    const keys=await db.select({key:groupKey,total:sql<number>`(count(*) over ())::int`})
+    const keys=await reader.select({key:groupKey,total:sql<number>`(count(*) over ())::int`})
       .from(notifications).leftJoin(applications,eq(notifications.applicationId,applications.id))
       .where(and(...conditions)).groupBy(sql`1`)
       .orderBy(sql`max(${notifications.createdAt}) desc`,sql`max(${notifications.id}::text) desc`)
@@ -118,7 +118,7 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
     groupTotal=keys[0]!.total;
     conditions.push(sql`${groupKey} in (${sql.join(keys.map(k=>sql`${k.key}`),sql`, `)})`);
   }
-  const selection=db
+  const selection=reader
     .select({
       ...getTableColumns(notifications),
       actionRequired: options ? sql<boolean>`${actionCondition}` : sql<boolean>`false`,

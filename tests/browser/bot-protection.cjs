@@ -153,13 +153,25 @@ async function main() {
       assert.ok(await page.getByRole('button', { name: 'Recharger la page' }).isVisible());
       await ctx.close();
     }
-    for (const [locale, width] of [['fr', 1440], ['en', 768], ['ar', 375]]) {
+      for (const [locale, width] of [['fr', 1440], ['en', 768], ['ar', 375]]) {
       const { ctx, page } = await context(locale, width); await page.goto(origin + '/login'); await ready(page);
       const submit = page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]');
       const token = page.locator('[name="cf-turnstile-response"]');
       await page.locator('[name="identifier"]').fill('agent@example.test');
-      await page.evaluate(() => window.qaWidgets[0].opts['error-callback']());
+        const diagnostics = [];
+        page.on('console', msg => {
+          const line=msg.text();
+          if(line.includes('[VISA OS] Turnstile') || line.includes('untrusted-placeholder'))diagnostics.push(line);
+        });
+        await page.evaluate(() => {
+          const fail=window.qaWidgets[0].opts['error-callback'];
+          fail();
+          fail('untrusted-placeholder');
+          fail('110200');
+          fail(110200);
+        });
       await page.locator('[data-status="failed"]').waitFor();
+        assert.deepEqual(diagnostics,['[VISA OS] Turnstile configuration (110200)']);
       assert.ok(await submit.isDisabled());
       assert.equal(await token.inputValue(), '');
       await page.locator('[data-status="failed"] button').click(); await ready(page);
@@ -173,7 +185,7 @@ async function main() {
       assert.ok(await submit.isEnabled());
       await checkLayout(page, `login-${locale}-${width}`); await ctx.close();
     }
-    evidence.push('widget-failure-expiry-retry-fr-en-ar');
+      evidence.push('widget-failure-expiry-retry-fr-en-ar','widget-configuration-code-filtered-once');
     {
       const { ctx, page } = await context('en'); await page.goto(origin + '/login'); await ready(page);
       await page.locator('[name="identifier"]').fill('staff@example.test');

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { postCaseMessage } from "@/lib/case-messages";
 import { applicants, auditLogs, communications, visaTypes, walletTransactions } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, pool } from "@/lib/db";
 import { createDraftApplication, getChecklist, submitApplication } from "@/lib/applications";
 import { uploadDocument } from "@/lib/documents";
 import { getAgencyWalletStatement } from "@/lib/wallet-statement";
@@ -125,6 +125,50 @@ describe("The live Panorama projection",()=>{
       expect(result.agency?.balance).not.toBeNull();
       await expect(readWorkspaceParts({...admin,userStatus:"SUSPENDED"},["notices"])).rejects.toMatchObject({code:"FORBIDDEN"});
     }finally{bank.mockRestore();notices.mockRestore()}
+  });
+
+  async function withTableLock(section:"secondary"|"ledger", verify:()=>Promise<void>){
+    const client=await pool.connect();
+    let release:Promise<unknown>|undefined, timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      const {rows:[target]}=await client.query("select current_database() db, inet_server_port() port,host(inet_server_addr()) ip");
+      expect(target).toMatchObject({db:"essafaria_test",port:5434});
+      expect(["127.0.0.1","::1"]).toContain(target.ip);
+      await client.query("BEGIN; SET LOCAL lock_timeout='1s'; SET LOCAL idle_in_transaction_session_timeout='15s'");
+      await client.query(section==="secondary"
+        ?"LOCK TABLE public.notifications, public.site_settings IN ACCESS EXCLUSIVE MODE"
+        :"LOCK TABLE public.wallet_transactions IN ACCESS EXCLUSIVE MODE");
+      // Release even on a regression, but only a response while locked counts.
+      timer=setTimeout(()=>{release=client.query("ROLLBACK")},7000);
+      await verify();
+      expect(release).toBeUndefined();
+    }finally{
+      clearTimeout(timer);
+      try{await (release??client.query("ROLLBACK"))}finally{client.release()}
+    }
+  }
+
+  it("keeps the agency and ledger readable while optional tables are locked and recovers after release",async()=>{
+    const baseline=await readWorkspaceParts(admin,["agency","finance","contact","notices"]);
+    expect(baseline.unavailable).toEqual([]);
+    await withTableLock("secondary",async()=>{
+      const partial=await readWorkspaceParts(admin,["agency","finance","contact","notices"]);
+      expect(partial.unavailable.sort()).toEqual(["banks","contact","notices"]);
+      expect(partial.agency).toEqual(baseline.agency);
+      expect(partial.finance?.ledger).toEqual(baseline.finance?.ledger);
+      expect(partial.finance?.banks).toEqual([]);
+      expect(partial.notices).toBeUndefined();
+      expect(partial.contact).toBeUndefined();
+    });
+    expect(await readWorkspaceParts(admin,["agency","finance","contact","notices"])).toEqual(baseline);
+  });
+
+  it("fails a blocked financial read instead of inventing an empty ledger",async()=>{
+    await withTableLock("ledger",async()=>{
+      await expect(readWorkspaceParts(admin,["finance"])).rejects.toMatchObject({code:"55P03"});
+    });
+    const restored=await readWorkspaceParts(admin,["finance"]);
+    expect(restored.finance?.ledger.length).toBeGreaterThan(0);
   });
 
   it("keeps simultaneous group debits in the same sequence on screen and in the agency statement",async()=>{

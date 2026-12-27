@@ -107,9 +107,21 @@ export const TurnstileField = forwardRef<TurnstileHandle, {
     onVerified(false);
     setStatus("checking");
     let active = true;
+    let reportedConfigError = false;
     const fail = (state: "failed" | "expired" = "failed") => {
       if (!active) return;
       setToken(""); onVerified(false); setStatus(state);
+    };
+    const onWidgetError = (code: unknown) => {
+      fail();
+      // Only documented configuration codes, once per widget. Never log a
+      // provider payload, token, site key, form field or challenge result.
+      if (active && !reportedConfigError && (typeof code === "string" || typeof code === "number") &&
+          ["110100", "110110", "110200", "400020", "400021", "400070"].includes(String(code))) {
+        reportedConfigError = true;
+        console.warn(`[VISA OS] Turnstile configuration (${code})`);
+      }
+      return true;
     };
     if (!config.siteKey) { fail(); return; }
     loadWidget().then(loaded => {
@@ -120,7 +132,7 @@ export const TurnstileField = forwardRef<TurnstileHandle, {
         size: container.current.clientWidth < 300 ? "compact" : "flexible", "response-field": false,
         "refresh-expired": "auto", "refresh-timeout": "auto", retry: "auto",
         callback: (value: string) => { if (active) { setToken(value); onVerified(true); setStatus("ready"); } },
-        "error-callback": () => { fail(); return true; }, "expired-callback": () => fail("expired"),
+        "error-callback": onWidgetError, "expired-callback": () => fail("expired"),
         "timeout-callback": () => fail(), "unsupported-callback": () => fail(),
       });
     }).catch(() => fail());

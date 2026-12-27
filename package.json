@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "tsx scripts/build.ts",
     "start": "next start",
-    "typecheck": "tsc --noEmit && tsc --project tsconfig.panorama.json",
+    "typecheck": "next typegen && tsc --noEmit && tsc --project tsconfig.panorama.json",
     "typecheck:panorama": "tsc --project tsconfig.panorama.json",
     "lint": "eslint .",
     "test": "vitest run",

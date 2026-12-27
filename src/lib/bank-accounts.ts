@@ -50,9 +50,9 @@ function requireBankAccountsManager(actor: AuthUser): void {
 }
 
 /** Deliberately no public route: callers supply the verified session user. */
-export async function listBankAccounts(actor: AuthUser): Promise<BankAccount[]> {
+export async function listBankAccounts(actor: AuthUser, reader: Pick<typeof db,"select"> = db): Promise<BankAccount[]> {
   requireBankAccountsReader(actor);
-  const [row] = await db.select({ value: siteSettings.value }).from(siteSettings)
+  const [row] = await reader.select({ value: siteSettings.value }).from(siteSettings)
     .where(eq(siteSettings.key, BANK_ACCOUNTS_SETTING_KEY)).limit(1);
   return parseStoredBankAccounts(row?.value);
 }

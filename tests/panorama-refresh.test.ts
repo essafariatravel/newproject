@@ -55,3 +55,34 @@ it("limits polling work to affected sections and keeps unopened data deferred",(
   w.live.finance.deferred=false;
   expect(w.partsForNotices([{kind:"wallet"}]).sort()).toEqual(["agency","finance"]);
 });
+
+it.each([503,403,401,429])("recovers independent sections only after a server failure, polling status %i",async status=>{
+  const previous=[{id:"known",kind:"case",read:true}];
+  const live={scope:"current",can:{ledger:true},notices:previous,unavailable:["notices","contact","banks"]};
+  const requests:string[][]=[];
+  let poll!:()=>Promise<void>;
+  const session=new Script(code+"\n;observeSession").runInNewContext({
+    live,notice3:previous,FormData,setTimeout,clearTimeout,AbortController,head:vi.fn(),toast:vi.fn(),
+    window:{addEventListener:vi.fn(),syncFinance:vi.fn()},location:{replace:vi.fn()},
+    document:{addEventListener:vi.fn(),body:{replaceChildren:vi.fn()}},popup:true,
+    setInterval(fn:()=>Promise<void>,ms:number){if(ms===45000)poll=fn},
+    applyState:(update:object)=>Object.assign(live,update),
+    fetch:async(path:string,{body}:{body?:FormData})=>{
+      if(path==="/api/session")return new Response(null,{status:503});
+      requests.push([String(body!.get("action")),...body!.getAll("parts").map(String).sort()]);
+      if(body!.get("action")==="notifications")return Response.json({code:"UNAVAILABLE"},{status});
+      return Response.json({scope:"current",contact:{address:"Restored"},finance:{banks:[]},unavailable:[]});
+    },
+  });
+  session();
+  await poll();
+  expect(requests).toEqual(status===503?[["notifications"],["parts","contact","finance"]]:[["notifications"]]);
+  expect(live.notices).toBe(previous);
+  if(status===503){
+    expect(live.unavailable).toEqual(["notices"]);
+    expect(live).toMatchObject({contact:{address:"Restored"},finance:{banks:[]}});
+    await poll();
+    expect(requests.at(-1)).toEqual(["notifications"]);
+    expect(requests).toHaveLength(3);
+  }
+});

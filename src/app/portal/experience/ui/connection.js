@@ -252,18 +252,25 @@ function observeSession(){
     noticesBusy=true;
     try{
       const version=latestRefresh;
-      const data=await operation('notifications');
+      // A failing feed must not prevent recovery of unrelated sections.
+      // Session, permission, network and rate-limit errors end this poll.
+      const data=await operation('notifications').catch(error=>{
+        if(error?.status>=500)return null;
+        throw error;
+      });
       if(latestRefresh!==version)return;
-      const next=readNotices(data.notices);
-      if(next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
+      const next=data?readNotices(data.notices):notice3;
+      if(data&&next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
       const seen=new Set(notice3.map(n=>n.id));
       const parts=new Set(partsForNotices(next.filter(n=>!seen.has(n.id))));
       if(live.unavailable?.includes('contact'))parts.add('contact');
       if(live.unavailable?.includes('banks')&&live.can.ledger)parts.add('finance');
       if(parts.size)await refreshWorkspace(...parts);
       if(latestRefresh!==version+Number(parts.size>0))return;
-      live.notices=data.notices;notice3=next;syncNotices3();
-      live.unavailable=live.unavailable.filter(k=>k!=='notices');
+      if(data){
+        live.notices=data.notices;notice3=next;syncNotices3();
+        live.unavailable=live.unavailable.filter(k=>k!=='notices');
+      }
       if(parts.size&&!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa')redrawWorkspace();
     }catch{/* No synthetic feed. A later poll repeats the scoped read. */}
     finally{noticesBusy=false}
