@@ -6,7 +6,7 @@ import { fixture as f, hashToken } from './doublures.mjs';
 const src=new URL('../../src/lib/visa-os-gmail/portal-gmail.ts',import.meta.url);
 const target=new URL('./doublures.mjs',import.meta.url);
 const hooks=registerHooks({resolve(id,ctx,next){
-  if(ctx.parentURL!==src.href || id==='node:crypto' || id==='./routing.mjs') return next(id,ctx);
+  if(ctx.parentURL!==src.href || id==='node:crypto' || id==='./mail-runtime.mjs' || id==='./routing.mjs') return next(id,ctx);
   if(!['next/server','drizzle-orm','@/lib/db','@/lib/crypto','@/db/schema','./gmail.mjs'].includes(id)) throw Error('Unexpected dependency');
   return {shortCircuit:true,url:target.href};
 }});

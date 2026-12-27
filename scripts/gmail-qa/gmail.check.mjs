@@ -5,7 +5,7 @@ import { composePortalMessage } from '../../src/lib/visa-os-gmail/messages/compo
 
 const primary = 'info@essafariavoyages.com';
 const scope = 'https://www.googleapis.com/auth/gmail.send';
-const base = {TRANSACTIONAL_EMAIL_PROVIDER: 'gmail-api', VERCEL_ENV: 'production',
+const base = {DATABASE_SCHEMA:'visa_os', TRANSACTIONAL_EMAIL_PROVIDER: 'gmail-api', VERCEL_ENV: 'production',
   TRANSACTIONAL_EMAIL_APP_ORIGIN:'https://visa.essafariavoyages.com', VISA_OS_GMAIL_MODE: 'transactional',
   VISA_OS_GMAIL_ACCESS:'1', VISA_OS_GMAIL_UPDATES:'1', VISA_OS_GMAIL_CLIENT_ID:'fake-client',
   VISA_OS_GMAIL_CLIENT_SECRET:'fake-secret', VISA_OS_GMAIL_REFRESH_TOKEN:'fake-refresh'};
@@ -173,4 +173,31 @@ test('Preview utilise le domaine Vercel courant si l’origine est absente',()=>
 test('Distingue un quota 403 et un refus de droits, sans divulguer les détails',async t=>{
   const s=init(t,{status:403,result:{error:{message:'hidden',errors:[{reason:'userRateLimitExceeded'}]}}});
   assert.equal(await sendGmail(s.pool,update),'throttled');
+});
+
+test('Refus de toute confusion entre une Preview et le futur environnement réel', async t=>{
+  const s=init(t);
+  for (const delta of [
+    {DATABASE_SCHEMA:undefined},{DATABASE_SCHEMA:'visa_os_preview'}, {DATABASE_SCHEMA:'public'},
+    {VISA_OS_MAIL_PREVIEW_SEAL_KEY:'dummy'},{VISA_OS_MAIL_PREVIEW_TO:'qa@example.invalid'},
+    {VERCEL_GIT_COMMIT_REF:pilot.VERCEL_GIT_COMMIT_REF},
+    {...pilot,VISA_OS_GMAIL_STAFF:'1'},{...pilot,VISA_OS_GMAIL_REGISTRATIONS:'1'},
+    {...pilot,DATABASE_SCHEMA:'visa_os'},{...pilot,VERCEL_GIT_COMMIT_REF:'main'}
+  ]) {
+    process.env={...base,...delta};
+    assert.equal(await sendGmail(s.pool,update),'disabled');
+  }
+  assert.equal(s.connects,0); assert.equal(s.calls.length,0);
+});
+test('Envois vers le personnel et les demandeurs sans compte désactivables indépendamment',async t=>{
+  const s=init(t);
+  for(const type of ['REGISTRATION_SUBMITTED','CANCELLATION_REQUESTED','RECOVERY_REQUESTED','TOPUP_REQUESTED',
+    'REGISTRATION_FILES_RECEIVED','APPLICATION_ASSIGNED','DOCUMENT_REQUEST_FULFILLED']){
+    assert.equal(await sendGmail(s.pool,{...update,type,audience:'staff'}),'blocked');
+    assert.equal(await sendGmail(s.pool,{...update,type}),'blocked');
+  }
+  for (const type of ['REGISTRATION_RECEIVED','REGISTRATION_INFORMATION','REGISTRATION_DECLINED','REGISTRATION_FOLLOWUP']) {
+    assert.equal(await sendGmail(s.pool,{...update,type}),'blocked');
+  }
+  assert.equal(s.connects,0);assert.equal(s.calls.length,0);
 });

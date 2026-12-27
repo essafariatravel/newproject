@@ -1,4 +1,5 @@
 // Server-only. No third-party mail SDK and no access to the inbox.
+import { mailEnvironment } from './mail-runtime.mjs';
 import { Buffer } from 'node:buffer';
 import { composePortalMessage } from './messages/compose.mjs';
 import { reservePreviewSend } from './preview/reserve-preview-send.mjs';
@@ -19,17 +20,21 @@ const staffOnly = ['RECOVERY_REQUESTED','REGISTRATION_FILES_RECEIVED','REGISTRAT
   'APPLICATION_ASSIGNED','DOCUMENT_REQUEST_FULFILLED','TOPUP_REQUESTED','CANCELLATION_REQUESTED'];
 const secretNames = ['VISA_OS_GMAIL_CLIENT_ID', 'VISA_OS_GMAIL_CLIENT_SECRET', 'VISA_OS_GMAIL_REFRESH_TOKEN'];
 
-export function gmailReadiness(env = process.env) {
+export function gmailReadiness(env = mailEnvironment()) {
   const missing = [];
   if (env.TRANSACTIONAL_EMAIL_PROVIDER !== 'gmail-api') missing.push('TRANSACTIONAL_EMAIL_PROVIDER=gmail-api');
   for (const key of secretNames) {
     if (typeof env[key] !== 'string' || !/^[!-~]{1,4096}$/.test(env[key])) missing.push(key);
   }
   const pilot = env.VERCEL_ENV === 'preview' && env.VISA_OS_GMAIL_MODE === 'internal-test'
+    && env.DATABASE_SCHEMA === 'visa_os_preview' && env.VERCEL_GIT_COMMIT_REF === 'codex/isolated-clean-preview-gmail-20261227'
+    && env.VISA_OS_GMAIL_STAFF !== '1' && env.VISA_OS_GMAIL_REGISTRATIONS !== '1'
     && typeof env.VERCEL_URL === 'string' && /^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL || '')
     && (!env.TRANSACTIONAL_EMAIL_APP_ORIGIN || env.TRANSACTIONAL_EMAIL_APP_ORIGIN === 'https://' + env.VERCEL_URL)
     && env.VISA_OS_GMAIL_ACCESS !== '1' && env.VISA_OS_GMAIL_UPDATES !== '1';
   const live = env.VERCEL_ENV === 'production' && env.VISA_OS_GMAIL_MODE === 'transactional'
+    && env.DATABASE_SCHEMA === 'visa_os' && !env.VISA_OS_MAIL_PREVIEW_SEAL_KEY && !env.VISA_OS_MAIL_PREVIEW_TO
+    && env.VERCEL_GIT_COMMIT_REF !== 'codex/isolated-clean-preview-gmail-20261227'
     && env.TRANSACTIONAL_EMAIL_APP_ORIGIN === ORIGIN
     && (env.VISA_OS_GMAIL_ACCESS === '1' || env.VISA_OS_GMAIL_UPDATES === '1');
   if (!pilot && !live) missing.push('GMAIL_MODE_OR_ORIGIN_INVALID');
@@ -126,7 +131,7 @@ async function accessToken(env) {
 // Never include Google error bodies, addresses, raw MIME, or OAuth data in results.
 // The caller is a trusted server module, never a browser or public webhook.
 export async function sendGmail(pool, input) {
-  const env = process.env;
+  const env = mailEnvironment();
   if (!gmailReadiness(env).ready) return 'disabled';
   const {type, eventId} = input;
   if (env.VERCEL_ENV === 'preview') {
@@ -171,7 +176,7 @@ async function submitRaw(raw, token) {
 // The caller supplies only the credentials obtained with the one-time consent.
 // This function never accepts an arbitrary recipient, content or event id.
 export async function serverDeliveryProbe(pool, credentials, refreshOnly = false) {
-  const env = process.env;
+  const env = mailEnvironment();
   if (env.VERCEL_ENV !== 'preview' ||
       env.VERCEL_GIT_COMMIT_REF !== 'codex/isolated-clean-preview-gmail-20261227' ||
       env.DATABASE_SCHEMA !== 'visa_os_preview' || env.VISA_OS_GMAIL_ACCESS === '1' ||

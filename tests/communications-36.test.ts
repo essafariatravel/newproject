@@ -311,7 +311,10 @@ describe("§44 communications — notification + inbox behaviour", () => {
     const { readFileSync } = await import("node:fs");
     const portalInbox = readFileSync("src/app/portal/communications/page.tsx", "utf8");
     expect(portalInbox).toContain("portalPageUser()");
-    expect(portalInbox).toContain("ConversationInbox user={user}");
+    const inboxCalls = [...portalInbox.matchAll(/\bconversationInbox\s*\(\s*([^,)]*)/g)];
+    expect(inboxCalls.length).toBeGreaterThan(0);
+    for (const call of inboxCalls) expect(call[1]?.trim()).toBe("user");
+    expect(portalInbox).toContain("detail.app.agencyId===user.agencyId");
     expect(portalInbox).not.toMatch(/searchParams[\s\S]{0,80}agencyId/);
   });
 

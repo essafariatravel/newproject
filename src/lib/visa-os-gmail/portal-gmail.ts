@@ -1,4 +1,5 @@
 // Server-only. All public actions must commit before invoking these hooks.
+import { mailEnvironment } from "./mail-runtime.mjs";
 // The email transport receives only the resolved address, template and (for access) a single-use path.
 import { createHash } from "node:crypto";
 import { after } from "next/server";
@@ -17,7 +18,7 @@ const agencyRoles = ["AGENCY_ADMIN","AGENCY_USER"];
 const activeOwner = and(eq(users.status,"ACTIVE"),eq(agencies.status,"ACTIVE"),inArray(users.role,agencyRoles));
 const approved = and(eq(agencyRegistrations.agencyId,agencies.id),eq(agencyRegistrations.status,"APPROVED"));
 function enabled(flag: Gate) {
-  return process.env.VERCEL_ENV === "production" && process.env[flag] === "1" && gmailReadiness().ready;
+  return mailEnvironment().VERCEL_ENV === "production" && mailEnvironment()[flag] === "1" && gmailReadiness().ready;
 }
 export function canSendActivation() { return enabled("VISA_OS_GMAIL_ACCESS"); }
 
@@ -70,7 +71,7 @@ export function queueGmailUpdates(eventIds: string[]) {
     const messages: PortalMail[] = [];
     for (const r of rows) {
       const audience = notificationAudience(r);
-      if (!audience || (audience === "staff" && process.env.VISA_OS_GMAIL_STAFF !== "1")) continue;
+      if (!audience || (audience === "staff" && mailEnvironment().VISA_OS_GMAIL_STAFF !== "1")) continue;
       messages.push({type:r.type as UpdateKind, eventId:r.eventId, to:r.to,
         ...(audience === "staff" ? {audience:"staff" as const,locale:"fr"} : {locale:r.locale ?? "fr"})});
     }
@@ -97,7 +98,7 @@ export function queueGmailAccess(input: {
       if (r) await deliver({...r,type,path:"/activate/"+token});
       return;
     }
-    if (!agencyId && process.env.VISA_OS_GMAIL_STAFF!=="1") return;
+    if (!agencyId && mailEnvironment().VISA_OS_GMAIL_STAFF!=="1") return;
     const a=accountAccessTokens;
     const [r]=await db.select({eventId:a.id,to:users.email,locale:agencyRegistrations.locale,expiresAt:a.expiresAt})
       .from(a).innerJoin(users,eq(users.id,a.userId)).leftJoin(agencies,eq(agencies.id,users.agencyId))
@@ -115,7 +116,7 @@ const registrationStates = {
   REGISTRATION_DECLINED:["REJECTED"],
 };
 export function queueRegistrationNotice(id:string,type:keyof typeof registrationStates) {
-  if(process.env.VISA_OS_GMAIL_REGISTRATIONS!=="1") return;
+  if(mailEnvironment().VISA_OS_GMAIL_REGISTRATIONS!=="1") return;
   background("VISA_OS_GMAIL_UPDATES", async()=>{
     const a=agencyRegistrations;
     const [r]=await db.select({to:a.email,locale:a.locale,changed:a.updatedAt}).from(a)
@@ -124,7 +125,7 @@ export function queueRegistrationNotice(id:string,type:keyof typeof registration
   });
 }
 export function queueRegistrationFollowup(id:string,token:string) {
-  if(process.env.VISA_OS_GMAIL_REGISTRATIONS!=="1") return;
+  if(mailEnvironment().VISA_OS_GMAIL_REGISTRATIONS!=="1") return;
   background("VISA_OS_GMAIL_ACCESS",async()=>{
     const a=agencyRegistrations, t=agencyRegistrationFollowupTokens, s=agencyRegistrationRequests;
     const [r]=await db.select({eventId:t.id,to:a.email,locale:a.locale,expiresAt:t.expiresAt}).from(t)
@@ -145,14 +146,14 @@ export function queueAccountNotice(id:string,version:number,type:"ACCOUNT_READY"
     const eventId=key(type,id,version);
     if(r.owner && r.active==="ACTIVE" && agencyRoles.includes(r.role)){
       if(type!=="AGENCY_ONBOARDED" || r.role==="AGENCY_ADMIN") await deliver({type,eventId,to:r.to,locale:r.locale??"fr"});
-    } else if(!r.owner && staffRoles.includes(r.role) && type!=="AGENCY_ONBOARDED" && process.env.VISA_OS_GMAIL_STAFF==="1"){
+    } else if(!r.owner && staffRoles.includes(r.role) && type!=="AGENCY_ONBOARDED" && mailEnvironment().VISA_OS_GMAIL_STAFF==="1"){
       await deliver({type,eventId,to:r.to,audience:"staff",locale:"fr"});
     }
   });
 }
 
 export function queueStaffNotice(id:string,type:"RECOVERY_REQUESTED"|"REGISTRATION_FILES_RECEIVED") {
-  if(process.env.VISA_OS_GMAIL_STAFF!=="1") return;
+  if(mailEnvironment().VISA_OS_GMAIL_STAFF!=="1") return;
   background("VISA_OS_GMAIL_UPDATES",async()=>{
     const recovery=type==="RECOVERY_REQUESTED";
     let revision=0;

@@ -156,13 +156,15 @@ export async function updateAccount(actor: AuthUser, userId: string, input: {
     if (passwordHash) Object.assign(patch, { passwordHash, mustChangePassword: true, activationPending: false });
     await tx.update(users).set(patch).where(eq(users.id, userId));
     if(input.username!==undefined||input.staffPermissions!==undefined)await saveStaffProfile(tx,target.id,profile,current.id);
-    if (input.toggleStatus || input.forceSignOut || passwordHash || (input.role && input.role !== target.role) || (patch.email!==undefined&&patch.email!==target.email) || (input.staffPermissions!==undefined&&JSON.stringify(input.staffPermissions)!==JSON.stringify(previousProfile.staffPermissions))) await revokeUserAccess(tx, userId);
+    const revoke = input.toggleStatus || input.forceSignOut || passwordHash || (input.role && input.role !== target.role) || (patch.email!==undefined&&patch.email!==target.email) || (input.staffPermissions!==undefined&&JSON.stringify(input.staffPermissions)!==JSON.stringify(previousProfile.staffPermissions));
+    const version = revoke ? await revokeUserAccess(tx, userId) : undefined;
     await recordIdentityAudit(tx, { actor: current, action: input.toggleStatus ? (nextStatus === "ACTIVE" ? "USER_ACTIVATED" : "USER_SUSPENDED") : input.forceSignOut ? "USER_SESSIONS_REVOKED" : "USER_UPDATED",
       entity: "user", entityId: userId, agencyId: target.agencyId,
       metadata: { oldRole: target.role, role: input.role ?? target.role, passwordReset: Boolean(passwordHash),oldValues:{name:target.name,email:target.email,username:previousProfile.username,staffPermissions:previousProfile.staffPermissions},newValues:{name:patch.name??target.name,email:patch.email??target.email,username:profile.username,staffPermissions:profile.staffPermissions} } });
-    return { target, nextStatus };
+    return { target, nextStatus, changedVersion:passwordHash ? version : undefined };
   });
-  return result;
+  if (result.changedVersion !== undefined) queueAccountNotice(userId,result.changedVersion,"PASSWORD_CHANGED");
+  return {target:result.target, nextStatus:result.nextStatus};
 }
 
 export async function toggleAgencyAccess(actor: AuthUser, agencyId: string) {

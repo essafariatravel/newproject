@@ -1,0 +1,168 @@
+// Run in the disposable Vitest cluster with zz-teardown. Only the mail module
+// sees a synthetic live configuration. No process-wide Vercel or DB override.
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { suiteSetup } from "./helpers/global-state";
+import { testConnectionString } from "./helpers/pg";
+import { nextIp, registrationData, userByEmail } from "./helpers/fixtures";
+import { db, pool } from "@/lib/db";
+import { accountRecoveryRequests } from "@/db/schema";
+import { activateAccount, approveRegistration, submitAgencyRegistration } from "@/lib/registrations";
+import { issueAccessToken, requestAccountRecovery, resetAccountFromToken, resolveAccessToken } from "@/lib/account-recovery";
+
+const sandbox = vi.hoisted(() => {
+  vi.resetModules();
+  const flags = {
+    TRANSACTIONAL_EMAIL_PROVIDER: "gmail-api",
+    VISA_OS_GMAIL_ACCESS: "1", VISA_OS_GMAIL_UPDATES: "1",
+    VISA_OS_GMAIL_STAFF: "1", VISA_OS_GMAIL_REGISTRATIONS: "1",
+  };
+  const env = {
+    ...flags, VERCEL_ENV: "production", DATABASE_SCHEMA: "visa_os", VERCEL_GIT_COMMIT_REF: "main",
+    TRANSACTIONAL_EMAIL_APP_ORIGIN: "https://visa.essafariavoyages.com",
+    VISA_OS_GMAIL_MODE: "transactional",
+    VISA_OS_GMAIL_CLIENT_ID: "offline-client", VISA_OS_GMAIL_CLIENT_SECRET: "offline-secret",
+    VISA_OS_GMAIL_REFRESH_TOKEN: "offline-refresh",
+  };
+  const state = { flags, env, tasks: [] as Array<() => Promise<void>>, raw: [] as string[], oauth: 0, blocked: 0 };
+  // There is deliberately no fallback to the original fetch, even at import time.
+  vi.stubGlobal("fetch", async (url: unknown, init?: RequestInit) => {
+    if (init?.method === "POST" && init.redirect === "error" && init.cache === "no-store" && init.credentials === "omit") {
+      const headers = new Headers(init.headers);
+      if (url === "https://oauth2.googleapis.com/token" && init.body instanceof URLSearchParams &&
+          init.body.get("client_id") === env.VISA_OS_GMAIL_CLIENT_ID &&
+          init.body.get("client_secret") === env.VISA_OS_GMAIL_CLIENT_SECRET &&
+          init.body.get("refresh_token") === env.VISA_OS_GMAIL_REFRESH_TOKEN &&
+          init.body.get("grant_type") === "refresh_token") {
+        state.oauth++;
+        return Response.json({ token_type: "Bearer", access_token: "offline-access", expires_in: 3600,
+          scope: "https://www.googleapis.com/auth/gmail.send" });
+      }
+      if (url === "https://gmail.googleapis.com/gmail/v1/users/info%40essafariavoyages.com/messages/send" &&
+          headers.get("authorization") === "Bearer offline-access" && typeof init.body === "string") {
+        const payload = JSON.parse(init.body);
+        if (typeof payload.raw === "string" && Object.keys(payload).length === 1) {
+          state.raw.push(payload.raw);
+          return Response.json({ id: "offline_" + state.raw.length });
+        }
+      }
+    }
+    state.blocked++;
+    throw new Error("UNEXPECTED_OFFLINE_REQUEST");
+  });
+  return state;
+});
+vi.mock("@/lib/visa-os-gmail/mail-runtime.mjs", () => ({ mailEnvironment: () => sandbox.env }));
+vi.mock("next/server", async importOriginal => ({
+  ...await importOriginal<typeof import("next/server")>(),
+  after: (task: () => Promise<void>) => { sandbox.tasks.push(task); },
+}));
+
+if (process.env.DATABASE_URL !== testConnectionString() || process.env.DATABASE_SCHEMA !== "public" ||
+    process.env.STORAGE_PROVIDER !== "db" || process.env.VERCEL || process.env.VERCEL_ENV ||
+    process.env.ESSAFARIA_LOCAL_TEST_PG === "1") throw Error("DISPOSABLE_MAIL_TEST_ONLY");
+suiteSetup();
+beforeAll(async () => {
+  const { rows } = await pool.query(`select current_database() = 'essafaria_test'
+    and inet_server_port() = 5434 and inet_server_addr() in ('127.0.0.1'::inet, '::1'::inet)
+    and current_setting('data_directory') like '%essafaria-test-pg-%' as local_only`);
+  if (rows[0]?.local_only !== true) throw Error("EXPECTED_EMBEDDED_LOCAL_POSTGRES");
+  await pool.query(readFileSync("src/lib/visa-os-gmail/limites/proposition.sql", "utf8"));
+  for (const [key, value] of Object.entries(sandbox.flags)) vi.stubEnv(key, value);
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.doUnmock("next/server");
+  vi.doUnmock("@/lib/visa-os-gmail/mail-runtime.mjs");
+  vi.resetModules();
+});
+
+function decode(raw: string) {
+  const [headers, body] = Buffer.from(raw, "base64url").toString().split("\r\n\r\n");
+  if (!headers || !body) throw Error("INVALID_MIME");
+  expect(headers).toContain("From: ESSAFARIA VISA OS <notifications@essafariavoyages.com>");
+  expect(headers).toContain("Reply-To: visa@essafariavoyages.com");
+  expect(headers).toContain("Content-Type: text/plain; charset=UTF-8");
+  expect(headers).not.toMatch(/^(?:Cc|Bcc|Content-Disposition):/im);
+  const recipients = [...headers.matchAll(/^To: ([^\r\n]+)/gm)];
+  expect(recipients).toHaveLength(1);
+  const subject = [...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
+    .map(match => Buffer.from(match[1]!, "base64").toString()).join("");
+  const text = Buffer.from(body, "base64").toString();
+  expect(text.endsWith("ESSAFARIA VISA OS")).toBe(true);
+  expect(/Offline Sensitive|offline-secret|offline-refresh|offline-access|Preview-Only/.test(text)).toBe(false);
+  return { to: recipients[0]![1]!, subject, text };
+}
+
+async function flush(expected: Record<string, string>) {
+  // A business transaction must not perform synchronous mail I/O. Replay all
+  // scheduled callbacks once to exercise the real PostgreSQL reservation lock.
+  expect(sandbox.oauth).toBe(0);
+  expect(sandbox.raw.length).toBe(0);
+  const callbacks = sandbox.tasks.splice(0);
+  await Promise.all(callbacks.flatMap(run => [run(), run()]));
+  const messages = sandbox.raw.splice(0).map(decode);
+  expect(sandbox.blocked).toBe(0);
+  expect(sandbox.oauth).toBe(Object.keys(expected).length);
+  sandbox.oauth = 0;
+  expect(messages.map(m => m.to).sort()).toEqual(Object.keys(expected).sort());
+  for (const message of messages) {
+    expect(message.subject).toBe(expected[message.to] + " — ESSAFARIA VISA OS");
+    if (!["Activez votre compte", "Réinitialisez votre mot de passe"].includes(expected[message.to]!)) {
+      expect(/\/(activate|reset-access)\//.test(message.text)).toBe(false);
+    }
+  }
+  return messages;
+}
+
+function accessToken(text: string, route: "activate" | "reset-access") {
+  const links = text.split(/\r?\n/).filter(line => line.startsWith("https://"));
+  expect(links.length).toBe(1);
+  const prefix = "https://visa.essafariavoyages.com/" + route + "/";
+  expect(links[0]!.startsWith(prefix)).toBe(true);
+  const token = links[0]!.slice(prefix.length);
+  expect(/^[A-Za-z0-9_-]{20,90}$/.test(token)).toBe(true);
+  return token;
+}
+
+it("delivers registration, activation and recovery through actual committed events, templates and single-use MIME links", async () => {
+  const actor = await userByEmail("superadmin@test.example");
+  const data = registrationData({ locale: "fr", legalName: "Offline Sensitive Agency" });
+  const submit = () => submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
+  const { id } = await submit();
+  await flush({
+    [data.email]: "Demande d’inscription reçue",
+    [actor.email]: "Inscription à examiner", "admin@test.example": "Inscription à examiner",
+    "agent@test.example": "Inscription à examiner", "accounting@test.example": "Inscription à examiner",
+  });
+  await expect(submit()).rejects.toMatchObject({ code: "DUPLICATE" });
+  await flush({});
+
+  const approval = await approveRegistration({ registrationId: id, actor });
+  const [activation] = await flush({ [data.email]: "Activez votre compte" });
+  expect((await approveRegistration({ registrationId: id, actor })).alreadyApproved).toBe(true);
+  await flush({});
+  const token = accessToken(activation!.text, "activate");
+  const account = await activateAccount(token, "Preview-Only-Account-472!");
+  expect(account.id).toBe(approval.adminUserId);
+  await flush({ [data.email]: "Accès au portail activé" });
+  await expect(activateAccount(token, "Preview-Only-Account-492!")).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+  await flush({});
+
+  await requestAccountRecovery(data.email, nextIp());
+  await flush({ [actor.email]: "Récupération d’accès à valider" });
+  const [pending] = await db.select().from(accountRecoveryRequests).where(eq(accountRecoveryRequests.userId, account.id));
+  expect(pending?.status).toBe("PENDING");
+  const issued = await issueAccessToken(actor, account.id, "PASSWORD_RESET", pending!.id);
+  const [recovery] = await flush({ [data.email]: "Réinitialisez votre mot de passe" });
+  const reset = accessToken(recovery!.text, "reset-access");
+  expect(reset === issued.token).toBe(true);
+  await resetAccountFromToken(reset, "Preview-Only-Reset-863!");
+  await flush({ [data.email]: "Mot de passe modifié" });
+  expect(await resolveAccessToken(reset)).toBeNull();
+  expect(sandbox.tasks.length).toBe(0);
+  const { rows } = await pool.query("select count(*)::int as n from visa_os_mail.portal_send_reservations");
+  expect(rows[0]?.n).toBe(10);
+}, 30_000);

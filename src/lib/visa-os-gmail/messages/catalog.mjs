@@ -152,9 +152,9 @@ const catalog = {
     en: ['Additional documents received', 'An agency has submitted additional documents for its registration. You can review them in the registrations section.'],
   },
   ACCOUNT_READY: {
-    fr: ['Accès au portail activé', 'Votre accès au portail est activé. Vous pouvez maintenant vous connecter à votre espace agence.'],
-    ar: ['تم تفعيل حسابك', 'تم تفعيل حسابك على البوابة. يمكنك الآن تسجيل الدخول إلى مساحة الوكالة.'],
-    en: ['Portal access activated', 'Your portal access is now active. You can sign in to your agency workspace.'],
+    fr: ['Accès au portail activé', 'Votre accès est activé. Vous pouvez maintenant vous connecter au portail.'],
+    ar: ['تم تفعيل حسابك', 'تم تفعيل حسابك. يمكنك الآن تسجيل الدخول إلى البوابة.'],
+    en: ['Portal access activated', 'Your account is now active. You can sign in to the portal.'],
   },
 };
 
