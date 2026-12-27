@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications, users } from "@/db/schema";
 import { sendOperationalNotificationEmail } from "@/lib/transactional-email";
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import { after } from "next/server";
 import { dispatchStaffPush } from "@/lib/push-service";
 import { vapidPublicKey } from "@/lib/web-push-crypto";
@@ -69,6 +70,13 @@ export async function notifyUsers(
         catch { console.warn("[web-push] post-response dispatch unavailable"); }
       });
     } catch { /* no request context; in-app and email notifications still work */ }
+  }
+
+  if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api") {
+    if (payload.type === "DOCUMENT_REQUESTED" || payload.type === "APPLICATION_DECISION") {
+      queueGmailUpdates(inserted.map(row => row.id));
+    }
+    return;
   }
 
   const recipients = await db

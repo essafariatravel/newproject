@@ -1,0 +1,88 @@
+name: Gmail Preview isolated checks
+'on':
+  push:
+    branches:
+      - codex/isolated-clean-preview-gmail-20261227
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gmail-preview-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.repository == 'essafariatravel/newproject' && github.ref == 'refs/heads/codex/isolated-clean-preview-gmail-20261227'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      VERCEL: ''
+      VERCEL_ENV: ''
+      DATABASE_URL: ''
+      MIGRATION_DATABASE_URL: ''
+      STORAGE_PROVIDER: db
+      ALLOW_DEMO_SEED: 'false'
+      TRANSACTIONAL_EMAIL_PROVIDER: disabled
+      VISA_OS_GMAIL_MODE: 'off'
+      VISA_OS_GMAIL_ACCESS: '0'
+      VISA_OS_GMAIL_UPDATES: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Verify revision and install locked dependencies
+        id: deps
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(id -u)" -ne 0
+          npm ci --include=dev --include=optional --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
+      - name: Inspect installed Next.js guidance
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const root = 'node_modules/next/dist/docs';
+          const docs = readdirSync(root, {recursive: true}).filter(f => /(^|\/)\d*-?app\//i.test(f));
+          for (const pattern of [/(?:^|\/)(?:\d+-)?after\.mdx?$/i, /(?:^|\/)(?:\d+-)?route(?:-handlers?)?\.mdx?$/i]) {
+            const file = docs.filter(f => pattern.test(f)).sort()[0];
+            if (!file) throw new Error('Next.js documentation missing for ' + pattern);
+            console.log(file);
+            console.log(readFileSync(join(root, file), 'utf8'));
+          }
+          NODE
+      - name: Check Preview database guard on this exact branch
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          node --import tsx --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import * as rules from './scripts/lib/build-policy.ts';
+          const policy = rules.automaticDatabaseChangesForbidden ?? rules.default?.automaticDatabaseChangesForbidden;
+          assert.equal(policy(process.env.GITHUB_REF_NAME), true);
+          NODE
+      - name: TypeScript
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm run typecheck
+      - name: ESLint
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm run lint
+      - name: Existing transactional mail and Preview isolation contracts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          npm test -- tests/transactional-email.test.ts tests/build-preview-guard.test.ts tests/isolated-preview-boundary.test.ts tests/database-config.test.ts
+      - name: Gmail transport, templates, quota and tenant checks with doubles
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          checks=(scripts/gmail-qa/*.check.mjs)
+          test "${#checks[@]}" -eq 5
+          node --test scripts/gmail-qa/*.check.mjs
+      - name: Quota on disposable PostgreSQL over a private Unix socket
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-postgres-check.mjs --run

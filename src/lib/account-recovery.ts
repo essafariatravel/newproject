@@ -6,6 +6,7 @@ import { AppError, type AuthUser, type Role } from "@/lib/types";
 import { assertAccountManager } from "@/lib/identity-policy";
 import { currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
+import { queueGmailAccess } from "@/lib/visa-os-gmail/portal-gmail";
 import { sendSecureAccessEmail } from "@/lib/transactional-email";
 import { assertSafePassword } from '@/lib/password-policy';
 import { readStaffProfile } from '@/lib/staff-profile';
@@ -69,13 +70,17 @@ export async function issueAccessToken(actor: AuthUser, userId: string, purpose:
       agencyId: row.user.agencyId, metadata: { purpose, expiresAt: expiresAt.toISOString(), recoveryRequestId: requestId } });
     return row.user;
   });
-  await sendSecureAccessEmail({
-    to: user.email,
-    name: user.name,
-    purpose,
-    path: `/reset-access/${token}`,
-    expiresAt,
-  });
+  if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api") {
+    queueGmailAccess({ type: purpose, token, userId: user.id, agencyId: user.agencyId, issuedTo: user.email });
+  } else {
+    await sendSecureAccessEmail({
+      to: user.email,
+      name: user.name,
+      purpose,
+      path: `/reset-access/${token}`,
+      expiresAt,
+    });
+  }
   return { token, expiresAt, username: user.username, email: user.email, name: user.name };
 }
 

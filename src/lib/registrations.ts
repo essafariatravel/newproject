@@ -62,6 +62,7 @@ import { recordAudit } from "@/lib/audit";
 import {attachReferral} from "@/lib/growth-2027-referral-attribution";
 import {emailFingerprint, MARKETING_ENTITY} from "@/lib/marketing-preferences";
 import {ONBOARDING_VERSION,REGISTRATION_MARKETING_EVENT,parseRegistrationMarketingChoice,type RegistrationMarketingChoice} from "@/lib/marketing-onboarding";
+import { queueGmailAccess } from "@/lib/visa-os-gmail/portal-gmail";
 import { notifyUsers, staffUserIds } from "@/lib/notifications";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
 import type { RegistrationCopy, RegistrationLocale } from "@/lib/i18n";
@@ -1012,6 +1013,10 @@ export async function createActivationTokenForRegistration(
       agencyId: reg.agencyId, metadata: { registrationId, expiresAt: expiresAt.toISOString() } });
     return reg;
   });
+  if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api") {
+    queueGmailAccess({ type: "REGISTRATION_ACTIVATION", token, userId: reg.adminUserId,
+      agencyId: reg.agencyId, issuedTo: reg.email });
+  }
   return { token, expiresAt, email: reg.email };
 }
 

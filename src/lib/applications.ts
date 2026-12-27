@@ -36,6 +36,7 @@ import { sha256Hex } from "@/lib/file-integrity";
 import { chargeApplicationSubmission } from "@/lib/wallet";
 import { recordAudit } from "@/lib/audit";
 import { getEmbassyApplicability } from "@/lib/queries";
+import { queueGmailUpdates } from "@/lib/visa-os-gmail/portal-gmail";
 import { agencyUserIds, staffUserIds, notifyUsers } from "@/lib/notifications";
 import { buildStorageKey, storageProvider, storageReferenceCommitted,storageOperationsEnabled,storageOperationsBinding } from "@/lib/storage";
 import { documents } from "@/db/schema";
@@ -764,8 +765,9 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
   const sha256 = sha256Hex(f.data);
   const storageKey = buildStorageKey(app.id, documentId);
   await storageProvider().put(storageKey, f.data, f.type);
+  let committed: { documentId: string; statusCode: string; mailIds: string[] };
   try {
-    return await db.transaction(async (tx) => {
+    committed = await db.transaction(async (tx) => {
       const { currentOperationActor } = await import("@/lib/operation-identity");
       const actor = await currentOperationActor(tx, params.actor);
       const [locked] = await tx.select().from(applications).where(eq(applications.id, app.id)).for("update");
@@ -819,14 +821,25 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
         title: `Application ${app.reference}: ${to.name}`, body: note ?? to.name,
         link: `/portal/applications/${app.id}`,
       }));
-      if (events.length) await tx.insert(notifications).values(events);
+      let mailIds: string[] = [];
+      if (events.length) {
+        if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api" && process.env.VISA_OS_GMAIL_UPDATES === "1") {
+          const rows = await tx.insert(notifications).values(events).returning({id: notifications.id});
+          mailIds = rows.map(row => row.id);
+        } else {
+          await tx.insert(notifications).values(events);
+        }
+      }
       await storageReferenceCommitted(tx,storageKey);
-      return { documentId, statusCode: to.code };
+      return { documentId, statusCode: to.code, mailIds };
     });
   } catch (error) {
     await storageProvider().delete(storageKey).catch(() => {});
     throw error;
   }
+  // Schedule only after the commit, outside the document rollback handler.
+  if (committed.mailIds.length) queueGmailUpdates(committed.mailIds);
+  return { documentId: committed.documentId, statusCode: committed.statusCode };
 }
 
 /* ------------------------------------------------------------------ */
