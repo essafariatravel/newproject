@@ -118,7 +118,7 @@ describe("public metadata", () => {
     const prod = buildPublicMetadata("b2b", "fr", production);
     const pre = buildPublicMetadata("b2b", "fr", preview);
     expect(prod.alternates?.canonical).toBe(
-      `${SEO_PRODUCTION_ORIGIN}/fr/b2b`,
+      `${SEO_PRODUCTION_ORIGIN}/b2b`,
     );
     expect(pre.alternates?.canonical).toBeUndefined();
   });
@@ -127,8 +127,8 @@ describe("public metadata", () => {
     const meta = buildPublicMetadata("home", "ar", production);
     expect(meta.alternates?.canonical).toBe(`${SEO_PRODUCTION_ORIGIN}/ar`);
     expect(meta.alternates?.languages).toEqual({
-      en: `${SEO_PRODUCTION_ORIGIN}/`,
-      fr: `${SEO_PRODUCTION_ORIGIN}/fr`,
+      en: `${SEO_PRODUCTION_ORIGIN}/en`,
+      fr: `${SEO_PRODUCTION_ORIGIN}/`,
       ar: `${SEO_PRODUCTION_ORIGIN}/ar`,
       "x-default": `${SEO_PRODUCTION_ORIGIN}/`,
     });
@@ -269,9 +269,9 @@ describe("safe public structured data", () => {
       `${SEO_PRODUCTION_ORIGIN}/contact`,
     );
     expect(publicCanonicalUrl("contact", "fr")).toBe(
-      `${SEO_PRODUCTION_ORIGIN}/fr/contact`,
+      `${SEO_PRODUCTION_ORIGIN}/contact`,
     );
     expect(seoLocalizedPublicPath("home", "ar")).toBe("/ar");
-    expect(seoLocalizedPublicPath("faq", "en")).toBe("/faq");
+    expect(seoLocalizedPublicPath("faq", "en")).toBe("/en/faq");
   });
 });

@@ -22,7 +22,7 @@ import type { UiLocale } from "@/lib/ui-locale-values";
 import { PublicActionLabel } from "./public-action-label";
 import { UiLanguageSwitcher } from "./ui-language-switcher";
 import { supportsPublicLanguageQuery } from "@/lib/public-locale";
-import { seoPublicPageFromPathname } from "@/lib/seo-manifest";
+import { seoLocalizedPublicPath, seoPublicPageFromPathname } from "@/lib/seo-manifest";
 
 export interface PublicHeaderProps {
   locale: UiLocale;
@@ -50,6 +50,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
   const query = useSearchParams();
   const queryPage = supportsPublicLanguageQuery(pathname) && pathname !== "/login";
   const marketingPage = seoPublicPageFromPathname(pathname);
+  const currentPath = marketingPage ? seoLocalizedPublicPath(marketingPage, locale) : pathname;
   const publicLockup = queryPage || Boolean(marketingPage);
   const registration = pathname === "/agency/register" || pathname === "/agency/register/success";
   const reference = pathname === "/agency/register/success" ? query.get("ref") : null;
@@ -119,7 +120,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
             <Link prefetch={false}
               key={item.href}
               href={item.href}
-              aria-current={pathname === item.href ? "page" : undefined}
+              aria-current={currentPath === item.href ? "page" : undefined}
               className="inline-flex min-h-11 items-center rounded-lg px-4 text-base font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white"
             >
               {item.label}
@@ -180,7 +181,7 @@ export function PublicHeader({ locale, brandName, homeHref = "/", tagline: _tagl
               <Link prefetch={false}
                 key={item.href}
                 href={item.href}
-                aria-current={pathname === item.href ? "page" : undefined}
+                aria-current={currentPath === item.href ? "page" : undefined}
                 onClick={() => setOpen(false)}
                 className="inline-flex min-h-11 items-center rounded-lg px-2 text-base font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               >

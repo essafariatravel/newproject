@@ -19,16 +19,21 @@ describe("stable public locale URLs", () => {
     expect(paths).toHaveLength(18);
     expect(new Set(paths).size).toBe(18);
     expect(paths).toContain("/");
-    expect(paths).toContain("/fr/faq");
+    expect(paths).toContain("/faq");
+    expect(paths).toContain("/en");
+    expect(paths).toContain("/en/faq");
     expect(paths).toContain("/ar/contact");
-    expect(paths).toContain("/fr/resources");
+    expect(paths).toContain("/resources");
     expect(paths).toContain("/ar/resources");
     expect(paths).not.toContain("/fr/portal");
   });
 
-  it("forwards the trusted locale to actual FR/AR routes without rewriting", () => {
+  it("keeps explicit language links, including older /fr links, without rewriting", () => {
+    expect(config.matcher).toContain("/en/:path*");
     for (const [path, locale, page] of [
       ["/fr", "fr", "home"],
+      ["/en", "en", "home"],
+      ["/en/resources", "en", "resources"],
       ["/ar/b2b", "ar", "b2b"],
       ["/fr/contact", "fr", "contact"],
       ["/ar/resources", "ar", "resources"],
@@ -41,21 +46,47 @@ describe("stable public locale URLs", () => {
     }
   });
 
-  it("keeps existing English URLs intact and forces their English locale", () => {
+  it("serves French directly on every unprefixed public page, even after an English visit", () => {
     for (const page of SEO_INDEXABLE_PUBLIC_ENTRIES) {
-      const response = proxy(new NextRequest(`${host}${page.path}`, {
-        headers: { cookie: "essafaria_locale=fr" },
-      }));
-      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
-      expect(response.headers.get("x-middleware-request-x-essafaria-public-locale")).toBe("en");
+      expect(seoLocalizedPublicPath(page.key, "fr")).toBe(page.path);
+      for (const cookie of ["", "evos_ui_locale=en"]) {
+        const response = proxy(new NextRequest(host + page.path + "?utm_source=agency", {
+          headers: { cookie, "accept-language": "en-US,en;q=0.9", "sec-fetch-dest": "document" },
+        }));
+        expect(response.headers.get("location")).toBeNull();
+        expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-locale")).toBe("fr");
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBe(page.key);
+        expect(response.cookies.get("evos_ui_locale")?.value).toBe("fr");
+      }
+      for (const locale of SEO_PUBLIC_LOCALES) {
+        const response = proxy(new NextRequest(host + "/" + locale + (page.path === "/" ? "" : page.path)));
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-locale")).toBe(locale);
+        expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBe(page.key);
+      }
+    }
+  });
+
+  it("defaults direct public access to French while retaining an explicit selection", () => {
+    for (const path of ["/login", "/agency/register", "/forgot-password", "/terms", "/privacy"]) {
+      const direct = proxy(new NextRequest(host + path));
+      expect(direct.headers.get("x-middleware-request-x-essafaria-public-locale")).toBe("fr");
+      expect(direct.headers.get("x-middleware-request-x-essafaria-public-page")).toBeNull();
+      for (const locale of ["en", "ar"]) {
+        const visit = proxy(new NextRequest(host + "/" + locale, { headers: { "sec-fetch-dest": "document" } }));
+        expect(visit.cookies.get("evos_ui_locale")?.value).toBe(locale);
+        const saved = proxy(new NextRequest(host + path, { headers: { cookie: "evos_ui_locale=" + locale } }));
+        expect(saved.headers.get("x-middleware-request-x-essafaria-public-locale")).toBe(locale);
+      }
     }
   });
 
   it("never rewrites token, account, portal, admin or unknown localized routes", () => {
-    for (const path of ["/fr/login", "/ar/portal", "/fr/api/session", "/ar/agency/register"]) {
-      expect(seoIndexablePageForPath(path.replace(/^\/(fr|ar)/, "") || "/")).toBeNull();
+    for (const path of ["/fr/login", "/ar/portal", "/fr/api/session", "/ar/agency/register", "/en/login", "/en/portal", "/en/admin"]) {
+      expect(seoIndexablePageForPath(path.replace(/^\/(en|fr|ar)/, "") || "/")).toBeNull();
       const response = proxy(new NextRequest(`${host}${path}`));
       expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(response.headers.get("x-middleware-request-x-essafaria-public-locale")).toBeNull();
     }
     // Both private prefixes now pass through deployment recovery. They must
     // never acquire a marketing locale, a public page name or a locale cookie.
@@ -105,8 +136,8 @@ describe("stable public locale URLs", () => {
       expect(response.headers.get("x-middleware-request-x-essafaria-public-page")).toBeNull();
       expect(response.headers.get("x-middleware-rewrite")).toBeNull();
     }
-    for (const query of ["lang=xx", "lang=fr&lang=ar"]) {
-      expect(proxy(new NextRequest(`${host}/login?${query}`)).headers.get("x-middleware-request-x-essafaria-public-locale")).toBeNull();
+    for (const query of ["lang=xx", "lang=en&lang=ar"]) {
+      expect(proxy(new NextRequest(`${host}/login?${query}`)).headers.get("x-middleware-request-x-essafaria-public-locale")).toBe("fr");
     }
   });
 
@@ -121,6 +152,7 @@ describe("stable public locale URLs", () => {
 
   it("reflects the selected language on public one-time links without rewriting the URL", () => {
     for (const path of ["/activate/example", "/reset-access/example", "/agency/verification/example"]) {
+      expect(proxy(new NextRequest(host + path)).headers.get("x-middleware-request-x-essafaria-public-locale")).toBeNull();
       const response = proxy(new NextRequest(host + path + "?lang=ar", {
         headers: { "sec-fetch-dest": "document", cookie: "evos_ui_locale=fr" },
       }));

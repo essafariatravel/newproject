@@ -32,7 +32,7 @@ async function resolvePublicPage(params: Params): Promise<{
   page: IndexablePublicSeoPage;
 }> {
   const { locale, segments } = await params;
-  if (locale !== "fr" && locale !== "ar") notFound();
+  if (locale !== "fr" && locale !== "en" && locale !== "ar") notFound();
   if (segments && segments.length > 1) notFound();
   const page = seoIndexablePageForPath(segments?.length ? `/${segments[0]}` : "/");
   if (!page) notFound();

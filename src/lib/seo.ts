@@ -1,6 +1,7 @@
 import type { Metadata, MetadataRoute } from "next";
 import type { UiLocale } from "@/lib/ui-i18n";
 import {
+  DEFAULT_PUBLIC_LOCALE,
   SEO_INDEXABLE_PUBLIC_ENTRIES,
   SEO_PUBLIC_LOCALES,
   SEO_PRODUCTION_ORIGIN,
@@ -154,7 +155,7 @@ const PUBLIC_COPY: Record<
 
 export function publicCanonicalUrl(
   page: IndexablePublicSeoPage,
-  locale: UiLocale = "en",
+  locale: UiLocale = DEFAULT_PUBLIC_LOCALE,
 ): string {
   return new URL(seoLocalizedPublicPath(page, locale), SEO_PRODUCTION_ORIGIN).toString();
 }
@@ -164,7 +165,7 @@ export function publicLanguageAlternates(page: IndexablePublicSeoPage): Record<s
     en: publicCanonicalUrl(page, "en"),
     fr: publicCanonicalUrl(page, "fr"),
     ar: publicCanonicalUrl(page, "ar"),
-    "x-default": publicCanonicalUrl(page, "en"),
+    "x-default": publicCanonicalUrl(page),
   };
 }
 

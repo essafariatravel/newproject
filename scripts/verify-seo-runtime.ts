@@ -156,7 +156,7 @@ async function verifyPublicPages() {
           language,
           new URL(seoLocalizedPublicPath(entry.key, language), SEO_PRODUCTION_ORIGIN).toString(),
         ]),
-        ["x-default", new URL(seoLocalizedPublicPath(entry.key, "en"), SEO_PRODUCTION_ORIGIN).toString()],
+        ["x-default", new URL(entry.path, SEO_PRODUCTION_ORIGIN).toString()],
       ]);
       const actualHreflang = Object.fromEntries(
         Object.entries(hreflangLinks(body)).map(([language, url]) => [language, normalizedUrl(url)]),

@@ -4,9 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { legacyActionRecovery } from "@/lib/legacy-action-recovery";
 import { releaseIdentity } from "@/lib/release-identity";
 import { logEvent } from "@/lib/observability";
-import { seoIndexablePageForPath } from "@/lib/seo-manifest";
-import { publicQueryLocale } from "@/lib/public-locale";
-import { DEFAULT_UI_LOCALE, UI_LOCALE_COOKIE } from "@/lib/ui-locale-values";
+import { DEFAULT_PUBLIC_LOCALE, seoPublicRouteFromPathname } from "@/lib/seo-manifest";
+import { isPublicTokenPath, publicQueryLocale, supportsPublicLanguageQuery } from "@/lib/public-locale";
+import { pickUiLocale, UI_LOCALE_COOKIE } from "@/lib/ui-locale-values";
 
 // Canonical marketing URLs and explicit public form languages set the document locale.
 export function proxy(request: NextRequest) {
@@ -44,14 +44,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(target);
   }
 
-  const locale = pathname === "/fr" || pathname.startsWith("/fr/")
-    ? "fr"
-    : pathname === "/ar" || pathname.startsWith("/ar/")
-      ? "ar"
-      : "en";
-  const originalPath = locale === "en" ? pathname : pathname.slice(3) || "/";
-  const page = seoIndexablePageForPath(originalPath);
-  const effectiveLocale = page ? locale : publicQueryLocale(pathname, request.nextUrl.searchParams);
+  const route = seoPublicRouteFromPathname(pathname);
+  const page = route?.page;
+  const saved = pickUiLocale(request.cookies.get(UI_LOCALE_COOKIE)?.value);
+  // Access forms follow a deliberate language choice. A one-time link can
+  // have its own language stored with the token, so leave its fallback alone.
+  const effectiveLocale = route?.locale ?? publicQueryLocale(pathname, request.nextUrl.searchParams)
+    ?? (supportsPublicLanguageQuery(pathname) && !isPublicTokenPath(pathname) ? saved ?? DEFAULT_PUBLIC_LOCALE : null);
   if (!effectiveLocale) return NextResponse.next();
 
   const requestHeaders = new Headers(request.headers);
@@ -64,7 +63,7 @@ export function proxy(request: NextRequest) {
   const documentVisit = request.method === "GET" && request.headers.get("sec-fetch-dest") === "document"
     && !request.headers.has("next-router-prefetch")
     && ![request.headers.get("purpose"), request.headers.get("sec-purpose")].some(value => value?.includes("prefetch"));
-  if (documentVisit && (request.cookies.get(UI_LOCALE_COOKIE)?.value ?? DEFAULT_UI_LOCALE) !== effectiveLocale) {
+  if (documentVisit && saved !== effectiveLocale) {
     response.cookies.set(UI_LOCALE_COOKIE, effectiveLocale, {
       path: "/", sameSite: "lax", secure: request.nextUrl.protocol === "https:", maxAge: 60 * 60 * 24 * 365,
     });
@@ -75,7 +74,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/", "/b2b", "/about", "/contact", "/faq", "/resources",
-    "/fr/:path*", "/ar/:path*",
+    "/fr/:path*", "/en/:path*", "/ar/:path*",
     "/login", "/admin/:path*", "/portal/:path*", "/forgot-password", "/agency/register", "/agency/register/success",
     "/privacy", "/terms", "/legal/legal-notice", "/legal/cookies", "/legal/commercial",
     "/activate/:token", "/reset-access/:token", "/agency/verification/:token",

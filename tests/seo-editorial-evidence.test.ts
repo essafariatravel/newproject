@@ -45,7 +45,7 @@ describe("professional editorial SEO and public safety", () => {
   });
 
   it("links operator accountability to the same-locale B2B information", () => {
-    const paths = { en: "/b2b", fr: "/fr/b2b", ar: "/ar/b2b" } as const;
+    const paths = { en: "/en/b2b", fr: "/b2b", ar: "/ar/b2b" } as const;
     for (const locale of SEO_PUBLIC_LOCALES) {
       expect(PUBLIC_COMPANY_COPY[locale].methodBody.length).toBeGreaterThan(100);
       const markup = renderToStaticMarkup(createElement(PublicCompanyIdentity, { locale }));

@@ -2,8 +2,9 @@ import type { UiLocale } from "@/lib/ui-locale-values";
 
 export const SEO_PRODUCTION_ORIGIN = "https://visa.essafariavoyages.com";
 
-// The existing English URLs are retained to preserve Google's indexed homepage.
-// French and Arabic receive separate, stable public URLs.
+// Public URLs without a language prefix always serve French. Private screens
+// retain their own locale policy and existing language preferences.
+export const DEFAULT_PUBLIC_LOCALE = "fr" satisfies UiLocale;
 export const SEO_PUBLIC_LOCALES = ["en", "fr", "ar"] as const satisfies readonly UiLocale[];
 
 export const SEO_PUBLIC_ROUTE_MANIFEST = {
@@ -232,13 +233,21 @@ export function seoLocalizedPublicPath(
   locale: UiLocale,
 ): string {
   const path = seoPublicRoutePath(page);
-  if (locale === "en") return path;
+  if (locale === DEFAULT_PUBLIC_LOCALE) return path;
   return `/${locale}${path === "/" ? "" : path}`;
+}
+
+/** Resolve both canonical paths and previously shared /fr links. */
+export function seoPublicRouteFromPathname(pathname: string) {
+  const prefix = SEO_PUBLIC_LOCALES.find(lang => pathname === "/" + lang || pathname.startsWith("/" + lang + "/"));
+  const path = prefix ? pathname.slice(prefix.length + 1) || "/" : pathname;
+  const page = seoIndexablePageForPath(path);
+  return page ? { page, locale: prefix ?? DEFAULT_PUBLIC_LOCALE } : null;
 }
 
 /** Resolve the current browser path after a localized client-side navigation. */
 export function seoPublicPageFromPathname(pathname: string): IndexablePublicSeoPage | null {
-  return seoIndexablePageForPath(pathname.replace(/^\/(?:fr|ar)(?=\/|$)/, "") || "/");
+  return seoPublicRouteFromPathname(pathname)?.page ?? null;
 }
 
 export function seoIndexablePageForPath(path: string): IndexablePublicSeoPage | null {
