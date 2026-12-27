@@ -37,6 +37,7 @@ export function AppShell(props: {
   children: ReactNode;
 }) {
   const { user } = props;
+  const agencyBrand = (props.platformLogoUrl && props.brandName?.trim()) || "ESSAFARIA";
   const release = releaseIdentity();
   const t = props.t ?? ((s: string) => s);
   return (
@@ -73,9 +74,9 @@ export function AppShell(props: {
       <div className="flex min-w-0 flex-1 flex-col lg:ps-64">
         <header id={props.agencyNavigation ? "panorama-header" : undefined} className="workspace-topbar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-white px-4 sm:px-6 lg:px-8">
           {props.surface !== "staff" ? (
-            <Link href="/portal" className="agency-header-brand" aria-label={props.platformLogoUrl ? props.brandName : "ESSAFARIA VISA OS"}>
+            <Link href="/portal" className="agency-header-brand" aria-label={agencyBrand + " VISA OS"}>
               <img src={props.platformLogoUrl ?? "/brand/visa-os/orbite.png"} alt="" width="51" height="35" />
-              <span dir="ltr">{props.platformLogoUrl ? props.brandName : "ESSAFARIA"}<small>VISA OS</small></span>
+              <span dir="ltr">{agencyBrand} <small>VISA OS</small></span>
             </Link>
           ) : null}
           {!props.agencyNavigation && <MobileNavigation agency={props.surface==="agency"} openLabel={t("Menu")} closeLabel={t("Close menu")}>

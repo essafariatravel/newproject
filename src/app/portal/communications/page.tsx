@@ -56,7 +56,13 @@ async function ConversationInbox({user,sp,locale,q,caseQ}:{
  const page=Math.max(1,Math.min(10000,Math.trunc(typeof sp.page==="string"?Number(sp.page)||1:1)));
  const filter=typeof sp.filter==="string"&&["unread","reply"].includes(sp.filter)?sp.filter:"all";
  const priority=sp.sort==="priority";
- const sortCopy={fr:{priority:"Prioritaires",recent:"Plus récentes",sort:"Trier les conversations"},en:{priority:"Priority",recent:"Most recent",sort:"Sort conversations"},ar:{priority:"الأولوية",recent:"الأحدث",sort:"ترتيب المحادثات"}}[locale];
+ const sortCopy={
+   fr:{priority:"Prioritaires",byPriority:"Afficher les conversations prioritaires en premier",byDate:"Afficher les conversations les plus récentes en premier"},
+   en:{priority:"Priority",byPriority:"Show priority conversations first",byDate:"Show the most recent conversations first"},
+   ar:{priority:"الأولوية",byPriority:"عرض المحادثات ذات الأولوية أولًا",byDate:"عرض أحدث المحادثات أولًا"}
+ }[locale];
+ const currentSort=priority?sortCopy.priority:direct.recent;
+ const nextSort=priority?sortCopy.byDate:sortCopy.byPriority;
  const threads=await conversationInbox(user,{q,filter,page,agencyWorkspace:true,priority});
  // Project the first authorised conversation on large screens. Its preview is
  // passive: a visit to the inbox must never mark a hidden message as read.
@@ -123,9 +129,8 @@ async function ConversationInbox({user,sp,locale,q,caseQ}:{
    <div className="comm-list-tools">
      <h2>{page===1&&threads.length<100?<><bdi>{threads.length}</bdi> {quantity}</>:copy.inbox}</h2>
      <Link className="comm-sort" href={url(preview?undefined:active?.id,1,filter,!priority)}
-       title={priority?sortCopy.recent:sortCopy.priority}
-       aria-label={sortCopy.sort+" · "+(priority?sortCopy.recent:sortCopy.priority)} scroll={false} prefetch={false}>
-       {priority?sortCopy.priority:direct.recent}<Mark name="sort"/>
+       title={nextSort} aria-label={currentSort+" · "+nextSort} scroll={false} prefetch={false}>
+       {currentSort}<Mark name="sort"/>
      </Link>
    </div>
  </div>
