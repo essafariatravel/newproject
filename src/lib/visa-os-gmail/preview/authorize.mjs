@@ -64,13 +64,14 @@ const flash = {
   rejected:'Gmail a refusé ce message. Le renvoi est bloqué.',
   throttled:'Limite Google atteinte. Renvoi bloqué.',
 };
+// Keep Origin on same-site form POST. Cross-site OAuth redirects retain no-referrer.
 const html=(title,body,headers={},status=200)=>new Response(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Messagerie · ESSAFARIA VISA OS</title>
 <style>*{box-sizing:border-box}body{max-width:650px;margin:9vh auto;color:#10233b;font:16px/1.55 system-ui;padding:24px;background:#fafaf8}
 header{font-weight:720;border-bottom:1px solid #c9cfd6;padding-bottom:20px;margin-bottom:36px}
 small{font-size:12px;color:#9b302b;font-weight:650;letter-spacing:.065em}h1{font-size:clamp(25px,5vw,38px);line-height:1.14;margin:12px 0 20px;letter-spacing:-.04em}
 p{color:#415468}label{font-weight:600}input,button{display:block;width:100%;font:inherit;padding:13px 15px;border-radius:8px;border:1px solid #9baabc;margin:7px 0 20px}button{cursor:pointer;background:#10233b;color:white;border:none;font-weight:600;margin-top:26px}
 </style><header>ESSAFARIA VISA OS</header><main><small>PREVIEW PRIVÉE</small><h1>${title}</h1>${body}</main></html>`,
-  {status,headers:{...neverCache,'Content-Type':'text/html; charset=utf-8',...headers}});
+  {status,headers:{...neverCache,'Referrer-Policy':'same-origin','Content-Type':'text/html; charset=utf-8',...headers}});
 const back=(cfg,outcome)=>new Response(null,{status:303,headers:{...neverCache,
   Location:cfg.origin+route+'?result='+(Object.hasOwn(flash,outcome)?outcome:'unavailable'),'Set-Cookie':safeCookie('',0)}});
 

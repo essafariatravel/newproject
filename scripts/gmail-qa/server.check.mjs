@@ -123,3 +123,12 @@ test('Une autre clé ne permet pas de rouvrir les données enregistrées',async 
  assert.equal((await s.post({action:'check'})).status,503);
  assert.equal(s.tokens.length,2);assert.equal(s.mail.length,1);
 });
+
+test('Origine du formulaire préservée en local et masquée pendant le retour Google',async t=>{
+ const s=fake(t);
+ const page=await s.get();
+ assert.equal(page.headers.get('referrer-policy'),'same-origin');
+ const redirect=await s.post();
+ assert.equal(redirect.headers.get('referrer-policy'),'no-referrer');
+ assert.equal((await s.post(form,'null')).status,403);
+});
