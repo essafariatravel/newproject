@@ -718,7 +718,6 @@ Téléchargement lancé|Download started|بدأ التنزيل
 Document indisponible. Réessayez.|Document unavailable. Try again.|الوثيقة غير متاحة. أعد المحاولة.
 Votre session va expirer.|Your session will expire soon.|ستنتهي جلستك قريبًا.
 Se reconnecter|Sign in again|تسجيل الدخول مجددًا
-Guide indisponible. Réessayez.|Guide unavailable. Try again.|الدليل غير متاح. أعد المحاولة.
 Visas disponibles|Available visas|التأشيرات المتاحة
 Envoi confirmé|Submission confirmed|تم تأكيد الإرسال
 Recherche|Search|البحث
@@ -737,7 +736,6 @@ PNG, JPG ou WebP · 2 Mo maximum|PNG, JPG or WebP · Up to 2 MB|PNG أو JPG أ�
 Solde insuffisant pour cette formule.|Insufficient balance for this visa option.|الرصيد لا يكفي لهذا النوع من التأشيرات.
 PDF, JPG, PNG, WebP, DOC ou DOCX · 2 Mo par fichier.|PDF, JPG, PNG, WebP, DOC or DOCX · Up to 2 MB per file.|PDF أو JPG أو PNG أو WebP أو DOC أو DOCX · حتى 2 ميغابايت للملف.
 Cette formule n’est plus proposée. Choisissez une nouvelle formule.|This visa option is no longer available. Choose a new one.|لم يعد هذا النوع متاحًا. اختر نوع تأشيرة آخر.
-Guide|Guide|الدليل
 Recopiez les informations inscrites sur le passeport.|Enter the details exactly as they appear on the passport.|أدخل البيانات كما تظهر في جواز السفر تمامًا.
 Une pièce par fichier, 2 Mo maximum.|One document per file, up to 2 MB.|وثيقة واحدة لكل ملف، بحد أقصى 2 ميغابايت.
 Voir l’original|View original|عرض الأصل
@@ -809,7 +807,6 @@ Aucun fichier disponible.|No file available.|لا توجد ملفات متاحة
   if((m=s.match(/^Garder (.+) \?$/)))return (ar?'الاحتفاظ بملف ':'Keep ')+m[1]+(ar?'؟':'?');
   if((m=s.match(/^La fiche (.+) sera regroupée avec celle-ci\. Les documents seront réunis, les références des dossiers resteront distinctes\.$/)))return ar?'سيدمج ملف '+m[1]+' مع هذا الملف. ستجمع الوثائق مع بقاء مراجع الطلبات منفصلة.':'The profile for '+m[1]+' will be merged into this one. Documents will be combined and case references will remain separate.';
   if((m=s.match(/^(\d+) sur 32$/)))return m[1]+(ar?' من 32':' of 32');
-  if((m=s.match(/^(Parcours|Avis sur le parcours) (\d+)$/)))return content(m[1])+' '+m[2];
   if((m=s.match(/^Quel visa pour (?:la |le |l’)?(.+?)\s*\?$/)))return ar?'أي تأشيرة إلى '+content(m[1])+'؟':'Which visa for '+content(m[1])+'?';
   if((m=s.match(/^Page (\d+) sur (\d+)$/)))return (ar?'الصفحة ':'Page ')+m[1]+(ar?' من ':' of ')+m[2];
   if((m=s.match(/^(\d+) h (\d+)$/)))return m[1]+':'+m[2];
@@ -888,5 +885,4 @@ Aucun fichier disponible.|No file available.|لا توجد ملفات متاحة
  window.addTranslations3=function(rows){extend(rows);if(lang!=='fr')window.applyLanguage3(lang)};
  window.translate3=tr;
  extend(window.extraTranslations3);
- extend('Tester les 32 parcours|Try all 32 tasks|تجربة المسارات الـ32\nPanorama 03.6 · Démonstration|Panorama 03.6 · Demo|بانوراما 03.6 · عرض تجريبي');
 })();

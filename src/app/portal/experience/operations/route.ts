@@ -2,7 +2,6 @@ import { caseIdentity, findByPassport } from "../dossiers";
 import { marketingPreferenceFor,saveMarketingPreference } from "@/lib/marketing-preferences-data";
 import { marketingCopy } from "@/lib/marketing-preferences-copy";
 import { transactionalEmailReadiness } from "@/lib/transactional-email";
-import { trainingDocument } from "../training";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -59,7 +58,6 @@ async function operate(member:Member,form:FormData){
   const id=()=>uuid.parse(form.get("id"));
   const admin=()=>{if(member.role!=="AGENCY_ADMIN")throw new AppError("FORBIDDEN","Unavailable")};
   switch(text(form,"action")){
-    case "guide":return trainingDocument(form.get("reset")==="true");
     case "channels":{
       const value=await marketingPreferenceFor(member);
       const lang=z.enum(UI_LOCALES).parse(form.get("lang"));

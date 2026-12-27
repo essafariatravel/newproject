@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 import { sessionScope, staleWorkspace } from "@/lib/agency-workspace-scope";
-import { trainingDocument } from "../src/app/portal/experience/training";
+import * as auth from "@/lib/auth";
+import { POST as operation } from "../src/app/portal/experience/operations/route";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "../src/proxy";
@@ -97,21 +98,40 @@ describe("Panorama · live agency documents",()=>{
     expect(staleWorkspace(new Request(origin),user)).toBe(false);
     expect(staleWorkspace(new Request(origin,{headers:{"x-panorama-scope":""}}),user)).toBe(true);
   });
-  it("keeps the optional exercise and its reset in an isolated, networkless document",async()=>{
-    const exercise=await trainingDocument();
-    expect(exercise.guide).toContain("connect-src 'none'");
-    expect(exercise.guide).toContain("form-action 'none'");
-    expect(exercise.guide).toContain('nonce="__PANORAMA_FRAME_NONCE__"');
-    expect(exercise.guide).toContain('go("test");');
-    expect(exercise.guide).not.toContain('window.testAction3(null,"replayAsk");');
-    expect(exercise.guide).not.toContain('id="workspace-data"');
-    expect((await trainingDocument(true)).guide).toContain('window.testAction3(null,"replayAsk");');
+  it("omits all training, reset and search actions in the live script while retaining assistance and PDF previews",async()=>{
     preview();
     const js=await (await script(new Request(origin+experiencePath+"/script"))).text();
-    expect(js).toContain("frame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals')");
-    expect(js).not.toMatch(/allow-same-origin|allow-top-navigation/);
-    expect(js).toContain("event.source!==frame.contentWindow||event.origin!=='null'");
-    expect(js).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+    for(const text of ["Tester les 32 parcours","Try all 32 tasks","تجربة المسارات الـ32","Réinitialiser la démo",
+      "Panorama 03.6 · Démonstration","openTraining","resetGuide","'training'","operation('guide'",
+      "panorama:ready","panorama:exit","__PANORAMA_FRAME_NONCE__","frame.srcdoc"]){
+      expect(js.includes(text),text).toBe(false);
+    }
+    for(const text of ["profile3:help","logout3","command3","verifiedAttachment","application/pdf"]){
+      expect(js.includes(text),text).toBe(true);
+    }
+    expect(js).not.toMatch(/allow-same-origin|allow-top-navigation|localStorage|sessionStorage|indexedDB/);
+  });
+  it.each(["AGENCY_ADMIN","AGENCY_USER"] as const)("rejects old guide and reset requests from an authenticated %s",async role=>{
+    preview();
+    const member={id:"user",agencyId:"agency",sessionId:"session",role,userStatus:"ACTIVE",
+      agencyStatus:"ACTIVE",name:"Example",agencyName:"Test agency",email:"member@test.example"};
+    const requireMember=vi.spyOn(auth,"requireAgencyUser").mockResolvedValue(member);
+    try{
+      for(const reset of ["false","true"]){
+        const body=new FormData();
+        body.set("action","guide");
+        body.set("reset",reset);
+        const response=await operation(new Request(origin+experiencePath+"/operations",{
+          method:"POST",headers:{origin,"x-panorama-scope":sessionScope(member)},body,
+        }));
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({code:"VALIDATION"});
+        expect(response.headers.get("cache-control")).toContain("no-store");
+      }
+      expect(requireMember).toHaveBeenCalledTimes(2);
+    }finally{
+      requireMember.mockRestore();
+    }
   });
   it("keeps the decision distinct from availability of a verified downloadable visa",()=>{
     expect(statusForCase("APPROVED",false,false)).toBe("approved");
