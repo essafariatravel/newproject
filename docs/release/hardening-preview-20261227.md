@@ -28,6 +28,13 @@ La branche `codex/isolated-clean-preview-hardening-20261227` sert à la recette.
 - Les notifications internes et les envois externes ont des garanties distinctes. L’envoi après la réponse ne garantit pas la réception par e-mail ou notification push. Vérifier les fournisseurs et l’acheminement des alertes indépendamment. Avant l’activation de comptes techniques, vérifier les exclusions par identifiant dans `NON_INTERACTIVE_STAFF_IDS` et tester la liste de destinataires.
 - L’exercice local emploie le schéma applicatif dans une base synthétique distincte. Il ne valide ni l’état d’une sauvegarde hébergée à jour, ni les objets privés d’un stockage externe. Avant toute bascule, contrôler une sauvegarde actuelle avec les outils de reprise du dépôt, les pièces privées, la preuve de restauration isolée et le commit retenu.
 
+## Inventaire de restauration et droits PostgreSQL
+
+- Les sauvegardes produites par cette version contiennent un inventaire chiffré au format 2. Les identifiants complets distinguent les contraintes aux noms longs. La comparaison prend en compte les droits effectifs du propriétaire, les règles RLS et les contraintes. Elle accepte les formes SQL équivalentes générées par la réimportation.
+- Sur la cible de restauration vierge uniquement, les fonctions de `pgcrypto` dont la source attestait le chemin fixe `pg_catalog, visa_os` récupèrent ce réglage si le serveur l’a omis. Les entrées sont identifiées dans le catalogue local de l’extension. Une configuration divergente ou un écart d’inventaire annule cette étape et invalide la cible entière. Aucun ordre SQL ne provient de l’inventaire.
+- Pour un inventaire historique au format 1, la vérification conserve son format d’origine. Une collision entre identifiants tronqués empêche d’attester cette sauvegarde. Conserver l’archive d’origine et obtenir un nouvel export vérifiable. Aucune ancienne archive ne doit être remplacée ni réécrite pour faire passer la vérification.
+- Utiliser une cible vierge pour chaque essai. Conserver les justificatifs de vérification hors du dépôt. L’approbation de Production reste distincte du résultat de l’exercice synthétique.
+
 ## Retour à la version approuvée
 
 La référence initiale de comparaison est `0c7abcd36b8d503b1eccbe4d99b36f080aab504f`. La vérifier à nouveau juste avant toute opération. L’identifiant d’un déploiement de retour doit être celui qui sert réellement le domaine au moment de la bascule.

@@ -38,7 +38,7 @@ import {
   pgEnvironmentFromUrl,
   sha256File,
 } from "./lib/dr-backup";
-import {readEncryptedArchive,captureRecoverySnapshot,compareRecoverySnapshots,type RecoverySnapshot} from './lib/dr-export';
+import {readEncryptedArchive,captureRecoverySnapshot,compareRecoverySnapshots,restorePinnedExtensionPaths,type RecoverySnapshot} from './lib/dr-export';
 
 function parseArgs(args: string[]) {
   let manifestPath: string | undefined;
@@ -168,7 +168,27 @@ async function main() {
       "--no-password",
       `--dbname=${pgEnv.PGDATABASE}`,
     ],env:pgEnv,artifact:artifactPath,key});
-    if(recoverySnapshot){const verifiedPool=new Pool({connectionString:targetUrl});const verified=await verifiedPool.connect();try{await verified.query('begin isolation level repeatable read read only');const findings=compareRecoverySnapshots(recoverySnapshot,await captureRecoverySnapshot(verified,target.schema));if(findings.length)throw new Error('Full recovery snapshot comparison failed: '+findings.join(';'));await verified.query('rollback');}finally{await verified.query('rollback').catch(()=>{});verified.release();await verifiedPool.end();}}
+    if (recoverySnapshot) {
+      const verifiedPool = new Pool({ connectionString: targetUrl });
+      const verified = await verifiedPool.connect();
+      try {
+        // The authorized target was empty before restore. Keep the application
+        // pin and the complete comparison atomic. No write on legacy archives.
+        const pin = recoverySnapshot.version === 2 && recoverySnapshot.pinnedPgcryptoFunctions?.length;
+        await verified.query("begin isolation level repeatable read" + (pin ? "" : " read only"));
+        await restorePinnedExtensionPaths(verified, recoverySnapshot);
+        const actual = await captureRecoverySnapshot(verified, target.schema!, recoverySnapshot.version);
+        const findings = compareRecoverySnapshots(recoverySnapshot, actual);
+        if (findings.length) throw new Error("Full recovery snapshot comparison failed: " + findings.join(";"));
+        await verified.query("commit");
+      } catch (error) {
+        await verified.query("rollback").catch(() => {});
+        throw error;
+      } finally {
+        verified.release();
+        await verifiedPool.end();
+      }
+    }
 
     const tsx = path.join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
     await run(process.execPath, [

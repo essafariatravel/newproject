@@ -9,8 +9,10 @@ import type { PoolClient } from "pg";
 import { authenticatedArchiveStream, encryptStreamAes256Gcm, verifyEncryptedFileAes256Gcm } from "./dr-backup";
 
 export interface RecoverySnapshot {
-  version: 1;
+  version: 1 | 2;
   schema: string;
+  /** V2 only, authenticated in the encrypted sidecar. Never contains SQL. */
+  pinnedPgcryptoFunctions?: string[];
   tables: Record<string, { rows: number; bytes: number; sha256: string }>;
   sequences: Record<string, { lastValue: string; isCalled: boolean }>;
   catalogSha256: string;
@@ -68,7 +70,8 @@ export async function qualifyRecoveryExportSession(client: PoolClient, expected:
  * Only aggregate counts/bytes/hashes leave PostgreSQL, never individual rows.
  * Sequences are non-MVCC: compare again after dumping and reject any movement.
  */
-export async function captureRecoverySnapshot(client: PoolClient, schema: string): Promise<RecoverySnapshot> {
+export async function captureRecoverySnapshot(client: PoolClient, schema: string, version: RecoverySnapshot["version"] = 2): Promise<RecoverySnapshot> {
+  if (version !== 1 && version !== 2) throw new Error("UNSUPPORTED_RECOVERY_SNAPSHOT_VERSION");
   await client.query("set search_path=pg_catalog; set timezone='UTC'; set datestyle='ISO, YMD'; set extra_float_digits=3; set bytea_output='hex'");
   const unsupported = (await client.query(`select exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relkind='f') as foreign_tables,
     exists(select 1 from pg_largeobject_metadata) as large_objects`, [schema])).rows[0];
@@ -98,16 +101,24 @@ export async function captureRecoverySnapshot(client: PoolClient, schema: string
     const value = (await client.query(`select last_value::text as value,is_called from ${identifier(schema)}.${identifier(relname)}`)).rows[0];
     sequences[relname] = { lastValue: value.value, isCalled: value.is_called };
   }
+  // V1 is retained to verify older encrypted inventories. In V2 the first
+  // UNION operand must be text: PostgreSQL's name type truncates a composed
+  // table.constraint key to 63 bytes. Compare effective owner grants even when
+  // pg_restore omits an explicit ACL identical to the built-in default.
+  const schemaAcl = version === 1 ? "n.nspacl" : "coalesce(n.nspacl,acldefault('n',n.nspowner))";
+  const relationAcl = version === 1 ? "c.relacl" : `coalesce(c.relacl,
+    case when c.relkind='S' then acldefault('s',c.relowner)
+         when c.relkind in ('r','v','m','p','f') then acldefault('r',c.relowner) end)`;
   const catalog = (await client.query(`
     select kind,identity,definition from (
-      select 'schema' kind,n.nspname identity,jsonb_build_array(pg_get_userbyid(n.nspowner),(select jsonb_agg(x::text order by x::text) from unnest(n.nspacl) x)) definition from pg_namespace n where n.nspname=$1
+      select 'schema' kind,n.nspname${version === 2 ? "::text" : ""} identity,jsonb_build_array(pg_get_userbyid(n.nspowner),(select jsonb_agg(x::text order by x::text) from unnest(${schemaAcl}) x)) definition from pg_namespace n where n.nspname=$1
       union all select 'relation',c.relname,jsonb_build_array(c.relkind,c.relpersistence,c.relrowsecurity,c.relforcerowsecurity,c.relreplident,c.reloptions,pg_get_expr(c.relpartbound,c.oid),case when c.relkind='p' then pg_get_partkeydef(c.oid) else null end,pg_get_userbyid(c.relowner),
-        (select jsonb_agg(a::text order by a::text) from unnest(c.relacl) a),case when c.relkind in ('v','m') then pg_get_viewdef(c.oid,false) else null end)
+        (select jsonb_agg(a::text order by a::text) from unnest(${relationAcl}) a),case when c.relkind in ('v','m') then pg_get_viewdef(c.oid,false) else null end)
         from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1
       union all select 'column',c.relname||'.'||a.attname,jsonb_build_array(a.attnum,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid),
         (select jsonb_agg(x::text order by x::text) from unnest(a.attacl) x)) from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace
         left join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum where n.nspname=$1 and a.attnum>0 and not a.attisdropped
-      union all select 'constraint',c.relname||'.'||k.conname,to_jsonb(pg_get_constraintdef(k.oid,false)) from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1
+      union all select 'constraint',c.relname||'.'||k.conname,to_jsonb(pg_get_constraintdef(k.oid,${version === 2 ? "k.contype='c'" : "false"})) from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1
       union all select 'index',c.relname,to_jsonb(pg_get_indexdef(c.oid)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relkind in ('i','I')
       union all select 'function',p.proname||'('||pg_get_function_identity_arguments(p.oid)||')',jsonb_build_array(pg_get_functiondef(p.oid),pg_get_userbyid(p.proowner),
         (select jsonb_agg(a::text order by a::text) from unnest(p.proacl) a)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=$1 and p.prokind in ('f','p')
@@ -145,12 +156,67 @@ export async function captureRecoverySnapshot(client: PoolClient, schema: string
     coalesce((to_jsonb(m)->>'inherit_option')::boolean,true) as inherit,coalesce((to_jsonb(m)->>'set_option')::boolean,true) as "setRole"
     from pg_auth_members m order by pg_get_userbyid(m.roleid) collate "C",pg_get_userbyid(m.member) collate "C"`)).rows;
   const catalogObjects = Object.fromEntries(catalog.map(row => [row.kind + ":" + row.identity, createHash("sha256").update(JSON.stringify(row.definition)).digest("hex")]));
-  return { version: 1, schema, tables, sequences, catalogObjects, catalogSha256: createHash("sha256").update(JSON.stringify(catalogObjects)).digest("hex"), extensions, roles,memberships };
+  if (Object.keys(catalogObjects).length !== catalog.length) throw new Error("AMBIGUOUS_RECOVERY_CATALOG_IDENTITY");
+  const pins = version === 2 ? { pinnedPgcryptoFunctions: (await pgcryptoMembers(client, schema)).filter(pinned).map(fn=>fn.identity) } : {};
+  return { version, schema, ...pins, tables, sequences, catalogObjects, catalogSha256: createHash("sha256").update(JSON.stringify(catalogObjects)).digest("hex"), extensions, roles,memberships };
+}
+
+// pg_dump recreates extensions from their installation scripts. A later
+// function-level search_path from migration 0026 is not part of that script.
+// Record only that single fixed setting, never general ALTER statements.
+type PgcryptoMember = { identity: string; signature: string; settings: string[] | null };
+async function pgcryptoMembers(client: PoolClient, schema: string): Promise<PgcryptoMember[]> {
+  if (schema !== "visa_os") return [];
+  const result = await client.query<PgcryptoMember>(`
+    select (p.proname::text||'('||pg_get_function_identity_arguments(p.oid)||')') collate "C" as identity,
+           p.oid::regprocedure::text as signature,p.proconfig as settings
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    join pg_depend d on d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e'
+    join pg_extension e on d.refclassid='pg_extension'::regclass and d.refobjid=e.oid
+    where n.nspname=$1 and e.extnamespace=n.oid and e.extname='pgcrypto' and p.prokind='f'
+    order by identity`,[schema]);
+  return result.rows;
+}
+
+function pinned(member: PgcryptoMember) {
+  return member.settings?.length === 1 && member.settings[0] === "search_path=pg_catalog, visa_os";
+}
+
+/** Inside the fresh restore transaction only, before the complete comparison.
+ * Neither SQL nor identifiers from the backup are executed. Mismatched settings
+ * and any other extension or schema must fail the comparison, never be repaired.
+ */
+export async function restorePinnedExtensionPaths(client: PoolClient, snapshot: RecoverySnapshot) {
+  if (snapshot.version === 1) return;
+  const requested = snapshot.pinnedPgcryptoFunctions;
+  if (snapshot.version !== 2 || !Array.isArray(requested) || new Set(requested).size !== requested.length)
+    throw new Error("INVALID_EXTENSION_INVENTORY");
+  if (!requested.length) return;
+  if (snapshot.schema !== "visa_os" || !snapshot.extensions.some(e => e.name === "pgcrypto" && e.schema === snapshot.schema))
+    throw new Error("UNEXPECTED_EXTENSION_SCHEMA");
+  await client.query("set local search_path=pg_catalog");
+  const catalog = new Map((await pgcryptoMembers(client, snapshot.schema)).map(fn => [fn.identity, fn]));
+  // Only a signature from the local pgcrypto member catalog with built-in
+  // input types is accepted. The path is fixed and cannot come from a file.
+  const signature = /^visa_os\.[a-z_][a-z0-9_]*\((?:(?:text(?:\[\])?|bytea|integer|uuid)(?:,(?:text(?:\[\])?|bytea|integer|uuid))*)?\)$/;
+  const missing: string[] = [];
+  for (const identity of requested) {
+    const fn = catalog.get(identity);
+    if (!fn || !signature.test(fn.signature)) throw new Error("UNSUPPORTED_EXTENSION_FUNCTION");
+    if (pinned(fn)) continue;
+    if (fn.settings !== null) throw new Error("UNEXPECTED_EXTENSION_SETTINGS");
+    missing.push(fn.signature);
+  }
+  for (const name of missing)
+    await client.query("alter function " + name + " set search_path to pg_catalog, visa_os");
 }
 
 export function compareRecoverySnapshots(expected: RecoverySnapshot, observed: RecoverySnapshot): string[] {
   const findings: string[] = [];
-  if (expected.version !== 1 || observed.version !== 1 || expected.schema !== observed.schema) findings.push("SNAPSHOT_IDENTITY_MISMATCH");
+  if ((expected.version !== 1 && expected.version !== 2) || expected.version !== observed.version || expected.schema !== observed.schema) findings.push("SNAPSHOT_IDENTITY_MISMATCH");
+  if (expected.version === 2 && (!Array.isArray(expected.pinnedPgcryptoFunctions) ||
+      JSON.stringify(expected.pinnedPgcryptoFunctions) !== JSON.stringify(observed.pinnedPgcryptoFunctions)))
+    findings.push("SNAPSHOT_EXTENSION_SETTINGS_MISMATCH");
   if (JSON.stringify(expected.tables) !== JSON.stringify(observed.tables)) findings.push("SNAPSHOT_TABLE_CONTENT_MISMATCH");
   if (JSON.stringify(expected.sequences) !== JSON.stringify(observed.sequences)) findings.push("SNAPSHOT_SEQUENCE_STATE_MISMATCH");
   if (expected.catalogSha256 !== observed.catalogSha256) findings.push("SNAPSHOT_CATALOG_DEFINITION_ACL_RLS_MISMATCH: " + [...new Set([...Object.keys(expected.catalogObjects), ...Object.keys(observed.catalogObjects)])].filter(name => expected.catalogObjects[name] !== observed.catalogObjects[name]).join(","));

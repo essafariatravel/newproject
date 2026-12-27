@@ -12,6 +12,9 @@
  * It never contacts Production and never uses real customer data or secrets.
  */
 import { execFileSync, spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { generateSecret } from "otplib";
+import { encryptMfaSecret } from "../src/lib/mfa-crypto";
 import { createHash, randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import { assertUnconfiguredCheckout, checkLocalAppPort, localTools, qualificationEnv, startQualificationCluster } from "./lib/qualification-postgres";
@@ -173,7 +176,7 @@ async function criticalRowCounts(pool: Pool): Promise<Record<string, number>> {
   return counts;
 }
 
-async function seedRecoverySignals(pool: Pool): Promise<void> {
+async function seedRecoverySignals(pool: Pool, mfa: {secret:string;key:string}): Promise<void> {
   const country = await pool.query<{ id: string }>(
     `insert into "${PRODUCTION_SCHEMA}".countries (name,iso2,region,active,sort_order)
      values ('Synthetic DR Country','DZ','Africa',true,10)
@@ -232,6 +235,11 @@ async function seedRecoverySignals(pool: Pool): Promise<void> {
      values ('dr-staff@example.invalid','DR_SESSION_ONLY','Synthetic DR Staff','SUPER_ADMIN','ACTIVE',false,0,false)
      returning id::text`,
   );
+  await pool.query(`insert into "${PRODUCTION_SCHEMA}".mfa_credentials
+      (user_id,encrypted_secret,enrollment_expires_at,confirmed_at)
+    values ($1,$2,now()+interval '1 hour',now())`,[
+      staff.rows[0]!.id,encryptMfaSecret(mfa.secret,staff.rows[0]!.id,mfa.key),
+    ]);
   const agencyUsers = await pool.query<{ id: string; agency_id: string; email: string }>(
     `insert into "${PRODUCTION_SCHEMA}".users
        (email,username,password_hash,name,role,agency_id,status,activation_pending,credential_version,must_change_password)
@@ -416,6 +424,7 @@ async function main() {
   const verifiedManifestPath = path.join(root, "synthetic.verified.manifest.json");
   const evidenceBundlePath = path.join(root, "synthetic.evidence-bundle.json");
   const tamperedManifestPath = path.join(root, "synthetic.tampered.manifest.json");
+  const mfa = { secret:generateSecret(),key:randomBytes(32).toString("base64") };
   const key = randomBytes(32);
   const keyBase64 = key.toString("base64");
   const releaseSha = await resolveSyntheticReleaseSha();
@@ -451,7 +460,7 @@ async function main() {
       await sourcePool.query("create role anon nologin; create role authenticated nologin; create role service_role nologin");
       await applyMigrations(sourcePool, path.join(process.cwd(), "migrations"), PRODUCTION_SCHEMA);
       await sourcePool.query(await readFile(path.resolve("docs/release/consolidated-group-production.sql"),"utf8"));
-      await seedRecoverySignals(sourcePool);
+      await seedRecoverySignals(sourcePool,mfa);
 
       const migrationResult = await sourcePool.query<{ name: string }>(
         `select name from "${PRODUCTION_SCHEMA}".schema_migrations order by applied_at,name`,
@@ -664,6 +673,7 @@ async function main() {
         NODE_ENV: "production",
         NEXT_TELEMETRY_DISABLED: "1",
         TRANSACTIONAL_EMAIL_PROVIDER: "disabled",
+        MFA_ENCRYPTION_KEY: mfa.key,
         AUTH_LOGIN_COUNTER_SECRET: randomBytes(32).toString("base64url"),
         DATABASE_URL: connection(TARGET_DB),
         DATABASE_SCHEMA: PRODUCTION_SCHEMA,
@@ -701,6 +711,9 @@ async function main() {
       DATABASE_URL: connection(TARGET_DB),
       STORAGE_PROVIDER: "db",
       DR_RESTORE_RELEASE_SHA: releaseSha,
+      DR_SYNTHETIC_MFA_SECRET:mfa.secret,
+      PLAYWRIGHT_MODULE:createRequire(import.meta.url).resolve(process.env.PLAYWRIGHT_MODULE||"playwright"),
+      PLAYWRIGHT_CHROMIUM_EXECUTABLE:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
       VERCEL: "",
       VERCEL_ENV: "",
     });
@@ -876,6 +889,8 @@ async function main() {
       ephemeralStorageClassificationExercised: true,
       evidenceBindingExercised: true,
       realNextServerRecoveryE2E: true,
+      syntheticStaffMfaCompleted: true,
+      restoredDocumentBytesCompared: true,
       structuredApplicationEvidenceExercised: true,
       structuredTenantEvidenceExercised: true,
       offsiteCopyByteIdentityVerified: true,

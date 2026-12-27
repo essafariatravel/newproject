@@ -7,7 +7,7 @@ import { Pool } from "pg";
 import { expect, it } from "vitest";
 import { applyMigrations } from "../scripts/lib/migrations";
 import { pgEnvironmentFromUrl } from "../scripts/lib/dr-backup";
-import { captureRecoverySnapshot, compareRecoverySnapshots, qualifyRecoveryExportSession, exportEncryptedSnapshot, readEncryptedArchive } from "../scripts/lib/dr-export";
+import { captureRecoverySnapshot, compareRecoverySnapshots, qualifyRecoveryExportSession, exportEncryptedSnapshot, readEncryptedArchive, restorePinnedExtensionPaths } from "../scripts/lib/dr-export";
 
 // This explicit opt-in uses local server/client tools only. It is independent
 // of the normal test cluster and must never inherit application/cloud URLs.
@@ -47,6 +47,8 @@ it.skipIf(!bin)("restores a restricted encrypted real 0019 archive and detects r
     await targetAdmin.query("create database dr_target");
     await applyMigrations(source, baseline, "visa_os");
     await source.query(`
+      alter function visa_os.digest(text,text) set search_path to pg_catalog, visa_os;
+      revoke execute on function visa_os.digest(text,text) from public;
       create table visa_os.recovery_auxiliary(id integer primary key, payload bytea not null);
       insert into visa_os.recovery_auxiliary values(1,decode('000102ff','hex'));
       create sequence visa_os.recovery_auxiliary_seq start 7;
@@ -95,6 +97,7 @@ it.skipIf(!bin)("restores a restricted encrypted real 0019 archive and detects r
       await controller.query("set default_transaction_read_only=on");
       await controller.query("begin isolation level repeatable read read only");
       original = await captureRecoverySnapshot(controller, "visa_os");
+      expect(original.pinnedPgcryptoFunctions).toEqual(["digest(text, text)"]);
       expect(original.tables.recovery_auxiliary).toMatchObject({ rows: 1 });
       expect(Object.keys(original.tables).length).toBeGreaterThan(30);
       const snapshot = (await controller.query("select pg_export_snapshot() snapshot")).rows[0].snapshot;
@@ -121,6 +124,17 @@ it.skipIf(!bin)("restores a restricted encrypted real 0019 archive and detects r
       // Bootstrap only this disposable target; never mutate shared PUBLIC grants.
       await restored.query('revoke temporary on database dr_target from public;grant connect on database dr_target to recovery_export_fixture');
       await restored.query('revoke execute on function pg_catalog.lo_create(oid),pg_catalog.lo_creat(integer),pg_catalog.lo_from_bytea(oid,bytea) from public');
+      await restored.query("begin");
+      await expect(restorePinnedExtensionPaths(restored,{...original!,pinnedPgcryptoFunctions:["recovery_auxiliary_identity(integer)"]})).rejects.toThrow("EXTENSION");
+      await restored.query("rollback");
+      await restored.query("begin");
+      await restorePinnedExtensionPaths(restored,original!);
+      await restored.query("commit");
+      expect((await restored.query("select proconfig from pg_proc where oid='visa_os.digest(text,text)'::regprocedure")).rows[0].proconfig).toEqual(["search_path=pg_catalog, visa_os"]);
+      await restored.query("begin");
+      await restored.query("alter function visa_os.digest(text,text) set search_path to public");
+      await expect(restorePinnedExtensionPaths(restored,original!)).rejects.toThrow("EXTENSION");
+      await restored.query("rollback");
       await restored.query("begin isolation level repeatable read read only");
       expect(compareRecoverySnapshots(original!, await captureRecoverySnapshot(restored, "visa_os"))).toEqual([]);
       await restored.query('rollback');

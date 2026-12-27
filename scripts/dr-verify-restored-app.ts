@@ -7,6 +7,8 @@
  * own-document read may add an audit row in the disposable target; no Production
  * data is changed and no private document bytes are printed or persisted.
  */
+import { verifiedRecoveryDocument } from "./lib/dr-document";
+import { verifySyntheticStaffRead } from "./lib/dr-local-mfa";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
@@ -200,12 +202,16 @@ async function main() {
       application_reference: string;
       document_id: string;
       document_size: number;
+      document_mime: string;
+      document_hash: string | null;
       applicant_count: number;
       wallet_reference: string;
     }>(
       `select u.id::text, u.agency_id::text, ${userCredentialSelect},
               a.id::text as application_id, a.reference as application_reference,
-              d.id::text as document_id, d.size_bytes::int as document_size,
+              d.id::text as document_id, d.size_bytes::int as document_size, d.mime_type as document_mime,
+              (select encode(pg_catalog.sha256(b.data),'hex') from ${qualifiedTable("document_blobs", restoreSchema)} b
+                where b.key=d.storage_key) as document_hash,
               (select count(*)::int from ${qualifiedTable("applicants", restoreSchema)} ap where ap.application_id=a.id) as applicant_count,
               w.reference as wallet_reference
          from ${qualifiedTable("users", restoreSchema)} u
@@ -332,8 +338,39 @@ async function main() {
       `/admin/applications/${agencyA.application_id}`,
       staffToken,
     );
-    const staffCriticalRead = staffRead.status === 200;
+    let staffStatus = staffRead.status;
     await staffRead.body?.cancel().catch(() => undefined);
+    const fixtureSecret = process.env.DR_SYNTHETIC_MFA_SECRET;
+    if (fixtureSecret) {
+      if (staffStatus !== 307 || target.mode !== "LOCAL") throw new Error("Synthetic staff must require MFA before access.");
+      const staffId = staff.rows[0].id;
+      const account = (await pool.query<{email:string;role:string;synthetic:boolean}>(`
+        select email,role,(password_hash='DR_SESSION_ONLY' and agency_id is null and
+          current_database()='essafaria_dr_target' and inet_server_addr()='127.0.0.1'::inet and inet_server_port()=5441
+          and (select count(*) from ${qualifiedTable("sessions",restoreSchema)} where user_id=$1)=1) synthetic
+        from ${qualifiedTable("users",restoreSchema)} where id=$1`, [staffId])).rows[0];
+      if (!account) throw new Error("Missing synthetic staff");
+      try {
+        staffStatus = await verifySyntheticStaffRead({
+          url:options.baseUrl.toString(),ref:options.targetRef,mode:target.mode,schema:restoreSchema,
+          database:process.env.DATABASE_URL,environment:process.env.DR_ENVIRONMENT,
+          account:account.email,role:account.role,synthetic:account.synthetic,
+        }, {
+          secret:fixtureSecret,session:staffToken,cookieName:SESSION_COOKIE,
+          applicationId:agencyA.application_id,reference:agencyA.application_reference,
+        });
+      } finally {
+        // Register only the newly rotated local fixture session for the same
+        // cleanup and absence checks as the pending recovery sessions.
+        if (account.synthetic && account.email==="dr-staff@example.invalid" && account.role==="SUPER_ADMIN") {
+          const rotated = await pool.query<{id:string}>(`select id::text from ${qualifiedTable("sessions",restoreSchema)}
+            where user_id=$1 and user_agent='ESSAFARIA DR recovery probe' and mfa_verified_at is not null`, [staffId]);
+          sessionIds.push(...rotated.rows.map(row=>row.id));
+          if (rotated.rowCount !== 1) staffStatus=403;
+        }
+      }
+    }
+    const staffCriticalRead = staffStatus === 200;
 
     const ownApplication = await fetchWithSession(
       options.baseUrl,
@@ -355,12 +392,11 @@ async function main() {
       options.baseUrl,
       `/api/documents/${agencyA.document_id}`,
       agencyAToken,
+      { headers: { "Accept-Encoding": "identity" }, signal: AbortSignal.timeout(45_000) },
     );
-    const ownLength = Number(ownDocument.headers.get("content-length") ?? "-1");
-    const agencyOwnDocumentRead =
-      ownDocument.status === 200 &&
-      ownLength === agencyA.document_size;
-    await ownDocument.body?.cancel().catch(() => undefined);
+    const agencyOwnDocumentRead = await verifiedRecoveryDocument(ownDocument, {
+      size: agencyA.document_size, sha256: agencyA.document_hash, mime: agencyA.document_mime,
+    });
 
     const wallet = await fetchWithSession(options.baseUrl, "/portal/wallet", agencyAToken);
     const walletRead = wallet.status === 200;
@@ -488,6 +524,12 @@ async function main() {
         status: "FAIL",
         applicationChecks,
         tenantChecks,
+        responseChecks: {
+          staffStatus,
+          agencyDocumentStatus: ownDocument.status,
+          lengthPresent: ownDocument.headers.has("content-length"),
+          fileVerified: agencyOwnDocumentRead,
+        },
         failedApplication,
         failedTenant,
       }, null, 2));
