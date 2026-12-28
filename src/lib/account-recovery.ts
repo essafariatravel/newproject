@@ -6,7 +6,7 @@ import { AppError, isAgencyRole, isStaffRole, type AuthUser, type Role } from "@
 import { assertAccountManager } from "@/lib/identity-policy";
 import { currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
-import { channelOpen, recordMail } from "@/lib/visa-os-gmail/portal-gmail";
+import { canSendActivation, channelOpen, recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { sendSecureAccessEmail } from "@/lib/transactional-email";
 import { assertSafePassword } from '@/lib/password-policy';
 import { readStaffProfile } from '@/lib/staff-profile';
@@ -59,40 +59,49 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
       const [pending] = await tx.select({ id: accountRecoveryRequests.id }).from(accountRecoveryRequests)
         .where(and(eq(accountRecoveryRequests.userId, user.id), eq(accountRecoveryRequests.identifier, normalized),
           eq(accountRecoveryRequests.status, "PENDING"))).limit(1);
-      // Staff always require review. When the access channel is disabled,
-      // leave the manual fallback available instead of issuing an unusable link.
-      if (!user.agencyId || !await channelOpen(tx,"PASSWORD_RESET")) {
-        if (pending) return;
-        await tx.insert(accountRecoveryRequests).values({identifier:normalized,userId:user.id});
-        return;
+      // A mail-specific failure must not discard the request or invalidate
+      // the last usable link. Roll back issuance to a savepoint while keeping
+      // the identity lock and the same pending review in the outer transaction.
+      if (user.agencyId && canSendActivation("PASSWORD_RESET")) {
+        const agencyId=user.agencyId;
+        try {
+          const queued = await tx.transaction(async delivery => {
+            if (!await channelOpen(delivery, "PASSWORD_RESET")) return false;
+            const token = generateSessionToken();
+            const expiresAt = accessExpiry("PASSWORD_RESET", agencyId);
+            const resolution = { status: "LINK_ISSUED", resolvedAt: new Date() };
+            const [request] = pending
+              ? await delivery.update(accountRecoveryRequests).set(resolution).where(eq(accountRecoveryRequests.id, pending.id))
+                  .returning({ id: accountRecoveryRequests.id })
+              : await delivery.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id, ...resolution })
+                  .returning({ id: accountRecoveryRequests.id });
+
+            // Public recovery never revokes an invitation, changes credentials or logs out the user.
+            await delivery.delete(accountAccessTokens).where(and(eq(accountAccessTokens.userId, user.id),
+              eq(accountAccessTokens.purpose, "PASSWORD_RESET"), isNull(accountAccessTokens.usedAt)));
+            const [issued]=await delivery.insert(accountAccessTokens).values({
+              userId: user.id, tokenHash: hashToken(token), purpose: "PASSWORD_RESET",
+              credentialVersion: user.version, expiresAt, createdBy: user.id,
+            }).returning({id:accountAccessTokens.id,at:accountAccessTokens.createdAt});
+            await recordIdentityAudit(delivery, {
+              actor: null, action: "PASSWORD_RESET_LINK_CREATED", entity: "user", entityId: user.id,
+              agencyId, metadata: { method: "self_service", purpose: "PASSWORD_RESET",
+                expiresAt: expiresAt.toISOString(), recoveryRequestId: request!.id },
+            });
+            const saved=await recordMail(delivery,{kind:"PASSWORD_RESET",sourceId:issued!.id,issuedAt:issued!.at,token,
+              userId:user.id,agencyId,recoveryId:request!.id});
+            if (!saved) throw Error("RECOVERY_EVENT_MISSING");
+            return true;
+          });
+          if (queued) return;
+        } catch {
+          console.warn("[recovery] manual_review");
+        }
       }
-
-      const token = generateSessionToken();
-      const expiresAt = accessExpiry("PASSWORD_RESET", user.agencyId);
-      const resolution = { status: "LINK_ISSUED", resolvedAt: new Date() };
-      const [request] = pending
-        ? await tx.update(accountRecoveryRequests).set(resolution).where(eq(accountRecoveryRequests.id, pending.id))
-            .returning({ id: accountRecoveryRequests.id })
-        : await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id, ...resolution })
-            .returning({ id: accountRecoveryRequests.id });
-
-      // Public recovery never revokes an invitation, changes credentials or logs out the user.
-      await tx.delete(accountAccessTokens).where(and(eq(accountAccessTokens.userId, user.id),
-        eq(accountAccessTokens.purpose, "PASSWORD_RESET"), isNull(accountAccessTokens.usedAt)));
-      const [issued]=await tx.insert(accountAccessTokens).values({
-        userId: user.id, tokenHash: hashToken(token), purpose: "PASSWORD_RESET",
-        credentialVersion: user.version, expiresAt, createdBy: user.id,
-      }).returning({id:accountAccessTokens.id,at:accountAccessTokens.createdAt});
-      await recordIdentityAudit(tx, {
-        actor: null, action: "PASSWORD_RESET_LINK_CREATED", entity: "user", entityId: user.id,
-        agencyId: user.agencyId, metadata: { method: "self_service", purpose: "PASSWORD_RESET",
-          expiresAt: expiresAt.toISOString(), recoveryRequestId: request!.id },
-      });
-      await recordMail(tx,{kind:"PASSWORD_RESET",sourceId:issued!.id,issuedAt:issued!.at,token,
-        userId:user.id,agencyId:user.agencyId,recoveryId:request!.id});
+      if (!pending) await tx.insert(accountRecoveryRequests).values({identifier:normalized,userId:user.id});
     });
-  } catch (err) {
-    console.error("[recovery] request could not be queued", err instanceof Error ? err.name : "unknown");
+  } catch {
+    console.error("[recovery] request_unavailable");
   }
   return RECOVERY_ACKNOWLEDGEMENT;
 }

@@ -33,7 +33,7 @@ export function approved(input,locale,link) {
   const partner=t('Portail partenaires','Partner portal','بوابة الشركاء');
   const team=t('Équipe des relations partenaires','Partner relations team','فريق علاقات الشركاء');
   const place=agencyReset[locale].place;
-  const license=t('Licence de tourisme 2220','Tourism licence 2220','رخصة السياحة 2220')+'  ·  IATA\u00a003217141';
+  const license=t('Licence de tourisme 2220','Tourism licence 2220','رخصة السياحة 2220')+' \u00a0·\u00a0 IATA\u00a003217141';
   const common={name,agency,account,partner,team,place,license};
   const signature=['ESSAFARIA TRAVEL',team,support,place,license].join('\n');
   if(type==='REGISTRATION_RECEIVED'){

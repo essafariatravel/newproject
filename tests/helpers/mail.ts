@@ -8,6 +8,7 @@ import { pool } from "@/lib/db";
 import { readMail } from "@/lib/visa-os-gmail/preview/read-mail.mjs";
 import { runMailWorker } from "@/lib/visa-os-gmail/worker";
 import { randomBytes } from "node:crypto";
+import {startMailPages,stopMailPages,verifyMailPages} from "./mail-pages";
 
 const sandbox = vi.hoisted(() => {
   vi.resetModules();
@@ -74,10 +75,12 @@ beforeAll(async () => {
   await pool.query(readFileSync("src/lib/visa-os-gmail/limites/proposition.sql", "utf8"));
   await pool.query(readFileSync("src/lib/visa-os-gmail/limites/proposition.sql", "utf8"));
   await pool.query("update visa_os_mail.control set hold=false,reminders=true");
+  await startMailPages();
   sandbox.env.VISA_OS_GMAIL_QUEUE_KEY=randomBytes(32).toString("base64url");
   for (const [key, value] of Object.entries(sandbox.flags)) vi.stubEnv(key, value);
 });
-afterAll(() => {
+afterAll(async () => {
+  await stopMailPages();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.doUnmock("next/server");
@@ -124,6 +127,7 @@ export async function flush(expected:Record<string,string>|[string,string][],oau
   expect(messages.length).toBe(wanted.length);
   const got=messages.map(m=>m.to+"\n"+m.subject).sort();
   expect(JSON.stringify(got)===JSON.stringify(wanted.map(([to,subject])=>to+"\n"+subject).sort())).toBe(true);
+  await verifyMailPages(messages);
   return messages;
 }
 export function accessToken(text:string,route:"activate"|"reset-access"){

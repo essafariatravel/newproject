@@ -14,7 +14,7 @@ import {changeApplicationStatus,createDraftApplication,getApplicationForUser,rec
 import {requestAdditionalDocument,requestDocumentReplacement} from "@/lib/document-requests";
 import {getDocumentForUser,reviewDocument,uploadDocument} from "@/lib/documents";
 import {adjustWallet} from "@/lib/wallet";
-import {createTopupRequest,processTopupRequest,topupRequestById} from "@/lib/topup";
+import {createTopupRequest,processTopupRequest,topupRequestById,listTopupRequests} from "@/lib/topup";
 import {applyPriceAdjustment} from "@/lib/price-adjustments";
 import {decideApplicationCancellation,requestApplicationCancellation} from "@/lib/application-cancellations";
 import {submitVisaRequest} from "@/lib/requests";
@@ -186,9 +186,18 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
   const req=await createTopupRequest(input);
   await inbox("TOPUP_REQUESTED",team);
   expect((await createTopupRequest(input)).id).toBe(req.id);
+  // A real pending alert must still resolve after the 50-row queue rolls over.
+  const later=await pool.query(`with copies as (
+    insert into agencies(legal_name,email)
+    select 'Queue fixture '||n, 'queue-'||n||'@example.invalid' from generate_series(1,51) n returning id)
+    insert into wallet_topup_requests(agency_id,amount,created_at)
+    select id,100,clock_timestamp()+interval '1 second' from copies returning id`);
+  expect((await listTopupRequests({status:"PENDING",limit:50})).some(r=>r.id===req.id)).toBe(false);
+  expect((await listTopupRequests({status:"PENDING",limit:50,focusId:req.id}))[0]?.id).toBe(req.id);
   const alerts=await flush(pairs(finance,ref("Nouvelle recharge à vérifier",req.reference)));
+  await pool.query("delete from wallet_topup_requests where id=any($1::uuid[])",[later.rows.map(r=>r.id)]);
   for(const m of alerts){
-    expect(m.url.endsWith("/admin/billing#topup-"+req.id)).toBe(true);
+    expect(m.url.endsWith("/admin/billing?topup="+req.id+"#topup-"+req.id)).toBe(true);
     containsBoth(m,req.reference,"700","DZD","Virement bancaire","Agency B Ltd");
     expect((await topupRequestById(req.id,await userByEmail(m.to)))?.agencyId).toBe(actor.agencyId);
   }
@@ -196,10 +205,11 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
   await expect(topupRequestById(req.id,await userByEmail(agencyB[1]!))).rejects.toMatchObject({code:"FORBIDDEN"});
   const decision={requestId:req.id,actor:await owner(),decision:"CREDIT" as const,amount:611.5,decisionNote:"PRIVATE_MARKER"};
   const ok=await processTopupRequest(decision);
+  expect((await listTopupRequests({status:"PENDING",limit:50,focusId:req.id})).some(r=>r.id===req.id)).toBe(false);
   await inbox("WALLET_TOPUP_DECIDED",[actor.email]);
   await expect(processTopupRequest(decision)).rejects.toThrow();
   const [receipt]=await flush({[actor.email]:ref("Recharge créditée",req.reference)});
-  expect(receipt!.url.endsWith("/portal/wallet")).toBe(true);
+  expect(receipt!.url.endsWith("/portal/wallet?tab=recharges")).toBe(true);
   containsBoth(receipt!,"611,50",req.reference,"DZD");
   expect((await pool.query("select 1 from wallet_transactions where id=$1 and agency_id=$2 and amount=611.50",
     [ok.walletTransactionId,actor.agencyId])).rowCount).toBe(1);

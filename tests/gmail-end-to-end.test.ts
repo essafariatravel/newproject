@@ -342,3 +342,28 @@ it("03 · a post-OAuth suspension stops the submit call, interrupted requests ha
   expect((await pool.query(`select 1 from account_recovery_requests q join visa_os_mail.outbox j on j.scope_id=q.id
     where q.status='PENDING' and j.state='uncertain' and j.sealed_link is null and q.user_id=$1`,[user.id])).rowCount).toBe(1);
 });
+
+it("03 · database errors in the private subsystem keep manual review, the old working link and the anonymous reply",async()=>{
+  const {created:u}=await manual();
+  const [invite]=await flush({[u.email]:welcome});
+  await resetAccountFromToken(accessToken(invite!.text,"reset-access"),"Preview-Only-Activate-572!");
+  await flush({[u.email]:"Votre espace agence est actif"});
+  await requestAccountRecovery(u.email,nextIp());
+  const [prior]=await flush({[u.email]:resetSubject});
+  const token=accessToken(prior!.text,"reset-access");
+  const check=async()=>{
+    expect(Boolean(await resolveAccessToken(token))).toBe(true);
+    expect((await pool.query("select 1 from account_recovery_requests where user_id=$1 and status='PENDING'",[u.id])).rowCount).toBe(1);
+    expect((await pool.query("select 1 from account_access_tokens where user_id=$1 and used_at is null",[u.id])).rowCount).toBe(1);
+    await flush({});
+  };
+  for(const relation of ["outbox","control"] as const){
+    // The suite asserts an ephemeral loopback cluster before any SQL is allowed.
+    await pool.query(`alter table visa_os_mail.${relation} rename to mail_test_unavailable`);
+    try{expect(await requestAccountRecovery(u.email,nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);}
+    finally{await pool.query(`alter table visa_os_mail.mail_test_unavailable rename to ${relation}`);}
+    await check();
+  }
+  expect(await requestAccountRecovery(u.email,nextIp())).toBe(RECOVERY_LIMIT_REACHED);
+  await check();
+});

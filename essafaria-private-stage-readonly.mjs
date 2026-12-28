@@ -130,6 +130,13 @@ try {
  assert.equal(seed.length,professionalCourses.length);for(const course of professionalCourses){assert.deepEqual(seed.find(row=>row.content_key===course.key)?.content,course.bundle)}
  console.log("ACADEMY_V1_PRODUCTION_PRIVATE_SCHEMA_SEED_PASS (8 tables, RLS, API denial, 9 professional lessons)");
  }
+ if(process.env.TRANSACTIONAL_EMAIL_PROVIDER==="gmail-api"){
+   gateStage="TRANSACTIONAL_MAIL_READONLY";
+   const {checkMailAccess,checkMailConfiguration}=await import("./scripts/lib/gmail-release-check.mjs");
+   const settings=checkMailConfiguration(process.env);
+   const controls=await checkMailAccess(client);
+   console.log("ESSAFARIA_MAIL_READONLY_PASS "+JSON.stringify({...settings,...controls}));
+ }
  await client.query("rollback");
  console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER40_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
 }catch {

@@ -70,8 +70,9 @@ export function destination(input,origin,now) {
   switch(type) {
     case 'REGISTRATION_RECEIVED': case 'PASSWORD_CHANGED': return '';
     case 'ACCOUNT_READY': return origin+'/login';
-    case 'WALLET_TOPUP_DECIDED': case 'REFUND_CREDITED': return origin+'/portal/wallet';
-    case 'TOPUP_REQUESTED':return origin+'/admin/billing#topup-'+id(facts.topupId);
+    case 'WALLET_TOPUP_DECIDED': return origin+'/portal/wallet?tab=recharges';
+    case 'REFUND_CREDITED': return origin+'/portal/wallet';
+    case 'TOPUP_REQUESTED':return origin+'/admin/billing?topup='+id(facts.topupId)+'#topup-'+id(facts.topupId);
     case 'ACTIVATION_REMINDER':requireFact(facts.renew===true);return 'mailto:'+support;
     default: {
       const tab=type==='MESSAGE_POSTED'?'?tab=messages':

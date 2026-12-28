@@ -19,7 +19,7 @@ export function fixture(number,locale='fr',now=Date.now()) {
     '06':receipt,'07':{...dossier,at},'08':{...dossier,at,outcome:'APPROVED',traveller},
     '08r':{...dossier,at,outcome:'REJECTED',traveller},
     '09':{...dossier,traveller,document,reason:t('Le visage est flou.','The face is out of focus.','ملامح الوجه غير واضحة.'),
-      expected:t('Une photo nette, prise de face.','A sharp, front-facing photo.','صورة أمامية واضحة.'),rules:'JPEG · PNG · PDF'},
+      expected:t('Une photo nette, prise de face.','A sharp, front-facing photo.','صورة أمامية واضحة.'),rules:"PDF, JPEG, PNG, WEBP, DOC, DOCX · 2"+t(" Mo max."," MB max."," ميغابايت كحد أقصى")},
     '10':{...dossier,at,scope:t('Dossier complet','Entire application','الطلب بالكامل')},
     '11':{...dossier,at,reason:t('Le dossier a déjà été transmis.','The application has already been forwarded.','أُرسل الطلب بالفعل.'),
       status:t('En traitement','In progress','قيد المعالجة')},

@@ -1,6 +1,7 @@
 // Run with Node on a non-root Linux build worker. No connection string is used.
 // Only a new PostgreSQL cluster in a private directory and a Unix socket are allowed.
 import assert from 'node:assert/strict';
+import {checkMailAccess} from './lib/gmail-release-check.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -60,6 +61,23 @@ async function check(owner, workers) {
   await owner.query('create role anon nologin; create role authenticated nologin; create role service_role nologin');
   await owner.query(definition);
   const before=(await owner.query('select started_at from visa_os_mail.control where hold and not reminders')).rows[0].started_at;
+  const reader=await owner.connect();
+  try {
+    await reader.query("begin read only");
+    assert.deepEqual(await checkMailAccess(reader),{hold:true,reminders:false});
+    await reader.query("rollback");
+    await reader.query("begin");
+    await assert.rejects(checkMailAccess(reader),/MAIL_RELEASE_NOT_READY/);
+    await reader.query("rollback");
+    await reader.query("grant usage on schema visa_os_mail to anon");
+    await reader.query("begin read only");
+    await assert.rejects(checkMailAccess(reader),/MAIL_RELEASE_NOT_READY/);
+    await reader.query("rollback");
+  } finally {
+    await reader.query("rollback").catch(()=>{});
+    reader.release();
+  }
+  // Second install must restore isolation even after an explicit stray grant.
   await owner.query('update visa_os_mail.control set ticks=7');
   await owner.query(definition);
   const after=await owner.query('select started_at,ticks::int from visa_os_mail.control where hold and not reminders');

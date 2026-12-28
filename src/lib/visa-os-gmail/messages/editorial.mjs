@@ -68,7 +68,7 @@ export function editorial(input,locale) {
     const subject=first?title:t(`Dossier ${ref()} déposé`,`Application ${ref()} submitted`,`تم إيداع الطلب ${ref()}`)+' · '+dest();
     return view(first?'first':'receipt',first?'milestone':'receipt',subject,
       first?t('Premier dépôt','First submission','أول إيداع'):t('Reçu de dépôt','Submission receipt','إيصال الإيداع'),title,
-      (first?t('Félicitations à votre équipe. ','Congratulations to your team. ','تهانينا لفريقكم. '):'')+next[f.next],
+      (first?t('Bravo pour ce premier dépôt. ','Congratulations on your first submission. ','تهانينا لفريقكم. '):'')+next[f.next],
       [...caseRows(),...(f.formula?[pair(t('Formule','Service','الصيغة'),clean(f.formula))]:[]),
         pair(t('Voyageurs','Travellers','عدد المسافرين'),String(n),true),pair(t('Dépôt','Submitted','الإيداع'),at())],
       t('Suivre le dossier','Track application','متابعة الطلب'),'',ref());
@@ -102,7 +102,7 @@ export function editorial(input,locale) {
       [dest(),clean(f.visa),clean(f.traveller)].join(' · '),
       [pair(t('Pièce actuelle','Current document','المستند الحالي'),clean(f.document)),pair(reason,clean(f.reason)),
         pair(t('Pièce attendue','Required replacement','البديل المطلوب'),clean(f.expected)),
-        ...(f.rules?[pair(t('Format accepté','Accepted format','الصيغة المقبولة'),clean(f.rules))]:[])],
+        ...(f.rules?[pair(t('Formats et taille','File types and size','الصيغ والحجم'),clean(f.rules))]:[])],
       t('Remplacer la pièce','Replace document','استبدال المستند'));
   }
   case 'CANCELLATION_APPROVED':{
@@ -132,7 +132,7 @@ export function editorial(input,locale) {
         ...(!yes&&f.reason?[pair(reason,clean(f.reason))]:[])],history,'',amount());
   }
   case 'TOPUP_REQUESTED':{
-    const title=t('Nouvelle recharge à vérifier','New top-up to review','طلب تعبئة جديد للمراجعة');
+    const title=t('Nouvelle recharge à vérifier','Review a top‑up','طلب تعبئة جديد للمراجعة');
     return view('review','review',title+' · '+ref(),t('Équipe financière','Finance team','الفريق المالي'),title,
       t('Vérifiez la demande et son justificatif dans l’espace sécurisé.','Check the request and payment proof in the staff portal.','راجع الطلب وإثبات الدفع في بوابة الموظفين.'),
       [pair(agency,clean(f.agency)),referenceRow(),pair(t('Mode de paiement','Payment method','طريقة الدفع'),clean(f.mode)),pair(t('Demande','Requested','وقت الطلب'),at())],

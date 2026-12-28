@@ -234,6 +234,7 @@ export async function listTopupRequestsForAgency(agencyId: string, limit = 25, f
 export async function listTopupRequests(options?: {
   status?: TopupStatus | "ALL";
   agencyId?: string;
+  focusId?: string;
   limit?: number;
 }): Promise<(TopupRequestRow & { agencyStatus: string; agencyBalance: string })[]> {
   const conditions = [];
@@ -266,7 +267,8 @@ export async function listTopupRequests(options?: {
     .leftJoin(walletTransactions, eq(walletTopupRequests.walletTransactionId, walletTransactions.id));
 
   const rows = await (conditions.length > 0 ? base.where(and(...conditions)) : base)
-    .orderBy(desc(walletTopupRequests.createdAt))
+    .orderBy(...(options?.focusId ? [sql`case when ${walletTopupRequests.id} = ${options.focusId}::uuid then 0 else 1 end`] : []),
+      desc(walletTopupRequests.createdAt))
     .limit(options?.limit ?? 100);
   return rows.map((r) => ({ ...r, requestedByName: null, processedByName: null }));
 }

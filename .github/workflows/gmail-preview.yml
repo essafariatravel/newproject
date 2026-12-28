@@ -128,3 +128,7 @@ jobs:
           test -z "$DATABASE_URL" && test -z "$MIGRATION_DATABASE_URL"
           test -z "$VERCEL_ENV" && test "$TRANSACTIONAL_EMAIL_PROVIDER" = disabled
           npm run build
+      - name: Open actual mail links on a compiled portal with two disposable tenants
+        run: |
+          ESSAFARIA_MAIL_PAGES=1 ESSAFARIA_MAIL_SUITE=access npm test -- tests/gmail-end-to-end.test.ts tests/zz-teardown.test.ts
+          ESSAFARIA_MAIL_PAGES=1 ESSAFARIA_MAIL_SUITE=business npm test -- tests/gmail-business-flows.test.ts tests/zz-teardown.test.ts

@@ -1,3 +1,4 @@
+import {replacement,cancellationReason} from "./messages/reasons.mjs";
 // This projection is run after commit and again after OAuth. Never render a
 // notification body, document filename, bank proof or an internal note.
 import {and,eq} from "drizzle-orm";
@@ -150,35 +151,6 @@ type CaseRow={applicationId:string;reference:string;destination:string;visa:stri
   iso2:string;code:string;is_terminal:boolean;decision_at:Date|null;name:string;name_fr:string|null;name_ar:string|null;has_request:boolean};
 type Traveller={id:string;initials:string};
 type CaseSummary=Pick<CaseRow,"applicationId"|"reference"|"destination"|"visa">;
-
-function replacement(reason:string,doc:string,t:ReturnType<typeof copy>){
-  // Controlled language only. Free-text notes frequently contain personal
-  // details. Recognize the public instruction, never copy its raw content.
-  if(/flou|illisible|lisib|blur|unreadable|legib|وضوح|غير واضح|مقروء|مشوش/iu.test(reason))
-    return {reason:t("La copie manque de netteté.","The copy is not clear enough.","النسخة غير واضحة."),
-      expected:doc+t(" · copie nette et lisible"," · clear, legible copy"," · نسخة واضحة ومقروءة")};
-  if(/expir|périm|validit|منتهي|منتهية|الصلاحية/iu.test(reason))
-    return {reason:t("La validité de la pièce est insuffisante.","The document does not meet the validity requirement.","مدة صلاحية المستند غير كافية."),
-      expected:doc+t(" · version en cours de validité"," · valid version"," · نسخة سارية الصلاحية")};
-  if(/coup[ée]|incompl|manqu|tronqu|rogn|crop|missing|ناقص|مقطوع|كامل/iu.test(reason))
-    return {reason:t("La copie est incomplète.","The copy is incomplete.","النسخة غير مكتملة."),
-      expected:doc+t(" · copie complète, sans découpe"," · complete, uncropped copy"," · نسخة كاملة غير مقصوصة")};
-  if(/signatur|signée?|unsigned|توقيع/iu.test(reason))
-    return {reason:t("Une signature est requise.","A signature is required.","التوقيع مطلوب."),
-      expected:doc+t(" · version signée"," · signed version"," · نسخة موقّعة")};
-  if(/mauvais document|wrong document|incorrect document|autre voyageur|wrong person|مستند خاطئ/iu.test(reason))
-    return {reason:t("La pièce ne correspond pas à la demande.","This is not the requested document.","المستند لا يطابق الطلب."),expected:doc};
-  return null;
-}
-function cancellationReason(reason:string,t:ReturnType<typeof copy>){
-  if(/transmis|envoyé|déposé|forwarded|already submitted|أرسل|إرسال/iu.test(reason))
-    return t("Le dossier a déjà été transmis.","The application has already been forwarded.","أُرسل الطلب بالفعل.");
-  if(/traitement|process|معالجة/iu.test(reason))
-    return t("Le traitement du dossier a commencé.","Processing has started.","بدأت معالجة الطلب.");
-  if(/délai|deadline|too late|مهلة/iu.test(reason))
-    return t("Le délai d’annulation est dépassé.","The cancellation deadline has passed.","انقضت مهلة الإلغاء.");
-  return t("Consultez le motif dans votre dossier.","See the reason in your application.","اطّلع على السبب في ملف الطلب.");
-}
 
 async function documents(j:Job,jobs:Job[],c:Contact,summary:CaseSummary,travellers:Traveller[]):Promise<Projection>{
   const type=j.kind,remind=type==="MISSING_DOCUMENTS";

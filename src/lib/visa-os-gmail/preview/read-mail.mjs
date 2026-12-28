@@ -79,7 +79,7 @@ function checkMarkup(text, html, images) {
     check(links.length===actions.length && links[0]===target);
     if(target) {
       const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
-      const path='(?:login|portal/wallet|admin/billing#topup-'+uuid+'|portal/applications/'+uuid+
+      const path='(?:login|portal/wallet(?:\\?tab=recharges)?|admin/billing\\?topup=('+uuid+')#topup-\\1|portal/applications/'+uuid+
         '(?:\\?tab=messages|\\?tab=documents|#official-decision)?|(?:activate|reset-access)/[\\w-]{43})';
       check(new RegExp('^https://(?:visa\\.essafariavoyages\\.com|preview\\.example\\.invalid)/'+path+'$').test(target));
     }
