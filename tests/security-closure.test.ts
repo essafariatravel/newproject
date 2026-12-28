@@ -1,5 +1,5 @@
 import { legacyOwnerFixture } from './helpers/fixtures';
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { suiteSetup } from "./helpers/global-state";
 import { userByEmail } from "./helpers/fixtures";
@@ -7,7 +7,7 @@ import { request } from "./helpers/request";
 import { db } from "@/lib/db";
 import { agencies, users, sessions } from "@/db/schema";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
-import { requestAccountRecovery } from "@/lib/account-recovery";
+import { RECOVERY_ACKNOWLEDGEMENT, RECOVERY_LIMIT_REACHED, requestAccountRecovery } from "@/lib/account-recovery";
 import { createAccount, updateAccount } from "@/lib/account-security";
 import { getSessionUser, touchCurrentSession } from "@/lib/auth";
 import { createSession } from "./helpers/authenticated-session";
@@ -16,12 +16,26 @@ import { hashToken } from "@/lib/crypto";
 
 suiteSetup();afterEach(()=>{request.cookie="";});
 describe("release identity regression coverage",()=>{
-  it("counts compatibility-equivalent recovery usernames in one rate-limit bucket",async()=>{
-    for(let i=0;i<3;i++)await requestAccountRecovery("recovery.member","compatibility-rate-ip");
-    await requestAccountRecovery("ｒｅｃｏｖｅｒｙ．ｍｅｍｂｅｒ","compatibility-rate-ip");
-    const rows=(await db.execute(sql`select attempts from auth_rate_limits where key=${hashToken("recovery-identity:recovery.member")}`)).rows as {attempts:number}[];
-    expect(rows[0]?.attempts).toBe(4);
-    expect((await db.execute(sql`select attempts from auth_rate_limits where key=${hashToken("recovery-identity:ｒｅｃｏｖｅｒｙ．ｍｅｍｂｅｒ")}`)).rows).toHaveLength(0);
+  it("counts compatibility-equivalent recovery emails in one daily bucket across IP addresses",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    try {
+      vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+      const canonical = "recovery.member@test.example";
+      const alternate = "ｒｅｃｏｖｅｒｙ．ｍｅｍｂｅｒ＠ｔｅｓｔ．ｅｘａｍｐｌｅ";
+      for(const [i, email] of [canonical, canonical.toUpperCase(), "  "+canonical+"  "].entries()) {
+        expect(await requestAccountRecovery(email, "compatibility-rate-"+i)).toBe(RECOVERY_ACKNOWLEDGEMENT);
+      }
+      expect(await requestAccountRecovery(alternate, "compatibility-rate-3")).toBe(RECOVERY_LIMIT_REACHED);
+      const attempts = async (email:string) => (await db.execute(sql`select attempts from auth_rate_limits where key=${hashToken("recovery-day:2026-12-18:"+email)}`)).rows;
+      expect(await attempts(canonical)).toEqual([{attempts:4}]);
+      expect(await attempts(alternate)).toHaveLength(0);
+      expect(await requestAccountRecovery("recovery.member", "compatibility-bare")).toBe(RECOVERY_ACKNOWLEDGEMENT);
+      expect(await attempts("recovery.member")).toHaveLength(0);
+      vi.setSystemTime(new Date("2026-12-18T23:00:00Z"));
+      expect(await requestAccountRecovery(alternate, "compatibility-rate-4")).toBe(RECOVERY_ACKNOWLEDGEMENT);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("permits exactly the configured threshold under concurrent rate-limit attempts",async()=>{
     const results=await Promise.all(Array.from({length:8},()=>consumeAuthRateLimit("closure-concurrent","one-subject",3,60000)));
