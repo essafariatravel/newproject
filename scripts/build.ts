@@ -87,7 +87,11 @@ function main(): void {
       if (run("scripts/"+script, []) !== 0) process.exit(1);
     }
   }
-  if (isVercelPreview && process.env.VERCEL_GIT_COMMIT_REF === "codex/urgent-hotfix-staff-document-preview-20261221") {
+  // The 09 mail journey starts in the staff viewer. Include only its local
+  // PDF runtime on this isolated Preview, without the other document tools.
+  const staffViewerPreview = process.env.VERCEL_GIT_COMMIT_REF === "codex/urgent-hotfix-staff-document-preview-20261221"
+    || process.env.VERCEL_GIT_COMMIT_REF === "codex/isolated-clean-preview-gmail-20261227";
+  if (isVercelPreview && staffViewerPreview) {
     if (process.env.DATABASE_SCHEMA !== "visa_os_preview") {
       console.error("[build] Staff viewer preview requires the isolated Preview schema.");
       process.exit(1);

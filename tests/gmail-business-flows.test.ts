@@ -444,7 +444,7 @@ it("09 · direct staff workspace replacement on an uploaded version not marked r
 it("09 · free wording stays in the portal, a precise replacement uses only public copy. 07 folds only its exact repetition",async()=>{
   const {applicationId,actor:client,items,reference}=await submitted("PX900207");
   const actor=await staff(),item=items.find(x=>x.documentTypeCode==="PHOTO")!;
-  const reason="Merci de fournir la version conforme. PRIVATE_MARKER";
+  const reason="Merci de fournir la version conforme.\r\nPRIVATE_MARKER";
   const req=await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason});
   const notes=await flush(both(ref("Pièce à remplacer",reference)));
   for(const m of notes){
@@ -457,6 +457,9 @@ it("09 · free wording stays in the portal, a precise replacement uses only publ
     await postCaseMessage(writer,applicationId,fd);
   };
   await post(reason);
+  // Browsers encode form line breaks as CRLF. A pasted repeat in the
+  // portal composer may have LF. The instruction itself is unchanged.
+  await post(reason.replaceAll("\r\n","\n"));
   await releaseThread(applicationId);
   await flush({});
   await post(reason+" Complément.");

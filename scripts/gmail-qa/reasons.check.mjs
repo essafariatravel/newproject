@@ -36,6 +36,9 @@ for(const [t,blur,sign,expired,cut,wrong,forwarded,started,late,fallback] of loc
         assert.deepEqual(selectedCorrections(raw+'\nPRIVATE_MARKER'),[]);
         assert.equal(replacement(raw+'\nPRIVATE_MARKER','Doc',t),null);
         const data=replacement(raw,'Doc',t);
+        const formText=raw.replaceAll('\n','\r\n');
+        assert.deepEqual(selectedCorrections(formText),options);
+        assert.deepEqual(replacement(formText,'Doc',t),data);
         assert.equal(data.reason,options.map(x=>t(...x.reason)).join(' '));
         assert.equal(data.expected,['Doc',...options.map(x=>t(...x.expected))].join(' · '));
         assert.ok(raw.length<1000&&data.reason.length<600&&data.expected.length<500);

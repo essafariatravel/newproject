@@ -300,7 +300,10 @@ async function dossier(j:Job,jobs:Job[],c:Contact,canUpload=false):Promise<Proje
       join ${tab("document_requests")} r on r.application_id=m.application_id
         and r.requested_by=m.author_id and r.type='REPLACEMENT' and r.status='OPEN'
         and r.fulfilled_document_id is null and r.created_at between m.created_at-interval '5 minutes' and m.created_at+interval '2 minutes'
-        and trim(r.reason)=trim(m.body)
+        -- A textarea may submit CRLF and the composer LF for the same two
+        -- lines. Preserve every other character, including line boundaries.
+        and replace(trim(r.reason),chr(13)||chr(10),chr(10))
+          = replace(trim(m.body),chr(13)||chr(10),chr(10))
       left join visa_os_mail.outbox o on o.source_id=r.id and o.scope_id=m.application_id
         and o.kind='DOCUMENT_REQUESTED' and o.state='accepted' and o.outcome in ('accepted','accepted_guidance')
         and o.agency_id=$3 and o.recipient_id=$4 and o.address_tag=$5
