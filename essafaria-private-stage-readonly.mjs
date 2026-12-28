@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import {Pool} from "pg";
-import {exactWebPushLedger, assertExactWebPushLedger} from "./scripts/lib/staff-web-push-production-ledger.mjs";
+import {exactWebPushLedger} from "./scripts/lib/staff-web-push-production-ledger.mjs";
+import {assertVfsLedger44, assertVfsReleaseInert, assertVfsPrivateTables, VFS_PRIVATE_TABLES_SQL} from "./scripts/lib/vfs-china-production-ledger.mjs";
 let pool,client,gateStage="HOSTED_PRODUCTION";
 try {
  assert.equal(process.env.VERCEL_ENV,"production");
  gateStage="SCHEMA";
  assert.equal(process.env.DATABASE_SCHEMA,"visa_os");
+ let vfsStage="INERT";
+ if(process.env.VFS_CHINA_PILOT_APPROVED_SHA256!==undefined){
+  gateStage="SCOPED_VFS_PILOT";
+  const {requirePilotProfile}=await import("./src/lib/vfs-pilot-profile.ts");
+  const approved=requirePilotProfile(process.env);
+  vfsStage=approved.mode==="dry-run"?"PILOT_DRY_RUN":"PILOT_SINGLE";
+ }else{
+  gateStage="INERT_VFS_RELEASE";
+  assertVfsReleaseInert(process.env);
+ }
  gateStage="MFA_ENFORCEMENT";
  assert.equal(process.env.MFA_ENFORCEMENT_ENABLED,undefined);
  assert.equal(process.env.NEXT_PUBLIC_MFA_ENCRYPTION_KEY,undefined);
@@ -31,11 +42,13 @@ try {
  gateStage="DATABASE_READONLY_IDENTITY";
  const who=(await client.query("select current_database() db,current_setting('transaction_read_only') ro")).rows[0];
  assert.equal(who.db,"postgres");assert.equal(who.ro,"on");
- gateStage="EXACT_LEDGER40";
+ gateStage="EXACT_LEDGER44";
  const ledger=(await client.query("select name from visa_os.schema_migrations order by name")).rows.map(r=>r.name);
- // Require the exact previous history plus 0042. Its actual ACLs are checked below.
+ // Preserve the 40 deployed names and require exactly four VFS additions.
  const approvedLedger37=exactWebPushLedger(APPROVED_BASELINE.ledger, QUALIFIED_RELEASE_SCOPE, QUALIFIED_BATCH_B_SCOPE);
- assertExactWebPushLedger(ledger, [...approvedLedger37, "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql", "0042_registration_guard_privileges.sql"]);
+ assertVfsLedger44(ledger, [...approvedLedger37, "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql", "0042_registration_guard_privileges.sql"]);
+ gateStage="VFS_PRIVATE_TABLES";
+ assertVfsPrivateTables((await client.query(VFS_PRIVATE_TABLES_SQL)).rows);
  gateStage="REGISTRATION_EMAIL_UNIQUENESS_GUARD";
  const registrationGuard=(await client.query(`
    select t.tgenabled as enabled, pg_get_triggerdef(t.oid) definition,
@@ -131,7 +144,7 @@ try {
  console.log("ACADEMY_V1_PRODUCTION_PRIVATE_SCHEMA_SEED_PASS (8 tables, RLS, API denial, 9 professional lessons)");
  }
  await client.query("rollback");
- console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER40_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
+ console.log("ESSAFARIA_PRIVATE_STAGE_TLS_READONLY_LEDGER44_VFS_"+vfsStage+"_CANCELLATION_REGISTRATION_EMAIL_STAFF_PUSH_OWNER_GATE_PASS");
 }catch {
  console.error("ESSAFARIA_PRIVATE_STAGE_READONLY_GATE_BLOCKED_NO_SECRETS stage="+gateStage);process.exitCode=1;
 }finally {

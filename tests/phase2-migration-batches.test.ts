@@ -49,16 +49,19 @@ describe("actual local Production-batch executor rehearsal",()=>{
   const batchA = path.join(temporary, "qualified-a");
   await fs.mkdir(batchA);
   for (const name of QUALIFIED_RELEASE_SCOPE) await fs.copyFile(path.join(migrations, name), path.join(batchA, name));
-  // The live client contains web push and MUST reject a 0033-only deployment.
+  // The current client requires web push and VFS. It must reject a 0033-only deployment.
   // Assert both rollback and the missing relation before replaying the old release.
   await expect(runQualifiedReleaseTransaction(pool,aHashes,batchA,{batch:"A",baseline})).rejects.toThrow("columnsValid=false");
   expect((await snapshot()).ledger).toEqual(before.ledger);
   expect((await pool.query("select to_regclass('visa_os.push_subscriptions') absent")).rows[0].absent).toBeNull();
-  // Snapshot the Drizzle exports of the historical A/B artifact. Its 0034 is
-  // document_retention, not staff_web_push. SQL, ledger and executor are real.
+  for (const table of ["vfs_china_bindings", "passport_mrz_evidence", "vfs_china_mail_events"])
+   expect((await pool.query("select to_regclass($1) absent", ["visa_os." + table])).rows[0].absent).toBeNull();
+  // Reproduce only the historical exports for batches A and B. Their schema
+  // predates both web push and VFS. The real current client was rejected above.
   const current = await import("../src/db/schema");
-  const {pushSubscriptions, ...beforePush} = current;
-  expect(pushSubscriptions).toBeDefined();
+  const {pushSubscriptions, vfsChinaBindings, passportMrzEvidence, vfsChinaMailEvents, ...beforePush} = current;
+  for (const table of [pushSubscriptions, vfsChinaBindings, passportMrzEvidence, vfsChinaMailEvents])
+   expect(table).toBeDefined();
   vi.resetModules();
   vi.doMock("../src/db/schema", () => beforePush);
   const historical = await import("../scripts/prod-release").finally(() => {

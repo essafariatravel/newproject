@@ -41,7 +41,7 @@ import { hasPermission } from "@/lib/rbac";
 import { DocumentViewerProvider, DocumentPreviewButton } from "../document-viewer";
 import { DocumentWorkspace, ArchivedPdf, type DocumentWorkspaceEntry } from "../document-workspace";
 import { LiveCaseDuration } from "../live-case-duration";
-import { readCaseVfsReference } from "@/lib/case-vfs-reference";
+import { readAgencyVfsChinaReference } from "@/lib/vfs-china-bindings";
 import { CaseMessagesRead } from "../case-messages-read";
 import { CaseNavigation } from "../case-navigation";
 import { SmartTimeline } from "../smart-timeline";
@@ -85,7 +85,7 @@ export default async function PortalApplicationDetailPage({
   const returnTo=safeCaseReturn(sp.returnTo);
   const returnSuffix=returnTo==="/portal/applications"?"":"&returnTo="+encodeURIComponent(returnTo);
 
-  const [applicants, docs, checklist, history, messages, charge, decisionDocs, docRequests,cancellations,embassyApplicability,pricing,uiLocale,vfsReference,unreadRows] =
+  const [applicants, docs, checklist, history, messages, charge, decisionDocs, docRequests,cancellations,embassyApplicability,pricing,uiLocale,vfsChinaReference,unreadRows] =
     await Promise.all([
       listApplicantsForApplication(id),
       tab==="overview"||tab==="documents"?listDocumentsForApplication(id):Promise.resolve([]),
@@ -99,7 +99,9 @@ export default async function PortalApplicationDetailPage({
       tab==="overview"?getEmbassyApplicability(app.visaTypeId,app.visaRuleSnapshot):Promise.resolve(null),
       app.submittedAt?getApplicationPricing(id):Promise.resolve(null),
       getUiLocale(sp),
-      tab==="overview"&&detail.countryIso2==="CN"?readCaseVfsReference(id,user):Promise.resolve(null),
+      tab === "overview" && detail.countryIso2 === "CN"
+        ? readAgencyVfsChinaReference(id, user).catch(() => null)
+        : Promise.resolve(null),
       db.select({total:count()}).from(notifications).where(and(eq(notifications.userId,user.id),eq(notifications.agencyId,user.agencyId),eq(notifications.applicationId,id),eq(notifications.type,"MESSAGE_POSTED"),isNull(notifications.readAt))),
     ]);
   // §17 — progress is derived from the persisted history, and the embassy
@@ -273,7 +275,11 @@ export default async function PortalApplicationDetailPage({
         <div className="dossier-overview">
           <div className="dossier-main">
             {decisionDocs.length>0?<DocumentViewerProvider locale={uiLocale} files={decisionDocs.map(doc=>({id:doc.id,name:doc.originalFilename,mime:doc.mimeType}))}><section id="official-decision" className="dossier-delivery"><h2>{copy.official}</h2>{decisionDocs.map(doc=><div key={doc.id} className="dossier-delivery-row"><div><strong>{agencyDocumentName(doc.typeCode,doc.typeName,uiLocale)}</strong><p>{caseDateTime(doc.createdAt,uiLocale)}</p></div>{doc.mimeType==="application/pdf"?<ArchivedPdf id={doc.id} name={doc.originalFilename} locale={uiLocale}/>:<DocumentPreviewButton id={doc.id} variant="primary" locale={uiLocale}/>}</div>)}</section></DocumentViewerProvider>:null}
-            {vfsReference?<section className="dossier-vfs"><h2>{({fr:"Référence VFS Chine",en:"VFS China reference",ar:"مرجع VFS للصين"}[uiLocale])}</h2><CopyCaseReference reference={vfsReference} label={copy.copy} copied={copy.copied} failed={copy.failed}/></section>:null}<section className="dossier-tracking"><h2>{adaptive.journey}</h2>{!terminal&&openRequests.length>0?<p className="adaptive-pending-note">{({fr:"Des pièces restent à fournir.",en:"Additional documents are required.",ar:"لا تزال هناك وثائق مطلوبة."}[uiLocale])}</p>:null}{!terminal&&!cancellationPending&&!isDraft&&openRequests.length===0?<p className="dossier-no-action">{copy.noAction}</p>:null}<div className="dossier-metrics"><div><span>{elapsed?.terminal?overviewUi.duration:overviewUi.elapsed}</span><strong>{elapsed?<LiveCaseDuration submitted={app.submittedAt?.toISOString()??""} initialMinutes={elapsed.minutes} terminal={elapsed.terminal} locale={uiLocale}/>:"—"}</strong></div><div><span>{copy.estimate}</span><strong>{formatProcessingDays(app.processingMinDays,app.processingMaxDays,uiLocale)}</strong></div><div><span>{adaptive.activityDate}</span><strong><Link className="overview-value-link" href={activityLink(latestEvent?.key)}>{caseDateTime(latestKnown??app.updatedAt,uiLocale)}<span className="directional" aria-hidden="true"> ↗</span></Link></strong></div></div></section>
+            {vfsChinaReference ? (
+              <section className="dossier-vfs" data-testid="agency-vfs-china-reference"><h2>{({fr:"Référence VFS Chine",en:"VFS China reference",ar:"مرجع VFS للصين"}[uiLocale])}</h2><CopyCaseReference reference={vfsChinaReference} label={copy.copy} copied={copy.copied} failed={copy.failed}/>
+              </section>
+            ) : null}
+            <section className="dossier-tracking"><h2>{adaptive.journey}</h2>{!terminal&&openRequests.length>0?<p className="adaptive-pending-note">{({fr:"Des pièces restent à fournir.",en:"Additional documents are required.",ar:"لا تزال هناك وثائق مطلوبة."}[uiLocale])}</p>:null}{!terminal&&!cancellationPending&&!isDraft&&openRequests.length===0?<p className="dossier-no-action">{copy.noAction}</p>:null}<div className="dossier-metrics"><div><span>{elapsed?.terminal?overviewUi.duration:overviewUi.elapsed}</span><strong>{elapsed?<LiveCaseDuration submitted={app.submittedAt?.toISOString()??""} initialMinutes={elapsed.minutes} terminal={elapsed.terminal} locale={uiLocale}/>:"—"}</strong></div><div><span>{copy.estimate}</span><strong>{formatProcessingDays(app.processingMinDays,app.processingMaxDays,uiLocale)}</strong></div><div><span>{adaptive.activityDate}</span><strong><Link className="overview-value-link" href={activityLink(latestEvent?.key)}>{caseDateTime(latestKnown??app.updatedAt,uiLocale)}<span className="directional" aria-hidden="true"> ↗</span></Link></strong></div></div></section>
                 {app.submittedAt ? <section className="case-journey-rail essafaria-trajectory" aria-label={journeyUi.title} data-outcome={terminal?detail.statusCode:"ACTIVE"} data-attention={!terminal&&openRequests.length>0}>
                   <div className="trajectory-top">
                     <div className="trajectory-identity"><h3>{journeyUi.title}</h3>{progress.length===0?<p>{localizedStatusName(detail.statusCode,detail.statusName,uiLocale)}</p>:null}</div>

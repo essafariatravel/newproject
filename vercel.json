@@ -17,7 +17,13 @@
       "seo/v2-live-production-20261124": false,
       "seo/v2-resources-20261124": false,
       "seo/production-recovery-20261126": false,
-      "seo/mobile-performance-20261126": false
+      "seo/mobile-performance-20261126": false,
+      "codex/isolated-clean-preview-vfs-ocr-gate-20261201": false,
+      "feature/vfs-china-email-import-20261119": false,
+      "codex/vfs-china-production-review-20261221": false,
+      "codex/vfs-china-integrated-38ba43c-20261221": false,
+      "codex/vfs-pilote-controle-20261223": false,
+      "codex/vfs-china-production-20261228": false
     }
   }
 }

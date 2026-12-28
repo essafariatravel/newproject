@@ -1,8 +1,7 @@
-import { readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import vfsReview from "../docs/operations/vfs-china-review.json";
 import { describe, expect, it } from "vitest";
 import {
-  DR_CRITICAL_TABLES,
+  requiredDrTables,
   PRODUCTION_PROJECT_REF,
   PRODUCTION_SCHEMA,
   assessBackupManifest,
@@ -16,9 +15,7 @@ import {
   type TenantIsolationEvidence,
 } from "../scripts/lib/dr-finalization";
 
-const CURRENT_MIGRATION_LEDGER = readdirSync(resolve(process.cwd(), "migrations"))
-  .filter((name) => name.endsWith(".sql"))
-  .sort();
+const CURRENT_MIGRATION_LEDGER = [...vfsReview.registryNames, ...Object.keys(vfsReview.pendingInOrder)];
 
 function createdManifest(): BackupManifest {
   return {
@@ -37,7 +34,7 @@ function createdManifest(): BackupManifest {
       bytes: 1000,
       sha256: "a".repeat(64),
       encrypted: true,
-      rowCounts: Object.fromEntries(DR_CRITICAL_TABLES.map((name) => [name, name === "wallet_transactions" ? 2 : 1])),
+      rowCounts: Object.fromEntries(requiredDrTables(CURRENT_MIGRATION_LEDGER).map((name) => [name, name === "schema_migrations" ? CURRENT_MIGRATION_LEDGER.length : name === "wallet_transactions" ? 2 : 1])),
       sequences: ["wallet_reference_seq", "wallet_topup_reference_seq"],
     },
     storage: {

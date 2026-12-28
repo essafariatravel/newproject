@@ -259,6 +259,36 @@ export async function exportEncryptedSnapshot(options: {
   await verifyEncryptedFileAes256Gcm(options.output, options.key);
 }
 
+/** Read-only pg_restore can close its pipe after the catalog. Finish consuming the
+ * authenticated source independently. A failed child or a damaged archive is
+ * still fatal. Never apply this exception to a database restore. */
+async function feedCatalog(source: Readable, sink: import("node:stream").Writable): Promise<void> {
+  let closed = false;
+  let failure: Error | undefined;
+  const onError = (error: NodeJS.ErrnoException) => {
+    closed = true;
+    if (!["EPIPE", "EOF", "ERR_STREAM_DESTROYED", "ERR_STREAM_PREMATURE_CLOSE"].includes(error.code ?? "")) {
+      failure = error;
+    }
+  };
+  sink.on("error", onError);
+  try {
+    for await (const chunk of source) {
+      if (!closed && !sink.destroyed) {
+        await new Promise<void>(resolve => {
+          sink.write(chunk, error => {
+            if (error) onError(error);
+            resolve();
+          });
+        });
+      }
+    }
+  } finally {
+    if (!sink.destroyed) sink.end();
+  }
+  if (failure) throw failure;
+}
+
 /** Parse or restore a verified archive via stdin; no plaintext dump is written. */
 export async function readEncryptedArchive(options: {
   binary: string; args: string[]; env: NodeJS.ProcessEnv; artifact: string; key: Buffer;
@@ -272,9 +302,14 @@ export async function readEncryptedArchive(options: {
     child.once("error", () => reject(new Error("pg_restore could not be started.")));
     child.once("close", code => code === 0 ? resolve() : reject(new Error("pg_restore failed; discard the isolated restore target.")));
   });
-  const result = await Promise.allSettled([pipeline(plaintext, child.stdin), completion]);
+  const listing = options.args.length === 1 && options.args[0] === "--list";
+  const schemaOnly = options.args.length === 2 && options.args[0] === "--schema-only" && options.args[1] === "--file=-";
+  const input = listing || schemaOnly ? feedCatalog(plaintext, child.stdin) : pipeline(plaintext, child.stdin);
+  const result = await Promise.allSettled([input, completion]);
   const failure = result.find(item => item.status === "rejected");
   if (failure?.status === "rejected") { child.kill(); throw failure.reason; }
+  if (listing && !/^\d+;\s/m.test(stdout)) throw new Error("pg_restore returned no archive entries.");
+  if (schemaOnly && !/^CREATE TABLE /m.test(stdout)) throw new Error("pg_restore returned no table definitions.");
   return stdout;
 }
 

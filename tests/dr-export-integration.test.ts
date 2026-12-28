@@ -65,6 +65,10 @@ it.skipIf(!bin)("restores a restricted encrypted real 0019 archive and detects r
       grant select on all tables in schema visa_os to recovery_export_fixture;
       grant select on all sequences in schema visa_os to recovery_export_fixture;
     `);
+    // Real pg_restore --list stops after the catalog. Keep the compressed
+    // archive larger than a pipe buffer so that early close is observable.
+    await source.query("alter table visa_os.recovery_auxiliary add column stream_fixture bytea");
+    await source.query("update visa_os.recovery_auxiliary set stream_fixture=$1", [randomBytes(2 * 1024 * 1024)]);
     const protectedTables = (await source.query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='visa_os' and c.relkind='r' and c.relrowsecurity")).rows;
     for (const row of protectedTables) await source.query(`create policy recovery_export_read on visa_os."${row.relname}" for select to recovery_export_fixture using(true)`);
     const controller = await restricted.connect();
@@ -107,6 +111,7 @@ it.skipIf(!bin)("restores a restricted encrypted real 0019 archive and detects r
     } finally { await controller.query("rollback"); controller.release(); }
     const restoreBin = path.join(bin!, "pg_restore" + (process.platform === "win32" ? ".exe" : ""));
     expect(await readEncryptedArchive({ binary: restoreBin, args: ["--list"], env, artifact: encrypted, key })).toContain("recovery_auxiliary");
+    expect(await readEncryptedArchive({ binary: restoreBin, args: ["--schema-only", "--file=-"], env, artifact: encrypted, key })).toContain("CREATE TABLE visa_os.recovery_auxiliary");
     await readEncryptedArchive({ binary: restoreBin, args: ["--exit-on-error", "--single-transaction", "--no-password", "--dbname=dr_target"], env: pgEnvironmentFromUrl(targetUrl("dr_target")), artifact: encrypted, key });
     expect((await targetReader.query('select count(*)::int n from visa_os.recovery_auxiliary')).rows[0].n).toBe(1);
     await expect(targetReader.query('delete from visa_os.recovery_auxiliary')).rejects.toMatchObject({code:'25006'});

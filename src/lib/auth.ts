@@ -16,6 +16,7 @@ import { sessionPolicy, SESSION_POLICIES } from "@/lib/identity-policy";
 import { lockIdentityState, recordIdentityAudit } from "@/lib/account-security";
 import { safeErrorCode } from "@/lib/safe-error";
 import { mfaEnforcementEnabled } from "@/lib/mfa-policy";
+import { isMachineOnly } from "@/lib/notification-audience";
 import { readStaffProfile } from '@/lib/staff-profile';
 import { assertPasswordLoginAllowed, clearPasswordFailures, lockPasswordLogin, normalizedLoginEmail, passwordLoginKey, recordPasswordFailure } from "@/lib/login-lockout";
 
@@ -50,7 +51,7 @@ export async function createSession(
     await lockIdentityState(tx);
     const [row] = await tx.select({ user: users, agencyStatus: agencies.status }).from(users)
       .leftJoin(agencies, eq(users.agencyId, agencies.id)).where(eq(users.id, userId)).limit(1);
-    if (!row || row.user.status !== "ACTIVE" || row.user.activationPending ||
+    if (!row || isMachineOnly(row.user) || row.user.status !== "ACTIVE" || row.user.activationPending ||
       (row.user.agencyId && row.agencyStatus !== "ACTIVE") ||
       (options.expectedCredentialVersion !== undefined && row.user.credentialVersion !== options.expectedCredentialVersion)) {
       throw new AppError("INVALID_CREDENTIALS", "Invalid email or password.");
@@ -111,7 +112,7 @@ export async function getSessionUser(options: { allowMfaPending?: boolean; propa
       .limit(1);
     const row = rows[0];
     if (!row) return null;
-    if (row.user.status !== "ACTIVE" || row.user.activationPending) return null;
+    if (isMachineOnly(row.user) || row.user.status !== "ACTIVE" || row.user.activationPending) return null;
     if (row.user.agencyId && row.agencyStatus !== "ACTIVE") return null;
     const mfaPending = !row.user.agencyId && ["SUPER_ADMIN", "ADMIN", "VISA_AGENT", "ACCOUNTING"].includes(row.user.role) && !row.mfaVerifiedAt;
     // Preserve real verification state so resuming MFA challenges these sessions.
@@ -265,7 +266,7 @@ export async function authenticate(identifier: string, password: string): Promis
   // unknown identity or unusable stored hash. No pre-password lock lookup.
   const hash = usableHash ? user!.passwordHash : `scrypt$${"0".repeat(32)}$${"0".repeat(128)}`;
   const passwordMatches = await verifyPassword(password, hash);
-  const eligible = Boolean(user && usableHash && user.status === "ACTIVE" &&
+  const eligible = Boolean(user && !isMachineOnly(user) && usableHash && user.status === "ACTIVE" &&
     !user.activationPending && (!user.agencyId || agencyStatus === "ACTIVE"));
   if (!passwordMatches || !eligible) {
     throw new PasswordMismatch(Boolean(eligible && user!.agencyId && isAgencyRole(user!.role)));

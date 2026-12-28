@@ -13,6 +13,12 @@ export function nonInteractiveStaffIds(value=env.NON_INTERACTIVE_STAFF_IDS){
   return ids;
 }
 
+// An automation identity must not act as a human, even through an internal call.
+export function isMachineOnly(user: { id: string; agencyId: string | null }) {
+  return !user.agencyId && (user.id === env.VFS_CHINA_SERVICE_ACTOR_ID?.trim().toLowerCase() ||
+    nonInteractiveStaffIds()?.includes(user.id) === true);
+}
+
 export function staffAudience(roles?:readonly string[]){
   const allowed=roles?STAFF_ROLES.filter(role=>roles.includes(role)):[...STAFF_ROLES];
   const excluded=nonInteractiveStaffIds();

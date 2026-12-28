@@ -1,0 +1,224 @@
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { Pool } from "pg";
+import { expect, it } from "vitest";
+import { applyMigrations } from "../scripts/lib/migrations";
+import { prepareLocalDrRegistry } from "../scripts/lib/dr-local-registry";
+import { privateArtifactPath } from "../scripts/lib/dr-private-path";
+import { captureRecoverySnapshot, compareRecoverySnapshots, exportEncryptedSnapshot } from "../scripts/lib/dr-export";
+import { encryptStreamAes256Gcm, sha256File, storageInventorySha256, verifyEncryptedFileAes256Gcm } from "../scripts/lib/dr-backup";
+import { assessBackupManifest, PRODUCTION_PROJECT_REF, requiredDrTables, type BackupManifest } from "../scripts/lib/dr-safety";
+import type { RestoreEvidence } from "../scripts/lib/dr-finalization";
+
+// For a disposable loopback cluster freshly created for this test only. The
+// PRODUCTION manifest label is simulated to exercise the real restore guards.
+it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
+  "restores both reviewed VFS boundaries with the real encrypted archive and verification CLI",
+  async ({ annotate }) => {
+    const gate = createRequire(import.meta.url)("../scripts/lib/vfs-china-production-ledger.mjs") as {
+      VFS_PRIVATE_TABLES_SQL: string;
+      assertVfsLedger44: (actual: string[], baseline: string[]) => void;
+      assertVfsPrivateTables: (tables: unknown[]) => void;
+    };
+    const nonce = process.env.VFS_LOCAL_NONCE!, port = Number(process.env.VFS_LOCAL_PORT);
+    const bin = process.env.DR_LOCAL_PG_BIN!, password = process.env.VFS_LOCAL_DB_KEY!;
+    expect(path.isAbsolute(bin)).toBe(true);
+    expect(nonce).toMatch(/^[a-f0-9]{32}$/);
+    expect(Boolean(password && /^[A-Za-z0-9_-]{36,64}$/.test(password))).toBe(true);
+    expect(port).toBeGreaterThan(1024);
+    expect([5432, 5434, 6543]).not.toContain(port);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      /^(systemroot|windir|comspec|pathext|temp|tmp|tmpdir|lang|lc_all|node_disable_compile_cache)$/i.test(key)));
+    const connect = (database: string) => new Pool({
+      host: "127.0.0.1", port, database, user: "postgres", password, max: 1, connectionTimeoutMillis: 5000,
+    });
+    const pool = connect("vfs_synthetic");
+    try {
+      const { rows: [check] } = await pool.query(
+        "select current_setting('vfs.lab',true)=$1 and inet_server_addr()='127.0.0.1' and current_setting('listen_addresses')='127.0.0.1' and current_database()='vfs_synthetic' and to_regnamespace('visa_os') is null as ok", [nonce]);
+      expect(check.ok).toBe(true);
+      const scratch = privateArtifactPath(await mkdtemp(path.join(tmpdir(), "synthetic-dr-")), "scratch");
+      const reviewed = await prepareLocalDrRegistry(scratch);
+      await pool.query("create role anon nologin; create role authenticated nologin; create role service_role nologin");
+      // Match the observed provider layout. Extension members do not belong
+      // to the application schema and must not receive application ACLs.
+      await pool.query("create schema extensions; create extension pgcrypto with schema extensions");
+      let previousLedger: string[] = [];
+      for (const size of [40, 44]) {
+        const delta = size === 44;
+        if (delta) {
+          await expect(applyMigrations(pool, reviewed.delta, "visa_os", {
+            hashes: reviewed.hashes,
+            after: async (client, files) => {
+              expect(files).toEqual(Object.keys(reviewed.hashes));
+              gate.assertVfsPrivateTables((await client.query(gate.VFS_PRIVATE_TABLES_SQL)).rows);
+              throw new Error("SYNTHETIC_POSTCHECK_ROLLBACK");
+            },
+          })).rejects.toThrow("SYNTHETIC_POSTCHECK_ROLLBACK");
+          const current = (await pool.query("select name from visa_os.schema_migrations order by name")).rows;
+          expect(current.map(r => r.name)).toEqual(previousLedger);
+          expect((await pool.query("select to_regclass('visa_os.vfs_china_bindings') absent")).rows[0].absent).toBeNull();
+          await annotate("PILOT_STEP exact_batch_forced_abort registry_back_to_40 no_vfs_ddl");
+        }
+        const applied = await applyMigrations(pool, delta ? reviewed.delta : reviewed.baseline, "visa_os",
+          delta ? { hashes: reviewed.hashes } : {});
+        expect(applied).toHaveLength(delta ? 4 : 40);
+        const ledger = (await pool.query<{name: string}>("select name from visa_os.schema_migrations order by applied_at,name")).rows.map(r => r.name);
+        expect(ledger).toHaveLength(size);
+        if (delta) {
+          gate.assertVfsLedger44([...ledger].sort(), previousLedger);
+          expect(await applyMigrations(pool, reviewed.delta, "visa_os", { hashes: reviewed.hashes })).toEqual([]);
+          await annotate("PILOT_STEP exact_approved_ledger_44 replay_noop");
+        } else {
+          previousLedger = [...ledger].sort();
+        }
+        const required = requiredDrTables(ledger);
+        const key = randomBytes(32);
+        const id = "SYNTHETIC-REGISTRY-" + size;
+        const dump = path.join(scratch, id + ".dump.enc");
+        const source = await pool.connect();
+        const snapshot = await (async () => {
+          try {
+            await source.query("begin isolation level repeatable read read only");
+            const original = await captureRecoverySnapshot(source, "visa_os");
+            const snapshotId = (await source.query("select pg_export_snapshot() as id")).rows[0].id;
+            await exportEncryptedSnapshot({
+              binary: path.join(bin, process.platform === "win32" ? "pg_dump.exe" : "pg_dump"),
+              schema: "visa_os", extensions: original.extensions.map(ext => ext.name), snapshot: snapshotId,
+              key, output: dump,
+              env: { ...env, NODE_ENV: "test", PGHOST: "127.0.0.1", PGPORT: String(port), PGUSER: "postgres", PGSSLMODE: "disable",
+                PGDATABASE: "vfs_synthetic", PGPASSWORD: password },
+            });
+            return original;
+          } finally {
+            await source.query("rollback");
+            source.release();
+          }
+        })();
+        expect(Object.keys(snapshot.tables).sort()).toEqual([...required].sort());
+        expect(snapshot.tables.document_blobs!.rows).toBe(0);
+        expect(snapshot.extensions).toContainEqual(expect.objectContaining({ name: "pgcrypto", schema: "extensions" }));
+        const identities = (await pool.query<{id: string}>(
+          "select c.relname::text||'.'||k.conname::text id from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='visa_os'"
+        )).rows.map(r => "constraint:" + r.id);
+        expect(identities.some(id => id.length > 74)).toBe(true);
+        const keys = Object.keys(snapshot.catalogObjects).filter(id => id.startsWith("constraint:"));
+        expect(keys.length).toBe(identities.length);
+        expect(keys.sort()).toEqual(identities.sort());
+        const descriptor = async (artifact: string) => ({
+          artifact: path.basename(artifact), bytes: (await stat(artifact)).size,
+          sha256: await sha256File(artifact), encrypted: true as const,
+        });
+        const metadata = path.join(scratch, id + ".snapshot.enc");
+        await encryptStreamAes256Gcm(Readable.from([Buffer.from(JSON.stringify(snapshot))]), metadata, key);
+        await verifyEncryptedFileAes256Gcm(metadata, key);
+        const manifest: BackupManifest = {
+          version: 1, backupId: id, createdAt: new Date().toISOString(),
+          source: { environment: "PRODUCTION", projectRef: PRODUCTION_PROJECT_REF, schema: "visa_os",
+            releaseSha: "a".repeat(40), migrationLedger: ledger },
+          database: {
+            ...await descriptor(dump),
+            recoverySnapshot: await descriptor(metadata),
+            rowCounts: Object.fromEntries(required.map(t => [t, snapshot.tables[t]!.rows])),
+            sequences: Object.keys(snapshot.sequences),
+          },
+          storage: { mode: "DATABASE_BLOBS", objectCount: 0, totalBytes: 0, manifestSha256: storageInventorySha256([]), encrypted: true },
+          verification: {
+            checksumVerified: true,
+            encryptionVerified: true,
+            backupParsed: true,
+            expectedSchemaPresent: true,
+            criticalTablesPresent: true,
+            rowCountsCaptured: true,
+            sequencesCaptured: true,
+            storageInventoryCaptured: true,
+            sourceIdentityVerified: true,
+            offsiteCopyVerified: false,
+            verifiedAt: null,
+            restoreTestedAt: null,
+            restoreEnvironment: null,
+            restoredApplicationChecksPassed: false,
+            walletReconciliationPassed: false,
+            storageReconciliationPassed: false,
+            tenantIsolationPassed: false,
+            restoreEvidenceSha256: null,
+            offsiteEvidenceRef: null,
+            applicationEvidenceRef: null,
+            tenantIsolationEvidenceRef: null,
+          },
+        };
+        expect(assessBackupManifest(manifest).findings).toEqual([expect.stringContaining("isolated-restore")]);
+        expect(assessBackupManifest(manifest).status).toBe("CREATED");
+        const file = path.join(scratch, id + ".json"), receipt = path.join(scratch, id + ".receipt.json");
+        await writeFile(file, JSON.stringify(manifest), { mode: 0o600, flag: "wx" });
+        const target = "vfs_replay_" + size;
+        await pool.query("create database " + target + " template template0");
+        const fresh = connect(target);
+        try {
+          await fresh.query("create schema extensions");
+        } finally {
+          await fresh.end();
+        }
+        const child = spawnSync(process.execPath, [
+          "node_modules/tsx/dist/cli.mjs", "scripts/dr-restore.ts", "--manifest", file, "--evidence-output", receipt,
+        ], { env: { ...env, PATH: bin + path.delimiter + process.env.PATH, DATABASE_SCHEMA: "visa_os",
+          DR_ENVIRONMENT: "RESTORE_TEST", NODE_ENV: "test", STORAGE_PROVIDER: "db",
+          DATABASE_URL: "postgresql://postgres:" + password + "@127.0.0.1:" + port + "/" + target + "?sslmode=disable",
+          DR_BACKUP_KEY_BASE64: key.toString("base64"),
+        }, encoding: "utf8", windowsHide: true, timeout: 70000 });
+        key.fill(0);
+        const codes = (child.stderr + child.stdout).match(/\b(?:SNAPSHOT|MANIFEST|RESTORE|WALLET|DR|STORAGE|CRITICAL)_[A-Z_]+\b/g);
+        expect(child.status, "local restore " + size + " " + (codes ?? []).join(",")).toBe(0);
+        const evidence = JSON.parse(await readFile(receipt, "utf8")) as RestoreEvidence;
+        expect(evidence).toMatchObject({
+          backupId: id, target: { mode: "LOCAL", schema: "visa_os" }, sourceManifestSha256: await sha256File(file),
+          databaseVerificationPassed: true, walletReconciliationPassed: true, storageReconciliationPassed: true,
+        });
+        const restored = connect(target);
+        try {
+          const recorded = await restored.query("select name from visa_os.schema_migrations order by applied_at,name");
+          expect(recorded.rows.map(r => r.name)).toEqual(ledger);
+          const secured = await restored.query("select count(*)::int as n from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='visa_os' and c.relrowsecurity and c.relname in ('vfs_china_bindings','passport_mrz_evidence','vfs_china_mail_events')");
+          expect(secured.rows[0].n).toBe(delta ? 3 : 0);
+          if (delta) gate.assertVfsPrivateTables((await restored.query(gate.VFS_PRIVATE_TABLES_SQL)).rows);
+          // pg_dump can canonicalize an owner-only ACL to NULL. Never equate
+          // that with extra privileges or a missing RLS rule on a table.
+          const fault = await restored.connect();
+          try {
+            await fault.query("begin");
+            await fault.query("grant usage on schema visa_os to anon");
+            await fault.query("grant select on visa_os.applications to anon");
+            await fault.query("grant usage on sequence visa_os.wallet_reference_seq to anon");
+            if (delta) {
+              await fault.query("alter table visa_os.vfs_china_mail_events disable row level security");
+              const altered = (await fault.query(gate.VFS_PRIVATE_TABLES_SQL)).rows;
+              expect(() => gate.assertVfsPrivateTables(altered)).toThrow();
+            }
+            const mismatch = compareRecoverySnapshots(snapshot, await captureRecoverySnapshot(fault, "visa_os")).join(",");
+            expect(mismatch).toContain("schema:visa_os");
+            expect(mismatch).toContain("relation:applications");
+            expect(mismatch).toContain("relation:wallet_reference_seq");
+            if (delta) expect(mismatch).toContain("relation:vfs_china_mail_events");
+            await fault.query("rollback");
+            expect(compareRecoverySnapshots(snapshot, await captureRecoverySnapshot(fault, "visa_os"))).toEqual([]);
+          } finally {
+            await fault.query("rollback");
+            fault.release();
+          }
+          await annotate("PILOT_STEP rejected_acl_drift rollback_exact registry=" + size + " RLS_fault_test=" + delta);
+          await annotate("PILOT_STEP restored=" + size + " verified_tables=" + required.length +
+            " distinct_constraints=" + keys.length + " VFS_RLS=" + secured.rows[0].n + " authenticated_dump exact_snapshot ledger wallet storage");
+        } finally {
+          await restored.end();
+        }
+      }
+    } finally {
+      await pool.end();
+    }
+  }, 180000,
+);

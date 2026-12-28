@@ -1,3 +1,4 @@
+import vfsReview from "../docs/operations/vfs-china-review.json";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -43,7 +44,7 @@ function verifiedManifest(): BackupManifest {
       bytes: 123456,
       sha256: "a".repeat(64),
       encrypted: true,
-      rowCounts: Object.fromEntries(DR_CRITICAL_TABLES.map((name) => [name, name === "wallet_transactions" ? 2 : 1])),
+      rowCounts: Object.fromEntries(DR_CRITICAL_TABLES.map((name) => [name, name === "schema_migrations" ? CURRENT_MIGRATION_LEDGER.length : name === "wallet_transactions" ? 2 : 1])),
       sequences: ["wallet_reference_seq", "wallet_topup_reference_seq"],
     },
     storage: {
@@ -256,6 +257,7 @@ describe("exact hosted recovery histories", () => {
       expect(new Set(required)).toEqual(new Set([...DR_CRITICAL_TABLES, ...evidence]));
       const manifest = verifiedManifest();
       manifest.source.migrationLedger = history;
+      manifest.database.rowCounts.schema_migrations = history.length;
       expect(assessBackupManifest(manifest).status).toBe("INVALID");
       for (const table of evidence) manifest.database.rowCounts[table] = 0;
       expect(assessBackupManifest(manifest).status).toBe("VERIFIED");
@@ -412,5 +414,70 @@ describe("database/storage disaster-recovery reconciliation", () => {
     expect(result.ephemeralObjects).toBe(1);
     expect(result.ephemeralBytes).toBe(1234);
     expect(result.objectsChecked).toBe(1);
+  });
+});
+
+describe("approved VFS registries for disaster recovery", () => {
+  const before = vfsReview.registryNames;
+  const after = [...before, ...Object.keys(vfsReview.pendingInOrder)];
+  it("uses the 40 active names including both 0034/0035 pairs, then the exact 44", () => {
+    const root = readdirSync(resolve("migrations")).filter(n => n.endsWith(".sql"));
+    const candidates = readdirSync(resolve("migrations/candidates")).filter(n => n.endsWith(".sql"));
+    const vfs = readdirSync(resolve("migrations/vfs-china")).filter(n => n.endsWith(".sql"));
+    expect(root.sort()).toEqual(CURRENT_MIGRATION_LEDGER);
+    expect([...root, ...candidates, ...vfs].sort()).toEqual([...after].sort());
+    expect(before).toHaveLength(40);
+    expect(before.at(-1)).toBe("0042_registration_guard_privileges.sql");
+    expect(after).toHaveLength(44);
+    const required = requiredDrTables(before);
+    expect(required).toHaveLength(48);
+    expect(required).toContain("application_cancellation_requests");
+    expect(required).toContain("push_subscriptions");
+    expect(required).toContain("document_retention_receipts");
+    expect(required).toContain("legal_acceptances");
+    expect(required).not.toContain("vfs_china_bindings");
+    expect(requiredDrTables([...after].reverse())).toHaveLength(51);
+    expect(requiredDrTables(after)).toEqual(expect.arrayContaining([
+      "vfs_china_bindings", "vfs_china_mail_events", "passport_mrz_evidence",
+    ]));
+    expect(requiredDrTables(root)).toEqual(DR_CRITICAL_TABLES);
+  });
+  it("rejects duplicates, gaps, unapproved scripts and partial VFS lots", () => {
+    for (const ledger of [before, after]) {
+      for (const entry of ledger) {
+        const without = ledger.filter(name => name !== entry);
+        // 39 remains a real historical boundary. It must never qualify the VFS release.
+        if (ledger === before && entry === "0042_registration_guard_privileges.sql") {
+          expect(requiredDrTables(without)).not.toContain("vfs_china_bindings");
+        } else {
+          expect(() => requiredDrTables(without)).toThrow();
+        }
+        expect(() => requiredDrTables([...without, entry.slice(0, 5) + "unapproved.sql"])).toThrow();
+        expect(() => requiredDrTables([...ledger, entry])).toThrow();
+      }
+    }
+    expect(() => requiredDrTables([...before.slice(0, 18), "0019_other.sql"])).toThrow();
+    expect(() => requiredDrTables([...after, "0043_unknown.sql"])).toThrow();
+    for (let mask = 1; mask < 15; mask++) {
+      const subset = after.slice(before.length).filter((_, i) => mask & (1 << i));
+      expect(() => requiredDrTables([...before, ...subset])).toThrow();
+    }
+  });
+  it("requires row counts for every new table at the correct release boundary", () => {
+    for (const ledger of [before, after]) {
+      const manifest = verifiedManifest();
+      manifest.source.migrationLedger = ledger;
+      manifest.database.rowCounts = Object.fromEntries(requiredDrTables(ledger).map(key => [key, 1]));
+      manifest.database.rowCounts.schema_migrations = ledger.length;
+      expect(assessBackupManifest(manifest).status).toBe("VERIFIED");
+      const wrongSize = structuredClone(manifest);
+      wrongSize.database.rowCounts.schema_migrations = ledger.length - 1;
+      expect(assessBackupManifest(wrongSize).status).toBe("INVALID");
+      for (const key of requiredDrTables(ledger)) {
+        const changed = structuredClone(manifest);
+        delete changed.database.rowCounts[key];
+        expect(assessBackupManifest(changed).status).toBe("INVALID");
+      }
+    }
   });
 });

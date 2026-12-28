@@ -15,7 +15,7 @@ import { registerData,type Criteria } from "./register-data";
 
 import { getDecisionDocuments,getStatusHistory } from "@/lib/applications";
 import { getEmbassyApplicability,getApplicationDetail,listCommunications } from "@/lib/queries";
-import { readCaseVfsReference } from "@/lib/case-vfs-reference";
+import { readAgencyVfsChinaReference } from "@/lib/vfs-china-bindings";
 import { bytes,formatAmount } from "@/lib/format";
 import { previewExceedsLimit } from "@/lib/document-preview-limits";
 import { agencyDocumentName } from "../agency-document-name";
@@ -87,7 +87,8 @@ export async function readRegisterSection(applicationId:string,section:string){
     const decision=["APPROVED","REJECTED","COMPLETED","REFUSED"].includes(detail.statusCode);
     const terminal=detail.isTerminal||decision||detail.statusCode==="CANCELLED";
     const [history,vfs,rule,files,attached]=await Promise.all([
-      getStatusHistory(id),detail.countryIso2==="CN"?readCaseVfsReference(id,actor):null,
+      getStatusHistory(id),
+      detail.countryIso2 === "CN" ? readAgencyVfsChinaReference(id, actor).catch(() => null) : null,
       getEmbassyApplicability(app.visaTypeId,app.visaRuleSnapshot),
       decision&&hasPermission(actor,"documents.view.all")?getDecisionDocuments(id):[],
       hasPermission(actor,"documents.view.all")?attachments().catch(()=>null):null

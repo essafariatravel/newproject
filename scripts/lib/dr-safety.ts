@@ -1,4 +1,5 @@
 import { RECOVERY_HISTORY } from "./dr-ledger";
+import vfsReview from "../../docs/operations/vfs-china-review.json";
 import { targetsSupabaseProject } from "../../src/lib/database-config";
 
 export const DR_MANIFEST_VERSION = 1 as const;
@@ -64,9 +65,14 @@ export function requiredDrTables(ledger:readonly string[]):readonly string[]{
   const current = [...prior, "0042_registration_guard_privileges.sql"];
   const same = (names: readonly string[]) =>
     sorted.length === names.length && sorted.every((name, index) => name === names[index]);
-  if (same(prior) || same(current)) {
+  const delta = Object.keys(vfsReview.pendingInOrder);
+  const completeVfs = current.length === 40 && delta.length === 4 &&
+    current.every((name, index) => name === vfsReview.registryNames[index]) &&
+    same([...current, ...delta].sort());
+  if (same(prior) || same(current) || completeVfs) {
     return [...DR_CRITICAL_TABLES, "document_retention_policy", "document_retention_case_events",
-      "document_retention_receipts", "legal_acceptances"];
+      "document_retention_receipts", "legal_acceptances",
+      ...(completeVfs ? ["vfs_china_bindings", "passport_mrz_evidence", "vfs_china_mail_events"] : [])];
   }
   // Normal recovery histories still require exact filenames and continuity.
   if (!sorted.length || sorted.some((name, i) => name !== RECOVERY_HISTORY[i])) {
@@ -265,8 +271,15 @@ function parseManifest(input: unknown, findings: string[]): BackupManifest | nul
       }
       rowCounts[name] = value as number;
     }
-    let required:readonly string[]=DR_CRITICAL_TABLES;
-    try{required=requiredDrTables(migrationLedger);}catch{findings.push("source.migrationLedger is not a supported contiguous history");}
+    let required: readonly string[] = DR_CRITICAL_TABLES;
+    try {
+      required = requiredDrTables(migrationLedger);
+    } catch {
+      findings.push("source.migrationLedger does not match a supported registry");
+    }
+    if (rowCounts.schema_migrations !== migrationLedger.length) {
+      findings.push("database.rowCounts.schema_migrations does not match the source registry");
+    }
     for (const table of required) {
       if (!(table in rowCounts)) findings.push(`database.rowCounts is missing critical table ${table}`);
     }

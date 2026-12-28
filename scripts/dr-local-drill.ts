@@ -25,8 +25,9 @@ import path from "node:path";
 import { Pool } from "pg";
 import EmbeddedPostgres from "embedded-postgres";
 import { applyMigrations } from "./lib/migrations";
+import { prepareLocalDrRegistry } from "./lib/dr-local-registry";
 import {
-  DR_CRITICAL_TABLES,
+  requiredDrTables,
   PRODUCTION_PROJECT_REF,
   PRODUCTION_SCHEMA,
   assessBackupManifest,
@@ -165,9 +166,9 @@ function runExpectExit(
   });
 }
 
-async function criticalRowCounts(pool: Pool): Promise<Record<string, number>> {
+async function criticalRowCounts(pool: Pool, ledger: string[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
-  for (const table of DR_CRITICAL_TABLES) {
+  for (const table of requiredDrTables(ledger)) {
     const result = await pool.query<{ count: number }>(
       `select count(*)::int as count from "${PRODUCTION_SCHEMA}"."${table}"`,
     );
@@ -458,7 +459,9 @@ async function main() {
       if(local.db!==SOURCE_DB||local.port!==PORT||local.ip!=="127.0.0.1"||path.resolve(local.dir)!==path.resolve(dataDir))
         throw new Error("Unrecognized synthetic recovery server");
       await sourcePool.query("create role anon nologin; create role authenticated nologin; create role service_role nologin");
-      await applyMigrations(sourcePool, path.join(process.cwd(), "migrations"), PRODUCTION_SCHEMA);
+      const registry = await prepareLocalDrRegistry(root);
+      await applyMigrations(sourcePool, registry.baseline, PRODUCTION_SCHEMA);
+      await applyMigrations(sourcePool, registry.delta, PRODUCTION_SCHEMA, { hashes: registry.hashes });
       await sourcePool.query(await readFile(path.resolve("docs/release/consolidated-group-production.sql"),"utf8"));
       await seedRecoverySignals(sourcePool,mfa);
 
@@ -538,7 +541,7 @@ async function main() {
           encrypted: true,
           recoverySnapshot:{artifact:path.basename(inventoryPath),bytes:(await stat(inventoryPath)).size,
             sha256:await sha256File(inventoryPath),encrypted:true},
-          rowCounts: await criticalRowCounts(sourcePool),
+          rowCounts: await criticalRowCounts(sourcePool, migrationResult.rows.map((row) => row.name)),
           sequences: sequenceResult.rows.map((row) => row.sequence_name),
         },
         storage: {

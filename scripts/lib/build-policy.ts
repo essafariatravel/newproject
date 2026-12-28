@@ -39,6 +39,13 @@ export const AUTOMATIC_DATABASE_CHANGE_PROTECTED_BRANCHES = [
   "codex/auth-deployment-resilience",
   "codex/growth-os-ultimate-final-20261206",
   "codex/smart-academy-ultimate-20261208",
+  // VFS integration and review builds never write to the database.
+  "feature/vfs-china-email-import-20261119",
+  "fix/vfs-china-mail-round-robin-20261123",
+  "codex/vfs-china-production-review-20261221",
+  "codex/vfs-china-integrated-38ba43c-20261221",
+  "codex/vfs-pilote-controle-20261223",
+  "codex/vfs-china-production-20261228",
 ] as const;
 
 export function automaticDatabaseChangesForbidden(branch: string | null | undefined): boolean {
