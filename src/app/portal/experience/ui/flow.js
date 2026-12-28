@@ -79,13 +79,25 @@ function thread35(ref){
  if(route==='messages'){if(!conv3[ref])conv3[ref]=[];openThread3(ref);return}
  const prior={msgId,ma3,msgMode3,pinnedMsg31,matchPos3,lastRoom34};
  if(!conv3[ref])conv3[ref]=[];
+ // Snapshot before marking the thread. Only the recipient's matching notice
+ // may identify the first unread message. Never guess from the timestamp.
+ const unread=new Set(notice3.filter(n=>n.ref===ref&&n.kind==='message'&&!n.read).map(n=>n.id));
+ const firstUnread=conv3[ref].findIndex(m=>!m[0]&&m[6]&&unread.has(m[6]));
  markThread3(ref);
  if(route==='notices')drawNotes3();
  drawer('Messages','<div id="room3"></div>','reply35');
  inlineThread35=prior;
  msgId=ref;ma3='';msgMode3='Tous';pinnedMsg31=ref;matchPos3=0;lastRoom34='';
  q('.sheet',overlay).classList.add('reply35');
- room3();focus34(id('writeBody3'));
+ room3();
+ const start=firstUnread<0?null:qa('#threadflow3 .note3')[firstUnread];
+ if(start){
+  const label=document.createElement('strong');
+  label.className='mini3';label.textContent=translate3('Premier message non lu');
+  start.prepend(label);start.tabIndex=-1;
+  start.dataset.firstUnread='true';start.focus({preventScroll:true});
+  requestAnimationFrame(()=>{if(start.isConnected)start.scrollIntoView({block:'nearest',inline:'nearest'})})
+ }else focus34(id('writeBody3'));
 }
 function restoreRoom35(){
  const saved=inlineThread35;

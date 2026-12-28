@@ -78,6 +78,7 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
   assert.equal(await readStatus(agency),false);
   assert.equal(await readStatus(member),false);
   await visit('MESSAGE_POSTED',{applicationId:a.id},'#room3 #writeBody3',async p=>{
+    await wait(p,'#threadflow3 [data-first-unread="true"]');
     assert.ok(await p.evaluate(ref=>msgId===ref&&!!document.getElementById('threadflow3'),a.reference));
   },a.reference,'mobile');
   for(let n=0;n<60&&!await readStatus(agency);n++)await new Promise(done=>setTimeout(done,100));
@@ -88,6 +89,18 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
     assert.ok(await p.evaluate(id=>document.querySelector('.dsReplace34').dataset.requests.split('/').includes(id)
       &&document.getElementById('dsSend').disabled,need.id));
   },b.reference,'mobile');
+  const activeUpload=async p=>{
+    await p.waitForFunction(()=>document.activeElement?.getAttribute('data-do')?.startsWith('dsPickFile34:'));
+    assert.ok(await p.evaluate(id=>document.querySelector('.dsReplace34').dataset.requests.split('/').includes(id),need.id));
+  };
+  await visit('FIRST_SUBMISSION',{applicationId:b.id,next:'documents',requestId:need.id},'.dsReplace34',activeUpload,b.reference);
+  await visit('APPLICATION_SUBMITTED',{applicationId:b.id,next:'documents',requestId:need.id},'.dsReplace34',activeUpload,b.reference,'mobile');
+  await visit('DOCUMENT_REQUESTED',{applicationId:b.id,requestId:randomUUID()},'.dsReplace34',activeUpload,b.reference);
+  await visit('MISSING_DOCUMENTS',{applicationId:a.id,requestId:randomUUID()},'#record .rec',async p=>{
+    await selected(a.reference)(p);
+    assert.equal(await p.locator('.dsReplace34').count(),0);
+    await p.getByText('Aucune pièce à déposer pour ce dossier.',{exact:true}).first().waitFor({state:'visible',timeout:5000});
+  },a.reference,'mobile');
   await visit('VISA_READY',{applicationId:a.id},'#official-decision',async p=>{
     await selected(a.reference)(p);
     assert.ok(await p.evaluate(()=>document.querySelector('#official-decision')?.getAttribute('data-do')?.endsWith('_d')));
@@ -99,7 +112,7 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
     assert.ok(await p.evaluate(()=>document.querySelector('.cxSheet h2')?.innerText.includes('613')&&document.querySelector('.cxSheet')?.innerText.includes('803')));
   },partial.reference,'mobile');
   await visit('REFUND_CREDITED',{ledgerReference},'.sheet .cxSheet',proof(ledgerReference),ledgerReference,'mobile');
-  assert.equal(casesSeen.length,7);
+  assert.equal(casesSeen.length,11);
   // Signed-out browser, no referrer, no auth cookie or preselected account.
   const agencyPath=link('MESSAGE_POSTED',{applicationId:a.id});
   const back=await openPortal(browser,'a-admin@test.example',secret,null,agencyPath);

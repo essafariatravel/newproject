@@ -95,7 +95,7 @@ function readInbox(){
   for(const r of rows){
     const conversation=messages.get(r.id)||r.conversation;
     if(!conversation.length){if(drafts3[r.ref]||r.ref===msgId)conv3[r.ref]=[];continue}
-    conv3[r.ref]=conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true,m.id]);
+    conv3[r.ref]=conversation.map(m=>[Number(m.agency),m.body,localDate({day:isoDay(m.at),time:timeOf(m.at)}),new Date(m.at).getTime()/60000,true,m.id,m.noticeId]);
     waiting3[r.ref]=!conversation.at(-1).agency;
   }
 }
@@ -217,10 +217,15 @@ function openLocation(){
         if(tab==='documents'){
           filesExpanded=true;updateTable(true);
           const wanted=location.hash.match(/^#request-([0-9a-f-]{36})$/)?.[1];
-          const idx=wanted?dsNeeds(record).findIndex(item=>item.id===wanted&&item.available):-1;
-          if(idx>=0&&dsTodo(record)){
+          const requests=dsNeeds(record);
+          const direct=requests.findIndex(item=>item.id===wanted&&item.available);
+          const idx=direct>=0?direct:requests.findIndex(item=>item.available);
+          if(wanted&&idx>=0&&dsTodo(record)){
+            if(direct<0)toast('La liste a changé. Voici les pièces encore attendues.','info');
             dsRequest(record);
             requestAnimationFrame(()=>q('[data-req-box="'+idx+'"] [data-do^="dsPickFile34:"]')?.focus())
+          }else if(wanted){
+            toast(requests.length?'Consultez le statut des pièces dans le dossier.':'Aucune pièce à déposer pour ce dossier.','info')
           }
         }
         if(location.hash==='#official-decision'&&record.decision){

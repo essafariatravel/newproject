@@ -92,7 +92,9 @@ test('Long activation names stay in the account details and never break the welc
 });
 test('English thread count agrees with the preview, plain and HTML versions',()=>{
   const m=render(demo('07g','en'));
-  assert.ok(m.subject.startsWith('3 new messages'));
-  assert.equal((m.html.match(/team has written to you/g)||[]).length,2);
+  assert.equal(m.subject,'3 messages · EVT-26-4K8J2M7T');
+  assert.ok(m.text.includes('3 new messages')&&m.html.includes('3 new messages'));
+  assert.ok(m.html.includes('Read all messages in the same conversation.'));
+  assert.equal((m.html.match(/team has written to you/g)||[]).length,1);
   assert.ok(m.text.includes('team has written to you')&&!/sent you a message/.test(m.text+m.html));
 });

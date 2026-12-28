@@ -4,10 +4,11 @@ import {pool} from "@/lib/db";
 import {qualifiedTable as tab} from "@/lib/database-schema";
 import {mailAllowed,sendGmail,type MailResult} from "./gmail.mjs";
 import {TYPES,audienceFor} from "./messages/catalog.mjs";
+import {checkRecipientDomain} from "./delivery-domain";
 import {eventKey} from "./secrets";
 import {projectMail,type Job,type PreparedMail} from "./facts";
 
-type Outcome=MailResult|"waiting"|"obsolete";
+type Outcome=MailResult|"waiting"|"obsolete"|"notice_covered"|"domain_recheck"|"delivery_domain_unavailable";
 type Progress="accepted"|"failed"|"cancelled"|"uncertain"|"ready";
 type Batch={rows:Job[];lease:string};
 const reminders=["ACTIVATION_REMINDER","MISSING_DOCUMENTS"];
@@ -55,6 +56,24 @@ async function recovery(c:PoolClient,j:Job,accepted:boolean){
 async function maintain(scheduled:boolean){
   await transaction(async c=>{
     if(scheduled)await c.query("update visa_os_mail.control set last_tick_at=clock_timestamp(),ticks=ticks+1 where singleton");
+    if(scheduled){
+      // Retire obsolete reminders while their due date is still in the future.
+      // A used invitation is different from a manual invitation that merely
+      // expired. The latter still merits its one safe request route.
+      await c.query(`with obsolete as (
+        select j.event_id from visa_os_mail.outbox j join visa_os_mail.control ctl on ctl.singleton
+        where not ctl.hold and j.recorded_at>=ctl.started_at and j.state='ready' and j.due_at>statement_timestamp()
+          and j.bundle_id is null and (
+          (j.kind='ACTIVATION_REMINDER' and exists(
+            select 1 from ${tab("users")} u where u.id=j.recipient_id and u.agency_id=j.agency_id
+              and (not u.activation_pending or u.credential_version<>j.credential_version)))
+          or (j.kind='MISSING_DOCUMENTS' and exists(
+            select 1 from ${tab("document_requests")} r where r.id=j.source_id and r.application_id=j.scope_id
+              and (r.status<>'OPEN' or r.fulfilled_document_id is not null))))
+        order by j.due_at,j.event_id limit 100 for update of j skip locked)
+        update visa_os_mail.outbox j set state='cancelled',outcome='resolved_before_due',sealed_link=null,
+          finished_at=clock_timestamp() from obsolete o where o.event_id=j.event_id`);
+    }
     const expired=await c.query<Job>(`with expired as (
       select event_id from visa_os_mail.outbox where state='submitting' and lease_until<=clock_timestamp()
         order by lease_until limit 100 for update skip locked)
@@ -123,7 +142,8 @@ function resolution(j:Job,result:Outcome):{state:Progress;delay:number}{
   const terminal=(state:Progress)=>({state,delay:0});
   if(result==="accepted")return terminal("accepted");
   if(result==="unknown"||result==="duplicate")return terminal("uncertain");
-  if(result==="obsolete"||result==="blocked"||result==="expired")return terminal("cancelled");
+  if(result==="domain_recheck")return {state:"ready",delay:60};
+  if(result==="notice_covered"||result==="obsolete"||result==="blocked"||result==="expired")return terminal("cancelled");
   if(result==="waiting"){
     // Recheck the verified inventory on the next scheduled pass, without
     // contacting OAuth or taking a reservation while a file is unavailable.
@@ -144,8 +164,17 @@ async function finish({rows,lease}:Batch,result:Outcome,mail:PreparedMail|null){
       available_at=case when $2='ready' then statement_timestamp()+$4::int*interval '1 second' else available_at end,
       finished_at=case when $2='ready' then null else clock_timestamp() end
       where lease_id=$1 and state in ('leased','submitting') and bundle_id=$5 returning event_id`,
-      [lease,state,result,delay,j.event_id]);
+      [lease,state,state==="accepted"&&mail?.guidanceInPortal?"accepted_guidance":result,delay,j.event_id]);
     if(updated.rowCount!==rows.length)throw Error("LEASE_LOST");
+    if(result==="delivery_domain_unavailable"){
+      // Only related, unsent reminders. Never suppress another user at the
+      // same domain, and never mark another operation as sent or replay it.
+      await c.query(`update visa_os_mail.outbox set state='cancelled',outcome='reminder_undeliverable',
+          sealed_link=null,finished_at=clock_timestamp()
+        where parent_id=any($1::uuid[]) and recipient_id=$2 and address_tag=$3
+          and agency_id=$4 and state='ready' and bundle_id is null and kind in ('ACTIVATION_REMINDER','MISSING_DOCUMENTS')`,
+        [rows.map(r=>r.event_id),j.recipient_id,j.address_tag,j.agency_id]);
+    }
     if(state==="accepted"&&mail?.includedSources){
       // The reservation identifies the envelope, even if the oldest entry
       // was read or fulfilled during OAuth. Count only its actual contents.
@@ -178,11 +207,16 @@ async function dispatch(batch:Batch){
   let result:Outcome;
   try{
     const input=await projectMail(batch.rows);
-    if(input==="waiting"||!input)result=input==="waiting"?"waiting":"obsolete";
+    if(!input||typeof input==="string")result=input??"obsolete";
+    else if(await checkRecipientDomain(input.to)){
+      // Persist the first negative and use a separate worker pass to confirm.
+      // No reservation or OAuth request has been made for this check.
+      result=batch.rows[0]?.outcome==="domain_recheck"?"delivery_domain_unavailable":"domain_recheck";
+    }
     else{
       result=await sendGmail(pool,input,{lease:batch.lease,confirm:async()=>{
         const fresh=await projectMail(batch.rows);
-        current=fresh==="waiting"?null:fresh;
+        current=typeof fresh==="string"?null:fresh;
         return current;
       }});
     }

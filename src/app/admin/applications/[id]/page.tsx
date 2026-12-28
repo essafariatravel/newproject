@@ -1,5 +1,6 @@
 import { criteria, desk } from "../desk";
 import "../operations.css";
+import { ReplacementReason } from "@/components/replacement-reason";
 import { StaffDocumentViewer, StaffDocumentActions, StaffPreviewButton, type StaffPreviewFile } from "@/components/staff-document-viewer";
 import { CancellationActions, CancellationPanel } from "@/components/cancellation-panel";
 import { listApplicationCancellations } from "@/lib/application-cancellations";
@@ -457,14 +458,14 @@ export default async function AdminApplicationDetailPage({
                     {open ? <p className="ops-caption"><bdi>{open.req.reason}</bdi></p> : requestable ? (
                       <details className="ops-replace">
                       <summary>{ct("Request replacement")}</summary>
-                      <form action={requestReplacementAction} className="mt-4 flex flex-wrap items-end gap-2">
+                      <form action={requestReplacementAction} className="mt-2 grid min-w-0 justify-items-start gap-3">
                         <input type="hidden" name="applicationId" value={id} />
                         <input type="hidden" name="checklistItemId" value={item.id} />
                         <input type="hidden" name="back" value={`${back}?tab=documents`} />
-                        <div className="flex-1 min-w-[180px]">
-                          <input aria-label={ct("Reason to request replacement")} name="reason" required minLength={5} maxLength={1000} placeholder={ct("Reason to request replacement")} className="input text-base" />
+                        <div className="w-full min-w-0">
+                          <ReplacementReason locale={uiLocale} />
                         </div>
-                        <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{ct("Request replacement")}</SubmitButton>
+                        <SubmitButton className="btn-secondary btn-sm w-full sm:w-auto" pendingLabel="…">{ct("Request replacement")}</SubmitButton>
                       </form>
                       </details>
                     ) : null}

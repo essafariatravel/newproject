@@ -28,9 +28,10 @@ export function AccessLinkForm({ userId, requestId, locale = "en", purpose = "PA
       <input type="hidden" name="userId" value={userId} />
       {requestId ? <input type="hidden" name="requestId" value={requestId} /> : null}
       <input type="hidden" name="purpose" value={purpose} />
-      <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{t(purpose === "ACTIVATION" ? "Generate activation link" : requestId ? "Generate access link" : "Reset access")}</SubmitButton>
+      <SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{t(purpose === "ACTIVATION" ? (requestId ? "Send a new invitation" : "Generate activation link") : requestId ? "Generate access link" : "Reset access")}</SubmitButton>
     </form>
     {state.error ? <p className="mt-2 text-xs text-red-700" role="alert">{t(state.error)}</p> : null}
+    {state.message && !state.link ? <p className="mt-2 text-sm" role="status">{t(state.message)}</p> : null}
     {visible && state.link ? <div className="mt-2 space-y-2 border border-slate-200 bg-white p-4" role="status">
       <p className="text-xs text-slate-600">{t(state.message ?? "")}</p>
       <code className="block break-all text-xs" dir="ltr">{state.link}</code>

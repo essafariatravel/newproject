@@ -86,6 +86,12 @@ function mime(input,origin=OFFLINE,now=Date.now()) {
     'MIME-Version: 1.0',
     'Auto-Submitted: auto-generated',
   ];
+  // The same opaque envelope key survives retries and grouping. It conveys
+  // no access and lets an authorized operator match a confirmed later bounce.
+  if(!probe&&input.eventId!=null){
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.eventId))throw new TypeError('INVALID_ENVELOPE');
+    headers.push('X-ESSAFARIA-Dispatch: '+input.eventId);
+  }
   const fold = data => data.match(/.{1,76}/g).join('\r\n');
   const encoded = value => fold(Buffer.from(value.replace(/\r?\n/g, '\r\n')).toString('base64'));
   const plain = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encoded(text)];
@@ -173,7 +179,13 @@ export async function sendGmail(pool, input, claim) {
         WHERE lease_id=$1 AND state='leased' AND lease_until>clock_timestamp()
           AND EXISTS(SELECT FROM visa_os_mail.outbox WHERE event_id=$2 AND lease_id=$1 AND reserved)
           AND EXISTS(SELECT FROM visa_os_mail.control WHERE NOT hold
-            AND (reminders OR $3::text NOT IN ('ACTIVATION_REMINDER','MISSING_DOCUMENTS'))) RETURNING event_id`,
+            AND (reminders OR $3::text NOT IN ('ACTIVATION_REMINDER','MISSING_DOCUMENTS')))
+          AND ($3::text NOT IN ('ACTIVATION_REMINDER','MISSING_DOCUMENTS') OR NOT EXISTS (
+            SELECT 1 FROM visa_os_mail.outbox stopped
+            WHERE ((stopped.outcome='delivery_rejected' AND stopped.state='accepted') OR
+              (stopped.kind='ACTIVATION_REMINDER' AND stopped.outcome='delivery_domain_unavailable' AND stopped.state='cancelled'))
+              AND stopped.address_tag=outbox.address_tag AND stopped.recipient_id=outbox.recipient_id
+              AND stopped.agency_id=outbox.agency_id)) RETURNING event_id`,
         [claim.lease,eventId,type]);
       if(!gate.rows.some(r=>r.event_id===eventId))return 'reservation_failed';
     }catch{return 'reservation_failed';}

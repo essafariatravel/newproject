@@ -137,6 +137,7 @@ export async function requestReplacementAction(formData: FormData): Promise<void
     requirePermission(user, "documents.review");
     const reason = z.string().trim().min(5, "Reason required (min 5 chars).").max(1000).parse(formData.get("reason"));
     await requestDocumentReplacement({
+      requireUnrequested:true,
       applicationId,
       checklistItemId,
       reason,

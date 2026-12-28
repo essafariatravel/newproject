@@ -24,7 +24,8 @@ export default async function RecoveryQueuePage() {
         <td className="td">{row.request.userId ? row.agencyName ?? t("Staff") : "—"}</td>
         <td className="td whitespace-nowrap text-xs">{formatDateTime(row.request.createdAt, locale)}</td>
         <td className="td space-y-4">
-          {row.request.userId && row.userStatus === "ACTIVE" && (!row.agencyId || row.agencyStatus === "ACTIVE") ? <AccessLinkForm userId={row.request.userId} requestId={row.request.id} locale={locale} /> : null}
+          {row.renewal ? <p className="text-sm font-medium">{t("Invitation renewal")}</p> : null}
+          {row.request.userId && (!row.renewal || (row.activationPending && row.agencyId)) && row.userStatus === "ACTIVE" && (!row.agencyId || row.agencyStatus === "ACTIVE") ? <AccessLinkForm userId={row.request.userId} requestId={row.request.id} purpose={row.renewal ? "ACTIVATION" : "PASSWORD_RESET"} locale={locale} /> : null}
           <form action={closeRecoveryAction}><input type="hidden" name="requestId" value={row.request.id} /><SubmitButton className="btn-secondary btn-sm" pendingLabel="…">{t("Close request")}</SubmitButton></form>
         </td>
       </tr>)}</tbody>

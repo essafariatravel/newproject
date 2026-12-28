@@ -6,7 +6,8 @@ type At = { at: Date };
 type Invitation = { name: string; agency: string; first?: string };
 type Access = { path: string; expiresAt: Date };
 type Case = { applicationId: string; reference: string; destination: string; visa: string };
-type Receipt = Case & { formula?: string; travellers: number; next: 'review' | 'documents' | 'processing' };
+type Receipt = Case & { formula?: string; travellers: number; group?:{position:number;total:number} } &
+  ({ next: 'review' | 'processing'; requestId?:never } | { next: 'documents'; requestId:string });
 type Amount = { reference: string; amount: string; currency: string };
 type Refund = At & {amount:string;currency:string;ledgerReference:string};
 type Requirement = { traveller: string; document: string };
@@ -23,7 +24,7 @@ type AgencyEvent =
   | {type:'CANCELLATION_APPROVED'; facts:At & Case & {scope:string; refund?:Refund}}
   | {type:'CANCELLATION_REFUSED'; facts:At & Case & {reason:string;status:string}}
   | {type:'WALLET_TOPUP_DECIDED'; facts:At & Amount & {outcome:'CREDITED'|'REJECTED'; requested?:string; reason?:string}}
-  | {type:'VISA_READY'; facts:At & Case & {traveller:string}}
+  | {type:'VISA_READY'; facts:At & Case & {traveller:string; group?:{ready:number;total:number}}}
   | {type:'MISSING_DOCUMENTS'; facts:Case & {requestId:string;items:Requirement[]}}
   | {type:'REFUND_CREDITED'; facts:Refund & {reference:string;destination:string}}
   | ({type:'ACTIVATION_REMINDER'; facts:Invitation & {renew?:false}} & Access)

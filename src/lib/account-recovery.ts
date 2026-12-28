@@ -1,10 +1,11 @@
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accountAccessTokens, accountRecoveryRequests, agencies, users } from "@/db/schema";
+import { accountAccessTokens, accountRecoveryRequests, agencies, auditLogs, users } from "@/db/schema";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
 import { AppError, isAgencyRole, isStaffRole, type AuthUser, type Role } from "@/lib/types";
 import { assertAccountManager } from "@/lib/identity-policy";
-import { currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
+import { addressTag } from "@/lib/visa-os-gmail/secrets";
+import { type IdentityTransaction, currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
 import { canSendActivation, channelOpen, recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { sendSecureAccessEmail } from "@/lib/transactional-email";
@@ -30,6 +31,14 @@ function accessExpiry(purpose: "ACTIVATION" | "PASSWORD_RESET", agencyId: string
     : agencyId ? RESET_TOKEN_TTL_HOURS : STAFF_RESET_TOKEN_TTL_HOURS;
   return new Date(Date.now() + hours * 3_600_000);
 }
+
+// Keep the original recovery queue usable for pre-existing cases. Only an
+// audited invitation request may be resolved as an activation, and a stale
+// invitation request must never turn into a password reset.
+const renewalAction="INVITATION_REVIEW_REQUESTED";
+const isRenewal=()=>sql<boolean>`exists(select 1 from ${auditLogs} marker
+  where marker.entity='recovery_request' and marker.action=${renewalAction}
+    and marker.entity_id="account_recovery_requests"."id"::text)`;
 
 /** Count submissions before looking up the account. The public limit must not reveal membership. */
 export async function requestAccountRecovery(identifier: string, ipAddress: string | null = null): Promise<string> {
@@ -58,7 +67,7 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
 
       const [pending] = await tx.select({ id: accountRecoveryRequests.id }).from(accountRecoveryRequests)
         .where(and(eq(accountRecoveryRequests.userId, user.id), eq(accountRecoveryRequests.identifier, normalized),
-          eq(accountRecoveryRequests.status, "PENDING"))).limit(1);
+          eq(accountRecoveryRequests.status, "PENDING"), sql`not ${isRenewal()}`)).limit(1);
       // A mail-specific failure must not discard the request or invalidate
       // the last usable link. Roll back issuance to a savepoint while keeping
       // the identity lock and the same pending review in the outer transaction.
@@ -106,6 +115,61 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
   return RECOVERY_ACKNOWLEDGEMENT;
 }
 
+
+// A renewal request is a request for human review, never a bearer link.
+// Check the server-side chain both at intake and when the manager acts.
+async function expiredManualInvitation(tx: IdentityTransaction, user: {
+  id:string; agencyId:string; email:string; credentialVersion:number;
+}, requestedAt?:Date) {
+  if(!await channelOpen(tx,"ACTIVATION"))return false;
+  const tag=addressTag(user.email);
+  const proof=await tx.execute(sql`
+    select 1 from ${accountAccessTokens} t
+    join visa_os_mail.outbox a on a.source_id=t.id and a.recipient_id=t.user_id
+      and a.kind='ACTIVATION' and a.agency_id=${user.agencyId}::uuid and a.address_tag=${tag}
+      and a.state='accepted' and a.outcome='accepted' and a.credential_version=t.credential_version
+    join visa_os_mail.outbox m on m.parent_id=a.event_id and m.source_id=a.source_id
+      and m.kind='ACTIVATION_REMINDER' and m.agency_id=a.agency_id and m.recipient_id=a.recipient_id
+      and m.address_tag=a.address_tag and m.state='accepted' and m.outcome='accepted'
+    where t.user_id=${user.id}::uuid and t.purpose='ACTIVATION' and t.used_at is null
+      and t.credential_version=${user.credentialVersion} and t.expires_at<=statement_timestamp()
+      and t.expires_at<=coalesce(${requestedAt?.toISOString()??null}::timestamptz,statement_timestamp())
+      and not exists(select 1 from ${accountAccessTokens} other where other.user_id=t.user_id
+        and other.purpose='ACTIVATION' and other.used_at is null and other.id<>t.id)
+    limit 1`);
+  return proof.rowCount===1;
+}
+
+export async function requestInvitationReview(identifier:string,ipAddress:string|null=null) {
+  const normalized=identifier.trim().normalize("NFKC").toLowerCase();
+  try {
+    const allowed=await consumeAuthRateLimit("recovery-ip",ipAddress??"unknown",20,60*60_000);
+    if(!allowed||normalized.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))return RECOVERY_ACKNOWLEDGEMENT;
+    // A request to renew an invitation cannot consume the password reset quota.
+    if(!await consumeAuthRateLimit(`invitation-day:${recoveryDay(new Date())}`,normalized,3,86_400_000))
+      return RECOVERY_LIMIT_REACHED;
+    await db.transaction(async tx=>{
+      await lockIdentityState(tx);
+      const matches=await tx.select({id:users.id,email:users.email,agencyId:users.agencyId,
+        role:users.role,credentialVersion:users.credentialVersion,pending:users.activationPending})
+        .from(users).innerJoin(agencies,and(eq(agencies.id,users.agencyId),eq(agencies.status,"ACTIVE")))
+        .where(and(eq(users.status,"ACTIVE"),sql`lower(btrim(${users.email}))=${normalized}`)).limit(2);
+      const user=matches.length===1?matches[0]:undefined;
+      if(!user?.agencyId||!user.pending||!isAgencyRole(user.role))return;
+      if(!await expiredManualInvitation(tx,{...user,agencyId:user.agencyId}))return;
+      const [existing]=await tx.select({id:accountRecoveryRequests.id}).from(accountRecoveryRequests)
+        .where(and(eq(accountRecoveryRequests.userId,user.id),eq(accountRecoveryRequests.identifier,normalized),
+          eq(accountRecoveryRequests.status,"PENDING"),isRenewal())).limit(1);
+      if(!existing){
+        const [request]=await tx.insert(accountRecoveryRequests).values({identifier:normalized,userId:user.id})
+          .returning({id:accountRecoveryRequests.id});
+        await recordIdentityAudit(tx,{actor:null,action:renewalAction,entity:"recovery_request",entityId:request!.id});
+      }
+    });
+  }catch{ console.warn("[recovery] renewal_unavailable"); }
+  return RECOVERY_ACKNOWLEDGEMENT;
+}
+
 export async function issueAccessToken(actor: AuthUser, userId: string, purpose: "ACTIVATION" | "PASSWORD_RESET" = "PASSWORD_RESET", requestId?: string) {
   const token = generateSessionToken();
   const { user, expiresAt } = await db.transaction(async (tx) => {
@@ -118,15 +182,27 @@ export async function issueAccessToken(actor: AuthUser, userId: string, purpose:
     assertAccountManager(current, {...row.user,staffPermissions:profile?.staffPermissions??null});
     if (row.user.status !== "ACTIVE" || (row.user.agencyId && row.agencyStatus !== "ACTIVE")) throw new AppError("VALIDATION", "Reactivate this account and agency before issuing access.");
     if (requestId) {
-      const [request] = await tx.select().from(accountRecoveryRequests).where(eq(accountRecoveryRequests.id, requestId)).limit(1);
+      const [request] = await tx.select({status:accountRecoveryRequests.status,userId:accountRecoveryRequests.userId,
+        createdAt:accountRecoveryRequests.createdAt,identifier:accountRecoveryRequests.identifier,renewal:isRenewal()})
+        .from(accountRecoveryRequests).where(eq(accountRecoveryRequests.id, requestId)).limit(1);
       if (!request || request.status !== "PENDING" || request.userId !== userId) throw new AppError("VALIDATION", "This recovery request is no longer actionable.");
+      if(request.renewal||purpose==="ACTIVATION"){
+        if(!request.renewal||!row.user.agencyId||purpose!=="ACTIVATION"||!row.user.activationPending||!isAgencyRole(row.user.role)||
+           row.user.email.trim().normalize("NFKC").toLowerCase()!==request.identifier||
+           !await expiredManualInvitation(tx,{...row.user,agencyId:row.user.agencyId},request.createdAt)){
+          throw new AppError("VALIDATION","This recovery request is no longer actionable.");
+        }
+      }
       await tx.update(accountRecoveryRequests).set({ status: "LINK_ISSUED", resolvedBy: current.id, resolvedAt: new Date() }).where(eq(accountRecoveryRequests.id, requestId));
     }
     const expiresAt = accessExpiry(purpose, row.user.agencyId);
     await revokeUnusedAccessTokens(tx, userId);
     const [issued]=await tx.insert(accountAccessTokens).values({ userId, tokenHash: hashToken(token), purpose, credentialVersion: row.user.credentialVersion, expiresAt, createdBy: current.id })
       .returning({id:accountAccessTokens.id,at:accountAccessTokens.createdAt});
-    if(row.user.agencyId)await recordMail(tx,{kind:purpose,sourceId:issued!.id,issuedAt:issued!.at,token,userId,agencyId:row.user.agencyId,recoveryId:requestId});
+    if(row.user.agencyId){
+      const queued=await recordMail(tx,{kind:purpose,sourceId:issued!.id,issuedAt:issued!.at,token,userId,agencyId:row.user.agencyId,recoveryId:requestId});
+      if(requestId&&purpose==="ACTIVATION"&&!queued)throw new AppError("VALIDATION","The access link could not be generated.");
+    }
     await recordIdentityAudit(tx, { actor: current, action: purpose === "ACTIVATION" ? "ACTIVATION_LINK_CREATED" : "PASSWORD_RESET_LINK_CREATED", entity: "user", entityId: userId,
       agencyId: row.user.agencyId, metadata: { purpose, expiresAt: expiresAt.toISOString(), recoveryRequestId: requestId } });
     return { user: row.user, expiresAt };
@@ -182,7 +258,7 @@ export async function resetAccountFromToken(token: string, password: string): Pr
 export async function listRecoveryQueue(actor: AuthUser) {
   return db.transaction(async (tx) => {
     await requireRecoveryManager(actor, tx);
-    return tx.select({ request: accountRecoveryRequests, name: users.name, username: users.username, email: users.email, userStatus: users.status,
+    return tx.select({ request: accountRecoveryRequests, name: users.name, username: users.username, email: users.email, userStatus: users.status, activationPending: users.activationPending, renewal:isRenewal(),
       agencyId: users.agencyId, agencyName: agencies.legalName, agencyStatus: agencies.status }).from(accountRecoveryRequests)
       .leftJoin(users, eq(accountRecoveryRequests.userId, users.id)).leftJoin(agencies, eq(users.agencyId, agencies.id))
       .where(eq(accountRecoveryRequests.status, "PENDING")).orderBy(desc(accountRecoveryRequests.createdAt)).limit(100);

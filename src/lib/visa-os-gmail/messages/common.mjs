@@ -6,6 +6,9 @@ import { isStillImage } from './still-image.mjs';
 
 export const ORIGIN = 'https://visa.essafariavoyages.com';
 export const OFFLINE = 'https://preview.example.invalid';
+// Best-effort spacing between the safe snippet and the body. Mail clients
+// can choose their own excerpt, so sensitive details still stay in the portal.
+export const snippetEnd = '\u200c\u00a0'.repeat(72);
 export const support = 'visa@essafariavoyages.com';
 export function requireFact(ok) { if(!ok) throw new TypeError('MAIL_FACT_INVALID'); }
 export function clean(value,optional=false) {
@@ -78,11 +81,13 @@ export function destination(input,origin,now) {
       dossier();
       return facts.refund?to('credit/'+facts.refund.ledgerReference):to('dossier/'+facts.applicationId);
     case 'TOPUP_REQUESTED':return to('verification/'+facts.topupId);
-    case 'ACTIVATION_REMINDER':requireFact(facts.renew===true);return 'mailto:'+support;
+    case 'ACTIVATION_REMINDER':requireFact(facts.renew===true);return origin+'/forgot-password?invitation=renew';
     case 'MESSAGE_POSTED':return to('conversation/'+dossier());
     case 'DOCUMENT_REQUESTED':case 'MISSING_DOCUMENTS':return to('pieces/'+dossier()+'/'+facts.requestId);
     case 'VISA_READY':return to('visa/'+dossier());
-    case 'FIRST_SUBMISSION':case 'APPLICATION_SUBMITTED':case 'APPLICATION_DECISION':case 'CANCELLATION_REFUSED':
+    case 'FIRST_SUBMISSION':case 'APPLICATION_SUBMITTED':
+      return facts.next==='documents'?to('pieces/'+dossier()+'/'+facts.requestId):to('dossier/'+dossier());
+    case 'APPLICATION_DECISION':case 'CANCELLATION_REFUSED':
       return to('dossier/'+dossier());
     default:throw Error('MAIL_UNSUPPORTED');
   }

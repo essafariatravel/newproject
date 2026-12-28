@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {replacement,cancellationReason} from '../../src/lib/visa-os-gmail/messages/reasons.mjs';
 
+import {corrections, selectedCorrections} from '../../src/lib/replacement-options.mjs';
+
 const locales=[
   [(fr)=>fr,'netteté','requise','validité','incomplète','correspond pas','transmis','commencé','dépassé','Consultez'],
   [(_,en)=>en,'clear enough','required','validity','incomplete','requested document','forwarded','started','passed','See the reason'],
@@ -22,8 +24,26 @@ for(const [t,blur,sign,expired,cut,wrong,forwarded,started,late,fallback] of loc
       assert.doesNotMatch(JSON.stringify(item),/PRIVATE_MARKER/);
     }
     for(const line of ['Copie lisible', 'Pas flou', 'Copie floue et incomplète', 'Copie floue ?', 'non expiré',
-      'Merci de ne pas signer','No problem','Not expired','Check expiration date','Non signé ou incomplet','غير منتهي الصلاحية','PRIVATE_MARKER',''])
+      'La copie n’est pas trop sombre','La copie n’est pas du tout floue','Si la pièce est expirée','Not dark','Not too blurry','No missing pages','ليست داكنة جدًا','Merci de ne pas signer','No problem','Not expired','Check expiration date','Non signé ou incomplet','غير منتهي الصلاحية','PRIVATE_MARKER',''])
       assert.equal(replacement(line,'Doc',t),null,line);
+  });
+  test('09 · one or more approved instructions from each staff language · '+blur,()=>{
+    for(let lang=0;lang<3;lang++){
+      for(let mask=1;mask<2**corrections.length;mask++){
+        const options=corrections.filter((_,i)=>mask&(1<<i));
+        const raw=options.map(x=>x.guidance[lang]).join('\n');
+        assert.deepEqual(selectedCorrections(raw),options);
+        assert.deepEqual(selectedCorrections(raw+'\nPRIVATE_MARKER'),[]);
+        assert.equal(replacement(raw+'\nPRIVATE_MARKER','Doc',t),null);
+        const data=replacement(raw,'Doc',t);
+        assert.equal(data.reason,options.map(x=>t(...x.reason)).join(' '));
+        assert.equal(data.expected,['Doc',...options.map(x=>t(...x.expected))].join(' · '));
+        assert.ok(raw.length<1000&&data.reason.length<600&&data.expected.length<500);
+      }
+    }
+    for(const key of ['Copie trop sombre','Copy too dark','النسخة داكنة جدًا'])
+      assert.match(replacement(key,'Doc',t).reason,/sombre|dark|داكنة/u);
+    assert.equal(replacement('Pas trop sombre','Doc',t),null);
   });
   test('11 · no free text, no inverted reason · '+forwarded,()=>{
     for (const [reason,match] of [

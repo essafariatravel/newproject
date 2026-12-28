@@ -141,6 +141,10 @@ document.addEventListener('toggle',e=>{
 },true);
 window.addEventListener('scroll',()=>q('.shell').classList.toggle('scrolled34',window.scrollY>6),{passive:true});
 window.extraTranslations3+=`
+Premier message non lu|First unread message|أول رسالة غير مقروءة
+La liste a changé. Voici les pièces encore attendues.|The list has changed. These documents are still needed.|تغيّرت القائمة. هذه هي المستندات التي ما زالت مطلوبة.
+Aucune pièce à déposer pour ce dossier.|No documents are currently needed for this application.|لا توجد مستندات مطلوبة حاليًا لهذا الطلب.
+Consultez le statut des pièces dans le dossier.|Check the document status in this application.|راجع حالة المستندات في هذا الطلب.
 Remplissez ce champ.|Fill in this field.|أكمل هذا الحقل.
 Vérifiez le numéro de téléphone.|Check the phone number.|تحقق من رقم الهاتف.
 Effacer les filtres|Clear filters|مسح الفلاتر
