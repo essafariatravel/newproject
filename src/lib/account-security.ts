@@ -1,3 +1,4 @@
+import { channelOpen, inviteNewAccount, recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
@@ -92,7 +93,9 @@ export async function createAccount(actor: AuthUser, input: {
     if (emailOwner) throw new AppError("DUPLICATE", "An active account already uses this email.");
     const permissions=input.agencyId?null:input.staffPermissions??(current.role==='SUPER_ADMIN'?null:{catalogManage:current.staffPermissions?.catalogManage??true,staffManage:false});
     const created = (await tx.insert(users).values({ name: businessNameSchema.parse(input.name), email, username:input.agencyId?username:null, role: input.role,
-      agencyId: input.agencyId, passwordHash, mustChangePassword: true }).returning())[0]!;
+      agencyId: input.agencyId, passwordHash, mustChangePassword: true,
+      activationPending: Boolean(input.agencyId) && await channelOpen(tx,"ACTIVATION") }).returning())[0]!;
+    if(created.agencyId)await inviteNewAccount(tx,created,current.id);
     if(!created.agencyId)await saveStaffProfile(tx,created.id,{username,staffPermissions:permissions},current.id);
     await recordIdentityAudit(tx, { actor: current, action: "USER_CREATED", entity: "user", entityId: created.id, agencyId: created.agencyId,
       metadata: { username, email: created.agencyId ? undefined : created.email, role: created.role, forcedPasswordChange: true,staffPermissions:permissions } });
@@ -154,11 +157,13 @@ export async function updateAccount(actor: AuthUser, userId: string, input: {
     if (passwordHash) Object.assign(patch, { passwordHash, mustChangePassword: true, activationPending: false });
     await tx.update(users).set(patch).where(eq(users.id, userId));
     if(input.username!==undefined||input.staffPermissions!==undefined)await saveStaffProfile(tx,target.id,profile,current.id);
-    if (input.toggleStatus || input.forceSignOut || passwordHash || (input.role && input.role !== target.role) || (patch.email!==undefined&&patch.email!==target.email) || (input.staffPermissions!==undefined&&JSON.stringify(input.staffPermissions)!==JSON.stringify(previousProfile.staffPermissions))) await revokeUserAccess(tx, userId);
+    const revoke = input.toggleStatus || input.forceSignOut || passwordHash || (input.role && input.role !== target.role) || (patch.email!==undefined&&patch.email!==target.email) || (input.staffPermissions!==undefined&&JSON.stringify(input.staffPermissions)!==JSON.stringify(previousProfile.staffPermissions));
+    const version = revoke ? await revokeUserAccess(tx, userId) : undefined;
     await recordIdentityAudit(tx, { actor: current, action: input.toggleStatus ? (nextStatus === "ACTIVE" ? "USER_ACTIVATED" : "USER_SUSPENDED") : input.forceSignOut ? "USER_SESSIONS_REVOKED" : "USER_UPDATED",
       entity: "user", entityId: userId, agencyId: target.agencyId,
       metadata: { oldRole: target.role, role: input.role ?? target.role, passwordReset: Boolean(passwordHash),oldValues:{name:target.name,email:target.email,username:previousProfile.username,staffPermissions:previousProfile.staffPermissions},newValues:{name:patch.name??target.name,email:patch.email??target.email,username:profile.username,staffPermissions:profile.staffPermissions} } });
-    return { target, nextStatus };
+    if(passwordHash&&version!==undefined&&target.agencyId)await recordMail(tx,{kind:"PASSWORD_CHANGED",agencyId:target.agencyId,userId,version});
+    return {target,nextStatus};
   });
   return result;
 }
@@ -200,6 +205,7 @@ export async function changeAccountPassword(actor: AuthUser, currentPassword: st
     await recordIdentityAudit(tx, { actor: { ...actor, email: target.user.email, name: target.user.name, username: target.user.username,
       role: target.user.role as Role, agencyId: target.user.agencyId }, action: "PASSWORD_CHANGED", entity: "user", entityId: actor.id, agencyId: target.user.agencyId,
       metadata: { forced: Boolean(target.user.mustChangePassword) } });
+    if(target.user.agencyId)await recordMail(tx,{kind:"PASSWORD_CHANGED",userId:actor.id,agencyId:target.user.agencyId,version});
     return version;
   });
   return version;

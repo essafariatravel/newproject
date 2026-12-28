@@ -1,4 +1,5 @@
 "use server";
+import { channelOpen, inviteNewAccount } from "@/lib/visa-os-gmail/portal-gmail";
 import { updateAgencyContact } from "@/lib/agency-contact-update";
 import { currentOperationActor } from "@/lib/operation-identity";
 
@@ -177,9 +178,11 @@ export async function createAgencyWithAdminAction(formData: FormData): Promise<v
             role: "AGENCY_ADMIN",
             agencyId: agency.id,
             mustChangePassword: true,
+            activationPending: await channelOpen(tx,"ACTIVATION"),
           })
           .returning()
       )[0]!;
+      await inviteNewAccount(tx,admin,current.id);
       await recordIdentityAudit(tx, { actor: current, action: "AGENCY_ONBOARDED", entity: "agency", entityId: agency.id, agencyId: agency.id,
         metadata: { legalName: data.legalName, adminUsername, loginEmail: adminEmail, firstAdminUserId: admin.id, mustChangePassword: true } });
     });

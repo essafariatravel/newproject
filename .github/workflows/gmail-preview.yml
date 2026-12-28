@@ -1,0 +1,130 @@
+name: Gmail Preview isolated checks
+'on':
+  push:
+    branches:
+      - codex/isolated-clean-preview-gmail-20261227
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gmail-preview-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.repository == 'essafariatravel/newproject' && github.ref == 'refs/heads/codex/isolated-clean-preview-gmail-20261227'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      VERCEL: ''
+      VERCEL_ENV: ''
+      DATABASE_URL: ''
+      MIGRATION_DATABASE_URL: ''
+      STORAGE_PROVIDER: db
+      ALLOW_DEMO_SEED: 'false'
+      TRANSACTIONAL_EMAIL_PROVIDER: disabled
+      VISA_OS_GMAIL_MODE: 'off'
+      VISA_OS_GMAIL_ACCESS: '0'
+      VISA_OS_GMAIL_UPDATES: '0'
+      VISA_OS_GMAIL_REGISTRATIONS: '0'
+      VISA_OS_GMAIL_STAFF: '0'
+      VISA_OS_GMAIL_QUEUE_KEY: ''
+      VISA_OS_GMAIL_CLIENT_ID: ''
+      VISA_OS_GMAIL_CLIENT_SECRET: ''
+      VISA_OS_GMAIL_REFRESH_TOKEN: ''
+      VISA_OS_MAIL_PREVIEW_TO: ''
+      VISA_OS_MAIL_PREVIEW_SEAL_KEY: ''
+      ESSAFARIA_LOCAL_TEST_PG: ''
+      CRON_SECRET: ''
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Verify revision and install locked dependencies
+        id: deps
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(id -u)" -ne 0
+          npm ci --include=dev --include=optional --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
+      - name: Inspect installed Next.js guidance
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdirSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const root = 'node_modules/next/dist/docs';
+          const docs = readdirSync(root, {recursive: true}).filter(f => /(^|\/)\d*-?app\//i.test(f));
+          for (const pattern of [/(?:^|\/)(?:\d+-)?after\.mdx?$/i, /(?:^|\/)(?:\d+-)?route(?:-handlers?)?\.mdx?$/i]) {
+            const file = docs.filter(f => pattern.test(f)).sort()[0];
+            if (!file) throw new Error('Next.js documentation missing for ' + pattern);
+            console.log(file);
+            console.log(readFileSync(join(root, file), 'utf8'));
+          }
+          NODE
+      - name: Check Preview database guard on this exact branch
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          node --import tsx --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import * as rules from './scripts/lib/build-policy.ts';
+          const policy = rules.automaticDatabaseChangesForbidden ?? rules.default?.automaticDatabaseChangesForbidden;
+          assert.equal(policy(process.env.GITHUB_REF_NAME), true);
+          NODE
+      - name: TypeScript
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          node node_modules/next/dist/bin/next typegen
+          test -s next-env.d.ts
+          npm run typecheck
+      - name: ESLint
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm run lint
+      - name: Existing transactional mail and Preview isolation contracts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          npm test -- tests/transactional-email.test.ts tests/build-preview-guard.test.ts tests/isolated-preview-boundary.test.ts tests/database-config.test.ts tests/bot-protection.test.ts tests/zz-teardown.test.ts
+      - name: Gmail transport, templates, quota and tenant checks with doubles
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          checks=(scripts/gmail-qa/*.check.mjs)
+          test "${#checks[@]}" -ge 11
+          node --test scripts/gmail-qa/*.check.mjs
+      - name: Quota on disposable PostgreSQL over a private Unix socket
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-postgres-check.mjs --run
+      - name: Preview private schema and nonce on disposable PostgreSQL
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-preview-postgres-check.mjs --run
+      - name: Eligibility and mocked Gmail on disposable PostgreSQL
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-portal-integration.mjs --run
+      - name: Real business transactions and deferred rollback with synthetic accounts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm test -- tests/gmail-business-flows.test.ts tests/zz-teardown.test.ts
+      - name: Regression tests with a fresh disposable database
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          npm test -- tests/registration-approval.test.ts tests/registration-followup.test.ts tests/registration-e2e.test.ts tests/identity-recovery.test.ts tests/notifications-35.test.ts tests/decision-workflow.test.ts tests/wallet.test.ts \
+            tests/communications-36.test.ts tests/communications-security.test.ts tests/document-workflow-33.test.ts tests/application-cancellations.test.ts \
+            tests/registration-hardening-unit.test.ts tests/registration-contact-input.test.ts tests/registration-download-revocation.test.ts \
+            tests/request-23.test.ts tests/idempotent-replay-authorization.test.ts tests/topup.test.ts tests/topup-decision-state.test.ts tests/activation-form-40.test.ts tests/recovery-feedback.test.ts \
+            tests/notifications-localization.test.ts tests/notifications-localization-render.test.ts tests/zz-teardown.test.ts
+      - name: End-to-end from true services to captured Gmail MIME and back to account activation
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm test -- tests/gmail-end-to-end.test.ts tests/zz-teardown.test.ts
+      - name: Chrome desktop and mobile checks for all localized templates
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node scripts/gmail-qa/browser-preview.mjs
+      - name: Production compilation with database and transport disabled
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          test -z "$DATABASE_URL" && test -z "$MIGRATION_DATABASE_URL"
+          test -z "$VERCEL_ENV" && test "$TRANSACTIONAL_EMAIL_PROVIDER" = disabled
+          npm run build

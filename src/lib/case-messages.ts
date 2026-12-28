@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -79,6 +80,7 @@ export async function postCaseMessage(user:AuthUser, applicationId:string, formD
       agencyId: app.agencyId,
       metadata: { visibility, applicationId: app.id, reference: app.reference },
     }, tx);
+    if (!user.agencyId && visibility==="AGENCY") await recordMail(tx,{kind:"MESSAGE_POSTED",agencyId:app.agencyId,sourceId:message.id,applicationId:app.id});
     return {id:message.id,reused:false};
   });
   if (saved.reused) return saved.id;

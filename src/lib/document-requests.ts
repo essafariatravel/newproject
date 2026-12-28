@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { applications, statuses, checklistItems, documentRequests, documentTypes } from "@/db/schema";
@@ -137,6 +138,7 @@ export async function requestDocumentReplacement(input: RequestReplacementInput)
     metadata: { checklistItemId: item.id, documentTypeCode: item.documentTypeCode, reason: request.reason },
     ipAddress: input.ipAddress ?? null,
   }, tx);
+  await recordMail(tx,{kind:"DOCUMENT_REQUESTED",agencyId:access.agencyId,sourceId:request.id,applicationId:input.applicationId,openedAt:request.createdAt});
   return { request, item };
   });
   const { request, item } = created;
@@ -255,6 +257,7 @@ export async function requestAdditionalDocument(input: RequestAdditionalInput) {
     metadata: { documentTypeCode: dt.code, reason: request.reason },
     ipAddress: input.ipAddress ?? null,
   }, tx);
+  await recordMail(tx,{kind:"MISSING_DOCUMENTS",agencyId:access.agencyId,sourceId:request.id,applicationId:input.applicationId,openedAt:request.createdAt});
   return { request, dt };
   });
   const { request, dt } = created;

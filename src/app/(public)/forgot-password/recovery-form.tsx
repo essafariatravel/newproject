@@ -17,11 +17,12 @@ export function RecoveryForm({ locale, botConfig, pendingLabel }: {
   return <form action={formAction} onReset={event => event.preventDefault()} aria-busy={pending} className="access-form">
     <div>
       <label className="label" htmlFor="recovery-identifier">{t("Email")}</label>
-      <input id="recovery-identifier" name="identifier" className="input" type="email" required maxLength={254} autoComplete="username" dir="ltr" />
+      <input id="recovery-identifier" name="identifier" className="input" type="email" required maxLength={254} autoComplete="username" dir="ltr"
+        aria-describedby={!pending && state.error ? "recovery-error" : undefined} />
     </div>
     <TurnstileField ref={challenge} config={botConfig} action="account_recovery" locale={locale} onVerified={setVerified} />
-    <SubmitButton disabled={!verified} className="access-submit" pendingLabel={pendingLabel}>{t("Request access help")}</SubmitButton>
-    {state.error ? <p role="alert" className="access-error">{t(state.error)}</p> : null}
-    {state.message ? <p className="access-status" role="status">{t(state.message)}</p> : null}
+    <SubmitButton disabled={!verified} className="access-submit" pendingLabel={pendingLabel}>{t("Request a reset link")}</SubmitButton>
+    {!pending && state.error ? <p id="recovery-error" role="alert" className="access-error">{t(state.error)}</p> : null}
+    {!pending && state.message ? <p className="access-status" role="status">{t(state.message)}</p> : null}
   </form>;
 }

@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 /**
  * Phase 2.2 §17/§18 — staff-only price adjustments on submitted applications.
  *
@@ -302,6 +303,7 @@ export async function applyPriceAdjustment(params: {
     };
 
     await recordAuditPg(client, auditInput);
+    if(params.type==="REFUND")await recordMail(client,{kind:"REFUND_CREDITED",sourceId:walletTxId,agencyId:app.agency_id});
     await client.query("commit");
 
     result = {

@@ -286,9 +286,32 @@ async function main() {
     }
     {
       const { ctx, page } = await context('fr', 375); await page.goto(origin + '/forgot-password'); await ready(page);
-      await page.locator('[name="identifier"]').fill('agent@example.test');
-      await page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]').click();
-      await page.getByRole('status').filter({ hasText: 'Si ce compte' }).waitFor(); await ready(page);
+      const field=page.locator('[name="identifier"]'),button=page.locator('form:has([name="cf-turnstile-response"]) button[type="submit"]');
+      const send=async(address)=>{
+        await field.fill(address);
+        const before=await page.locator('[name="cf-turnstile-response"]').inputValue();
+        await button.click();
+        await page.waitForFunction(previous=>{
+          const token=document.querySelector('[name="cf-turnstile-response"]')?.value;
+          return token&&token!==previous;
+        },before);
+      };
+      await page.evaluate(()=>{window.qaOutcome='invalid';window.turnstile.reset('0');});
+      await page.waitForFunction(()=>{
+        try{return JSON.parse(atob(document.querySelector('[name="cf-turnstile-response"]').value.slice(9))).outcome==='invalid';}catch{return false;}
+      });
+      await page.evaluate(()=>{window.qaOutcome='valid';});
+      await send('agent@example.test');
+      await page.locator('#recovery-error[role="alert"]').waitFor();
+      assert.equal((await pool.query('select 1 from account_recovery_requests where user_id=$1',[user])).rowCount,0);
+      for(const address of ['agent@example.test','AGENT@example.test','agent@example.test']){
+        await send(address);
+        await page.getByRole('status').filter({hasText:'Si le compte est éligible'}).waitFor();
+      }
+      await send('agent@example.test');
+      await page.getByRole('alert').filter({hasText:'La limite de 3 demandes par jour est atteinte pour cette adresse. Réessayez après minuit (heure d’Alger).'}).waitFor();
+      assert.equal((await pool.query("select 1 from account_recovery_requests where user_id=$1 and status='PENDING'",[user])).rowCount,1);
+      evidence.push('recovery-invalid-proof-rejected-three-canonical-requests-fourth-blocked-manual-fallback');
       await checkLayout(page, 'recovery-fr-375'); await ctx.close();
     }
     {

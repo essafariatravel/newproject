@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { usableCurrentCaseDocument } from "./case-document-read-model";
 import { configuredStorageProvider } from "@/lib/storage-config";
 import { qualifiedTable } from "./database-schema";
@@ -822,6 +823,7 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
         link: `/portal/applications/${app.id}`,
       }));
       if (events.length) await tx.insert(notifications).values(events);
+      await recordMail(tx,{kind:"APPLICATION_DECISION",agencyId:app.agencyId,sourceId:app.id,applicationId:app.id});
       await storageReferenceCommitted(tx,storageKey);
       // Preserve the official file if the final database reply is lost.
       committing = true;

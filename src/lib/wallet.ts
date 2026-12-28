@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { qualifiedTable } from "./database-schema";
 /**
  * Wallet service — the only code path that mutates an agency balance.
@@ -326,6 +327,7 @@ export async function chargeApplicationSubmission(params: {
     await recordAuditPg(client, { actor, action: params.overrideReason ? "APPLICATION_SUBMITTED_OVERRIDE" : "APPLICATION_SUBMITTED",
       entity: "application", entityId: app.id, agencyId: app.agency_id,
       metadata: { reference: app.reference, fee: app.fee, currency: "DZD", ...(params.overrideReason ? { overrideReason: params.overrideReason } : {}) }, ipAddress: params.ipAddress ?? null });
+    await recordMail(client,{kind:"APPLICATION_SUBMITTED",agencyId:app.agency_id,sourceId:app.id,applicationId:app.id});
     await client.query("commit");
     return { transactionId: txId, balanceBefore: balance_before, balanceAfter: balance_after };
   } catch (err) {
