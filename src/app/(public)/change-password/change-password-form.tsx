@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { profileCopy, passwordChecks } from "@/app/portal/profile/profile-copy";
+import { resumeMail } from "@/lib/visa-os-gmail/messages/links.mjs";
 import { changePasswordAction } from "@/app/actions/auth";
 import { SubmitButton, type ActionState } from "@/components/forms";
 import { TurnstileField, useProtectedAction } from "@/components/turnstile-field";
@@ -9,6 +10,8 @@ import type { TurnstilePublicConfig } from "@/lib/turnstile-config";
 import type { UiLocale } from "@/lib/ui-i18n";
 
 async function submit(_state: ActionState, form: FormData): Promise<ActionState> {
+  const fragment = typeof window === "undefined" ? "" : window.location.hash;
+  if (resumeMail("/change-password", fragment) !== "/change-password") form.set("mailFragment", fragment);
   await changePasswordAction(form);
   return {};
 }

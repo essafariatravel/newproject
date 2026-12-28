@@ -38,6 +38,8 @@ type Notice={
   agencyId?:string|null;
   applicationId?:string|null;
   documentRequestId?:string|null;
+  /** One opaque id per agency recipient for an exact conversation read receipt. */
+  messageNoticeId?:(recipientId:string)=>string;
 };
 
 function audience(message:Notice){
@@ -72,6 +74,7 @@ export async function notifyUsers(userIds:string[],payload:Notice):Promise<void>
         // Agents may see the current balance but not adjustment details.
         const limited=role==="AGENCY_USER"&&payload.type==="WALLET_ADJUSTED";
         return {
+          id:payload.type==="MESSAGE_POSTED" ? payload.messageNoticeId?.(id) : undefined,
           userId:id,agencyId:payload.agencyId??null,applicationId:payload.applicationId??null,
           documentRequestId:payload.documentRequestId??null,
           type:limited?"WALLET_BALANCE_CHANGED":payload.type,

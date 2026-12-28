@@ -26,7 +26,7 @@ export function certify(){
     check(images.length===b.images && Buffer.byteLength(html)<=b.html && Buffer.from(raw,'base64url').length<=b.mime);
     check(html.includes('<html lang="'+language+'" dir="'+(language==='ar'?'rtl':'ltr')+'">'));
     check(!/https:\/\/visa\.essafariavoyages\.com|data:image\/|<script/i.test(html+text));
-    const action=/ href="([^"]+)"/.exec(html)?.[1];
+    const action=/ href="([^"]+)"/.exec(html)?.[1]?.replaceAll('&amp;','&');
     if(number==='05')check(!action);
     else if(number==='01'||number==='17m')check(action==='mailto:visa@essafariavoyages.com');
     else check(action?.startsWith('https://preview.example.invalid/')&&text.includes(action));
@@ -39,7 +39,7 @@ export function certify(){
     'APPLICATION_COMPLETED','APPLICATION_ASSIGNED','STATUS_CHANGED','CANCELLATION_REQUESTED',
     'PRICE_ADJUSTED','WALLET_ADJUSTED','RECOVERY_REQUESTED','MARKETING','TRAVELLER_PASSPORT_EXPIRES','INTERNAL_TEST'];
   for(const type of exclusions)check(!permits(flags,type,'agency')&&!permits(flags,type,'staff'));
-  check(rendered===66);
+  check(rendered===75);
   return {templates:18,variants:variants.length,languages,rendered,blocked:exclusions.length,transport:'offline'};
 }
 

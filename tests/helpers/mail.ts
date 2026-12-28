@@ -1,3 +1,4 @@
+import {mailTarget} from "@/lib/visa-os-gmail/messages/links.mjs";
 // Run in the disposable Vitest cluster with zz-teardown. Only the mail module
 // sees a synthetic live configuration. No process-wide Vercel or DB override.
 import { readFileSync } from "node:fs";
@@ -100,11 +101,14 @@ export function decode(raw:string) {
   const recipients=[...headers.matchAll(/^To: ([^\r\n]+)/gm)];
   expect(recipients.length).toBe(1);
   const subject=[...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(m=>Buffer.from(m[1]!,"base64").toString()).join("");
-  const url=/\shref="([^"]*)"/i.exec(html)?.[1]??"";
+  const url=/\shref="([^"]*)"/i.exec(html)?.[1]?.replaceAll('&amp;','&')??"";
   expect(!url||text.includes(url.replace(/^mailto:/,""))).toBe(true);
   expect(!url||url.startsWith("https://preview.example.invalid/")||url==="mailto:visa@essafariavoyages.com").toBe(true);
   expect(/Offline Sensitive|offline-secret|offline-refresh|offline-access|Preview-Only|PRIVATE_MARKER|visa\.essafariavoyages\.com\/|data:image/.test(text+html+subject)).toBe(false);
-  return {to:recipients[0]![1]!, subject,text,html,url,count:images.length};
+  const path=url.startsWith("https://preview.example.invalid/ouvrir/")?new URL(url).pathname:null;
+  const resolved=path?mailTarget(path.slice(8)):null;
+  if(path)expect(Boolean(resolved)).toBe(true);
+  return {to:recipients[0]![1]!, subject,text,html,entry:path,url:resolved?"https://preview.example.invalid"+resolved:url,count:images.length};
 }
 
 export async function drain(times=2){

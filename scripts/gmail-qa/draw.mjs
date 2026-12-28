@@ -13,8 +13,9 @@ const box = (x,y,w,h,r=5,c=navy,weight=2.6,fill='white') =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" stroke="${c}" stroke-width="${weight}" fill="${fill}"/>`;
 const group = (t,parts) => `<g transform="${t}">${parts}</g>`;
 const repeat = (count,draw) => Array.from({length:count},(_,i)=>draw(i)).join('');
-const plane = (x,y,s=.7,angle=0) => group(`translate(${x} ${y}) rotate(${angle}) scale(${s})`,
-  '<path fill="#c92237" d="M-15 3 -14 1 -9 0 -1 -10 -10 -27 -7 -30 7 -17 17 -27 Q24 -32 26 -29 Q28 -27 22 -21 L12 -10 23 6 20 9 4 0 -6 8 -6 14 -9 15 -12 7Z"/>');
+// Swept wings and tail planes leave the fuselage visible even at phone size.
+const plane = (x,y,s=.7,angle=0) => group(`translate(${x} ${y}) rotate(${angle}) scale(${s}) translate(4 -7) rotate(45)`,
+  '<path fill="#c92237" d="M0-32 C2-32 3.6-28 3.6-23 L3.6-11 25 4 Q26 5 26 6 L26 9 3.4 1 2.6 17 10 23 10 26 0 23 -10 26 -10 23 -2.6 17 -3.4 1 -26 9 -26 6 Q-26 5 -25 4 L-3.6-11 -3.6-23 C-3.6-28 -2-32 0-32Z"/>');
 const trail = d=>ink(d,steel,1.35,'stroke-dasharray="3 5"');
 const check = (x,y,s=1,c=red) => group(`translate(${x} ${y}) scale(${s})`,ink('M0 12 10 22 32 0',c,4.2));
 const speed = (x,y,n=4)=>repeat(n,i=>ink(`M${x-(i%2)*6} ${y+i*6}h${18+(i%2)*6}`,steel,1.1));
@@ -68,9 +69,49 @@ const drawings={
   first:repeat(9,i=>ink(`M11 ${124-i*4}C66 ${134-i*5} 103 ${93-i*3} 132 45`,i===4?navy:steel,i===4?2:1))+
     ink('M22 131H158',navy,1.8)+plane(128,47,1.12,-2)+sun(53,53,12)+dot(53,53,3,red)+dot(85,31,1.8,steel)+dot(126,99,2,steel)
 };
+
+// The thin curves belong to one family of flight paths. Three milestones
+// get a panoramic illustration instead of stretching a small service symbol.
+const pathlines=(f,n=6)=>repeat(n,i=>ink(f(i),i===0?steel:'#b5c7d6',i===0?1.9:1.05));
+const horizon=(x,y)=>ink(`M${x} ${y}h138 m12 0h26 m8 0h10`,steel,1.3);
+const gate=ink('M141 115V68L218 32V115M141 68H218M141 115H339M262 115V32L339 68V115M262 68H339',navy,2.8)+
+  repeat(4,i=>ink(`M${152+i*16} 75v40M${280+i*16} 75v40`,steel,1.5))+
+  ink('M153 61L207 36M273 36L327 61M207 40V115 M273 40V115',navy,1.9)+
+  ink('M234 93L193 136M246 93L287 136',steel,1.6)+
+  ink('M240 100V129',navy,2,'stroke-dasharray="5 7"');
+const scenes={
+  ready:horizon(31,115)+group('translate(480 0) scale(-1 1)',horizon(31,115))+
+    pathlines(i=>`M19 ${82+i*3} Q68 ${52+i*2} 141 ${87+i*3}`,4)+
+    pathlines(i=>`M339 ${87+i*3}Q412 ${52+i*2} 461 ${82+i*3}`,4)+gate+
+    trail('M239 83C240 28 246 20 295 24')+plane(311,30,.82,23)+dot(30,115,2,red)+dot(450,115,2,red),
+  visa:pathlines(i=>`M7 ${112-i*3}Q81 ${51-i*3} 176 ${82+i*3}T473 ${78-i*4}`,6)+
+    trail('M26 106Q72 18 183 43M268 52Q339 112 393 49')+
+    circle(31,97,4,red,2.2,'fill="white"')+plane(394,47,.78,5)+
+    group('translate(143 -7) scale(1.05)',drawings.visa),
+  first:ink('M25 113H455',mist,1.7)+horizon(73,113)+
+    circle(280,83,28,red,1.7)+ink('M280 48V40M247 58l-7-6M271 50l-3-9M298 53l5-9M310 64l8-4',red,1.5)+
+    ink('M199 113L251 76L278 91L322 67L414 113Z',steel,1.9,'fill="white"')+
+    ink('M249 78l-14 19M322 69l-12 19-5-3-33 27M330 73l25 25-5-1 24 15',mist,1.6)+
+    pathlines(i=>`M22 ${99+i*4}C147 ${141-i*3} 268 ${74+i*6} 371 39`,8)+
+    ink('M46 125h86m11 0h113m12 0h32',steel,1)+plane(374,40,1.26,21)+
+    trail('M415 52Q442 65 445 94')+dot(445,98,2.5,red)
+};
+const accents={
+  thread:group('translate(-11 26) scale(.89)',drawings.note)+
+    ink('M52 44V31Q52 25 59 25H138Q145 25 145 32V59Q145 66 138 66H129',steel,2.2)+
+    ink('M70 40H106',red,3),
+  partial:group('translate(-4 8)',wallet+bill)+
+    circle(137,56,22,navy,2.3,'fill="white"')+ink('M137 41a15 15 0 0 1 0 30Z',red,1.6,'fill="'+red+'"')+
+    ink('M137 41a15 15 0 0 0 0 30',steel,1.5,'stroke-dasharray="2 4"'),
+  returned:group('rotate(-10 54 55) translate(9 -2) scale(.72)',ticket)+
+    group('translate(42 38) scale(.82)',wallet)+ink('M139 77Q161 36 123 29M123 29l9-8M123 29l6 12',red,3.4),
+  renew:box(25,48,106,68,5)+ink('M25 50L76 86Q79 88 82 86L131 50M27 114L65 79M129 114L95 79',navy,2.45)+
+    circle(125,49,27,navy,2.5,'fill="white"')+ink('M139 49a14 14 0 1 1-9-13M138 49l-8-8m8 8 6-9',red,3)+speed(7,77,3)
+};
 const pictures={};
-for(const [name,drawing] of Object.entries(drawings)){
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="440" height="400" viewBox="0 0 176 160" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawing}</svg>`;
+for(const [name,drawing] of Object.entries({...drawings,...scenes,...accents})){
+  const [width,height,w,h]=name in scenes?[960,288,480,144]:[440,400,176,160];
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}" fill="none" stroke-linejoin="round" stroke-linecap="round">${drawing}</svg>`;
   const png=await sharp(Buffer.from(svg)).png({palette:true,colours:128,compressionLevel:9}).toBuffer();
   pictures[name]={mime:'image/png',data:png.toString('base64')};
 }

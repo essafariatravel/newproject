@@ -1,3 +1,4 @@
+import { mailTarget } from './links.mjs';
 import { randomUUID } from 'node:crypto';
 import { artwork } from './artwork.mjs';
 import { ink } from './ink.mjs';
@@ -58,27 +59,31 @@ export function securePath(input,now=Date.now()) {
   requireFact(expiresAt instanceof Date && expiresAt.getTime()>=now+60_000 && expiresAt.getTime()<=now+ttl*3_600_000+1000);
   return path;
 }
-function id(value) {
-  requireFact(typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value));
-  return value;
-}
 export function destination(input,origin,now) {
   requireFact(origin===ORIGIN||origin===OFFLINE);
   const {type,facts}=input;
   const access=securePath(input,now);
   if(access)return origin+access;
+  const to=key=>{
+    requireFact(!!mailTarget(key));
+    return origin+'/ouvrir/'+key;
+  };
+  const dossier=()=>{requireFact(typeof facts.applicationId==='string'&&/^[a-f0-9-]{36}$/.test(facts.applicationId));return facts.applicationId;};
   switch(type) {
-    case 'REGISTRATION_RECEIVED': case 'PASSWORD_CHANGED': return '';
-    case 'ACCOUNT_READY': return origin+'/login';
-    case 'WALLET_TOPUP_DECIDED': return origin+'/portal/wallet?tab=recharges';
-    case 'REFUND_CREDITED': return origin+'/portal/wallet';
-    case 'TOPUP_REQUESTED':return origin+'/admin/billing?topup='+id(facts.topupId)+'#topup-'+id(facts.topupId);
+    case 'REGISTRATION_RECEIVED':case 'PASSWORD_CHANGED':return '';
+    case 'ACCOUNT_READY':return origin+'/login';
+    case 'WALLET_TOPUP_DECIDED':return to('recharge/'+facts.reference);
+    case 'REFUND_CREDITED':return to('credit/'+facts.ledgerReference);
+    case 'CANCELLATION_APPROVED':
+      dossier();
+      return facts.refund?to('credit/'+facts.refund.ledgerReference):to('dossier/'+facts.applicationId);
+    case 'TOPUP_REQUESTED':return to('verification/'+facts.topupId);
     case 'ACTIVATION_REMINDER':requireFact(facts.renew===true);return 'mailto:'+support;
-    default: {
-      const tab=type==='MESSAGE_POSTED'?'?tab=messages':
-        ['DOCUMENT_REQUESTED','MISSING_DOCUMENTS'].includes(type)?'?tab=documents':
-        type==='VISA_READY'?'#official-decision':'';
-      return origin+'/portal/applications/'+id(facts.applicationId)+tab;
-    }
+    case 'MESSAGE_POSTED':return to('conversation/'+dossier());
+    case 'DOCUMENT_REQUESTED':case 'MISSING_DOCUMENTS':return to('pieces/'+dossier()+'/'+facts.requestId);
+    case 'VISA_READY':return to('visa/'+dossier());
+    case 'FIRST_SUBMISSION':case 'APPLICATION_SUBMITTED':case 'APPLICATION_DECISION':case 'CANCELLATION_REFUSED':
+      return to('dossier/'+dossier());
+    default:throw Error('MAIL_UNSUPPORTED');
   }
 }

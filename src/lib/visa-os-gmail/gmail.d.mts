@@ -8,6 +8,7 @@ type Access = { path: string; expiresAt: Date };
 type Case = { applicationId: string; reference: string; destination: string; visa: string };
 type Receipt = Case & { formula?: string; travellers: number; next: 'review' | 'documents' | 'processing' };
 type Amount = { reference: string; amount: string; currency: string };
+type Refund = At & {amount:string;currency:string;ledgerReference:string};
 type Requirement = { traveller: string; document: string };
 type AgencyEvent =
   | {type:'REGISTRATION_RECEIVED';facts: At & Invitation & {reference:string; city?:string; phone?:string}}
@@ -16,15 +17,15 @@ type AgencyEvent =
   | {type:'ACCOUNT_READY'; facts:At & {agency:string}}
   | {type:'PASSWORD_CHANGED'; facts:At}
   | {type:'APPLICATION_SUBMITTED'|'FIRST_SUBMISSION'; facts:At & Receipt}
-  | {type:'MESSAGE_POSTED'; facts:At & Case}
+  | {type:'MESSAGE_POSTED'; facts:At & Case & {count:number}}
   | {type:'APPLICATION_DECISION'; facts:At & Case & {outcome:'APPROVED'|'REJECTED'; traveller?:string}}
-  | {type:'DOCUMENT_REQUESTED'; facts:Case & Requirement & {reason:string;expected:string;rules?:string}}
-  | {type:'CANCELLATION_APPROVED'; facts:At & Case & {scope:string}}
+  | {type:'DOCUMENT_REQUESTED'; facts:Case & Requirement & {requestId:string;reason:string;expected:string;rules?:string}}
+  | {type:'CANCELLATION_APPROVED'; facts:At & Case & {scope:string; refund?:Refund}}
   | {type:'CANCELLATION_REFUSED'; facts:At & Case & {reason:string;status:string}}
-  | {type:'WALLET_TOPUP_DECIDED'; facts:At & Amount & {outcome:'CREDITED'|'REJECTED'; reason?:string}}
+  | {type:'WALLET_TOPUP_DECIDED'; facts:At & Amount & {outcome:'CREDITED'|'REJECTED'; requested?:string; reason?:string}}
   | {type:'VISA_READY'; facts:At & Case & {traveller:string}}
-  | {type:'MISSING_DOCUMENTS'; facts:Case & {items:Requirement[]}}
-  | {type:'REFUND_CREDITED'; facts:At & Amount & {destination:string}}
+  | {type:'MISSING_DOCUMENTS'; facts:Case & {requestId:string;items:Requirement[]}}
+  | {type:'REFUND_CREDITED'; facts:Refund & {reference:string;destination:string}}
   | ({type:'ACTIVATION_REMINDER'; facts:Invitation & {renew?:false}} & Access)
   | {type:'ACTIVATION_REMINDER'; facts:Invitation & {renew:true}};
 type StaffEvent = {type:'TOPUP_REQUESTED'; facts:At & Amount & {mode:string;agency:string;topupId:string}};

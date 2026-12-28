@@ -107,7 +107,7 @@ async function draft(passport:string,actor:Awaited<ReturnType<typeof agency>>){
   return {applicationId,actor,reference:app.reference,items};
 }
 const normal=(r:string)=>"Dossier "+r+" déposé · Japon";
-const first="Votre premier dossier est déposé";
+const first=(reference:string)=>ref("Votre premier dossier est déposé",reference);
 async function submitted(passport:string){
   const d=await draft(passport,await agency());
   await flush({});
@@ -137,9 +137,9 @@ it("18 + 06 · simultaneous first submissions preserve two complete receipts per
   const r=await pool.query("select application_id from visa_os_mail.first_submissions where agency_id=$1",[actor.agencyId]);
   expect(r.rowCount).toBe(1);
   const [winner,next]=r.rows[0].application_id===a.applicationId?[a,b]:[b,a];
-  const messages=await flush([...both(first),...both(normal(next!.reference))]);
+  const messages=await flush([...both(first(winner!.reference)),...both(normal(next!.reference))]);
   for(const message of messages){
-    const d=message.subject===first?winner!:next!;
+    const d=message.subject===first(winner!.reference)?winner!:next!;
     containsBoth(message,d.reference,"Japan Business Visa","Japon");
     expect(message.url.endsWith("/portal/applications/"+d.applicationId)).toBe(true);
     expect((await getApplicationForUser(d.applicationId,actor)).app.id).toBe(d.applicationId);
@@ -150,6 +150,11 @@ it("18 + 06 · simultaneous first submissions preserve two complete receipts per
   await getApplicationForUser(a.applicationId,actor);
   await flush({});
 },30000);
+
+async function releaseThread(id:string){
+  await pool.query(`update visa_os_mail.outbox set available_at=statement_timestamp()
+    where kind='MESSAGE_POSTED' and scope_id=$1 and state='ready'`,[id]);
+}
 
 it("07 · agency and internal messages stay silent, visible message only once and no body, withdrawal at final read",async()=>{
   const {applicationId,actor,reference}=await submitted("PX900003");
@@ -163,6 +168,8 @@ it("07 · agency and internal messages stay silent, visible message only once an
   fd.set("visibility","AGENCY");fd.set("attempt",randomUUID());
   await postCaseMessage(reviewer,applicationId,fd);
   await postCaseMessage(reviewer,applicationId,fd);
+  await flush({}); // In-app is immediate. Leave a short window to read or group.
+  await releaseThread(applicationId);
   const messages=await flush(both("Nouveau message · dossier "+reference));
   for(const m of messages){
     containsBoth(m,reference,"Japon");
@@ -172,13 +179,49 @@ it("07 · agency and internal messages stay silent, visible message only once an
   fd.set("attempt",randomUUID());
   await postCaseMessage(reviewer,applicationId,fd);
   await pool.query("update communications set visibility='INTERNAL' where id=$1",[fd.get("attempt")]);
+  await releaseThread(applicationId);
   await flush({});
   fd.set("attempt",randomUUID());
   await postCaseMessage(reviewer,applicationId,fd);
+  await releaseThread(applicationId);
   sandbox.hook=async()=>{await pool.query("update communications set visibility='INTERNAL' where id=$1",[fd.get("attempt")]);};
   sandbox.tasks.splice(0);
   await flush({},1);
 });
+
+it("07 · notified thread, per-recipient read status, concurrent schedulers, no duplicate after a retry",async()=>{
+  const {applicationId,actor,reference}=await submitted("PX900103");
+  const reviewer=await staff();
+  const post=async()=>{
+    const fd=new FormData();
+    fd.set("body","PRIVATE_MARKER");fd.set("attempt",randomUUID());fd.set("visibility","AGENCY");
+    await postCaseMessage(reviewer,applicationId,fd);
+  };
+  await post();
+  await post();
+  await flush({});
+  const read=await pool.query(`update notifications set read_at=clock_timestamp()
+    where application_id=$1 and type='MESSAGE_POSTED' and user_id=$2 and agency_id=$3 returning id`,
+    [applicationId,actor.id,actor.agencyId]);
+  expect(read.rowCount).toBe(2);
+  await releaseThread(applicationId);
+  await post(); // arrives at the end of the first two messages’ grace period
+  sandbox.tasks.push(async()=>{await runMailWorker(true);});
+  const results=await flush({[actor.email]:"Nouveau message · dossier "+reference,
+    [agencyB[1]!]:"3 nouveaux messages · dossier "+reference});
+  expect(results.every(m=>m.url.endsWith(applicationId+"?tab=messages"))).toBe(true);
+  const reservations=await pool.query(`select count(*)::int n,count(distinct j.bundle_id)::int bundles,
+    count(*) filter(where j.state='accepted')::int included,
+    count(*) filter(where j.state='cancelled' and j.outcome='obsolete')::int ignored,
+    count(r.event_id)::int slots from visa_os_mail.outbox j left join visa_os_mail.portal_send_reservations r using(event_id)
+    where kind='MESSAGE_POSTED' and scope_id=$1`,[applicationId]);
+  expect(reservations.rows[0]).toEqual({n:6,bundles:2,slots:2,included:4,ignored:2});
+  await post();
+  await pool.query(`update notifications set read_at=clock_timestamp() where application_id=$1 and type='MESSAGE_POSTED'`,[applicationId]);
+  await releaseThread(applicationId);
+  await flush({});
+  await flush({});
+},30000);
 
 it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger, repeated decision and missing rights",async()=>{
   const actor=await agency();
@@ -208,12 +251,17 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
   expect((await listTopupRequests({status:"PENDING",limit:50,focusId:req.id})).some(r=>r.id===req.id)).toBe(false);
   await inbox("WALLET_TOPUP_DECIDED",[actor.email]);
   await expect(processTopupRequest(decision)).rejects.toThrow();
-  const [receipt]=await flush({[actor.email]:ref("Recharge créditée",req.reference)});
-  expect(receipt!.url.endsWith("/portal/wallet?tab=recharges")).toBe(true);
-  containsBoth(receipt!,"611,50",req.reference,"DZD");
+  const [receipt]=await flush({[actor.email]:ref("Recharge partiellement créditée",req.reference)});
+  expect(receipt!.url.endsWith("/portal/wallet?tab=recharges&rq="+encodeURIComponent(req.reference))).toBe(true);
+  containsBoth(receipt!,"611,50","700","Montant demandé",req.reference,"DZD");
   expect((await pool.query("select 1 from wallet_transactions where id=$1 and agency_id=$2 and amount=611.50",
     [ok.walletTransactionId,actor.agencyId])).rowCount).toBe(1);
 
+  const full=await createTopupRequest({...input,idempotencyKey:randomUUID()});
+  await processTopupRequest({...decision,requestId:full.id,amount:700});
+  const [paid]=await flush({[actor.email]:ref("Recharge créditée",full.reference)});
+  expect(paid!.text.includes("Montant demandé")).toBe(false);
+  containsBoth(paid!,full.reference,"700","DZD");
   const refused=await createTopupRequest({...input,idempotencyKey:randomUUID()});
   const financeUser=await userByEmail(finance[1]!);
   await db.update(users).set({role:"VISA_AGENT"}).where(eq(users.id,financeUser.id));
@@ -223,6 +271,7 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
   expect(outcome.walletTransactionId).toBeNull();
   const [negative]=await flush({[actor.email]:ref("Recharge refusée",refused.reference)});
   containsBoth(negative!,"700","DZD",refused.reference);
+  expect(negative!.url.endsWith("/portal/wallet?tab=recharges&rq="+encodeURIComponent(refused.reference))).toBe(true);
   const closed=await createTopupRequest({...input,idempotencyKey:randomUUID()});
   await processTopupRequest({actor:await staff(),requestId:closed.id,decision:"REJECT",decisionNote:"PRIVATE_MARKER"});
   await flush({[actor.email]:ref("Recharge refusée",closed.reference)});
@@ -240,7 +289,11 @@ it("11, 10, 16 · refusal, ordinary refund and cancellation credit reconcile exa
   expect((await applyPriceAdjustment(refund)).replayed).toBe(true);
   const [credited]=await flush({[actor.email]:ref("Remboursement crédité",reference)});
   containsBoth(credited!,reference,"7,50","DZD");
-  expect(credited!.url.endsWith("/portal/wallet")).toBe(true);
+  const txRef=new URL(credited!.url).searchParams.get("q");
+  expect(txRef).toBeTruthy();
+  containsBoth(credited!,txRef!);
+  expect((await pool.query("select id from wallet_transactions where reference=$1 and application_id=$2 and agency_id=$3 and amount=7.50",
+    [txRef,applicationId,actor.agencyId])).rowCount).toBe(1);
   const reason="Synthetic PRIVATE_MARKER";
   const requestId=await requestApplicationCancellation({applicationId,actor,reason});
   await inbox("CANCELLATION_REQUESTED",team,applicationId);
@@ -259,15 +312,42 @@ it("11, 10, 16 · refusal, ordinary refund and cancellation credit reconcile exa
   await decideApplicationCancellation({applicationId,requestId:second,actor:reviewer,reason,decision:"APPROVED",refundAmount:"10"});
   await inbox("CANCELLATION_APPROVED",agencyB,applicationId);
   expect(Number(await balance())-Number(before)).toBe(10);
-  const messages=await flush([...both(ref("Annulation acceptée",reference)),[actor.email,ref("Remboursement crédité",reference)]]);
+  const messages=await flush({[agencyB[1]!]:ref("Annulation acceptée",reference),
+    [actor.email]:ref("Annulation acceptée et remboursement crédité",reference)});
   for(const m of messages){
-    if(m.subject.startsWith("Annulation")){
-      containsBoth(m,reference,"Dossier complet");
-      expect(/rembours/i.test(m.text+m.html)).toBe(false);
-    }else containsBoth(m,"10","DZD");
+    containsBoth(m,reference,"Dossier complet");
+    if(m.to!==actor.email){
+      expect(/rembours|DZD|portefeuille/i.test(m.text+m.html)).toBe(false);
+      expect(m.url.endsWith("/portal/applications/"+applicationId)).toBe(true);
+    }else{
+      const ledger=new URL(m.url).searchParams.get("q");
+      expect(ledger).toBeTruthy();
+      containsBoth(m,"10","DZD",ledger!);
+    }
   }
+  const paired=await pool.query(`select count(*)::int n,count(distinct bundle_id)::int bundles,
+    count(r.event_id)::int slots from visa_os_mail.outbox j left join visa_os_mail.portal_send_reservations r using(event_id)
+    where kind in ('REFUND_CREDITED','CANCELLATION_APPROVED') and scope_id=$1 and state='accepted'`,[applicationId]);
+  expect(paired.rows[0]).toEqual({n:3,bundles:2,slots:2});
   await flush({});
 },30000);
+
+it("10 + 16 · loss of financial rights before Gmail strips the credit, keeps one case notice per member",async()=>{
+  const {applicationId,reference,actor}=await submitted("PX900105");
+  await decideApplicationCancellation({applicationId,actor:await staff(),reason:"Synthetic cancellation",decision:"APPROVED",refundAmount:"3"});
+  sandbox.hook=async()=>{await db.update(users).set({role:"AGENCY_USER"}).where(eq(users.id,actor.id));};
+  sandbox.tasks.splice(0);
+  try{
+    const messages=await flush(both(ref("Annulation acceptée",reference)));
+    for(const m of messages){
+      expect(/rembours|DZD|portefeuille/i.test(m.text+m.html)).toBe(false);
+      expect(m.url.endsWith("/portal/applications/"+applicationId)).toBe(true);
+    }
+    expect((await pool.query(`select 1 from visa_os_mail.outbox where scope_id=$1 and kind='REFUND_CREDITED'
+      and state='cancelled' and not reserved`,[applicationId])).rowCount).toBe(1);
+  }finally{await db.update(users).set({role:"AGENCY_ADMIN"}).where(eq(users.id,actor.id));}
+  await flush({});
+});
 
 it("10 · immediate staff cancellation without credit never generates a refund receipt",async()=>{
   const {applicationId,reference}=await submitted("PX900005");
@@ -275,9 +355,12 @@ it("10 · immediate staff cancellation without credit never generates a refund r
   await flush(both(ref("Annulation acceptée",reference)));
 });
 
-async function ageRequirements(id:string,minutes:number){
+async function ageRequirements(id:string,minutes:number,acceptanceAge=minutes){
+  await pool.query(`update visa_os_mail.outbox set finished_at=now()-$2::int*interval '1 minute'
+    where scope_id=$1 and kind='DOCUMENT_REQUESTED' and state in ('accepted','uncertain')`,[id,acceptanceAge]);
   await pool.query("update document_requests set created_at=now()-$2::int*interval '1 minute' where application_id=$1",[id,minutes]);
-  await pool.query("update documents set created_at=now()-interval '25 hours',reviewed_at=now()-interval '25 hours' where application_id=$1 and status='REJECTED'",[id]);
+  await pool.query(`update documents set created_at=now()-($2::int+90)*interval '1 minute',
+    reviewed_at=now()-($2::int+60)*interval '1 minute' where application_id=$1 and status='REJECTED'`,[id,minutes]);
   await pool.query(`update visa_os_mail.outbox set due_at=now()+(1440-$2::int)*interval '1 minute',
     available_at=now()+(1440-$2::int)*interval '1 minute' where scope_id=$1 and kind='MISSING_DOCUMENTS'`,[id,minutes]);
 }
@@ -294,11 +377,12 @@ it("09 and 15 · require a rejected piece and a precise replacement, one grouped
   const messages=await flush(both(ref("Pièce à remplacer",reference)));
   for(const m of messages){
     containsBoth(m,reference,"Japon","P. F.","La copie manque de netteté.","PDF, JPEG, PNG","2 Mo");
-    expect(m.url.endsWith("/portal/applications/"+applicationId+"?tab=documents")).toBe(true);
+    expect(m.url.includes("/portal/applications/"+applicationId+"?tab=documents#request-")).toBe(true);
     expect((m.text+m.html).includes("Fixture")).toBe(false);
   }
   await expect(getDocumentForUser(doc!.id,await other())).rejects.toMatchObject({code:"NOT_FOUND"});
   const extra=await requestAdditionalDocument({applicationId,actor,documentTypeId:await documentTypeIdByCode("INSURANCE"),reason:"PRIVATE_MARKER"});
+  const drop=await requestAdditionalDocument({applicationId,actor,documentTypeId:await documentTypeIdByCode("BANK_STATEMENT"),reason:"PRIVATE_MARKER"});
   await inbox("DOCUMENT_REQUESTED",agencyB,applicationId);
   await flush({});
   await ageRequirements(applicationId,1439);
@@ -308,9 +392,13 @@ it("09 and 15 · require a rejected piece and a precise replacement, one grouped
   await flush({});
   await pool.query("update visa_os_mail.control set reminders=true");
   sandbox.tasks.push(async()=>{await runMailWorker(true);});
+  sandbox.hook=async()=>{await pool.query("update document_requests set status='CANCELLED' where id=$1",[drop.id]);};
   const reminder=await flush(both(ref("Pièces à fournir",reference)));
+  const ignored=await pool.query(`select event_id from visa_os_mail.outbox
+    where kind='MISSING_DOCUMENTS' and source_id=$1 and state='cancelled' and outcome='obsolete'`,[drop.id]);
+  expect(ignored.rowCount).toBe(2);
   for(const m of reminder){
-    expect(m.url.endsWith("/portal/applications/"+applicationId+"?tab=documents")).toBe(true);
+    expect(m.url.includes("/portal/applications/"+applicationId+"?tab=documents#request-")).toBe(true);
     expect(/photo/i.test(m.text)&&/assurance|insurance/i.test(m.text)).toBe(true);
   }
   const bundled=await pool.query(`select count(*)::int n,count(distinct bundle_id)::int bundles
@@ -319,6 +407,21 @@ it("09 and 15 · require a rejected piece and a precise replacement, one grouped
   await ageRequirements(applicationId,3000);
   await flush({});
   await uploadDocument({applicationId,actor:client,checklistItemId:item.id,file:registrationPdf()});
+  await flush({});
+},30000);
+
+it("09 delayed · do not send 15 just after its own replacement notice, including a repeated scheduler tick",async()=>{
+  const {applicationId,items,reference}=await submitted("PX900106");
+  const actor=await staff(),item=items.find(x=>x.documentTypeCode==="PHOTO")!;
+  const [doc]=await db.select({id:documents.id}).from(documents).where(eq(documents.checklistItemId,item.id));
+  await reviewDocument({actor,documentId:doc!.id,status:"REJECTED",rejectionReason:"Image is blurry."});
+  await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Copie floue."});
+  await ageRequirements(applicationId,1500);
+  await flush(both(ref("Pièce à remplacer",reference)));
+  await ageRequirements(applicationId,2940,1439);
+  await flush({});
+  await ageRequirements(applicationId,2941,1440);
+  await flush(both(ref("Pièce à fournir",reference)));
   await flush({});
 },30000);
 
@@ -355,7 +458,7 @@ it("08 + 14 · one verified approval, inaccessible to the other tenant, rollback
   expect(app!.at).toBeNull();
   const approved=await decide();
   await inbox("APPLICATION_DECISION",agencyB,applicationId);
-  const emails=await flush(both("Votre visa pour le Japon est prêt"));
+  const emails=await flush(both(ref("Visa disponible",reference)+" · Japon"));
   for(const m of emails){
     containsBoth(m,reference,"P. F.","Japan Business Visa");
     expect(m.url.endsWith("/portal/applications/"+applicationId+"#official-decision")).toBe(true);
@@ -380,7 +483,7 @@ it("08 then 14 · unreadable bytes delay the availability notice until independe
     await flush({});
   }finally{inventory.mockRestore();}
   await pool.query("update visa_os_mail.outbox set available_at=now() where scope_id=$1 and kind='VISA_READY'",[applicationId]);
-  await flush(both("Votre visa pour le Japon est prêt"));
+  await flush(both(ref("Visa disponible",reference)+" · Japon"));
   await flush({});
 },30000);
 

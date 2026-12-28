@@ -8,9 +8,9 @@ const base={VERCEL_ENV:'production',DATABASE_SCHEMA:'visa_os',VERCEL_GIT_COMMIT_
 const allowed=['REGISTRATION_RECEIVED','REGISTRATION_ACTIVATION','ACTIVATION','PASSWORD_RESET','ACCOUNT_READY','PASSWORD_CHANGED',
   'APPLICATION_SUBMITTED','MESSAGE_POSTED','APPLICATION_DECISION','DOCUMENT_REQUESTED','CANCELLATION_APPROVED','CANCELLATION_REFUSED',
   'WALLET_TOPUP_DECIDED','TOPUP_REQUESTED','VISA_READY','MISSING_DOCUMENTS','REFUND_CREDITED','ACTIVATION_REMINDER','FIRST_SUBMISSION'];
-test('Exactly 18 communications and 22 distinct variants aligned with the positive list',()=>{
+test('Exactly 18 communications and 25 distinct variants aligned with the positive list',()=>{
   assert.deepEqual([...new Set(variants.map(([n])=>Number.parseInt(n)))],Array.from({length:18},(_,i)=>i+1));
-  assert.equal(new Set(variants.map(v=>v[0])).size,22);
+  assert.equal(new Set(variants.map(v=>v[0])).size,25);
   assert.deepEqual([...new Set(variants.map(v=>v[1]))].sort(),allowed.slice().sort());
   assert.deepEqual(TYPES.slice().sort(),allowed.slice().sort());
 });

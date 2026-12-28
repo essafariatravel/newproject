@@ -12,8 +12,8 @@ function render(template,values,locale) {
   if(rtl) {
     html=html.replace(/left|right/g,x=>x==='left'?'right':'left').replace(/<table ([^>]*?)dir="ltr"/g,'<table $1dir="rtl"')
       .replace(/letter-spacing:[^;}"]+/g,'letter-spacing:normal')
-      .replace(/<img class="route(wide|small)" /g,'<img class="route$1" dir="rtl" ')
-      .replace('</style>', 'img.routewide,img.routesmall{transform:scaleX(-1)}.title,.headline{line-height:1.35!important}</style>');
+      .replace(/class="route(wide|small)" style="/g,'class="route$1" dir="rtl" style="transform:scaleX(-1);')
+      .replace('</style>', 'h1{line-height:1.35!important}</style>');
   }
   html=html.replace(/{{([\w.]+)}}/g,(_,key)=>{
     requireFact(Object.hasOwn(slots,key) && typeof slots[key]==='string');
@@ -27,7 +27,7 @@ export function approved(input,locale,link) {
   if(type==='PASSWORD_RESET'){
     const v=agencyReset[locale];
     return {subject:v.heading,text:[v.section,v.heading,v.intro,v.action,link,v.privacy,v.note,'ESSAFARIA TRAVEL',v.place].join('\n\n'),
-      ...render(reset,{...v,link,arrow:'\u00a0\u00a0\u00a0'+t('→','→','←')},locale)};
+      ...render(reset,{...v,link},locale)};
   }
   const name=clean(f.name),first=clean(f.first??name.split(' ')[0]),agency=clean(f.agency),account=clean(input.to);
   const partner=t('Portail partenaires','Partner portal','بوابة الشركاء');
@@ -42,19 +42,23 @@ export function approved(input,locale,link) {
     const date=dateTime(f.at,locale);
     const subject=t('Demande d’inscription reçue','Registration request received','استلمنا طلب التسجيل')+' — '+reference;
     const wait=t('Aucune action n’est requise pour le moment.','No action is needed for now.','لا يلزمك أي إجراء حاليًا.');
-    const v={...common,reference,city,phone,date,location:'\u00a0'+city,wait,
+    // The photograph is fixed. Never caption it with another city's name,
+    // or show the specimen city for a different agency.
+    const oran=/^(?:Oran|وهران)\s*[,،]\s*(?:Algérie|Algeria|الجزائر|DZ)$/iu.test(city);
+    const location=oran?'\u00a0'+t('Oran, Algérie','Oran, Algeria','وهران، الجزائر'):'';
+    const v={...common,reference,city,phone,date,location,agencyPin:!oran&&city?'pin':'',wait,
       title:subject,preview:t(`${first}, nous avons bien reçu la demande de ${agency}.`,`${first}, we received the request from ${agency}.`,`مرحبًا ${first}، استلمنا طلب ${agency}.`)+' '+wait,
       head1:t('Demande','Registration','استلمنا'), head2:t('d’inscription','request','طلب'), head3:t('reçue','received','التسجيل'),
       greeting:t('Bonjour '+first+',','Hello '+first+',','مرحبًا '+first+'،'),
-      received:t('Nous avons bien enregistré la demande d’inscription de','We have received the registration request from','استلمنا طلب تسجيل'),
+      received:t('Nous avons reçu la demande d’inscription de','We have received the registration request from','استلمنا طلب تسجيل'),
       agencyDot:agency+'.',keep:t('Référence à conserver','Your reference','مرجع الطلب'),
-      done:t('Demande reçue','Received','استلام الطلب'),check:t('Vérification','Verification','التحقق'),decision:t('Décision finale','Final decision','القرار النهائي'),
+      done:t('Reçue','Received','الاستلام'),check:t('Vérification','Verification','التحقق'),decision:t('Décision','Decision','القرار'),
       next:t('Quelle est la prochaine étape\u00a0?','What happens next?','ما الخطوة التالية؟'),
       process:t('Notre équipe va vérifier les informations de votre agence. Si votre demande est approuvée, vous recevrez par e-mail un lien pour activer votre compte.',
         'Our team will verify your agency’s details. If your request is approved, we will email you a link to activate your account.',
         'سيتحقق فريقنا من معلومات وكالتك. في حال الموافقة، سنرسل إليك رابطًا عبر البريد الإلكتروني لتفعيل حسابك.'),
       manager:t('Responsable','Contact person','المسؤول'),email:t('E-mail professionnel','Business email','البريد المهني'),
-      telephone:t('Téléphone / WhatsApp','Phone / WhatsApp','الهاتف / واتساب'),
+      telephone:t('Téléphone','Phone','الهاتف'),
       correction:t('Une information à corriger\u00a0?','Need to correct something?','هل تريد تصحيح معلومة؟'),
       answer:t('Répondez à cet e-mail.','Reply to this email.','ردّ على هذه الرسالة.')};
     const text=[subject,v.greeting,v.received+' '+v.agencyDot,v.keep+' · '+reference+'\n'+date,
@@ -69,8 +73,9 @@ export function approved(input,locale,link) {
   const end=status+' '+t('Créez votre mot de passe pour déposer et suivre les demandes de visa de vos clients.',
     'Create a password to submit and track visa applications for your clients.','أنشئ كلمة مرور لإيداع طلبات التأشيرة الخاصة بعملائك ومتابعتها.');
   const v={...common,link,title,lead,end,preview:[lead,agency,status,t('Créez votre mot de passe pour accéder à votre espace agence.','Create your password to access the agency portal.','أنشئ كلمة مرور للدخول إلى فضاء الوكالة.')].join(' '),
-    heading:t('Bienvenue à bord, ','Welcome aboard, ','أهلًا بك، ')+first,
-    action:t('Activer mon compte','Activate my account','تفعيل حسابي'),arrow:t('→','→','←'),
+    heading:Array.from(first).length>16?t('Bienvenue à bord','Welcome aboard','أهلًا بك'):
+      t('Bienvenue à bord, ','Welcome aboard, ','أهلًا بك، ')+first,
+    action:t('Activer mon compte','Activate my account','تفعيل حسابي'),
     valid:t('Lien valable jusqu’au','Link valid until','الرابط صالح حتى'),expiry:dateTime(input.expiresAt,locale,false),
     local:t('(heure d’Alger)','(Algiers time)','(بتوقيت الجزائر)'),
     private:t('Ce lien est personnel et à usage unique. Ne le transférez pas.','This personal link works once. Do not forward it.','هذا الرابط شخصي ويُستخدم مرة واحدة. لا تشاركه مع أحد.'),

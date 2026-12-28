@@ -17,10 +17,14 @@ type LinkEvent = Account & {kind:AccessKind;sourceId:string;token:string;issuedA
 type MailEvent = LinkEvent
   | {kind:"REGISTRATION_RECEIVED";sourceId:string}
   | (Account & {kind:"ACCOUNT_READY"|"PASSWORD_CHANGED";version:number})
-  | {kind:"TOPUP_REQUESTED"|"WALLET_TOPUP_DECIDED"|"REFUND_CREDITED";sourceId:string;agencyId:string}
+  | {kind:"TOPUP_REQUESTED"|"WALLET_TOPUP_DECIDED";sourceId:string;agencyId:string}
+  | {kind:"REFUND_CREDITED";sourceId:string;agencyId:string;cancellationId?:string}
   | {kind:"APPLICATION_SUBMITTED"|"APPLICATION_DECISION"|"CANCELLATION_APPROVED"|"CANCELLATION_REFUSED"|"MESSAGE_POSTED";agencyId:string;sourceId:string;applicationId:string}
   | {kind:"DOCUMENT_REQUESTED"|"MISSING_DOCUMENTS";agencyId:string;sourceId:string;applicationId:string;openedAt:Date};
 export const financeRoles = ["SUPER_ADMIN","ACCOUNTING"] as const;
+// Deliberately distinct from the private mail event. No message text or
+// approximate timestamp match is needed to honour a read in the portal.
+export const messageNoticeId=(messageId:string,userId:string)=>eventKey("inbox-message",messageId,userId);
 const isAgency = (kind:string) => kind!=="TOPUP_REQUESTED";
 const writer=(tx:Tx)=>"execute" in tx ? tx : drizzle(tx);
 export function canSendActivation(kind:AccessKind="REGISTRATION_ACTIVATION") {
@@ -105,24 +109,39 @@ async function registerIntent(tx:Tx,event:MailEvent) {
     const save=async (name:EventKind,parent:string|null,when:Date,secret:string|null)=>{
       const id=eventKey(name,sourceId,r.id,version);
       const encrypted=secret?sealLink(secret,id):null;
+      // One short grace period, never extended by another post. The next
+      // dispatch or scheduled pass can group unread posts in the same case.
+      const available=name==="MESSAGE_POSTED"?new Date(when.getTime()+120_000):when;
       const result=await db.execute(sql`
         insert into visa_os_mail.outbox(event_id,kind,source_id,scope_id,agency_id,recipient_id,
           address_tag,credential_version,sealed_link,parent_id,due_at,available_at)
         select ${id}::uuid,${name},${sourceId}::uuid,${scope??null}::uuid,${agencyId}::uuid,${r.id}::uuid,
-          ${tag},${r.version}::int,${encrypted},${parent}::uuid,${when}::timestamptz,${when}::timestamptz
+          ${tag},${r.version}::int,${encrypted},${parent}::uuid,${when}::timestamptz,${available}::timestamptz
         from visa_os_mail.control where singleton and started_at<=clock_timestamp()
         on conflict do nothing returning event_id`);
+      // Both entries commit together. The second id remains the idempotency
+      // key for this ledger row, but only the first can head the dispatch.
+      if(result.rowCount===1&&event.kind==="REFUND_CREDITED"&&event.cancellationId){
+        const primary=eventKey("CANCELLATION_APPROVED",event.cancellationId,r.id,null);
+        await db.execute(sql`update visa_os_mail.outbox w set
+            scope_id=a.scope_id,parent_id=a.event_id,bundle_id=a.event_id
+          from visa_os_mail.outbox a
+          where w.event_id=${id}::uuid and a.event_id=${primary}::uuid
+            and a.kind='CANCELLATION_APPROVED' and a.source_id=${event.cancellationId}::uuid
+            and a.state='ready' and a.attempts=0 and a.bundle_id is null
+            and w.agency_id=a.agency_id and w.recipient_id=a.recipient_id and w.address_tag=a.address_tag`);
+      }
       inserted ||= result.rowCount===1;
       return id;
     };
     const parent=await save(kind,null,kind==="MISSING_DOCUMENTS"?due:at,token);
-    if(kind==="DOCUMENT_REQUESTED")await save("MISSING_DOCUMENTS",null,due,null);
+    if(kind==="DOCUMENT_REQUESTED")await save("MISSING_DOCUMENTS",parent,due,null);
     if((kind==="ACTIVATION"||kind==="REGISTRATION_ACTIVATION") && mailAllowed("ACTIVATION_REMINDER","agency")) {
       // The 24-hour invitation has expired by then. Only offer a fresh request.
       await save("ACTIVATION_REMINDER",parent,due,kind==="ACTIVATION"?null:token);
     }
   }
-  if(inserted&&kind!=="MISSING_DOCUMENTS")scheduleDelivery(async()=>{
+  if(inserted&&kind!=="MISSING_DOCUMENTS"&&kind!=="MESSAGE_POSTED")scheduleDelivery(async()=>{
     try {const {runMailWorker}=await import("./worker");await runMailWorker(false);}
     catch {console.warn("[portal-mail] dispatch_unavailable");}
   });

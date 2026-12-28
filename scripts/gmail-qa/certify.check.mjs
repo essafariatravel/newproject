@@ -14,10 +14,10 @@ function probe(t,override={},search='') {
   assert.match(res.headers.get('cache-control'),/no-store/);
   return res;
 }
-test('Preview offline, validation complète des 66 messages MIME sans envoi',async t=>{
+test('Preview offline, validation complète des 75 messages MIME sans envoi',async t=>{
   const res=probe(t);
   assert.equal(res.status,200);
-  assert.deepEqual(await res.json(),{revision:'fixture',templates:18,variants:22,languages:['fr','ar','en'],rendered:66,blocked:18,transport:'offline'});
+  assert.deepEqual(await res.json(),{revision:'fixture',templates:18,variants:25,languages:['fr','ar','en'],rendered:75,blocked:18,transport:'offline'});
 });
 for (const [name,overrides] of Object.entries({production:{VERCEL_ENV:'production'},db:{DATABASE_SCHEMA:'visa_os'},
   branch:{VERCEL_GIT_COMMIT_REF:'main'},host:{VERCEL_URL:'foreign'},access:{VISA_OS_GMAIL_ACCESS:'1'},

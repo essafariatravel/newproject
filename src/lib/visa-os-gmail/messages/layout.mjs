@@ -1,85 +1,135 @@
 import {art,escape as e,ltr,words} from './common.mjs';
 
-const navy='#0b2038',red='#bc2036',slate='#4b6177',line='#d1dce5';
-const font="Inter,'Segoe UI',-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif";
-const table=(content,extra='',width='100%',style='')=>`<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="${width}" ${extra} style="border-collapse:collapse;width:${width};${style}">${content}</table>`;
-const tr=content=>'<tr>'+content+'</tr>';
-const td=(value,style='',extra='')=>`<td ${extra} style="font-family:${font};${style}">${value}</td>`;
+// Narrow, inline baseline for clients that discard the whole head. Screen
+// rules only add space; no fact or action depends on them or on a bitmap.
+const navy='#0b1c30',red='#b62036',slate='#475d72',line='#dbe3ea';
+const table=(content,attr='',style='')=>`<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" ${attr} style="border-collapse:collapse;width:100%;table-layout:fixed;${style}">${content}</table>`;
+const tr=html=>'<tr>'+html+'</tr>';
+const wrap='overflow-wrap:anywhere;word-break:break-word;';
+const td=(v,s='',attr='')=>`<td ${attr} style="vertical-align:middle;${wrap}${s}">${v}</td>`;
+const bdi=s=>`<span dir="auto" style="unicode-bidi:isolate">${e(s)}</span>`;
+const mobile=(locale,ar,latin)=>locale==='ar'?ar:latin;
+const numeric='font-variant-numeric:tabular-nums;';
 
-export function design(m,locale,link) {
+export function design(m,locale,link){
   const t=words(locale),rtl=locale==='ar',dir=rtl?'rtl':'ltr',start=rtl?'right':'left',end=rtl?'left':'right';
+  const font=mobile(locale,"'Geeza Pro',Tahoma,'Segoe UI',Arial,sans-serif",
+    "-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif");
+  const track=em=>rtl?'0':em+'em';
+  const row=(v,style='',cls='')=>tr(td(v,`text-align:${start};${style}`,cls?'class="'+cls+'"':''));
   const images=art(['logo',m.art]);
-  const {layout,section,title,intro,rows,action,note,highlight}=m;
-  const finance=['credit','decline','refund','review'].includes(layout);
-  const receipt=['receipt','milestone'].includes(layout);
-  const list=['list','replace'].includes(layout);
-  const label=t('Portail partenaires','Partner portal','بوابة الشركاء');
   const place=t('Alger, Algérie','Algiers, Algeria','الجزائر العاصمة، الجزائر');
-  const preview=(highlight?highlight+' · ':'')+intro;
-  const row=(value,style='',cls='')=>tr(td(value,'text-align:'+start+';'+style,`class="${cls}"`));
-  const figure=(n,width,alt='')=>`<img src="cid:${images[n].id}" alt="${alt}" width="${width}" style="display:block;height:auto;border:0;width:${width}px;max-width:100%">`;
-  const header=table(tr(td(figure(0,153),'width:48%;','align="'+start+'"')+
-    td(`<span dir="ltr" style="font-size:16px;letter-spacing:1px;color:${navy};font-weight:700">VISA OS</span><br>${m.layout==='review'?t('Équipe ESSAFARIA','ESSAFARIA team','فريق ESSAFARIA'):label}`,
-      `color:${slate};font-size:13px;line-height:21px;text-align:${end}`,'class="brand"')),'class="mast"','100%','table-layout:fixed;')
-    .replace('alt=""','alt="ESSAFARIA TRAVEL"');
-  const eyebrow=/^[\w-]+$/.test(section)?ltr(section):e(section);
-  const lead=`<div class="topic" style="font-size:12px;line-height:18px;letter-spacing:${rtl?0:'1.25px'};font-weight:700;text-transform:uppercase;color:${red}">${eyebrow}</div>`+
-    `<h1 style="text-wrap:balance;margin:9px 0 0;font-size:${finance?36:41}px;line-height:${rtl?1.34:1.1};font-weight:700;color:${navy};letter-spacing:${rtl?0:'-1.5px'}">${e(title)}<span style="color:${red}">.</span></h1>`;
-  const ill=td(figure(1,155),'width:29%;vertical-align:middle;',`class="spot" align="${end}"`);
-  const heading=td(lead,`vertical-align:middle;text-align:${start};padding-${end}:12px`);
-  const centered=m.art==='ready'||m.art==='visa';
-  const compactArt=['note','refused','review','reminder'].includes(m.art);
-  const hero=centered?table(tr(td(figure(1,114),'padding:0 0 12px;','align="center"'))+
-    tr(td(lead,'text-align:center;')),'class="centered"','100%','table-layout:fixed;'):
-    compactArt?table(tr(td(figure(1,110),'width:24%;vertical-align:middle;',`align="${start}"`)+
-       td(lead,`vertical-align:middle;text-align:${start};padding-${start}:12px`)),'','100%','table-layout:fixed;'):
-    table(tr(heading+ill),'','100%','table-layout:fixed;');
-  const paragraph=row(e(intro),`font-size:17px;line-height:26px;color:#243d56;padding:0 0 22px;text-align:${centered?'center':start};`,'intro');
-  const number=highlight?row(ltr((['credit','refund'].includes(layout)?'+ ':'')+highlight),`font-size:${finance?38:27}px;line-height:1.25;font-weight:700;letter-spacing:-.6px;color:${navy};padding:${finance?'19px 0 15px':'15px 0'};border-top:1px ${receipt?'dashed':'solid'} ${navy};`,finance?'amount':'reference'):'';
-  const entries=rows.map(({label,value,ltr:latin},i)=>{
-    const key=e(label),detail=latin?ltr(value):e(value);
-    const rule=`border-top:1px solid ${line};`;
-    const keyStyle=`${rule}text-align:${start};color:${slate};font-size:14px;line-height:21px;padding:11px 0;`;
-    const valueStyle=`color:${navy};font-weight:600;font-size:16px;line-height:23px;`;
-    if(list) {
-      const emphasize=layout==='replace'&&i===2;
-      return row(`<div style="color:${emphasize?red:slate};font-size:14px;font-weight:${emphasize?700:400};line-height:21px;margin-bottom:3px">${key}</div>${detail}`,rule+valueStyle+'padding:11px 0;');
+  const {art:key,title,lead,action,note,rows,amount,route,reference,internal}=m;
+  const panorama=['ready','first','visa'].includes(key);
+  const discussion=key==='note'||key==='thread';
+  const list=key==='missing',replace=key==='replace',receipt=key==='receipt'||key==='first';
+  const longList=list&&(rows.length>3||rows.some(x=>x.value.length>46));
+  const center=key==='ready'||key==='visa';
+  const align=center?'center':start;
+  const textAlign=`text-align:${align};`;
+  const figure=(index,width,cls,alt='')=>`<img src="cid:${images[index].id}" alt="${alt}" width="${width}" class="${cls}" style="border:0;display:block;width:${width}px;height:auto;max-width:100%;font:600 13px/20px ${font};color:${navy}">`;
+  const mast=table(tr(td(figure(0,122,'logo','ESSAFARIA TRAVEL'),'width:46%;','align="'+start+'"')+
+    td(`<div dir="ltr" style="color:${reference&&!internal?slate:navy};font-size:${reference&&!internal?12:15}px;font-weight:700;letter-spacing:.075em;line-height:21px">VISA OS</div>`+
+      (reference&&!internal?`<span class="serial" style="font-size:14px;font-weight:600;color:${navy}">${ltr(reference)}</span>`:e(m.header)),
+      `color:${internal?red:slate};font-size:13px;line-height:20px;text-align:${end};${numeric}`,'class="brand"')));
+  const header=row(mast,`padding:19px 0;border-bottom:1px solid ${line};`,'mast');
+  const strip=panorama?row(`<div style="margin:0 auto;max-width:456px">${figure(1,456,'vista')}</div>`,
+    'text-align:center;padding:18px 0 0;','horizon'):'';
+  const compact=key==='secure'||key==='refused'||key==='continues'||key==='renew';
+  const heading=`<h1 style="margin:0;text-wrap:balance;color:${navy};font-size:${compact?25:27}px;line-height:${rtl?1.43:1.15};font-weight:700;letter-spacing:${track(-.031)};${wrap}">${e(title)}<span style="color:${red}">.</span></h1>`;
+  const itinerary=route.length?`<div class="trip" style="margin-top:9px;font-size:16px;line-height:23px;font-weight:600;color:${slate}">${route.map(bdi).join(' · ')}</div>`:'';
+  const heroText=heading+itinerary;
+  const vignette=td(figure(1,60,'mark'),'width:21%;text-align:'+end+';','class="markcell" align="'+end+'"');
+  const main=td(heroText,`text-align:${start};padding-${end}:10px;`);
+  const hero=row(panorama||amount?heroText:table(tr(main+vignette)),
+    textAlign+`padding:${panorama?'14':'26'}px 0 0;`,panorama?'scene':'hero');
+  const para=lead?row(bdi(lead),`${textAlign}color:#243951;font-size:16px;line-height:${rtl?27:24}px;padding-top:15px;`,'paragraph'):'';
+  const valueStyle=`color:${navy};font-weight:600;font-size:15px;line-height:22px;${numeric}`;
+  const keyStyle=`color:${slate};font-size:14px;line-height:21px;`;
+  const rule=`border-top:1px solid ${line};`;
+  const display=x=>x.latin?ltr(x.value):bdi(x.value);
+
+  function balance(){
+    const big=amount.length>16;
+    const size=big?17:amount.length>12?22:28;
+    const [value,code]=amount.split('\u00a0');
+    const sign=m.positive?'+\u00a0':'';
+    // Keep the ISO code intact. A very large amount has its own full line.
+    const digits=`<span dir="ltr" class="figures" style="unicode-bidi:isolate;display:inline-block;font-weight:700;line-height:1.28;letter-spacing:-.025em;font-size:${size}px;${numeric}">${e(sign+value)} <span style="display:inline-block;font-size:.76em;white-space:nowrap;letter-spacing:0">${e(code)}</span></span>`;
+    const descriptor=`<div style="${keyStyle}margin-top:3px">${e(m.amountLabel)}</div>`;
+    const ref=internal?`<div style="margin-top:4px;color:${slate};font-size:14px;line-height:20px">${ltr(reference)}</div>`:'';
+    return row(table(tr(td((big?descriptor:digits+descriptor)+ref,'text-align:'+start+';')+vignette))+
+      (big?' '+digits:''),'padding-top:18px;','money '+(big?'large':amount.length>12?'medium':'regular'));
+  }
+  function facts(){
+    if(replace){
+      const [traveller,current,reason,expected]=rows;
+      const block=(x,detail,emphasis)=>row(
+        `<div style="${keyStyle}${emphasis?'color:'+red+';font-weight:600;':''}">${e(x.label)}</div>`+
+        `<div style="${valueStyle}margin-top:3px">${display(x)}</div>`+
+        (detail?`<div style="color:${slate};font-size:15px;line-height:22px;margin-top:3px">${display(detail)}</div>`:''),
+        rule+'padding:12px 0;');
+      return row(table(row(`<span style="${keyStyle}">${e(traveller.label)}</span>  ·  <strong>${display(traveller)}</strong>`,
+        'font-size:15px;line-height:22px;padding:0 0 13px;')+block(current,reason,false)+block(expected,null,true)),
+        'padding-top:17px;');
     }
-    return tr(td(key,keyStyle+'width:36%;','class="key"')+
-      td(detail,rule+valueStyle+`padding:10px 0 10px;text-align:${end};`,'class="value"'));
-  });
-  const facts=entries.join('');
-  const body=table(facts,'class="facts"','100%',`table-layout:fixed;border-bottom:1px solid ${line};`);
-  const button=action?row(`<table role="presentation" border="0" cellspacing="0" cellpadding="0" class="button"><tr><td bgcolor="${navy}" style="background-color:${navy};border-radius:7px;text-align:center;mso-padding-alt:15px 23px"><a href="${e(link)}" style="display:block;padding:15px 23px;color:#fff;text-decoration:none;font:bold 16px/22px ${font}">${e(action)}<span aria-hidden="true" style="font-size:19px">&nbsp;&nbsp;${rtl?'←':'→'}</span></a></td></tr></table>`,'padding-top:24px;'):'';
-  const aside=note?row(e(note),`padding-top:${action?15:24}px;color:${action?slate:navy};font-size:${action?14:16}px;line-height:23px;`):'';
-  const footer=table(tr(td('ESSAFARIA TRAVEL',`text-align:${start};font-size:12px;line-height:19px;font-weight:700;letter-spacing:.8px;color:${navy};`,'dir="ltr"')+
-     td(place,`text-align:${end};font-size:13px;line-height:19px;color:${slate};`)));
-  const summary=(items)=>row(items.map(x=>`<div style="padding:6px 0"><span style="font-size:14px;color:${slate}">${e(x.label)}</span><br><strong>${x.ltr?ltr(x.value):e(x.value)}</strong></div>`).join(''),
-    `border-top:1px solid ${line};font-size:17px;line-height:24px;padding:8px 0 0;`);
-  const details=layout==='message'?row(
-    `<strong>${e(rows[0].value)}</strong><br>${e(rows[1].value)} · ${e(rows[2].value)}<br><span style="font-size:14px;color:${slate}">${e(rows[3].value)}</span>`,
-    `padding:14px 0;border-top:1px solid ${line};border-bottom:1px solid ${line};font-size:16px;line-height:25px;color:${navy};`)
-    :layout==='reminder'||layout==='security'?summary(rows)
-    :layout==='letter'&&m.art==='continues'?summary(rows.slice(0,1))+row(table(entries.slice(1).join(''),'class="facts"','100%','table-layout:fixed;'),'padding-top:8px;')
-    :row(body);
-  const middle=layout==='decline'?paragraph+row(table(tr(td(t('Montant demandé','Requested amount','المبلغ المطلوب'),`font-size:14px;color:${slate};width:45%;`)+td(ltr(highlight),`font-size:18px;text-align:${end};font-weight:700;color:${navy};`)),'','100%','table-layout:fixed;'),`padding:13px 0;border-top:1px solid ${navy};`)+details:
-    layout==='review'?number+details+row(e(intro),'font-size:16px;line-height:24px;padding-top:16px;'):
-    layout==='refund'?paragraph+number+details:
-    finance?number+paragraph+details:
-    layout==='receipt'?number+details+row(e(intro),'font-size:16px;line-height:25px;padding-top:18px;color:#243d56;'):
-    layout==='security'?details+row(e(intro),'font-size:16px;line-height:25px;padding-top:19px;color:#243d56;'):
-    paragraph+number+details;
-  const inside=row(header,`padding:22px 0;border-bottom:1px solid ${line};`,'top')+
-    row(hero,`padding:22px 0 ${finance?'14px':'20px'};`,'hero')+
-    middle+button+aside+row('', 'height:28px;font-size:1px;line-height:1px;')+
-    row(footer,`border-top:1px solid ${navy};padding:18px 0 25px;`);
-  const content=table(tr(td(table(inside,'','100%','table-layout:fixed;'),'padding:0 38px;','class="inside"')),'align="center"','100%','max-width:680px;table-layout:fixed;');
-  const html=`<!doctype html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${e(m.subject)}</title>
-<style>body{margin:0!important;background:#fff;-webkit-text-size-adjust:100%}table,td{mso-table-lspace:0;mso-table-rspace:0}td,h1,span{overflow-wrap:anywhere}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
-@media only screen and (max-width:600px){.inside{padding:0 21px!important}.centered img{width:84px!important}.mast img{width:132px!important}.brand{font-size:12px!important;line-height:18px!important}.top{padding:18px 0!important}.hero{padding:21px 0 17px!important}.topic{font-size:11px!important;letter-spacing:${rtl?0:'.6px'}!important}h1{font-size:28px!important;letter-spacing:${rtl?0:'-1px'}!important;margin-top:7px!important}.intro{font-size:16px!important;line-height:24px!important;padding-bottom:18px!important}.value{font-size:15px!important}.key{font-size:13px!important}.button{width:100%!important}.button a{padding:14px 9px!important}.amount{font-size:30px!important}.reference{font-size:23px!important}}
-@media only screen and (max-width:370px){.inside{padding:0 16px!important}.mast img{width:115px!important}h1{font-size:25px!important}.amount{font-size:26px!important}.button a{font-size:15px!important}}
-</style></head><body dir="${dir}" style="margin:0;padding:0;background:#fff;color:${navy}"><div style="display:none;overflow:hidden;max-height:0;mso-hide:all">${e(preview)}</div>${content}</body></html>`;
-  const text=['ESSAFARIA VISA OS',section,title+'.',highlight,intro,rows.map(x=>x.label+' · '+x.value).join('\n'),
-    action,link,note,'ESSAFARIA TRAVEL\n'+place].filter(Boolean).join('\n\n');
+    if(list){
+      // A list can contain an entire group. Retain every name marker and
+      // requirement, including adjacent people who share initials.
+      const body=rows.map(x=>tr(td(display(x),rule+valueStyle+`text-align:${start};padding:12px 8px 12px 0;`)+
+        td(bdi(x.label),rule+keyStyle+`text-align:${end};width:30%;padding:12px 0;`))).join('');
+      return row(table(body),'padding-top:18px;');
+    }
+    if(discussion){
+      return row((key==='thread'?e(rows[0].label)+' · ':'')+bdi(rows[0].value),keyStyle+'padding-top:10px;');
+    }
+    const tight=['ready','secure','reminder','renew'].includes(key);
+    const body=rows.map((x,i)=>{
+      const top=!i&&receipt?`border-top:1px dashed #9dafbf;`:i===0||!tight?rule:'';
+      const wideMoney=x.latin&&['partial','declined'].includes(key)&&x.value.length>15;
+      const boxed=wideMoney||tight&&(x.value.length>46||key==='renew'&&x.latin||key==='secure'&&x.value.length>20);
+      const label=`${top}${keyStyle}text-align:${start};padding:10px 0;`;
+      if(boxed)return tr(td(`${e(x.label)}<br><span style="${valueStyle}">${display(x)}</span>`,label,'colspan="2"'));
+      return tr(td(e(x.label),label+'width:34%;','class="key"')+
+        td(display(x),top+valueStyle+`text-align:${end};padding:10px 0;padding-${start}:8px;`,'class="value"'));
+    }).join('');
+    return row(table(body),'padding-top:20px;','facts');
+  }
+  const actionBlock=action?row(
+    `<table role="presentation" class="button" border="0" cellpadding="0" cellspacing="0" width="100%" align="${align}" style="border-collapse:separate;width:100%"><tr><td align="center" bgcolor="${navy}" style="background:${navy};border-radius:11px;mso-padding-alt:15px 24px">`+
+    `<a href="${e(link)}" style="display:block;border-radius:11px;padding:14px 12px;color:#fff;font-family:${font};text-align:center;text-decoration:none;font-size:16px;font-weight:600;line-height:23px;${wrap}">${e(action)}</a></td></tr></table>`,
+    'padding-top:'+(longList||discussion||center?'22px':'15px')+';','action'):'';
+  const aside=note?row((m.warning?`<strong style="display:block;margin-bottom:4px;color:${navy};font-size:16px">${e(m.warning)}</strong>`:'')+
+    (replace?bdi(note):e(note)),`color:${slate};font-size:${m.warning?15:14}px;line-height:22px;padding-top:${replace?0:16}px;`,'aside'):'';
+  const money=amount?balance():'';
+  const info=facts();
+  let body=para+info+actionBlock+aside;
+  if(amount)body=money+para+info+actionBlock;
+  else if(key==='secure')body=info+para+aside;
+  else if(key==='visa')body=para+actionBlock+info;
+  else if(replace)body=info+aside+actionBlock;
+  else if(longList)body=actionBlock+info;
+  const footer=row(table(tr(td(`<span dir="ltr" style="letter-spacing:.045em">ESSAFARIA TRAVEL</span>`,
+    `padding-top:15px;width:54%;color:${navy};font-weight:600;text-align:${start}`)+td(e(place),'padding-top:15px;text-align:'+end+';')),'',
+    `${rule}font-size:12px;color:${slate};line-height:19px;`),
+    'padding:28px 0;','closing');
+  const content=table(tr(td(table(header+strip+hero+body+footer),'padding:0 18px;','class="inside"')),
+    `lang="${locale}" dir="${dir}" align="center" bgcolor="#ffffff"`,
+    `width:100%;max-width:636px;margin:auto;background:#fff;color:${navy};font-family:${font};direction:${dir};`);
+  const html=`<!doctype html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="format-detection" content="telephone=no,date=no,address=no"><title>${e(m.subject)}</title>
+<style>body{margin:0!important;-webkit-text-size-adjust:100%}table,td{mso-table-lspace:0;mso-table-rspace:0}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}.button a:hover{background:#163856}.button a:focus-visible{outline:3px solid ${red};outline-offset:4px}
+@media screen and (min-width:365px){.inside{padding:0 23px!important}.logo{width:136px!important}.serial{font-size:15px!important}h1{font-size:29px!important}.mark{width:68px!important}.regular .figures{font-size:31px!important}.medium .figures{font-size:25px!important}.large .figures{font-size:20px!important}}
+@media screen and (min-width:540px){.inside{padding:0 40px!important}.mast{padding:27px 0!important}.logo{width:155px!important}.brand{font-size:14px!important}.serial{font-size:16px!important}.mark{width:103px!important}.hero{padding-top:37px!important}.horizon{padding-top:22px!important}h1{font-size:38px!important;line-height:${rtl?1.34:1.1}!important}.trip{font-size:18px!important;line-height:26px!important}.paragraph{font-size:17px!important;line-height:27px!important;padding-top:19px!important}.facts{padding-top:26px!important}.value,.key{padding-top:12px!important;padding-bottom:12px!important}.value{font-size:16px!important}.regular .figures,.medium .figures{font-size:39px!important}.large .figures{font-size:28px!important}.button{width:auto!important;min-width:222px}.button a{padding:15px 30px!important}.action{padding-top:23px!important}.closing{padding:35px 0!important}}
+</style></head><body dir="${dir}" style="margin:0;padding:0;background:#fff;color:${navy}">
+<div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;max-width:0;mso-hide:all;opacity:0">${e(m.preview)}</div>
+<!--[if mso]><table role="presentation" align="center" width="636" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${content}<!--[if mso]></td></tr></table><![endif]--></body></html>`;
+  const direction=s=>rtl?'\u2066'+s+'\u2069':s;
+  const email=link?.startsWith('mailto:')?link.slice(7):'';
+  const entries=rows.filter(x=>!email||x.value!==email).map(x=>x.label+' · '+(x.latin?direction(x.value):x.value)).join('\n');
+  const target=action&&link?action+'\n'+(email||link):'';
+  const text=['ESSAFARIA VISA OS',internal||!reference?m.header:'',reference?direction(reference):'',
+    title+'.',route.join(' · '),amount?m.amountLabel+' · '+direction((m.positive?'+ ':'')+amount):'',
+    lead,longList?target:'',entries,replace?note:'',longList?'':target,m.warning,replace?'':note,'ESSAFARIA TRAVEL\n'+place]
+    .filter(Boolean).join('\n\n');
   return {html,images,text,subject:m.subject};
 }

@@ -11,7 +11,9 @@ export function collection() {
     const who=audienceFor(type);
     const n=Number.parseInt(number,10);
     const group=n<=5?'Inscription et accès':n<=9?'Suivi du dossier':n<=13?'Annulation et recharge':'Documents et étapes clés';
-    const to=number==='01'?'Demandeur':who==='staff'?'Équipe financière':'Agence';
+    const to=number==='01'?'Demandeur':who==='staff'?'Équipe financière':
+      ['10c','12','12p','12r','16'].includes(number)?'Administrateur agence':
+      n<=5||n===17?'Titulaire du compte':'Équipe agence';
     const link={group,type,number,to,label,versions:{}};
     {
       const variants={};
@@ -30,7 +32,7 @@ export function collection() {
     }
     data.push(link);
   }
-  if(data.length!==22||art.length!==26) throw Error('MISSING_PREVIEW_DESIGN');
+  if(data.length!==25||art.length!==30) throw Error('MISSING_PREVIEW_DESIGN');
   return {data,art};
 }
 

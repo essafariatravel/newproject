@@ -72,15 +72,15 @@ function checkMarkup(text, html, images) {
   const actions = [...html.matchAll(/<a\b[^>]*?\shref="([^"]+)"[^>]*>/gi)];
   check(links.length <= 1 && actions.length<=1);
   check((html.match(/\bhref\s*=/gi) ?? []).length === actions.length);
-  const target=actions[0]?.[1];
+  const target=actions[0]?.[1]?.replaceAll('&amp;','&');
   if (target==='mailto:visa@essafariavoyages.com') {
     check(!links.length && text.includes('visa@essafariavoyages.com'));
   } else {
     check(links.length===actions.length && links[0]===target);
     if(target) {
       const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
-      const path='(?:login|portal/wallet(?:\\?tab=recharges)?|admin/billing\\?topup=('+uuid+')#topup-\\1|portal/applications/'+uuid+
-        '(?:\\?tab=messages|\\?tab=documents|#official-decision)?|(?:activate|reset-access)/[\\w-]{43})';
+      const path='(?:login|ouvrir/(?:(?:dossier|conversation|visa|verification)/'+uuid+'|pieces/'+uuid+'/'+uuid+
+        '|recharge/TOP-[0-9]{4}-[0-9]{6}|credit/WLT-[0-9]{4}-[0-9]{6})|(?:activate|reset-access)/[\\w-]{43})';
       check(new RegExp('^https://(?:visa\\.essafariavoyages\\.com|preview\\.example\\.invalid)/'+path+'$').test(target));
     }
   }

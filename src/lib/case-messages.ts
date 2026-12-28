@@ -1,4 +1,4 @@
-import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
+import { messageNoticeId, recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -90,6 +90,7 @@ export async function postCaseMessage(user:AuthUser, applicationId:string, formD
       : await agencyUserIds(app.agencyId);
     await notifyUsers(recipients, {
       type: "MESSAGE_POSTED",
+      messageNoticeId:user.agencyId?undefined:(recipientId)=>messageNoticeId(saved.id,recipientId),
       title: `New message on ${app.reference}`,
       body: data.body.slice(0, 140),
       link: user.agencyId ? `/admin/applications/${app.id}?tab=communications` : `/portal/applications/${app.id}?tab=messages`,

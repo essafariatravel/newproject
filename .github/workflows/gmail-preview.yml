@@ -118,7 +118,10 @@ jobs:
             tests/communications-36.test.ts tests/communications-security.test.ts tests/document-workflow-33.test.ts tests/application-cancellations.test.ts \
             tests/registration-hardening-unit.test.ts tests/registration-contact-input.test.ts tests/registration-download-revocation.test.ts \
             tests/request-23.test.ts tests/idempotent-replay-authorization.test.ts tests/topup.test.ts tests/topup-decision-state.test.ts tests/activation-form-40.test.ts tests/recovery-feedback.test.ts \
-            tests/notifications-localization.test.ts tests/notifications-localization-render.test.ts tests/zz-teardown.test.ts
+            tests/notifications-localization.test.ts tests/notifications-localization-render.test.ts \
+            tests/auth.test.ts tests/login-flow.test.ts tests/login-privacy.test.ts tests/mfa.test.ts tests/mfa-preview-policy.test.ts \
+            tests/panorama-agency-live.test.ts tests/panorama-agency-data.test.ts tests/panorama-connected.test.ts tests/panorama-queries.test.ts \
+            tests/panorama-permissions.test.ts tests/panorama-transport.test.ts tests/panorama-refresh.test.ts tests/zz-teardown.test.ts
       - name: End-to-end from true services to captured Gmail MIME and back to account activation
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm test -- tests/gmail-end-to-end.test.ts tests/zz-teardown.test.ts

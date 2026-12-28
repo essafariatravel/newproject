@@ -65,7 +65,7 @@ export async function stopMailPages(){
   for(const name of targets)ensure((stats[name]??0)>0,name+"_UNEXERCISED");
 }
 
-type Page={code:number;html:string;redirect:boolean};
+type Page={code:number;html:string;redirect:boolean;location:string;private:boolean};
 function open(path:string,session?:string){
   ensure(/^\/[a-zA-Z0-9?&=/_-]+$/.test(path)&&!path.startsWith("//")&&server&&server.exitCode===null,"ROUTE");
   return new Promise<Page>((resolve,reject)=>{
@@ -76,7 +76,8 @@ function open(path:string,session?:string){
       response.setEncoding("utf8");
       response.on("data",chunk=>{html+=chunk;});
       response.on("error",fail);
-      response.on("end",()=>resolve({code:response.statusCode??0,html,redirect:!!response.headers.location}));
+      response.on("end",()=>resolve({code:response.statusCode??0,html,redirect:!!response.headers.location,location:response.headers.location??"",
+        private:!!response.headers["cache-control"]?.includes("no-store")}));
     });
     request.on("error",fail);
   });
@@ -93,7 +94,7 @@ async function login(email:string){
 }
 
 const sections=new Set<string>();
-export async function verifyMailPages(messages:{to:string;url:string}[]){
+export async function verifyMailPages(messages:{to:string;url:string;entry:string|null}[]){
   if(!server)return;
   for(const m of messages){
     if(!m.url||m.url==="mailto:visa@essafariavoyages.com")continue;
@@ -112,11 +113,18 @@ export async function verifyMailPages(messages:{to:string;url:string}[]){
       }
       sections.add(kind);tick(kind);continue;
     }
+    ensure(m.entry?.startsWith("/ouvrir/"),"MISSING_ENTRY");
+    const [active,signedOut]=await Promise.all([open(m.entry!,await login(m.to)),open(m.entry!)]);
+    ensure(active.code===307&&active.private&&active.location===route+url.hash,"MAIL_ROUTE");
+    ensure(signedOut.code===307&&signedOut.private&&signedOut.location==="/login#essafaria/"+m.entry!.slice(8),"MAIL_LOGIN");
+    tick("mailRoutes");
     const staff=url.pathname==="/admin/billing";
     const wallet=url.pathname==="/portal/wallet";
     const dossier=url.pathname.startsWith("/portal/applications/");
     ensure(staff||wallet||dossier,"UNKNOWN_DESTINATION");
-    const section=staff?"billing":wallet?(url.search?"topups":"ledger"):url.hash?"official":url.searchParams.get("tab")??"overview";
+    const section=staff?"billing":wallet?(url.searchParams.get("tab")==="recharges"?"topups":"ledger"):
+      url.hash==="#official-decision"?"official":url.searchParams.get("tab")??"overview";
+    if(section==="documents")ensure(/^#request-[a-f0-9-]{36}$/.test(url.hash),"DOCUMENT_ANCHOR");
     if(sections.has(section))continue;
     const who=m.to==="a-admin@test.example"?"b-admin@test.example":"a-admin@test.example";
     const mark=dossier?(await pool.query("select reference from applications where id=$1",[url.pathname.split("/").at(-1)])).rows[0]?.reference:
@@ -124,7 +132,17 @@ export async function verifyMailPages(messages:{to:string;url:string}[]){
     ensure(mark,"MISSING_CANARY");
     const [mine,other,guest]=await Promise.all([open(route,await login(m.to)),open(route,await login(who)),open(route)]);
     ensure(mine.code===200&&!mine.redirect&&mine.html.includes(mark),section+"_OWN_"+mine.code);
-    if(url.hash)ensure(mine.html.includes('id="'+url.hash.slice(1)+'"'),section+"_ANCHOR");
+    if(wallet){
+      const filter=url.searchParams.get(section==="topups"?"rq":"q");
+      ensure(filter&&mine.html.includes(filter),section+"_FILTER");
+      const rows=section==="topups"?"wallet_topup_requests":"wallet_transactions";
+      // The query is reflected in both users' search forms. Verify separately
+      // the reference belongs to the authenticated agency.
+      const access=await pool.query(`select 1 from ${rows} r join users u on u.agency_id=r.agency_id
+        where r.reference=$1 and u.email=$2`,[filter,m.to]);
+      ensure(access.rowCount===1,section+"_MATCH");
+    }
+    if(url.hash)ensure(mine.html.includes(url.hash.startsWith('#request-')?url.hash.slice(1):'id="'+url.hash.slice(1)+'"'),section+"_ANCHOR");
     if(staff)ensure(/<details[^>]*\bopen\b/.test(mine.html),section+"_OPEN");
     if(dossier&&url.search)ensure(mine.html.split(/<a\b/).some(item=>{
       const tag=item.split(">")[0]!;

@@ -2,10 +2,10 @@ import {randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
 import {pool} from "@/lib/db";
 import {qualifiedTable as tab} from "@/lib/database-schema";
-import {mailAllowed,sendGmail,type MailResult,type PortalMail} from "./gmail.mjs";
+import {mailAllowed,sendGmail,type MailResult} from "./gmail.mjs";
 import {TYPES,audienceFor} from "./messages/catalog.mjs";
 import {eventKey} from "./secrets";
-import {projectMail,type Job} from "./facts";
+import {projectMail,type Job,type PreparedMail} from "./facts";
 
 type Outcome=MailResult|"waiting"|"obsolete";
 type Progress="accepted"|"failed"|"cancelled"|"uncertain"|"ready";
@@ -78,18 +78,37 @@ async function take(kinds:readonly string[]):Promise<Batch|null>{
         and j.available_at<=statement_timestamp() and j.due_at<=statement_timestamp()
         and j.kind=any($1::text[]) and (ctl.reminders or not (j.kind=any($2::text[])))
         and (j.bundle_id is null or j.bundle_id=j.event_id)
+        and (j.kind<>'MISSING_DOCUMENTS' or not exists(
+          select 1 from visa_os_mail.outbox parent where parent.event_id=j.parent_id
+          and (parent.state in ('ready','leased','submitting') or
+            (parent.state in ('accepted','uncertain') and parent.finished_at>statement_timestamp()-interval '24 hours'))))
       order by j.available_at,j.recorded_at,j.event_id limit 1 for update of j skip locked`,[kinds,reminders]);
     const j=selected.rows[0];
     if(!j)return null;
     const lease=randomUUID();
     const ids=[j.event_id];
-    if(j.kind==="MISSING_DOCUMENTS"){
+    if(j.kind==="MISSING_DOCUMENTS"||j.kind==="MESSAGE_POSTED"){
+      // Keep a retry's original membership. On the first pass, fold in new
+      // posts from this very conversation, including those in the grace window.
       const siblings=await c.query<{event_id:string}>(`
-        select event_id from visa_os_mail.outbox where state='ready' and kind='MISSING_DOCUMENTS'
-        and event_id<>$1 and scope_id=$2 and recipient_id=$3 and agency_id=$4 and address_tag=$5
-        and bundle_id is not distinct from $6::uuid and due_at<=statement_timestamp() and available_at<=statement_timestamp()
-        order by due_at,event_id limit $7 for update`,[j.event_id,j.scope_id,j.recipient_id,j.agency_id,j.address_tag,j.bundle_id,maxItems-1]);
+        select j.event_id from visa_os_mail.outbox j where j.state='ready' and j.kind=$8
+        and j.event_id<>$1 and j.scope_id=$2 and j.recipient_id=$3 and j.agency_id=$4 and j.address_tag=$5
+        and j.bundle_id is not distinct from $6::uuid and j.due_at<=statement_timestamp()
+        and (j.available_at<=statement_timestamp() or (j.kind='MESSAGE_POSTED' and j.attempts=0 and j.bundle_id is null))
+        and (j.kind<>'MISSING_DOCUMENTS' or not exists(
+          select 1 from visa_os_mail.outbox parent where parent.event_id=j.parent_id
+          and (parent.state in ('ready','leased','submitting') or
+            (parent.state in ('accepted','uncertain') and parent.finished_at>statement_timestamp()-interval '24 hours'))))
+        order by j.due_at,j.event_id limit $7 for update`,[j.event_id,j.scope_id,j.recipient_id,j.agency_id,j.address_tag,j.bundle_id,maxItems-1,j.kind]);
       ids.push(...siblings.rows.map(r=>r.event_id));
+    }
+    if(j.kind==="CANCELLATION_APPROVED"){
+      const refund=await c.query<{event_id:string}>(`
+        select event_id from visa_os_mail.outbox where state='ready' and kind='REFUND_CREDITED'
+        and bundle_id=$1 and parent_id=$1 and scope_id=$2 and recipient_id=$3 and agency_id=$4 and address_tag=$5
+        for update`,[j.event_id,j.scope_id,j.recipient_id,j.agency_id,j.address_tag]);
+      if(refund.rows.length>1)throw Error("AMBIGUOUS_REFUND");
+      ids.push(...refund.rows.map(r=>r.event_id));
     }
     const {rows}=await c.query<Job>(`update visa_os_mail.outbox set state='leased',bundle_id=$1,
         lease_id=$2,lease_until=clock_timestamp()+interval '2 minutes',attempts=attempts+1
@@ -116,7 +135,7 @@ function resolution(j:Job,result:Outcome):{state:Progress;delay:number}{
   }
   return terminal("failed");
 }
-async function finish({rows,lease}:Batch,result:Outcome,mail:PortalMail|null){
+async function finish({rows,lease}:Batch,result:Outcome,mail:PreparedMail|null){
   const j=rows[0]!;
   const {state,delay}=resolution(j,result);
   return transaction(async c=>{
@@ -127,6 +146,19 @@ async function finish({rows,lease}:Batch,result:Outcome,mail:PortalMail|null){
       where lease_id=$1 and state in ('leased','submitting') and bundle_id=$5 returning event_id`,
       [lease,state,result,delay,j.event_id]);
     if(updated.rowCount!==rows.length)throw Error("LEASE_LOST");
+    if(state==="accepted"&&mail?.includedSources){
+      // The reservation identifies the envelope, even if the oldest entry
+      // was read or fulfilled during OAuth. Count only its actual contents.
+      await c.query(`update visa_os_mail.outbox set state='cancelled',outcome='obsolete'
+        where event_id=any($1::uuid[]) and bundle_id=$2 and kind in ('MESSAGE_POSTED','MISSING_DOCUMENTS')
+          and not (source_id=any($3::uuid[]))`,[rows.map(row=>row.event_id),j.event_id,mail.includedSources]);
+    }
+    if(state==="accepted"&&mail?.type==="CANCELLATION_APPROVED"&&!mail.facts.refund&&rows.length===2){
+      // For instance, an admin became an agent before the final read. Never
+      // count a suppressed financial detail as a delivered credit receipt.
+      await c.query(`update visa_os_mail.outbox set state='cancelled',outcome='obsolete'
+        where event_id=$1 and parent_id=$2 and kind='REFUND_CREDITED'`,[rows[1]!.event_id,j.event_id]);
+    }
     if(result!=="waiting")await recovery(c,j,state==="accepted");
     // A simultaneous positive decision and verified download was already
     // delivered as a single 14. Only a real, accepted 08 can arm this follow-up.
@@ -142,7 +174,7 @@ async function finish({rows,lease}:Batch,result:Outcome,mail:PortalMail|null){
   });
 }
 async function dispatch(batch:Batch){
-  let current:PortalMail|null=null;
+  let current:PreparedMail|null=null;
   let result:Outcome;
   try{
     const input=await projectMail(batch.rows);

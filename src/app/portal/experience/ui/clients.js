@@ -431,18 +431,30 @@ function reflect35(i){
  }else if(route==='visa'&&topups[i]?.status==='credit')window.syncVisaBalance35?.();
  proof(i)
 }
-window.showTransactions=()=>{switchWallet35('transactions',true);go('wallet')};
+window.showTransactions=(reference='')=>{
+ if(!live.can.ledger)return go('home');
+ switchWallet35('transactions',true);
+ // Resolve the exact operation only inside this member's authorized ledger.
+ const entry=reference?ledger().find(row=>row.number===reference):null;
+ if(entry)wq=entry.number;
+ go('wallet');
+ if(entry)tx(entry.i);
+ else if(reference)unavailableLink()
+};
 window.openRecharge33=function(ref=''){
  if(waitForSection('finance',()=>openRecharge33(ref)))return;
  switchWallet35('topups',true);
  const i=topups.findIndex(t=>t.id===ref);
  if(i>=0)page=Math.floor(i/7);
  go('wallet');selectedLink('wallet',null,{tab:'recharges'});
- if(i>=0)proof(i)
+ if(i>=0)proof(i);
+ else if(ref)unavailableLink()
 };
 function proof(i){
  const t=topups[i];if(!t)return;
- sheet('Recharge · '+t.id,'<h2>'+money(t.amount)+'</h2><p class="muted">'+when(t.day)+'</p>'+callout(statusText[t.status],t.status==='pending'?'Demande reçue. La confirmation des fonds est en attente.':t.status==='cancel'?'Demande annulée.':t.status==='credit'?'Fonds confirmés et portefeuille crédité.':'Virement non identifié. Le solde reste inchangé.',t.status!=='credit')+
+ const posted=t.status==='credit'?ledger().find(row=>row.ref===t.id&&row.amount>0):null;
+ const comparison=posted&&posted.amount<t.amount?detail('Montant demandé',money(t.amount)):'';
+ sheet('Recharge · '+t.id,'<h2>'+money(posted?posted.amount:t.amount)+'</h2>'+comparison+'<p class="muted">'+when(t.day)+'</p>'+callout(statusText[t.status],t.status==='pending'?'Demande reçue. La confirmation des fonds est en attente.':t.status==='cancel'?'Demande annulée.':t.status==='credit'?'Fonds confirmés et portefeuille crédité.':'Cette demande n’a donné lieu à aucun crédit.',t.status!=='credit')+
  (t.status==='credit'?window.receiptAction36(t.id):'')+(t.note?detail('Note',esc(t.note)):'')+(t.proof?'<div class="cxLine">'+paper(t.proof,35)+'<div><b>Justificatif</b><small>'+esc(t.proof)+'</small></div>'+mini('downloadProof:'+i,'Download','Télécharger le justificatif')+'</div>':'')+
  (route==='visa'?x('continueVisa',icon('ArrowLeft',17)+'Retour à la demande','btn primary'):
   t.status==='pending'?'':t.status==='reject'&&!pending()&&!cache34.has('recharge')?x('correct:'+i,'Corriger la demande','btn primary'):
@@ -793,7 +805,8 @@ Demande de recharge reçue|Top-up request received|تم استلام طلب ال
 Demande reçue. La confirmation des fonds est en attente.|Request received. Awaiting confirmation of funds.|تم استلام الطلب في انتظار تأكيد المبلغ.
 La somme sera créditée après confirmation des fonds.|Your balance will be updated once funds are confirmed.|سيتم تحديث الرصيد بعد تأكيد المبلغ.
 Fonds confirmés et portefeuille crédité.|Funds confirmed and wallet credited.|تم تأكيد المبلغ وشحن المحفظة.
-Virement non identifié. Le solde reste inchangé.|Transfer could not be matched. Balance unchanged.|تعذر تحديد التحويل. لم يتغير الرصيد.
+Cette demande n’a donné lieu à aucun crédit.|No funds were credited for this request.|لم يُضف أي مبلغ إلى الرصيد لهذا الطلب.
+Montant demandé|Requested amount|المبلغ المطلوب
 Recharge refusée|Top-up declined|رُفض طلب الشحن
 Portefeuille crédité|Wallet credited|تم شحن المحفظة
 Export généré|Export ready|تم إنشاء التصدير

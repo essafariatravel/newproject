@@ -1,154 +1,106 @@
-// Approved B2.1, fixed welcome and short reset. Only named, escaped slots are substituted.
-export const receipt = {
-  assets: ["logo","hub","pin","routewide","routesmall","ville"],
-  html: `<!doctype html><html lang="{{lang}}" dir="{{dir}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>{{title}}</title><style>td,h1,span,b{overflow-wrap:anywhere}img{max-width:100%}html[dir=rtl] *{letter-spacing:normal!important}body,table,td,p,h1,h2,div{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
-table,td{mso-table-lspace:0;mso-table-rspace:0}
-a[x-apple-data-detectors],.contact a,.when a,.v a{color:inherit!important;text-decoration:none!important}
-@media screen and (max-width:650px){
-.title{font-size:39px!important;line-height:42px!important;letter-spacing:-1.35px!important}
-.lead{font-size:16px!important;line-height:23px!important}
-.when{font-size:14px!important}
-.ref{font-size:25px!important}
-}
-@media screen and (max-width:560px){
-.pad{padding:0 22px!important}
-.wideonly,.routewide{display:none!important;max-height:0!important;overflow:hidden!important}
-.smallonly,.routesmall{display:block!important;max-height:none!important;overflow:visible!important}
-.logo{width:139px!important}
-.brand{padding:19px 0!important}
-.word{font-size:15px!important}
-.branddesc{font-size:12px!important}
-.main{width:60%!important;vertical-align:middle!important;padding:6px 0 9px!important}
-.window{width:40%!important;padding-top:12px!important}
-.hub{max-width:134px!important}
-.location{font-size:12px!important;line-height:17px!important;padding-top:5px!important}
-.title{font-size:31.5px!important;line-height:34px!important;letter-spacing:-1.1px!important}
-.track{padding:24px 0 20px!important}
-.cur{font-size:12.5px!important;line-height:18px!important;width:34%!important}
-.step{font-size:12.5px!important;line-height:18px!important;width:32%!important}
-.sec{padding:21px 0 22px!important}
-.q{font-size:20px!important;line-height:26px!important;letter-spacing:-.5px!important}
-.after{font-size:15.5px!important;line-height:22px!important;padding-top:8px!important}
-.wait{font-size:15px!important;line-height:22px!important;padding-top:7px!important}
-.data{padding-top:21px!important}
-.fix{font-size:13.4px!important;line-height:19px!important;padding:18px 0 20px!important}
-.signature{padding:18px 0 12px!important}
-.team{width:64%!important;font-size:13px!important;line-height:21px!important}
-.name{font-size:12.5px!important;letter-spacing:.6px!important}
-.contact{font-size:13.3px!important}
-.algiers{width:36%!important}
-.ville{max-width:118px!important}
-.city,.iata{font-size:11.5px!important;line-height:17px!important;padding-bottom:23px!important}
-}
-@media screen and (max-width:365px){
-.pad{padding:0 16px!important}
-.title{font-size:27px!important;line-height:30px!important;letter-spacing:-.95px!important}
-.logo{width:126px!important}
-.location{font-size:11px!important}
-.cur,.step{font-size:11.5px!important}
-.q{font-size:18.6px!important}
-.key,.v{font-size:12.6px!important}
-.wait{font-size:14px!important}
-.team,.contact{font-size:12px!important}
-.city,.iata{font-size:11px!important}
-}
+// B2.1 and the two approved static access designs. No slot may contain raw
+// markup. The narrow version must work even when a reader discards <style>.
+const ink='#0b1c30',text='#243951',muted='#475d72',line='#dbe3ea';
+const font="-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
+const safe='overflow-wrap:anywhere;word-break:break-word;';
+const table=(body,attr='',style='')=>`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" ${attr} style="width:100%;border-collapse:collapse;table-layout:fixed;${style}">${body}</table>`;
+const tr=c=>'<tr>'+c+'</tr>';
+const cell=(v,s='',cls='',a='left')=>`<td align="${a}" style="${safe}${s}"${cls?' class="'+cls+'"':''}>${v}</td>`;
+const row=(...args)=>tr(cell(...args));
+const dot='<span style="color:#b62036">.</span>';
+const img=(key,w,extra='',css='')=>`<img src="cid:{{image.${key}}}" alt="${key==='logo'?'ESSAFARIA TRAVEL':''}" width="${w}" class="${key}" style="display:block;width:${w}px;max-width:100%;height:auto;border:0;${css}"${extra}>`;
+const type=(size=16,lh=24,weight=400,color=text)=>`font-size:${size}px;line-height:${lh}px;font-weight:${weight};color:${color};`;
+const h1=(content,size=27)=>`<h1 style="margin:0;text-wrap:balance;font-size:${size}px;line-height:1.14;letter-spacing:-.032em;font-weight:700;color:${ink};${safe}">${content}${dot}</h1>`;
+const border=`border-top:1px solid ${line};`;
+const small=type(14,21,400,muted);
+const title=type(17,24,650,ink);
+const value=type(16,23,600,ink);
+const body=type(16,24);
+const header=security=>row(table(tr(
+  cell(img('logo',122),'width:46%;')+
+  cell(`<div dir="ltr" style="${type(15,21,700,ink)}letter-spacing:.08em">VISA OS</div>`+
+    (security?'{{section}}':'{{partner}}'),type(13,20,400,muted),'brand','right'))),
+  `padding:19px 0;border-bottom:1px solid ${line};`,'mast');
 
-</style>
-</head><body style="background-color:#ffffff;margin:0;padding:0;width:100%;font-family:Arial,Helvetica,sans-serif;color:#0B2038;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;mso-hide:all;">{{preview}}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td bgcolor="#ffffff" align="center" style="padding:0;background-color:#ffffff;"><table role="presentation" cellpadding="0" cellspacing="0" align="center" width="100%" bgcolor="#ffffff" style="width:100%;max-width:690px;background-color:#ffffff;margin:0 auto;border-collapse:collapse;">
-<tr><td class="pad" style="padding:0 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td align="left" style="border-bottom:1px solid #D2DDE5;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td class="brand" width="51%" valign="middle" style="padding:24px 0;"><img class="logo" src="cid:{{image.logo}}" width="169" alt="ESSAFARIA TRAVEL" border="0" style="display:block;border:0;outline:none;height:auto;width:169px;max-width:100%;"></td><td align="right" class="branddesc" valign="middle" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:19px;font-weight:400;color:#51677A;"><span class="word" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:17px;line-height:21px;font-weight:700;color:#0B2038;letter-spacing:1.55px;">VISA OS</span><br>{{partner}}</td></tr></table></td></tr>
-<tr><td align="left"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;">
-<tr><td width="55%" class="main" align="left" valign="top" style="width:55%;padding:26px 0 0;"><h1 class="title" style="margin:0;padding:0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:49px;line-height:50px;font-weight:700;color:#0B2038;letter-spacing:-1.8px;">{{head1}}<br>{{head2}}<br>{{head3}}<span style="color:#C82834;">.</span></h1><div class="wideonly"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td align="left" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:18.6px;line-height:25px;font-weight:700;color:#0B2038;letter-spacing:-0.18px;padding-top:24px;">{{greeting}}</td></tr>
-<tr><td align="left" class="lead" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:17.5px;line-height:25px;font-weight:400;color:#253E55;padding-top:1px;">{{received}} <strong style="color:#0B2038;font-weight:700;">{{agencyDot}}</strong></td></tr>
-<tr><td align="left" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:21px;font-weight:400;color:#51677A;padding-top:24px;">{{keep}}</td></tr>
-<tr><td align="left" class="ref" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:37px;font-weight:700;color:#0B2038;letter-spacing:-0.65px;padding-top:2px;">{{reference}}</td></tr>
-<tr><td align="left" class="when" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.4px;line-height:22px;font-weight:400;color:#51677A;padding-top:2px;">{{date}}</td></tr></table></div></td><td width="45%" class="window" valign="top" align="center" style="width:45%;padding:21px 0 0;"><img class="hub" src="cid:{{image.hub}}" width="282" alt="" border="0" style="display:block;border:0;outline:none;height:auto;width:100%;max-width:282px;margin:0 auto;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">{{?city}}
-<tr><td align="center" class="location" style="padding-top:7px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.3px;line-height:18px;font-weight:400;color:#51677A;"><img class="pin" src="cid:{{image.pin}}" width="12" alt="" border="0" style="display:inline-block;vertical-align:middle;border:0;outline:none;height:auto;width:12px;max-width:100%;">{{location}}</td></tr>{{/city}}</table></td></tr></table><div class="smallonly" style="display:none;max-height:0;overflow:hidden;mso-hide:all;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td align="left" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.6px;line-height:23px;font-weight:700;color:#0B2038;letter-spacing:-0.18px;padding-top:13px;">{{greeting}}</td></tr>
-<tr><td align="left" class="lead" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.9px;line-height:22px;font-weight:400;color:#253E55;padding-top:1px;">{{received}} <strong style="color:#0B2038;font-weight:700;">{{agencyDot}}</strong></td></tr>
-<tr><td align="left" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.8px;line-height:19px;font-weight:400;color:#51677A;padding-top:19px;">{{keep}}</td></tr>
-<tr><td align="left" class="refm" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:24px;line-height:31px;font-weight:700;color:#0B2038;letter-spacing:-0.65px;padding-top:2px;">{{reference}}</td></tr>
-<tr><td align="left" class="when" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.9px;line-height:20px;font-weight:400;color:#51677A;padding-top:2px;">{{date}}</td></tr></table></div></td></tr>
-<tr><td align="left" class="track" style="padding:29px 0 27px;"><div class="routewide"><img class="routewide" src="cid:{{image.routewide}}" width="610" alt="" border="0" style="display:block;border:0;outline:none;height:auto;width:100%;max-width:610px;margin:0 auto;"></div><div class="routesmall" style="display:none;max-height:0;overflow:hidden;mso-hide:all;"><img class="routesmall" src="cid:{{image.routesmall}}" width="440" alt="" border="0" style="display:block;border:0;outline:none;height:auto;width:100%;max-width:440px;margin:0 auto;"></div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;">
-<tr><td align="left" class="cur" width="33%" style="padding-top:3px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.6px;line-height:21px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;">{{done}}</td><td width="34%" class="step" align="center" style="padding-top:3px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.6px;line-height:21px;font-weight:400;color:#51677A;">{{check}}</td><td width="33%" class="step" align="right" style="padding-top:3px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.6px;line-height:21px;font-weight:400;color:#51677A;">{{decision}}</td></tr></table></td></tr>
-<tr><td align="left" class="sec" style="border-top:1px solid #D2DDE5;padding:25px 0 26px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td align="left"><h2 class="q" style="margin:0;padding:0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;color:#0B2038;letter-spacing:-0.72px;">{{next}}</h2></td></tr>
-<tr><td align="left" class="after" style="padding-top:9px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:17px;line-height:25px;font-weight:400;color:#253E55;">{{process}}</td></tr>
-<tr><td align="left" class="wait" style="padding-top:7px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.5px;line-height:24px;font-weight:700;color:#0B2038;">{{wait}}</td></tr></table></td></tr>
-<tr><td align="left" class="data" style="border-top:1px solid #D2DDE5;padding-top:24px;"><div class="wideonly"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;">
-<tr><td width="56%" valign="top" style="width:56%;"><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:26px;font-weight:700;color:#0B2038;letter-spacing:-0.5px;">{{agency}}</span>{{?city}}<br><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15.5px;line-height:22px;font-weight:400;color:#51677A;">{{city}}</span>{{/city}}</td><td width="44%" valign="top" style="width:44%;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;"><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.2px;line-height:20px;font-weight:400;color:#51677A;">{{manager}}</span><br><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;">{{name}}</span></td></tr>
-<tr><td class="v" valign="top" style="padding-top:15px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;"><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.2px;line-height:20px;font-weight:400;color:#51677A;">{{email}}</span><br><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;">{{account}}</span></td>{{?phone}}<td class="v" valign="top" style="padding-top:15px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;"><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.2px;line-height:20px;font-weight:400;color:#51677A;">{{telephone}}</span><br><span style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:16.8px;line-height:24px;font-weight:700;color:#0B2038;letter-spacing:-0.1px;">{{phone}}</span></td>{{/phone}}</tr></table></div><div class="smallonly" style="display:none;max-height:0;overflow:hidden;mso-hide:all;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:26px;font-weight:700;color:#0B2038;letter-spacing:-0.46px;">{{agency}}</td>{{?city}}<td align="right" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14px;line-height:26px;font-weight:400;color:#51677A;">{{city}}</td>{{/city}}</tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td class="key" style="padding:11px 4px 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.7px;line-height:21px;font-weight:400;color:#51677A;">{{manager}}</td><td align="right" class="v" style="padding:11px 0 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.25px;line-height:21px;font-weight:700;color:#0B2038;letter-spacing:-0.15px;">{{name}}</td></tr>{{?phone}}
-<tr><td class="key" style="padding:11px 4px 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.7px;line-height:21px;font-weight:400;color:#51677A;">{{telephone}}</td><td align="right" class="v" style="padding:11px 0 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.25px;line-height:21px;font-weight:700;color:#0B2038;letter-spacing:-0.15px;">{{phone}}</td></tr>{{/phone}}
-<tr><td class="key" style="padding:11px 4px 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.7px;line-height:21px;font-weight:400;color:#51677A;">{{email}}</td><td align="right" class="v" style="padding:11px 0 0 0;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14.25px;line-height:21px;font-weight:700;color:#0B2038;letter-spacing:-0.15px;">{{account}}</td></tr></table></div></td></tr>
-<tr><td align="left" class="fix" style="padding:20px 0 27px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:21px;font-weight:400;color:#51677A;">{{correction}} <strong style="color:#0B2038;font-weight:700;">{{answer}}</strong></td></tr>
-<tr><td align="left" class="signature" style="border-top:1px solid #0B2038;padding:9px 0 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;">
-<tr><td valign="middle" width="55%" class="team" style="width:55%;font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:24px;font-weight:400;color:#253E55;"><span class="name" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14px;line-height:22px;font-weight:700;color:#0B2038;letter-spacing:0.65px;">ESSAFARIA TRAVEL</span><br>{{team}}<br><a href="mailto:visa@essafariavoyages.com" class="contact" style="text-decoration:none;color:#0B2038;font-weight:700;font-size:14.8px;">visa@essafariavoyages.com</a></td><td valign="middle" width="45%" class="algiers" align="right" style="width:45%;"><img class="ville" src="cid:{{image.ville}}" width="263" alt="" border="0" style="display:block;border:0;outline:none;height:auto;width:100%;max-width:263px;margin:0 0 0 auto;"></td></tr></table></td></tr>
-<tr><td align="left"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
-<tr><td class="city" valign="top" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.4px;line-height:20px;font-weight:400;color:#51677A;padding:3px 6px 26px 0;">{{place}}</td><td class="iata" valign="top" align="right" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:13.4px;line-height:20px;font-weight:400;color:#51677A;padding:3px 0 26px;">{{license}}</td></tr></table></td></tr></table></td></tr></table></td></tr></table></body></html>`,
+const action=table(row(`<a href="{{link}}" style="display:block;border-radius:11px;padding:14px 9px;font-family:${font};${type(16,23,600,'#fff')}text-decoration:none;text-align:center;${safe}">{{action}}</a>`,
+  `background:${ink};border-radius:11px;mso-padding-alt:15px 20px;`,'','center'),'class="button"','border-collapse:separate;');
+const foot=mode=>{
+  const city=`<div style="${type(12,19,400,muted)}">{{place}}</div>`;
+  const sign=`<span dir="ltr" style="${type(12,19,600,ink)}letter-spacing:.045em">ESSAFARIA TRAVEL</span>`;
+  if(mode==='reset')return row(table(tr(cell(sign,'width:54%;')+cell(city,'','','right'))),border+'padding:16px 0 27px;');
+  const email=`<a href="mailto:visa@essafariavoyages.com" class="contact" dir="ltr" style="${type(14,22,600,ink)}unicode-bidi:isolate;text-decoration:none;${safe}">visa@essafariavoyages.com</a>`;
+  const identity=sign+`<br><span style="${type(14,21,400,text)}">{{team}}</span><br>`+(mode==='receipt'?email:`<span dir="ltr" style="${type(14,22,600,ink)}">visa@essafariavoyages.com</span>`);
+  return row((mode==='receipt'?table(tr(cell(identity,'width:67%;vertical-align:middle;')+
+    cell(img('ville',246),'vertical-align:middle;','','right'))):identity)+
+    table(tr(cell(city,'width:32%;padding-top:12px;vertical-align:top;')+
+      cell('{{license}}',type(12,19,400,muted)+'padding-top:12px;vertical-align:top;','legal','right'))),
+    border+'padding:18px 0 25px;','sign');
 };
-export const welcome = {
-  assets: ["logo","activation","icone"],
-  html: `<!doctype html><html lang="{{lang}}" dir="{{dir}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{title}}</title><style>td,h1,span,b{overflow-wrap:anywhere}img{max-width:100%}html[dir=rtl] *{letter-spacing:normal!important}body{margin:0;padding:0;background:#fff}table,td{mso-table-lspace:0;mso-table-rspace:0}img{display:block;border:0;height:auto;outline:none}.flex{overflow-wrap:anywhere;word-break:normal} .team a,.contact a,.when a,.pair a{color:inherit!important;text-decoration:none!important}@media screen and (max-width:675px){.in{padding:0 25px!important}.title{font-size:37px!important;line-height:42px!important}.btnwrap{width:252px!important}.expiry{padding-left:21px!important}}@media screen and (max-width:575px){.in{padding:0 22px!important}.mast{padding-top:9px!important}.brand{padding:19px 0!important}.logo{width:134px!important}.logoTitle{font-size:15px!important}.brandSub{font-size:12px!important}.title{font-size:30px!important;line-height:35px!important;letter-spacing:-1.2px!important;padding-top:15px!important}.intro{font-size:15.6px!important;line-height:23px!important;padding-top:9px!important}.controls{padding-top:20px!important}.btnwrap,.expiry{display:block!important;width:100%!important}.expiry{padding:14px 0 0!important}.cta{font-size:17px!important;height:55px!important;padding:0 22px!important}.clock{margin-top:2px!important;width:16px!important;height:16px!important}.when{font-size:14.2px!important;line-height:21px!important;padding-left:8px!important}.when span,.when strong{display:inline!important;font-size:inherit!important;line-height:inherit!important}.warn{font-size:14.2px!important;line-height:20px!important;padding:16px 0 19px!important}.identity{padding:15px 0 16px!important}.identity td{font-size:13.35px!important;line-height:21px!important}.identity b{font-size:14px!important;float:right;max-width:56%;text-align:right;letter-spacing:-.2px!important}.pair{display:block!important;width:100%!important;overflow:hidden}.pair+.pair{padding-top:9px!important}.pair br{display:none}.help{font-size:15.6px!important;line-height:22px!important;padding-top:16px!important}.reply{font-size:14.3px!important;line-height:20px!important;padding:4px 0 19px!important}.sign{padding:18px 0 13px!important}.team,.contact{display:block!important;width:100%!important;text-align:left!important;font-size:13px!important;line-height:20px!important}.team strong{font-size:12px!important}.contact{padding-top:2px!important}.legal{font-size:11.5px!important;line-height:17px!important}}@media screen and (max-width:365px){.in{padding:0 16px!important}.title{font-size:26.5px!important;line-height:32px!important;letter-spacing:-1px!important}.team,.contact{font-size:12px!important}.pair b{display:block!important;float:none!important;max-width:none!important;text-align:left!important}.legal{font-size:10.9px!important}.logo{width:120px!important}}
-</style>
-</head><body style="background-color:#ffffff;margin:0;padding:0;width:100%"><div style="display:none;max-height:0;opacity:0;overflow:hidden;font-size:1px;line-height:1px;mso-hide:all">{{preview}}</div><table role="presentation" align="center" bgcolor="#ffffff" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse">
-<tr><td align="center" style="padding:0"><table width="100%" role="presentation" align="center" bgcolor="#ffffff" cellpadding="0" cellspacing="0" border="0" style="background-color:#fff;width:100%;max-width:690px;margin:0 auto;border-collapse:collapse">
-<tr><td class="in" align="left" style="padding:0 40px"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;table-layout:fixed;" cellspacing="0" cellpadding="0" border="0">
-<tr><td style="padding:22px 0;" class="brand"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;" cellspacing="0" cellpadding="0" border="0">
-<tr><td width="52%"><img class="logo" width="165" alt="ESSAFARIA TRAVEL" style="width:165px;max-width:100%;display:block;border:0;height:auto;" src="cid:{{image.logo}}"></td><td class="brandSub" align="right" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:13px;line-height:20px;color:#526779;"><b class="logoTitle" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:17px;line-height:20px;color:#0b2038;letter-spacing:1.6px;">VISA OS</b><br>{{partner}}</td></tr></table></td></tr>
-<tr><td style="padding-top:10px;border-top:1px solid #cedae2;" class="mast"><img src="cid:{{image.activation}}" alt="" width="610" style="width:100%;max-width:610px;height:auto;display:block;border:0"></td></tr>
-<tr><td ><h1 class="title flex" style="margin:0;padding-top:18px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:46.5px;line-height:54px;color:#0b2038;letter-spacing:-1.96px;">{{heading}}<span style="color:#cc2639">.</span></h1></td></tr>
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:17.5px;line-height:26px;color:#243d54;letter-spacing:-0.12px;padding-top:12px;" class="intro flex">{{lead}} <strong style="color:#0b2038">{{agency}}</strong> {{end}}</td></tr>
-<tr><td style="padding-top:26px;" class="controls"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;" cellspacing="0" cellpadding="0" border="0">
-<tr><td class="btnwrap" width="270" style="width:270px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0">
-<tr><td bgcolor="#0b2038" valign="middle" class="cta" height="60" style="padding:0 24px;height:60px;background-color:#0b2038;border-radius:8px"><a href="{{link}}" style="display:block;color:#fff;text-decoration:none;padding:10px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%">
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:17.8px;line-height:22px;color:#ffffff;letter-spacing:-.32px">{{action}}</td><td width="28" align="right" style="font-family:Arial,sans-serif;font-weight:400;font-size:28px;line-height:30px;color:#ffffff;">{{arrow}}</td></tr></table></a></td></tr></table></td><td class="expiry" valign="middle" style="padding-left:34px;"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;" cellspacing="0" cellpadding="0" border="0">
-<tr><td valign="top" width="20"><img src="cid:{{image.icone}}" alt="" class="clock" width="20" height="20" style="margin-top:1px;width:20px;height:20px;display:block;border:0;"></td><td class="when" style="padding-left:10px;font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:14.5px;line-height:21px;color:#526779;letter-spacing:-0.12px;">{{valid}} <strong style="display:block;font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:16.5px;line-height:22px;color:#0b2038;letter-spacing:-0.35px;">{{expiry}}</strong><span style="display:block;font-size:13.8px;"> {{local}}</span></td></tr></table></td></tr></table></td></tr>
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:14.8px;line-height:22px;color:#526779;letter-spacing:-0.12px;padding:15px 0 19px;" class="warn">{{private}}</td></tr>
-<tr><td style="padding:17px 0;border-top:1px solid #cedae2;border-bottom:1px solid #cedae2;" class="identity"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;table-layout:fixed;" cellspacing="0" cellpadding="0" border="0">
-<tr><td class="pair flex" width="50%" valign="top" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:14.3px;line-height:24px;color:#526779;">{{holder}}<br><b style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:17px;line-height:25px;color:#0b2038;letter-spacing:-0.35px;">{{name}}</b></td><td class="pair flex" width="50%" valign="top" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:14.3px;line-height:24px;color:#526779;">{{login}}<br><b style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:17px;line-height:25px;color:#0b2038;letter-spacing:-0.35px;">{{account}}</b></td></tr></table></td></tr>
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:17.6px;line-height:24px;color:#0b2038;letter-spacing:-0.36px;padding-top:19px;" class="help">{{help}}</td></tr>
-<tr><td style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:15.7px;line-height:23px;color:#243d54;letter-spacing:-0.1px;padding:3px 0 23px;" class="reply">{{reply}}</td></tr>
-<tr><td style="padding:21px 0 17px;border-top:1px solid #0b2038;" class="sign"><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;table-layout:fixed;" cellspacing="0" cellpadding="0" border="0">
-<tr><td class="team flex" width="54%" valign="top" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:15px;line-height:24px;color:#243d54;letter-spacing:-0.13px;"><strong style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:14px;line-height:22px;color:#0b2038;letter-spacing:0.65px;">ESSAFARIA TRAVEL</strong><br>{{team}}</td><td class="contact flex" width="46%" align="right" valign="bottom" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:700;font-size:15px;line-height:24px;color:#0b2038;letter-spacing:-0.13px;">visa@essafariavoyages.com</td></tr></table></td></tr>
-<tr><td style="padding:0 0 26px;" ><table role="presentation"  width="100%" style="width:100%;border-spacing:0;border-collapse:collapse;" cellspacing="0" cellpadding="0" border="0">
-<tr><td valign="top" class="legal" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:13.3px;line-height:18px;color:#526779;letter-spacing:-0.08px;padding-right:6px;">{{place}}</td><td valign="top" align="right" class="legal" style="font-family:Inter,'Segoe UI',Arial,sans-serif;font-weight:400;font-size:13.3px;line-height:18px;color:#526779;letter-spacing:-0.08px;">{{license}}</td></tr></table></td></tr></table></td></tr></table></td></tr></table></body></html>`,
-};
-export const reset = {
-  assets: ["logo","empreinte"],
-  html: `<!doctype html><html lang="{{lang}}" dir="{{dir}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>{{heading}}</title><style>td,h1,span,b{overflow-wrap:anywhere}img{max-width:100%}html[dir=rtl] *{letter-spacing:normal!important}
-body{margin:0!important;padding:0!important;-webkit-text-size-adjust:100%}
-table,td{mso-table-lspace:0;mso-table-rspace:0;border-collapse:collapse}
-@media only screen and (max-width:600px){
- .inside{padding:0 21px!important}.mark{width:128px!important}.art,.spot{width:100px!important}
- .topic{font-size:10px!important;letter-spacing:1px!important}
- .headline{font-size:27px!important;line-height:1.14!important;letter-spacing:-1px!important;margin-top:10px!important}
- .feature{padding:20px 0!important}.top{padding:18px 0!important}
- .intro{font-size:16px!important}.button{width:100%!important}.button a{padding:15px 8px!important}
- .small{font-size:14px!important}.brand{font-size:11px!important}
-}
-@media only screen and (max-width:370px){
- .inside{padding:0 16px!important}.art,.spot{width:78px!important}.headline{font-size:23px!important}
- .button a{font-size:14px!important}.mark{width:116px!important}
-}
+const page=(main,css='',security=false)=>`<!doctype html><html lang="{{lang}}" dir="{{dir}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no,date=no,address=no"><title>${security?'{{heading}}':'{{title}}'}</title>
+<style>body{margin:0!important;-webkit-text-size-adjust:100%}table,td{mso-table-lspace:0;mso-table-rspace:0}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}.button a:hover{background:#163856}.button a:focus-visible,.contact:focus-visible{outline:3px solid #b62036;outline-offset:4px}
+@media screen and (min-width:365px){.inside{padding:0 23px!important}.logo{width:136px!important}h1{font-size:30px!important}}
+@media screen and (min-width:600px){.inside{padding:0 40px!important}.mast{padding:25px 0!important}.logo{width:165px!important}h1{font-size:43px!important;line-height:1.1!important}.brand{font-size:14px!important}.button a{padding:16px 22px!important}.intro{font-size:17px!important;line-height:26px!important}}
+${css}</style></head><body dir="{{dir}}" style="margin:0;padding:0;background:#fff;color:${ink}"><div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;opacity:0;mso-hide:all">${security?'{{privacy}}':'{{preview}}'}</div>
+<!--[if mso]><table role="presentation" align="center" width="690" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${table(row(table(header(security)+main),'padding:0 18px;','inside'),'align="center" dir="{{dir}}" lang="{{lang}}" bgcolor="#ffffff"',`max-width:690px;margin:auto;color:${ink};background:#fff;font-family:${font};direction:{{dir}};`)}<!--[if mso]></td></tr></table><![endif]--></body></html>`;
 
-</style>
-</head><body style="background-color:#ffffff;color:#0b2038;font-family:Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;"><div style="display:none!important;max-height:0;overflow:hidden;mso-hide:all;">{{privacy}}</div><div style="max-width:680px;margin:0 auto;"><!--[if mso]><table role="presentation" align="center" width="680" cellspacing="0" cellpadding="0">
-<tr><td><![endif]--><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" bgcolor="#ffffff" dir="ltr" style="width:100%;table-layout:fixed;">
-<tr><td class="inside" style="padding:0 36px;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" dir="ltr">
-<tr><td class="top" style="padding:21px 0;border-bottom:1px solid #ced9e1;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" dir="ltr">
-<tr><td align="left" width="52%"><img class="mark" width="155" src="cid:{{image.logo}}" alt="ESSAFARIA TRAVEL" style="display:block;width:155px;max-width:100%;height:auto;border:0;"></td><td align="right" style="font:13px/19px Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;color:#526779;"><strong dir="ltr" style="font:bold 16px/21px Arial,sans-serif;color:#0b2038;letter-spacing:1.7px;">VISA OS</strong><br>{{portal}}</td></tr></table></td></tr>
-<tr><td class="feature" style="padding:21px 0;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" dir="ltr" style="table-layout:fixed;">
-<tr><td align="left" valign="middle"><div class="topic" style="color:#b22c31;font:bold 12px/18px Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;text-transform:uppercase;letter-spacing:1.6px;">{{section}}</div><h1 class="headline" style="font:bold 44px/1.12 Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;margin:14px 0 0;letter-spacing:-1.8px;color:#0b2038;text-wrap:balance;">{{heading}}<span style="color:#cb243b;">.</span></h1></td><td class="spot" width="172" align="right" valign="middle" style="width:172px;"><img class="art" alt="" width="172" src="cid:{{image.empreinte}}" style="width:172px;max-width:100%;height:auto;display:block;border:0;"></td></tr></table></td></tr>
-<tr><td class="intro" align="left" style="font:17px/1.55 Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;color:#243d54;">{{intro}}</td></tr>
-<tr><td align="left" style="padding:22px 0 13px;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" dir="ltr" class="button" style="margin:0;">
-<tr><td bgcolor="#0b2038" align="center" style="background-color:#0b2038;border-radius:7px;mso-padding-alt:15px 24px;"><a href="{{link}}" style="display:block;padding:15px 23px;color:#ffffff;text-decoration:none;font-family:-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;font-size:15px;line-height:21px;font-weight:bold;border-radius:7px;">{{action}}<span aria-hidden="true" style="font-family:Arial,sans-serif;font-size:18px;font-weight:400;">{{arrow}}</span></a></td></tr></table></td></tr>
-<tr><td class="small" align="left" style="font:15px/1.55 Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;color:#526779;padding-bottom:22px;">{{privacy}}</td></tr>
-<tr><td class="small" align="left" style="font:15px/1.55 Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;color:#243d54;padding:21px 0;border-top:1px solid #ced9e1;">{{note}}</td></tr>
-<tr><td style="padding:20px 0 27px;border-top:1px solid #0b2038;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" dir="ltr">
-<tr><td class="brand" align="left" dir="ltr" style="color:#0b2038;font:bold 12px/19px Arial,sans-serif;letter-spacing:.7px;">ESSAFARIA TRAVEL</td><td align="right" style="color:#526779;font:13px/19px Inter,'Segoe UI',-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;">{{place}}</td></tr></table></td></tr></table></td></tr></table><!--[if mso]></td></tr></table><![endif]--></div></body></html>`,
+const data=(label,datum)=>row(table(tr(cell(label,small+'display:block;width:100%;vertical-align:top;','field')+
+  cell(datum,type(15,22,600,ink)+'display:block;width:100%;vertical-align:top;','entry'))),'padding-top:9px;','detail');
+const opening=`<div style="${title}">{{greeting}}</div><div style="${body}">{{received}} <strong>{{agencyDot}}</strong></div>`;
+const record=`<div style="${small}margin-top:18px">{{keep}}</div><div class="reference" style="${type(23,30,700,ink)}letter-spacing:-.02em">{{reference}}</div><div style="${small}">{{date}}</div>`;
+const journey=table(
+  row(`<div class="route-wide" style="display:none;max-height:0;overflow:hidden;mso-hide:all">${img('routewide',610)}</div>`+
+      `<div class="route-small">${img('routesmall',545)}</div>`,'','routes','center'))+
+  table(tr(cell('{{done}}',type(13,18,700,ink)+'width:33%;vertical-align:top;','step')+
+    cell('{{check}}',type(13,18,400,muted)+'width:34%;vertical-align:top;','step','center')+
+    cell('{{decision}}',type(13,18,400,muted)+'width:33%;vertical-align:top;','step','right')));
+const receiptHero=table(tr(
+  cell(h1('{{head1}}<br>{{head2}}<br>{{head3}}',26)+
+    `<div class="open-wide" style="display:none;max-height:0;overflow:hidden;mso-hide:all">${opening}${record}</div>`,
+    'width:62%;padding-top:12px;vertical-align:top;','main')+
+  cell(img('hub',280)+'{{?location}}'+`<div style="${type(12,18,400,muted)}margin-top:4px">${img('pin',12,'','display:inline-block;vertical-align:middle;')}{{location}}</div>`+'{{/location}}',
+    'vertical-align:top;','picture','center')));
+export const receipt={
+  assets:['logo','hub','pin','routewide','routesmall','ville'],
+  html:page(row(receiptHero,'padding-top:15px;')+
+    row(opening+record,'padding-top:16px;','open-small')+
+    row(journey,'padding:24px 0;','track')+
+    row(`<h2 style="margin:0 0 8px;${type(20,26,700,ink)}letter-spacing:-.02em">{{next}}</h2>{{process}}<div style="margin-top:8px;${value}">{{wait}}</div>`,
+      border+body+'padding:21px 0 23px;','intro')+
+    row(`<strong style="${type(19,25,700,ink)}">{{agency}}</strong><div style="${small}">{{?agencyPin}}${img('pin',12,'','display:inline-block;vertical-align:middle;')} {{/agencyPin}}{{?city}}{{city}}{{/city}}</div>`,
+      border+'padding-top:18px;')+
+    data('{{manager}}','{{name}}')+data('{{email}}','{{account}}')+
+    '{{?phone}}'+data('{{telephone}}','{{phone}}')+'{{/phone}}'+
+    row('{{correction}} <strong>{{answer}}</strong>',type(15,22,400,text)+'padding:20px 0 24px;')+foot('receipt'),
+    `@media screen and (max-width:370px){.detail{padding-top:11px!important}}@media screen and (min-width:408px){.field,.entry{display:table-cell!important}.field{width:36%!important}.entry{width:64%!important;text-align:right!important;padding-left:5px!important}}@media screen and (min-width:600px){.main{width:55%!important}.entry{font-size:16px!important}.route-small,.open-small{display:none!important}.open-wide,.route-wide{display:block!important;max-height:none!important;overflow:visible!important}.open-wide{margin-top:23px}.open-wide .reference{font-size:29px!important;line-height:36px!important}.step{font-size:15px!important;line-height:22px!important}.track{padding:26px 0!important}.intro h2{font-size:23px!important}}`)
+};
+
+const validity=table(tr(cell(img('icone',19),'width:27px;vertical-align:top;padding-top:2px;')+
+  cell(`{{valid}} <strong style="color:${ink}">{{expiry}}</strong> {{local}}`,small)));
+const credentials=table(tr(
+  cell(`<div style="${small}">{{holder}}</div><div style="${value}">{{name}}</div>`,'display:block;width:100%;','credential')+
+  cell(`<div style="${small}">{{login}}</div><div style="${value}">{{account}}</div>`,'display:block;width:100%;padding-top:10px;','credential')));
+export const welcome={
+  assets:['logo','activation','icone'],
+  html:page(row(img('activation',610),'padding:12px 0 18px;','boarding','center')+
+    row(h1('{{heading}}',27))+
+    row('{{lead}} <strong>{{agency}}</strong> {{end}}',body+'padding-top:12px;','intro')+
+    row(table(tr(cell(action,'display:block;width:100%;','activate')+
+      cell(validity,'display:block;width:100%;padding-top:16px;','expiry'))),'padding-top:22px;')+
+    row('{{private}}',small+'padding:16px 0 20px;')+
+    row(credentials,border+'padding:16px 0;','identity')+
+    row(`<strong style="${title}">{{help}}</strong><br>{{reply}}`,border+type(15,23)+'padding:20px 0 24px;')+
+    foot('welcome'),
+    `@media screen and (min-width:600px){.boarding{padding:12px 0 26px!important}.activate{display:table-cell!important;width:45%!important;vertical-align:middle}.expiry{display:table-cell!important;width:50%!important;vertical-align:middle;padding:0 0 0 5%!important}.credential{display:table-cell!important;width:50%!important;vertical-align:top;padding:0!important}}`)
+};
+
+export const reset={
+  assets:['logo','empreinte'],
+  html:page(row(table(tr(
+    cell(h1('{{heading}}',24),'padding-right:9px;vertical-align:middle;')+
+    cell(img('empreinte',84),'width:24%;vertical-align:middle;','print','right'))),'padding:22px 0 18px;','feature')+
+    row('{{intro}}',body,'intro')+
+    row(action,'padding:22px 0 13px;')+
+    row('{{privacy}}',small+'padding-bottom:22px;')+
+    row('{{note}}',border+type(15,23)+'padding:21px 0;')+foot('reset'),
+    `@media screen and (min-width:365px){h1{font-size:27px!important}}@media screen and (min-width:600px){.feature{padding:24px 0!important}.print{width:26%!important}.empreinte{width:148px!important}h1{font-size:42px!important;line-height:1.16!important}.button{width:auto!important}}`,true)
 };

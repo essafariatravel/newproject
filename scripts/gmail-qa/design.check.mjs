@@ -25,7 +25,7 @@ for(const [n] of variants)for(const lang of ['fr','ar','en'])test('Static MIME, 
  if(lang==='fr'&&Number.parseInt(n)>3)seen.add(hash(images.find(i=>hash(i)!==logo)));
  if(n==='03')assert.ok(!/quota|\b24\b|3 demandes|heures|hours|ساعة|compteur|daily limit|minuit/i.test(text+html.replace(/<[^>]+>/g,'')));
 });
-test('Editorial illustration system for the new messages',()=>assert.equal(seen.size,17));
+test('Editorial illustration system for the new messages',()=>assert.equal(seen.size,21));
 test('Technical pilot is still a fixed plain text sample with no links',()=>{
  const {headers,text,html,images}=readMail(internalSample().raw);
  assert.ok(headers.includes('To: info@essafariavoyages.com')&&headers.includes('partenaires@essafariavoyages.com'));

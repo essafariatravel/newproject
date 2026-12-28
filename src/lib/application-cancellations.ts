@@ -160,7 +160,7 @@ export async function decideApplicationCancellation(params:{
   await client.query(`update ${table("notifications")} set read_at=coalesce(read_at,now()) where application_id=$1 and type='CANCELLATION_REQUESTED' and user_id in (select id from ${table("users")} where agency_id is null)`,[app.id]);
   await notify(client,app,kind,reason,false);
   await recordMail(client,{kind,sourceId:requestId!,agencyId:app.agency_id,applicationId:app.id});
-  if(walletId)await recordMail(client,{kind:"REFUND_CREDITED",sourceId:walletId,agencyId:app.agency_id});
+  if(walletId)await recordMail(client,{kind:"REFUND_CREDITED",sourceId:walletId,agencyId:app.agency_id,cancellationId:requestId!});
   await client.query("commit");
   return {requestId:requestId!,refundAmount:amount};
  }catch(e){await client.query("rollback").catch(()=>{});throw e}finally{client.release()}

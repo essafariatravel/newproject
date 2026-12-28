@@ -214,7 +214,19 @@ function openLocation(){
         showCase(record.ref);
         if(tab==='activity')dsHistory(record);
         if(tab==='messages'||tab==='communications')thread35(record.ref);
-        if(tab==='documents'){filesExpanded=true;updateTable(true)}
+        if(tab==='documents'){
+          filesExpanded=true;updateTable(true);
+          const wanted=location.hash.match(/^#request-([0-9a-f-]{36})$/)?.[1];
+          const idx=wanted?dsNeeds(record).findIndex(item=>item.id===wanted&&item.available):-1;
+          if(idx>=0&&dsTodo(record)){
+            dsRequest(record);
+            requestAnimationFrame(()=>q('[data-req-box="'+idx+'"] [data-do^="dsPickFile34:"]')?.focus())
+          }
+        }
+        if(location.hash==='#official-decision'&&record.decision){
+          const action=q('.recState [data-do^="dsOpen:"]',id('record'));
+          if(action){action.id='official-decision';action.focus()}
+        }
       }else{
         const status=sp.get('status');
         if(query||status)filters={...newState(),search:query,status:rows.find(r=>r.code===status||r.status===status)?.status||'all'};
@@ -228,7 +240,7 @@ function openLocation(){
       if(!live.can.ledger)go('home');
       else if(waitForSection('finance',openLocation))return;
       else if(tab==='recharges'||tab==='topups')openRecharge33(sp.get('rq')||'');
-      else{showTransactions();if(tab==='bank')openBank3()}
+      else{showTransactions(!tab&&/^WLT-\d{4}-\d{6}$/.test(query)?query:'');if(tab==='bank')openBank3()}
     }else if(location.pathname==='/portal/profile/marketing')profile3('prefs');
     else if(target==='profile')profile3(({agency:'agency',preferences:'prefs',language:'lang',support:'help'})[tab]||'me');
     else if(target==='docs'){

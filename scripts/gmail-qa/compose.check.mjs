@@ -9,11 +9,11 @@ const demo=(n,l='fr')=>fixture(n,l,now);
 const render=m=>compose(m,OFFLINE,now);
 const bad=m=>assert.throws(()=>render(m),/MAIL_FACT_INVALID/);
 const fr=['Demande d’inscription reçue — AGR-', 'Bienvenue sur ESSAFARIA VISA OS','Bienvenue sur ESSAFARIA VISA OS',
- 'Retrouvez l’accès à votre espace','Votre espace agence est actif','Votre mot de passe a été modifié','Dossier EV-26-4K8J2 déposé · Chine',
- 'Nouveau message · dossier EV-26-4K8J2','Décision favorable · EV-26-4K8J2','Décision de refus · EV-26-4K8J2',
- 'Pièce à remplacer · EV-26-4K8J2','Annulation acceptée · EV-26-4K8J2','Annulation refusée · EV-26-4K8J2','Recharge créditée · REC-',
- 'Recharge refusée · REC-','Nouvelle recharge à vérifier · REC-','Votre visa pour la Chine est prêt','Pièces à fournir · EV-',
- 'Remboursement crédité · EV-','Activez votre espace agence','Demandez un nouveau lien','Votre premier dossier est déposé'];
+ 'Retrouvez l’accès à votre espace','Votre espace agence est actif','Votre mot de passe a été modifié','Dossier EVT-26-4K8J2M7T déposé · Chine',
+ 'Nouveau message · dossier EVT-26-4K8J2M7T','3 nouveaux messages · dossier EVT-26-4K8J2M7T','Décision favorable · EVT-26-4K8J2M7T','Décision de refus · EVT-26-4K8J2M7T',
+ 'Pièce à remplacer · EVT-26-4K8J2M7T','Annulation acceptée · EVT-26-4K8J2M7T','Annulation acceptée et remboursement crédité · EVT-26-4K8J2M7T','Annulation refusée · EVT-26-4K8J2M7T','Recharge créditée · TOP-',
+ 'Recharge partiellement créditée · TOP-','Recharge refusée · TOP-','Nouvelle recharge à vérifier · TOP-','Visa disponible · EVT-26-4K8J2M7T · Chine','Pièces à fournir · EVT-',
+ 'Remboursement crédité · EVT-','Activez votre espace agence','Demandez un nouveau lien','Votre premier dossier est déposé · EVT-26-4K8J2M7T'];
 for(const [i,[number,type]] of variants.entries())test('Subject, fallback locale, audience, strict destination · '+number,()=>{
   const input=demo(number,'zz'),m=render({...input,body:'LEAK',subject:'LEAK',url:'https://external.invalid',note:'LEAK'});
   assert.ok(m.subject.startsWith(fr[i])&&m.html.includes('lang="fr"'));
