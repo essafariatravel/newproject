@@ -12,7 +12,7 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
   const {userByEmail,registrationPdf}=require('../helpers/fixtures.ts');
   const {applyPriceAdjustment}=require('../../src/lib/price-adjustments.ts');
   const {changeApplicationStatus,recordApplicationDecision}=require('../../src/lib/applications.ts');
-  const {requestAdditionalDocument}=require('../../src/lib/document-requests.ts');
+  const {requestAdditionalDocument,requestDocumentReplacement}=require('../../src/lib/document-requests.ts');
   const {createTopupRequest,processTopupRequest}=require('../../src/lib/topup.ts');
   const {paymentProof}=require('../helpers/payment-proof.ts');
   const {documentTypeIdByCode}=require('../helpers/fixtures.ts');
@@ -77,11 +77,20 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
   const member=await userByEmail('a-user@test.example');
   assert.equal(await readStatus(agency),false);
   assert.equal(await readStatus(member),false);
-  await visit('MESSAGE_POSTED',{applicationId:a.id},'#room3 #writeBody3',async p=>{
-    await wait(p,'#threadflow3 [data-first-unread="true"]');
-    assert.ok(await p.evaluate(ref=>msgId===ref&&!!document.getElementById('threadflow3'),a.reference));
-  },a.reference,'mobile');
-  for(let n=0;n<60&&!await readStatus(agency);n++)await new Promise(done=>setTimeout(done,100));
+  // Wait for the actual acknowledgement within the portal's own deadline.
+  // A cold Next development route can take longer than an arbitrary six seconds.
+  const [reading]=await Promise.all([
+    admin.page.waitForRequest(r=>r.url()===origin+'/api/agency/cases/'+a.id+'/messages-read'
+      &&r.method()==='POST',{timeout:180000}),
+    visit('MESSAGE_POSTED',{applicationId:a.id},'#room3 #writeBody3',async p=>{
+      await wait(p,'#threadflow3 [data-first-unread="true"]');
+      assert.ok(await p.evaluate(ref=>msgId===ref&&!!document.getElementById('threadflow3'),a.reference));
+    },a.reference,'mobile')
+  ]);
+  const ack=await reading.response();
+  assert.ok(ack,"The portal did not receive confirmation of the read state");
+  assert.equal(ack.status(),200);
+  assert.equal((await ack.json()).ok,true);
   assert.equal(await readStatus(agency),true);
   assert.equal(await readStatus(member),false);
   console.log('PASS exact read from the agency conversation, no cross-user read');
@@ -96,6 +105,19 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
   await visit('FIRST_SUBMISSION',{applicationId:b.id,next:'documents',requestId:need.id},'.dsReplace34',activeUpload,b.reference);
   await visit('APPLICATION_SUBMITTED',{applicationId:b.id,next:'documents',requestId:need.id},'.dsReplace34',activeUpload,b.reference,'mobile');
   await visit('DOCUMENT_REQUESTED',{applicationId:b.id,requestId:randomUUID()},'.dsReplace34',activeUpload,b.reference);
+  const {rows:[photo]}=await pool.query(`select d.checklist_item_id as item,d.status from visa_os_preview.documents d
+    join visa_os_preview.checklist_items ci on ci.id=d.checklist_item_id
+    where d.application_id=$1 and ci.document_type_code='PHOTO' order by d.version desc limit 1`,[b.id]);
+  assert.equal(photo.status,'UPLOADED');
+  const replace=await requestDocumentReplacement({applicationId:b.id,actor:staff,requireUnrequested:true,
+    checklistItemId:photo.item,reason:'Copie floue.'});
+  await visit('DOCUMENT_REQUESTED',{applicationId:b.id,requestId:replace.id},'.dsReplace34',async p=>{
+    await activeUpload(p);
+    assert.ok(await p.evaluate(id=>{
+      const ids=document.querySelector('.dsReplace34').dataset.requests.split('/');
+      return ids.length===2&&ids.includes(id)&&document.activeElement?.getAttribute('data-do')==='dsPickFile34:'+ids.indexOf(id);
+    },replace.id));
+  },b.reference,'mobile');
   await visit('MISSING_DOCUMENTS',{applicationId:a.id,requestId:randomUUID()},'#record .rec',async p=>{
     await selected(a.reference)(p);
     assert.equal(await p.locator('.dsReplace34').count(),0);
@@ -112,7 +134,7 @@ module.exports=async function mailRoutes({browser,admin,pool,secret,totp,openPor
     assert.ok(await p.evaluate(()=>document.querySelector('.cxSheet h2')?.innerText.includes('613')&&document.querySelector('.cxSheet')?.innerText.includes('803')));
   },partial.reference,'mobile');
   await visit('REFUND_CREDITED',{ledgerReference},'.sheet .cxSheet',proof(ledgerReference),ledgerReference,'mobile');
-  assert.equal(casesSeen.length,11);
+  assert.equal(casesSeen.length,12);
   // Signed-out browser, no referrer, no auth cookie or preselected account.
   const agencyPath=link('MESSAGE_POSTED',{applicationId:a.id});
   const back=await openPortal(browser,'a-admin@test.example',secret,null,agencyPath);

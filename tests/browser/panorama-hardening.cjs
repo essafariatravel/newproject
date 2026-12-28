@@ -124,17 +124,25 @@ async function main() {
     console.log("Synthetic database ready");
     server=spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--hostname","127.0.0.1","--port","3528"],
       {env:{...env,...settings},windowsHide:true,stdio:"ignore"});
-    const deadline=Date.now()+360000;
+    // Only cold compilation gets extra time on Windows. Browser assertions
+    // and the real portal's request deadlines are unchanged.
+    const coldWindowsMail=process.platform==="win32"&&process.env.ESSAFARIA_MAIL_ROUTES==="1";
+    const deadline=Date.now()+(coldWindowsMail?15:6)*60_000;
     for(;;){
       assert.equal(server.exitCode,null,"Local app stopped before login");
-      try { if ((await fetch(origin+"/login",{redirect:"error",signal:AbortSignal.timeout(60000)})).ok) break; } catch {}
+      try { if ((await fetch(origin+"/login",{redirect:"error",signal:AbortSignal.timeout(coldWindowsMail?240000:60000)})).ok) break; } catch {}
       assert.ok(Date.now()<deadline,"Local login unavailable");
       await pause(450);
     }
+    console.log("Local login compiled");
     // Compile cold development routes before applying the real client deadlines.
     for (const url of ["/api/auth/password/v1","/portal/experience/operations","/api/agency/requests","/api/agency/groups",
       "/portal","/portal/experience","/portal/experience/script","/api/session",
-      "/mfa","/admin","/admin/billing","/api/admin/topup-decision"]) {
+      "/mfa","/admin","/admin/billing","/api/admin/topup-decision",
+      ...(process.env.ESSAFARIA_MAIL_ROUTES==="1"?[
+        "/ouvrir/dossier/00000000-0000-4000-8000-000000000001",
+        "/api/agency/cases/00000000-0000-4000-8000-000000000001/messages-read"
+      ]:[])]) {
       const warm=await fetch(origin+url,{method:"HEAD",redirect:"manual",signal:AbortSignal.timeout(180000)});
       assert.ok(warm.status<500,"Local route unavailable "+url);
     }
