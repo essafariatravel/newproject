@@ -5,6 +5,8 @@ import {editorial} from './editorial.mjs';
 import {lead} from './lead.mjs';
 import {pictures} from './pictures.mjs';
 import {approvalPicture} from './approval-picture.mjs';
+import {agencyReset} from './reset.mjs';
+import {fingerprintPicture} from './fingerprint-picture.mjs';
 import {isStillImage} from './still-image.mjs';
 
 const direction = {
@@ -37,11 +39,12 @@ const font = "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Ar
 const navy = '#0b2038';
 const red = '#b22c31';
 const escape = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const pngs = { logo: pictures.logo, approval: approvalPicture, fingerprint: fingerprintPicture };
 const assets = new Map();
 function photo(name) {
   if (!assets.has(name)) {
-    const mime = name === 'logo' || name === 'approval' ? 'image/png' : 'image/jpeg';
-    const bytes = Buffer.from(name === 'approval' ? approvalPicture : pictures[name],'base64url');
+    const mime = Object.hasOwn(pngs,name) ? 'image/png' : 'image/jpeg';
+    const bytes = Buffer.from(pngs[name] ?? pictures[name],'base64url');
     if (!isStillImage(mime, bytes)) throw new TypeError('MAIL_STILL_IMAGE_REQUIRED');
     assets.set(name,{mime,data:bytes.toString('base64')});
   }
@@ -56,7 +59,8 @@ export function design({type,locale,audience,text}) {
   const [scene,style]=type==='ACTIVATION' && audience==='agency'
     ? direction.REGISTRATION_ACTIVATION : direction[type];
   const background=scene==='approval'?'#ffffff':'#f3f5f7';
-  const [logo,hero]=[photo('logo'),photo(scene)];
+  const reset=type==='PASSWORD_RESET' && audience==='agency';
+  const [logo,hero]=[photo('logo'),photo(reset?'fingerprint':scene)];
   const {section,heading,action}=editorial(type,lang,audience);
   const intro=lead(type,lang,audience);
   const parts=text.split('\n\n');
@@ -70,6 +74,7 @@ export function design({type,locale,audience,text}) {
   const eyebrow=`<table ${table} dir="${dir}"><tr><td width="24" valign="middle" style="width:24px;"><table ${table} width="24"><tr><td bgcolor="${finance?'#f48782':red}" height="2" style="height:2px;line-height:2px;font-size:1px;">&nbsp;</td></tr></table></td><td style="padding-${side}:10px;color:${finance?'#ffffff':red};font-family:${family};font-size:${rtl?14:11}px;line-height:17px;letter-spacing:${rtl?0:'1.7px'};font-weight:bold;text-transform:uppercase;">${escape(section)}</td></tr></table>`;
   const title=`<h1 class="title" style="margin:13px 0 0;color:${finance?'#ffffff':navy};font-family:${family};font-size:${rtl?34:36}px;font-weight:700;line-height:${rtl?1.35:1.12};letter-spacing:${rtl?0:'-1.26px'};text-wrap:balance;">${escape(heading)}</h1>`;
   const actionButton=action?`<table ${table} dir="${dir}" class="button" style="margin:0;"><tr><td bgcolor="${navy}" align="center" style="background-color:${navy};border-radius:7px;mso-padding-alt:15px 24px;"><a href="${escape(href)}" style="display:block;padding:15px 23px;color:#ffffff;text-decoration:none;font-family:${family};font-size:${rtl?17:15}px;line-height:21px;font-weight:bold;border-radius:7px;">${escape(action)}<span aria-hidden="true" style="font-family:Arial,sans-serif;font-size:18px;font-weight:400;">&nbsp;&nbsp;&nbsp;${rtl?'&#8592;':'&#8594;'}</span></a></td></tr></table>`:'';
+  if (reset) return resetLayout({lang,logo,hero,button:actionButton});
   const tracking=type==='REGISTRATION_RECEIVED'?`<table ${table} dir="${dir}" width="100%"><tr>${c.steps.map((step,i)=>`<td width="33%" valign="top" style="padding-${end}:6px;"><table ${table} width="100%"><tr><td style="border-top:3px solid ${i?'#dce3ea':navy};padding-top:9px;font: ${i?'normal':'bold'} 13px/18px ${family};color:${i?'#536379':navy};">${step}</td></tr></table></td>`).join('')}</tr></table>`:'';
   const expiry=escape(lifetime).replace(/([0-9]{2}:[0-9]{2}:[0-9]{2})/g,'<strong dir="ltr" style="color:#0b2038;white-space:nowrap;">$1</strong>').replace('Ne le partagez pas.','Ne le partagez pas.').replace('Do not share it.','Do not share it.');
   const timing=lifetime?`<tr><td style="padding-top:20px;"><table ${table} dir="${dir}" width="100%"><tr><td style="border-${side}:2px solid #bd4443;padding:1px 0;padding-${side}:13px;font-family:${family};color:#3e5269;font-size:${rtl?15:14}px;line-height:1.55;">${expiry}</td></tr></table></td></tr>`:'';
@@ -113,5 +118,65 @@ ${welcome?'':banner(secure)}
 <!--[if mso]></td></tr></table><![endif]-->
 </div>
 </td></tr></table></body></html>`;
+  return {html,images:[logo,hero]};
+}
+
+// Keep the action and both safety lines readable when images are blocked.
+// Only the canonical URL approved by the composer enters the button.
+function resetLayout({lang,logo,hero,button}) {
+  const rtl=lang==='ar', dir=rtl?'rtl':'ltr', side=rtl?'right':'left', end=rtl?'left':'right';
+  const family=rtl?'Tahoma,Arial,sans-serif':"Inter,'Segoe UI',"+font;
+  const c=agencyReset[lang];
+  const html=`<!doctype html>
+<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
+<title>${escape(c.heading)}</title>
+<style>
+body{margin:0!important;padding:0!important;-webkit-text-size-adjust:100%}
+table,td{mso-table-lspace:0;mso-table-rspace:0;border-collapse:collapse}
+@media only screen and (max-width:600px){
+ .inside{padding:0 21px!important}.mark{width:128px!important}.art,.spot{width:100px!important}
+ .topic{font-size:${rtl?13:10}px!important;letter-spacing:${rtl?0:1}px!important}
+ .headline{font-size:27px!important;line-height:${rtl?1.43:1.14}!important;letter-spacing:${rtl?0:-1}px!important;margin-top:10px!important}
+ .feature{padding:20px 0!important}.top{padding:18px 0!important}
+ .intro{font-size:16px!important}.button{width:100%!important}.button a{padding:15px 8px!important}
+ .small{font-size:14px!important}.brand{font-size:11px!important}
+}
+@media only screen and (max-width:370px){
+ .inside{padding:0 16px!important}.art,.spot{width:78px!important}.headline{font-size:23px!important}
+ .button a{font-size:14px!important}.mark{width:116px!important}
+}
+</style></head>
+<body style="background-color:#ffffff;color:${navy};font-family:${family};">
+<div style="display:none!important;max-height:0;overflow:hidden;mso-hide:all;">${escape(c.privacy)}</div>
+<div style="max-width:680px;margin:0 auto;">
+<!--[if mso]><table role="presentation" align="center" width="680" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+<table ${table} width="100%" bgcolor="#ffffff" dir="${dir}" style="width:100%;table-layout:fixed;"><tr>
+<td class="inside" style="padding:0 36px;">
+<table ${table} width="100%" dir="${dir}">
+<tr><td class="top" style="padding:21px 0;border-bottom:1px solid #ced9e1;">
+<table ${table} width="100%" dir="${dir}"><tr>
+<td align="${side}" width="52%"><img class="mark" width="155" src="cid:${logo.id}" alt="ESSAFARIA TRAVEL" style="display:block;width:155px;max-width:100%;height:auto;border:0;"></td>
+<td align="${end}" style="font:13px/19px ${family};color:#526779;"><strong dir="ltr" style="font:bold 16px/21px Arial,sans-serif;color:${navy};letter-spacing:1.7px;">VISA OS</strong><br>${escape(c.portal)}</td>
+</tr></table></td></tr>
+<tr><td class="feature" style="padding:21px 0;">
+<table ${table} width="100%" dir="${dir}" style="table-layout:fixed;"><tr>
+<td align="${side}" valign="middle">
+<div class="topic" style="color:${red};font:bold ${rtl?15:12}px/18px ${family};text-transform:uppercase;letter-spacing:${rtl?0:1.6}px;">${escape(c.section)}</div>
+<h1 class="headline" style="font:bold ${rtl?38:44}px/${rtl?1.38:1.12} ${family};margin:14px 0 0;letter-spacing:${rtl?0:-1.8}px;color:${navy};text-wrap:balance;">${escape(c.heading)}<span style="color:#cb243b;">.</span></h1></td>
+<td class="spot" width="172" align="${end}" valign="middle" style="width:172px;"><img class="art" alt="" width="172" src="cid:${hero.id}" style="width:172px;max-width:100%;height:auto;display:block;border:0;"></td>
+</tr></table></td></tr>
+<tr><td class="intro" align="${side}" style="font:${rtl?18:17}px/1.55 ${family};color:#243d54;">${escape(c.intro)}</td></tr>
+<tr><td align="${side}" style="padding:22px 0 13px;">${button}</td></tr>
+<tr><td class="small" align="${side}" style="font:15px/1.55 ${family};color:#526779;padding-bottom:22px;">${escape(c.privacy)}</td></tr>
+<tr><td class="small" align="${side}" style="font:15px/1.55 ${family};color:#243d54;padding:21px 0;border-top:1px solid #ced9e1;">${escape(c.note)}</td></tr>
+<tr><td style="padding:20px 0 27px;border-top:1px solid ${navy};">
+<table ${table} width="100%" dir="${dir}"><tr>
+<td class="brand" align="${side}" dir="ltr" style="color:${navy};font:bold 12px/19px Arial,sans-serif;letter-spacing:.7px;">ESSAFARIA TRAVEL</td>
+<td align="${end}" style="color:#526779;font:13px/19px ${family};">${escape(c.place)}</td>
+</tr></table></td></tr>
+</table></td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</div></body></html>`;
   return {html,images:[logo,hero]};
 }

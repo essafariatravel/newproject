@@ -40,7 +40,7 @@ export function collection() {
     }
     data.push(link);
   }
-  if(data.length!==35||art.length!==10) throw Error('MISSING_PREVIEW_DESIGN');
+  if(data.length!==35||art.length!==11) throw Error('MISSING_PREVIEW_DESIGN');
   return {data,art};
 }
 

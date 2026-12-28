@@ -1,4 +1,5 @@
 // Visible titles and button labels only. The composer owns the content and links.
+import {agencyReset} from './reset.mjs';
 const registration = ['Inscription', 'تسجيل الوكالة', 'Registration'];
 const workspace = ['Espace agence', 'مساحة الوكالة', 'Agency workspace'];
 const security = ['Sécurité', 'أمان الحساب', 'Account security'];
@@ -163,6 +164,7 @@ export function editorial(type, lang, audience) {
   if (typeof type !== 'string' || !Object.hasOwn(copy, type)) throw new TypeError('UNSUPPORTED_PORTAL_MESSAGE');
   const locale = typeof lang === 'string' ? /^(fr|ar|en)(?:-[a-z]{2})?$/i.exec(lang)?.[1]?.toLowerCase() : undefined;
   const index = locale === 'ar' ? 1 : locale === 'en' ? 2 : 0;
+  if (type === 'PASSWORD_RESET' && audience === 'agency') return agencyReset[locale ?? 'fr'];
   const row = type === 'APPLICATION_SUBMITTED' && audience === 'staff' ? staffSubmission : copy[type];
   const [heading, action] = row[index + 1];
   return { section: row[0][index], heading, action };

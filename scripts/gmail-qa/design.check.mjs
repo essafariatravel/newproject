@@ -5,6 +5,7 @@ import {readMail} from '../../src/lib/visa-os-gmail/preview/read-mail.mjs';
 import {editorial} from '../../src/lib/visa-os-gmail/messages/editorial.mjs';
 import {UPDATE_TYPES} from '../../src/lib/visa-os-gmail/messages/catalog.mjs';
 import {isStillImage} from '../../src/lib/visa-os-gmail/messages/still-image.mjs';
+import {fingerprintPicture} from '../../src/lib/visa-os-gmail/messages/fingerprint-picture.mjs';
 import {approvalPicture} from '../../src/lib/visa-os-gmail/messages/approval-picture.mjs';
 const agencyWelcome=['REGISTRATION_APPROVED','REGISTRATION_ACTIVATION','AGENCY_ONBOARDED','ACTIVATION'];
 const kinds=[...UPDATE_TYPES,'REGISTRATION_ACTIVATION','PASSWORD_RESET','REGISTRATION_FOLLOWUP','ACTIVATION'];
@@ -20,7 +21,15 @@ for(const lang of ['fr','ar','en'])test('HTML, CID, texte, liens, destinataires 
    assert.equal(msg.images.length,2);
    assert.equal(msg.images[0].mime,'image/png');
    const welcome=audience==='agency' && agencyWelcome.includes(kind);
-   assert.equal(msg.images[1].mime,welcome?'image/png':'image/jpeg');
+   const reset=audience==='agency' && kind==='PASSWORD_RESET';
+   assert.equal(msg.images[1].mime,welcome||reset?'image/png':'image/jpeg');
+   if(reset){
+    assert.ok(Buffer.from(msg.images[1].data,'base64').toString('base64url')===fingerprintPicture);
+    const visible=html.slice(html.indexOf('<body')).replace(/<[^>]+>/g,' ').replace(/&#85(?:92|94);/g,'');
+    assert.ok(!/[0-9٠-٩]|quota|limite|demandes par jour|tentatives/i.test(visible+msg.text.replace(/https:\/\/\S+/g,'')));
+    assert.equal((html.match(/<a /g)||[]).length,1);
+    assert.ok(visible.trim().split(/\s+/).length<75);
+   }
    if(welcome)assert.ok(Buffer.from(msg.images[1].data,'base64').toString('base64url')===approvalPicture);
    images.add(msg.images[1].data);
    assert.ok(html.includes('<html lang="'+lang+'" dir="'+(lang==='ar'?'rtl':'ltr')+'">'));
@@ -32,11 +41,11 @@ for(const lang of ['fr','ar','en'])test('HTML, CID, texte, liens, destinataires 
    assert.equal((html.match(/<h1\b/g)||[]).length,1);
    assert.equal((html.match(/<table\b/g)||[]).length,(html.match(/<\/table>/g)||[]).length);
    assert.ok(!/undefined|null|[\uFFFD]|qa@example|<script|<form|<svg|mailto:/i.test(html));
-   if(msg.text.includes('x'.repeat(43)))assert.ok(html.includes(msg.text.match(/\d{2}:\d{2}:\d{2}/)?.[0]));
+   if(!reset && msg.text.includes('x'.repeat(43)))assert.ok(html.includes(msg.text.match(/\d{2}:\d{2}:\d{2}/)?.[0]));
    n++;
   }
  }
- assert.equal(n,42);assert.equal(titles.size,35);assert.equal(images.size,9);
+ assert.equal(n,42);assert.equal(titles.size,35);assert.equal(images.size,10);
 });
 test('Visuels fixes uniquement, même si une animation est déclarée en PNG',()=>{
  const png=Buffer.from(approvalPicture,'base64url');

@@ -87,16 +87,20 @@ test('Séparation stricte du parcours d’inscription', () => {
   }
 });
 
-for (const [type,hours] of [['ACTIVATION',24],['REGISTRATION_ACTIVATION',72],['PASSWORD_RESET',2]]) {
-  test('Validité du lien · ' + type, () => {
+for (const [type,hours,audience] of [
+  ['ACTIVATION',24],['REGISTRATION_ACTIVATION',72],
+  ['PASSWORD_RESET',2],['PASSWORD_RESET',2,'staff'],['PASSWORD_RESET',24,'agency'],
+]) {
+  test('Validité du lien · ' + type + ' · ' + (audience ?? 'défaut'), () => {
     const max = hours * 3600_000;
+    const input = {...access,type,audience,path:pathFor(type)};
     for (const delta of [-1, 0, max+1]) {
       const invalid = new Date(now.getTime()+delta);
-      assert.throws(()=>compose({...access,type,path:pathFor(type),expiresAt:invalid}), {message:'INVALID_ACCESS_LIFETIME'});
+      assert.throws(()=>compose({...input,expiresAt:invalid}), {message:'INVALID_ACCESS_LIFETIME'});
     }
     for (const delta of [1,3600_000,max]) {
       const valid = new Date(now.getTime()+delta);
-      assert.deepEqual(compose({...access,type,path:pathFor(type),expiresAt:valid}),compose({...access,type,path:pathFor(type),now:now.toISOString(),expiresAt:valid.toISOString()}));
+      assert.deepEqual(compose({...input,expiresAt:valid}),compose({...input,now:now.toISOString(),expiresAt:valid.toISOString()}));
     }
   });
 }

@@ -121,6 +121,20 @@ test('Lien hostile ou presque expiré refusé',async t=>{
   }
   assert.equal(s.connects,0);
 });
+test('Réinitialisation · fenêtre de 24 h réservée aux agences identifiées',async t=>{
+  const s=init(t,{config:{VISA_OS_GMAIL_STAFF:'1'}});
+  const input={...update,type:'PASSWORD_RESET',path:'/reset-access/'+fixture,expiresAt:new Date(Date.now()+24*3600000)};
+  for (const audience of [undefined,'staff']) {
+    assert.equal(await sendGmail(s.pool,{...input,audience}),'invalid');
+  }
+  assert.equal(await sendGmail(s.pool,{...input,audience:'agency',expiresAt:new Date(Date.now()+25*3600000)}),'invalid');
+  assert.equal(s.connects,0);
+  assert.equal(s.calls.length,0);
+  assert.equal(await sendGmail(s.pool,{...input,audience:'agency'}),'accepted');
+  const {text,html}=parse(s);
+  assert.equal(text,composePortalMessage({...input,audience:'agency'}).text);
+  assert.ok(html.includes('href="https://visa.essafariavoyages.com'+input.path+'"'));
+});
 for (const [type, hours, route,locale] of [
   ['PASSWORD_RESET',2,'/reset-access/','ar'],['ACTIVATION',24,'/reset-access/','fr'],
   ['REGISTRATION_ACTIVATION',72,'/activate/','fr'],['DOCUMENT_REQUESTED',0,'','ar'],['APPLICATION_DECISION',0,'','en']]) {

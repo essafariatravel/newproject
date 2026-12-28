@@ -100,13 +100,18 @@ export function queueGmailAccess(input: {
     }
     if (!agencyId && mailEnvironment().VISA_OS_GMAIL_STAFF!=="1") return;
     const a=accountAccessTokens;
+    const agencyReset = !!agencyId && type === "PASSWORD_RESET";
+    const recipient = agencyReset ? and(identity,eq(users.activationPending,false)) : identity;
     const [r]=await db.select({eventId:a.id,to:users.email,locale:agencyRegistrations.locale,expiresAt:a.expiresAt})
       .from(a).innerJoin(users,eq(users.id,a.userId)).leftJoin(agencies,eq(agencies.id,users.agencyId))
       .leftJoin(agencyRegistrations,approved)
-      .where(and(identity,agencyId?and(activeOwner,eq(agencies.id,agencyId)):and(isNull(users.agencyId),inArray(users.role,staffRoles)),
+      .where(and(recipient,agencyId?and(activeOwner,eq(agencies.id,agencyId)):and(isNull(users.agencyId),inArray(users.role,staffRoles)),
         eq(a.tokenHash,hash),eq(a.purpose,type),isNull(a.usedAt),eq(a.credentialVersion,users.credentialVersion),
         gt(a.expiresAt,new Date()))).limit(1);
-    if (r) await deliver({...r,locale:r.locale??"fr",type,path:"/reset-access/"+token,...(!agencyId?{audience:"staff" as const}:{})});
+    if (!r) return;
+    // Only the agency and role verified above can qualify for the longer reset window.
+    const audience = !agencyId ? "staff" : agencyReset ? "agency" : undefined;
+    await deliver({...r,locale:r.locale??"fr",type,path:"/reset-access/"+token,audience});
   });
 }
 

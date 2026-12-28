@@ -12,8 +12,8 @@ export default async function ForgotPasswordPage({ searchParams }: { searchParam
   const locale = await getUiLocale(await searchParams);
   const t = identityT(locale);
   return (
-    <PublicAccessPage locale={locale} title={t("Recover account access")}>
-      <p className="access-intro">{t("Sign in with your registered account email.")}</p>
+    <PublicAccessPage locale={locale} title={t("Reset your password")}>
+      <p className="access-intro">{t("Enter the email address you use to sign in.")}</p>
       <RecoveryForm locale={locale} botConfig={publicTurnstileConfig()} pendingLabel={contentT(locale)("Submitting…")} />
     </PublicAccessPage>
   );

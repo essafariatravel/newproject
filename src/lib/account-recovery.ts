@@ -2,48 +2,100 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accountAccessTokens, accountRecoveryRequests, agencies, users } from "@/db/schema";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
-import { AppError, type AuthUser, type Role } from "@/lib/types";
+import { AppError, isAgencyRole, isStaffRole, type AuthUser, type Role } from "@/lib/types";
 import { assertAccountManager } from "@/lib/identity-policy";
 import { currentAccountActor, lockIdentityState, recordIdentityAudit, requireRecoveryManager, revokeUnusedAccessTokens, revokeUserAccess } from "@/lib/account-security";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
-import { queueGmailAccess, queueStaffNotice, queueAccountNotice } from "@/lib/visa-os-gmail/portal-gmail";
+import { canSendActivation, queueGmailAccess, queueStaffNotice, queueAccountNotice } from "@/lib/visa-os-gmail/portal-gmail";
 import { sendSecureAccessEmail } from "@/lib/transactional-email";
 import { assertSafePassword } from '@/lib/password-policy';
 import { readStaffProfile } from '@/lib/staff-profile';
 
 export const RECOVERY_ACKNOWLEDGEMENT = "If this account is eligible, your access request will be reviewed. Contact your account manager if you need help.";
-export const RESET_TOKEN_TTL_HOURS = 2;
+export const RECOVERY_LIMIT_REACHED = "RECOVERY_LIMIT_REACHED";
+export const RESET_TOKEN_TTL_HOURS = 24;
+const STAFF_RESET_TOKEN_TTL_HOURS = 2;
 export const ACCESS_ACTIVATION_TTL_HOURS = 24;
 const tokenShape = /^[A-Za-z0-9_-]{20,90}$/;
+const localDay = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
-/** Same public acknowledgement for unknown, suspended, duplicate and rate-limited identities. */
+export function recoveryDay(now: Date) {
+  return localDay.format(now);
+}
+
+function accessExpiry(purpose: "ACTIVATION" | "PASSWORD_RESET", agencyId: string | null) {
+  const hours = purpose === "ACTIVATION" ? ACCESS_ACTIVATION_TTL_HOURS
+    : agencyId ? RESET_TOKEN_TTL_HOURS : STAFF_RESET_TOKEN_TTL_HOURS;
+  return new Date(Date.now() + hours * 3_600_000);
+}
+
+/** Count submissions before looking up the account. The public limit must not reveal membership. */
 export async function requestAccountRecovery(identifier: string, ipAddress: string | null = null): Promise<string> {
-  // Apply the same identity normalization before selecting a distributed limit bucket.
-  const raw = identifier.trim().normalize("NFKC").slice(0, 254).toLowerCase();
+  const normalized = identifier.trim().normalize("NFKC").toLowerCase();
   try {
-    if (!raw) return RECOVERY_ACKNOWLEDGEMENT;
     const ipAllowed = await consumeAuthRateLimit("recovery-ip", ipAddress ?? "unknown", 20, 60 * 60_000);
-    if (!ipAllowed) return RECOVERY_ACKNOWLEDGEMENT;
-    const identifierAllowed = await consumeAuthRateLimit("recovery-identity", raw, 3, 60 * 60_000);
-    if (!identifierAllowed) return RECOVERY_ACKNOWLEDGEMENT;
-    const normalized = raw;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return RECOVERY_ACKNOWLEDGEMENT;
+    if (!ipAllowed || normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      return RECOVERY_ACKNOWLEDGEMENT;
+    }
+    // The key changes at midnight in Algiers. The shared, atomic upsert counts
+    // across devices, IPs and server instances. Stale buckets are pruned by the limiter.
+    const day = recoveryDay(new Date());
+    const allowed = await consumeAuthRateLimit(`recovery-day:${day}`, normalized, 3, 86_400_000);
+    if (!allowed) return RECOVERY_LIMIT_REACHED;
+
     const queued = await db.transaction(async (tx) => {
       await lockIdentityState(tx);
-      const [duplicate] = await tx.select({ id: accountRecoveryRequests.id }).from(accountRecoveryRequests)
-        .where(and(eq(accountRecoveryRequests.identifier, normalized), eq(accountRecoveryRequests.status, "PENDING"))).limit(1);
-      if (duplicate) return;
-      const matches = await tx.select({ id: users.id }).from(users)
-        .where(and(eq(users.status,"ACTIVE"),sql`lower(btrim(${users.email}))=${normalized}`)).limit(2);
+      const matches = await tx.select({
+        id: users.id, email: users.email, agencyId: users.agencyId, role: users.role,
+        version: users.credentialVersion, pending: users.activationPending, agencyStatus: agencies.status,
+      }).from(users).leftJoin(agencies, eq(users.agencyId, agencies.id))
+        .where(and(eq(users.status, "ACTIVE"), sql`lower(btrim(${users.email}))=${normalized}`)).limit(2);
       const user = matches.length === 1 ? matches[0] : undefined;
-      // Keep the public response indistinguishable, but do not persist attacker-
-      // controlled unknown identifiers into the privileged recovery queue.
-      if (!user) return;
-      const [created] = await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id })
-        .returning({id:accountRecoveryRequests.id});
-      return created?.id;
+      if (!user || user.pending) return;
+      if (user.agencyId ? !isAgencyRole(user.role) || user.agencyStatus !== "ACTIVE" : !isStaffRole(user.role)) return;
+
+      const [pending] = await tx.select({ id: accountRecoveryRequests.id }).from(accountRecoveryRequests)
+        .where(and(eq(accountRecoveryRequests.userId, user.id), eq(accountRecoveryRequests.identifier, normalized),
+          eq(accountRecoveryRequests.status, "PENDING"))).limit(1);
+      // Staff always require review. When the access channel is disabled,
+      // leave the manual fallback available instead of issuing an unusable link.
+      if (!user.agencyId || !canSendActivation()) {
+        if (pending) return;
+        const [created] = await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id })
+          .returning({ id: accountRecoveryRequests.id });
+        return { kind: "review" as const, id: created!.id };
+      }
+
+      const token = generateSessionToken();
+      const expiresAt = accessExpiry("PASSWORD_RESET", user.agencyId);
+      const resolution = { status: "LINK_ISSUED", resolvedAt: new Date() };
+      const [request] = pending
+        ? await tx.update(accountRecoveryRequests).set(resolution).where(eq(accountRecoveryRequests.id, pending.id))
+            .returning({ id: accountRecoveryRequests.id })
+        : await tx.insert(accountRecoveryRequests).values({ identifier: normalized, userId: user.id, ...resolution })
+            .returning({ id: accountRecoveryRequests.id });
+
+      // Public recovery never revokes an invitation, changes credentials or logs out the user.
+      await tx.delete(accountAccessTokens).where(and(eq(accountAccessTokens.userId, user.id),
+        eq(accountAccessTokens.purpose, "PASSWORD_RESET"), isNull(accountAccessTokens.usedAt)));
+      await tx.insert(accountAccessTokens).values({
+        userId: user.id, tokenHash: hashToken(token), purpose: "PASSWORD_RESET",
+        credentialVersion: user.version, expiresAt, createdBy: user.id,
+      });
+      await recordIdentityAudit(tx, {
+        actor: null, action: "PASSWORD_RESET_LINK_CREATED", entity: "user", entityId: user.id,
+        agencyId: user.agencyId, metadata: { method: "self_service", purpose: "PASSWORD_RESET",
+          expiresAt: expiresAt.toISOString(), recoveryRequestId: request!.id },
+      });
+      return { kind: "agency" as const, token, userId: user.id, agencyId: user.agencyId, issuedTo: user.email };
     });
-    if (queued) queueStaffNotice(queued,"RECOVERY_REQUESTED");
+    if (queued?.kind === "review") queueStaffNotice(queued.id, "RECOVERY_REQUESTED");
+    if (queued?.kind === "agency") {
+      queueGmailAccess({ type: "PASSWORD_RESET", token: queued.token, userId: queued.userId,
+        agencyId: queued.agencyId, issuedTo: queued.issuedTo });
+    }
   } catch (err) {
     console.error("[recovery] request could not be queued", err instanceof Error ? err.name : "unknown");
   }
@@ -52,8 +104,7 @@ export async function requestAccountRecovery(identifier: string, ipAddress: stri
 
 export async function issueAccessToken(actor: AuthUser, userId: string, purpose: "ACTIVATION" | "PASSWORD_RESET" = "PASSWORD_RESET", requestId?: string) {
   const token = generateSessionToken();
-  const expiresAt = new Date(Date.now() + (purpose === "ACTIVATION" ? ACCESS_ACTIVATION_TTL_HOURS : RESET_TOKEN_TTL_HOURS) * 60 * 60_000);
-  const user = await db.transaction(async (tx) => {
+  const { user, expiresAt } = await db.transaction(async (tx) => {
     await lockIdentityState(tx);
     const current = requestId ? await requireRecoveryManager(actor, tx) : await currentAccountActor(tx, actor);
     const [row] = await tx.select({ user: users, agencyStatus: agencies.status }).from(users)
@@ -67,11 +118,12 @@ export async function issueAccessToken(actor: AuthUser, userId: string, purpose:
       if (!request || request.status !== "PENDING" || request.userId !== userId) throw new AppError("VALIDATION", "This recovery request is no longer actionable.");
       await tx.update(accountRecoveryRequests).set({ status: "LINK_ISSUED", resolvedBy: current.id, resolvedAt: new Date() }).where(eq(accountRecoveryRequests.id, requestId));
     }
+    const expiresAt = accessExpiry(purpose, row.user.agencyId);
     await revokeUnusedAccessTokens(tx, userId);
     await tx.insert(accountAccessTokens).values({ userId, tokenHash: hashToken(token), purpose, credentialVersion: row.user.credentialVersion, expiresAt, createdBy: current.id });
     await recordIdentityAudit(tx, { actor: current, action: purpose === "ACTIVATION" ? "ACTIVATION_LINK_CREATED" : "PASSWORD_RESET_LINK_CREATED", entity: "user", entityId: userId,
       agencyId: row.user.agencyId, metadata: { purpose, expiresAt: expiresAt.toISOString(), recoveryRequestId: requestId } });
-    return row.user;
+    return { user: row.user, expiresAt };
   });
   if (process.env.TRANSACTIONAL_EMAIL_PROVIDER === "gmail-api") {
     queueGmailAccess({ type: purpose, token, userId: user.id, agencyId: user.agencyId, issuedTo: user.email });

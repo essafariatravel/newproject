@@ -32,7 +32,7 @@ export type UpdateKind =
   | 'RECOVERY_REQUESTED'
   | 'REGISTRATION_FILES_RECEIVED'
   | 'ACCOUNT_READY';
-export type PortalMail = {eventId: string; to: string; locale?: string; audience?: "staff"} & (
+export type PortalMail = {eventId: string; to: string; locale?: string; audience?: "staff" | "agency"} & (
   | {type: AccessKind | 'REGISTRATION_FOLLOWUP'; path: string; expiresAt: Date}
   | {type: UpdateKind | 'INTERNAL_TEST'; path?: never; expiresAt?: never}
 );

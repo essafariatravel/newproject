@@ -2,15 +2,18 @@
 // sees a synthetic live configuration. No process-wide Vercel or DB override.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { suiteSetup } from "./helpers/global-state";
 import { testConnectionString } from "./helpers/pg";
 import { nextIp, registrationData, userByEmail } from "./helpers/fixtures";
 import { db, pool } from "@/lib/db";
-import { accountRecoveryRequests } from "@/db/schema";
+import { accountAccessTokens, accountRecoveryRequests, agencies, users } from "@/db/schema";
 import { readMail } from "@/lib/visa-os-gmail/preview/read-mail.mjs";
 import { activateAccount, approveRegistration, submitAgencyRegistration } from "@/lib/registrations";
-import { issueAccessToken, requestAccountRecovery, resetAccountFromToken, resolveAccessToken } from "@/lib/account-recovery";
+import {
+  issueAccessToken, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_LIMIT_REACHED,
+  requestAccountRecovery, resetAccountFromToken, resolveAccessToken,
+} from "@/lib/account-recovery";
 
 const sandbox = vi.hoisted(() => {
   vi.resetModules();
@@ -132,6 +135,7 @@ function accessToken(text: string, route: "activate" | "reset-access") {
 }
 
 it("delivers registration, activation and recovery through actual committed events, templates and single-use MIME links", async () => {
+  const initial = await pool.query("select count(*)::int as n from visa_os_mail.portal_send_reservations");
   const actor = await userByEmail("superadmin@test.example");
   const data = registrationData({ locale: "fr", legalName: "Offline Sensitive Agency" });
   const submit = () => submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
@@ -155,18 +159,87 @@ it("delivers registration, activation and recovery through actual committed even
   await expect(activateAccount(token, "Preview-Only-Account-492!")).rejects.toMatchObject({ code: "INVALID_TOKEN" });
   await flush({});
 
-  await requestAccountRecovery(data.email, nextIp());
-  await flush({ [actor.email]: "Récupération d’accès à valider" });
-  const [pending] = await db.select().from(accountRecoveryRequests).where(eq(accountRecoveryRequests.userId, account.id));
-  expect(pending?.status).toBe("PENDING");
-  const issued = await issueAccessToken(actor, account.id, "PASSWORD_RESET", pending!.id);
-  const [recovery] = await flush({ [data.email]: "Réinitialisez votre mot de passe" });
-  const reset = accessToken(recovery!.text, "reset-access");
-  expect(reset === issued.token).toBe(true);
+  let reset = "";
+  for (const email of [data.email, ` ${data.email.toUpperCase()} `, data.email]) {
+    const start = Date.now();
+    expect(await requestAccountRecovery(email, nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+    const [recovery] = await flush({ [data.email]: "Réinitialisez votre mot de passe" });
+    // Never print a reset link or raw MIME when an assertion fails.
+    expect(/3\s+demandes|limite (?:quotidienne|par compte)|2\s*heures/i.test(recovery!.text + recovery!.html)).toBe(false);
+    if (reset) expect(await resolveAccessToken(reset)).toBeNull();
+    reset = accessToken(recovery!.text, "reset-access");
+    const expiry = (await resolveAccessToken(reset))?.expiresAt.getTime();
+    expect(expiry).toBeGreaterThanOrEqual(start + 24 * 3_600_000);
+    expect(expiry).toBeLessThanOrEqual(Date.now() + 24 * 3_600_000);
+  }
+  const pending = await db.select().from(accountRecoveryRequests).where(
+    and(eq(accountRecoveryRequests.userId, account.id), eq(accountRecoveryRequests.status, "PENDING")));
+  expect(pending).toHaveLength(0);
+  expect(await requestAccountRecovery(data.email, nextIp())).toBe(RECOVERY_LIMIT_REACHED);
+  expect(sandbox.tasks.length).toBe(0);
+  await flush({});
+  // The fourth, refused request must leave the most recent link usable.
+  expect(await resolveAccessToken(reset)).not.toBeNull();
   await resetAccountFromToken(reset, "Preview-Only-Reset-863!");
   await flush({ [data.email]: "Mot de passe modifié" });
   expect(await resolveAccessToken(reset)).toBeNull();
+  await expect(resetAccountFromToken(reset, "Preview-Only-Reset-864!")).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+  await flush({});
   expect(sandbox.tasks.length).toBe(0);
   const { rows } = await pool.query("select count(*)::int as n from visa_os_mail.portal_send_reservations");
-  expect(rows[0]?.n).toBe(10);
+  expect(rows[0]?.n - initial.rows[0]?.n).toBe(11);
 }, 30_000);
+
+it("accepts only three concurrent recovery requests and skips superseded links before dispatch", async () => {
+  const user = await userByEmail("a-admin@test.example");
+  const results = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+    requestAccountRecovery(i % 2 ? user.email : user.email.toUpperCase(), nextIp())));
+  expect(results.filter(r => r === RECOVERY_ACKNOWLEDGEMENT)).toHaveLength(3);
+  expect(results.filter(r => r === RECOVERY_LIMIT_REACHED)).toHaveLength(3);
+  // All six requests have completed before the queued Gmail callbacks run.
+  // Only the most recent token should still match the account.
+  const [message] = await flush({ [user.email]: "Réinitialisez votre mot de passe" });
+  const current = await resolveAccessToken(accessToken(message!.text, "reset-access"));
+  expect(current?.email).toBe(user.email);
+});
+
+it("does not mail a recovery link to a missing, pending, or suspended agency identity", async () => {
+  const user = await userByEmail("b-admin@test.example");
+  const silent = async (email: string) => {
+    expect(await requestAccountRecovery(email, nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+    await flush({});
+  };
+  const byUser = eq(users.id, user.id);
+  const byAgency = eq(agencies.id, user.agencyId!);
+  try {
+    await silent("unknown-recipient@test.example");
+    await db.update(users).set({ activationPending: true }).where(byUser);
+    await silent(user.email);
+    await db.update(users).set({ activationPending: false, status: "SUSPENDED" }).where(byUser);
+    await silent(user.email);
+    await db.update(users).set({ status: "ACTIVE" }).where(byUser);
+    await db.update(agencies).set({ status: "SUSPENDED" }).where(byAgency);
+    await silent(user.email);
+    const created = await db.select({ id: accountAccessTokens.id }).from(accountAccessTokens)
+      .where(eq(accountAccessTokens.userId, user.id));
+    expect(created).toHaveLength(0);
+  } finally {
+    await db.update(agencies).set({ status: "ACTIVE" }).where(byAgency);
+    await db.update(users).set({ activationPending: false, status: "ACTIVE" }).where(byUser);
+  }
+});
+
+it("retains owner review and a two-hour manual link for staff", async () => {
+  const owner = await userByEmail("superadmin@test.example");
+  const staff = await userByEmail("agent@test.example");
+  expect(await requestAccountRecovery(staff.email, nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+  await flush({ [owner.email]: "Récupération d’accès à valider" });
+  const [pending] = await db.select().from(accountRecoveryRequests).where(eq(accountRecoveryRequests.userId, staff.id));
+  expect(pending?.status).toBe("PENDING");
+  const start = Date.now();
+  const issued = await issueAccessToken(owner, staff.id, "PASSWORD_RESET", pending!.id);
+  expect(issued.expiresAt.getTime()).toBeGreaterThanOrEqual(start + 2 * 3_600_000);
+  expect(issued.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 2 * 3_600_000);
+  const [message] = await flush({ [staff.email]: "Réinitialisez votre mot de passe" });
+  expect(accessToken(message!.text, "reset-access") === issued.token).toBe(true);
+});

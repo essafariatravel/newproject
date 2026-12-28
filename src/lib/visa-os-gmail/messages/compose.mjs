@@ -1,5 +1,6 @@
 // Texte brut uniquement. Le transport gère les en-têtes et l'encodage MIME.
 // Ne pas enregistrer le champ text des messages d'accès dans les journaux.
+import { agencyReset } from './reset.mjs';
 import { updateCopy } from './catalog.mjs';
 
 const ORIGIN = 'https://visa.essafariavoyages.com';
@@ -13,7 +14,7 @@ const ACCESS = {
   ACTIVATION: { hours: 24, pattern: PATH_PATTERN },
   REGISTRATION_ACTIVATION: { hours: 72, pattern: REGISTRATION_PATH_PATTERN },
   REGISTRATION_FOLLOWUP: { hours: 72, pattern: /^\/agency\/verification\/[a-zA-Z0-9_-]{43}$/ },
-  PASSWORD_RESET: { hours: 2, pattern: PATH_PATTERN },
+  PASSWORD_RESET: { hours: 2, agencyHours: 24, pattern: PATH_PATTERN },
 };
 const TIMESTAMP_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
@@ -100,13 +101,18 @@ export function composePortalMessage({ type, locale, audience, expiresAt, path, 
     case 'REGISTRATION_ACTIVATION':
     case 'ACTIVATION':
     case 'PASSWORD_RESET': {
-      const { pattern, hours } = ACCESS[type];
+      const { pattern, hours, agencyHours } = ACCESS[type];
       if (typeof path !== 'string' || !pattern.test(path)) throw new TypeError('INVALID_ACCESS_PATH');
       const expiry = timestamp(expiresAt);
       const remaining = expiry - timestamp(now);
-      const max = hours * HOUR_MS;
+      const max = (audience === 'agency' ? agencyHours ?? hours : hours) * HOUR_MS;
       if (remaining <= 0 || remaining > max) throw new RangeError('INVALID_ACCESS_LIFETIME');
       subject = copy[template][0];
+      if (type === 'PASSWORD_RESET' && audience === 'agency') {
+        const reset = agencyReset[language];
+        body.push(reset.intro, ORIGIN + path, reset.privacy, reset.note);
+        break;
+      }
       const followup = type === 'REGISTRATION_FOLLOWUP';
       const describeExpiry = followup ? copy.followupExpiry : copy.expiry;
       body.push(copy[template][1], ORIGIN + path, describeExpiry(...formatExpiry(expiry, copy.locale)),

@@ -26,7 +26,7 @@ function setup(t){
   const link={id,userId:'user',tokenHash:hashToken(token),expiresAt:new Date(Date.now()+3600000),usedAt:null};
   Object.assign(f,{ready:true,tasks:[],sent:[],noContext:false,
     agencies:[{id:'tenant',status:'ACTIVE'}],
-    users:[{id:'user',agencyId:'tenant',role:'AGENCY_ADMIN',status:'ACTIVE',email,credentialVersion:3}],
+    users:[{id:'user',agencyId:'tenant',role:'AGENCY_ADMIN',status:'ACTIVE',activationPending:false,email,credentialVersion:3}],
     notifications:[{id:notice,agencyId:'tenant',applicationId:'case',userId:'user',type:'DOCUMENT_REQUESTED',documentRequestId:'req'}],
     applications:[{id:'case',agencyId:'tenant',decisionAt:null}],
     documentRequests:[{id:'req',applicationId:'case',status:'OPEN'}],
@@ -79,11 +79,13 @@ for(const type of ['REGISTRATION_ACTIVATION','ACTIVATION','PASSWORD_RESET']){
     queueGmailAccess({...account,type});
     const [out]=await run();
     assert.equal(f.sent.length,1);assert.equal(out.to,email);assert.equal(out.eventId,id);assert.equal(out.locale,'ar');
+    if (type==='PASSWORD_RESET') assert.equal(out.audience,'agency');
     assert.equal(out.path,(type==='REGISTRATION_ACTIVATION'?'/activate/':'/reset-access/')+token);
   });
 }
 for (const [label,change] of [
   ['mot de passe changé',()=>f.users[0].credentialVersion++],['jeton invalide',()=>f.accountAccessTokens[0].tokenHash='other'],
+  ['activation en attente',()=>f.users[0].activationPending=true],
   ['jeton utilisé',()=>f.accountAccessTokens[0].usedAt=new Date()],['jeton expiré',()=>f.accountAccessTokens[0].expiresAt=new Date(0)],
   ['adresse modifiée',()=>f.users[0].email='different@example.invalid'],['objet incorrect',()=>f.accountAccessTokens[0].purpose='ACTIVATION']]){
   test('Bloque le lien si '+label,async t=>{

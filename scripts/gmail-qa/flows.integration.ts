@@ -314,6 +314,13 @@ export async function runFlows({pool,socket,tasks,stage}: Harness) {
       queueGmailAccess(account);
       await flush([]);
       process.env.VISA_OS_GMAIL_ACCESS="1";
+      if (type==="PASSWORD_RESET") {
+        await pool.query("UPDATE visa_os.account_access_tokens SET expires_at=now()+interval '24 hours' WHERE token_hash=$1",[hashToken(token)]);
+        queueGmailAccess(account);
+        await pool.query("UPDATE visa_os.users SET activation_pending=true WHERE id=$1",[admin]);
+        await flush([]);
+        await pool.query("UPDATE visa_os.users SET activation_pending=false WHERE id=$1",[admin]);
+      }
       queueGmailAccess(account);
       queueGmailAccess(account);
       const [delivered]=await flush([addr]);

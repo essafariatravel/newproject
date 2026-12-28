@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { AppError } from "@/lib/types";
-import { closeRecoveryRequest, issueAccessToken, requestAccountRecovery, resetAccountFromToken } from "@/lib/account-recovery";
+import { closeRecoveryRequest, issueAccessToken, RECOVERY_LIMIT_REACHED, requestAccountRecovery, resetAccountFromToken } from "@/lib/account-recovery";
 import { runAction } from "@/lib/action-helpers";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { localizeError } from "@/lib/i18n-content";
@@ -20,7 +20,12 @@ export async function requestRecoveryAction(_previous: RecoveryState, form: Form
   try { await assertPublicBotProtection(form, "account_recovery", hdrs); }
   catch (error) { return { error: botProtectionError(await getUiLocale(), error) }; }
   const ip = publicClientIp(hdrs);
-  return { message: await requestAccountRecovery(String(form.get("identifier") ?? ""), ip) };
+  const result = await requestAccountRecovery(String(form.get("identifier") ?? ""), ip);
+  // Only the per-identifier limit is public. Never expose eligibility or delivery status.
+  if (result === RECOVERY_LIMIT_REACHED) {
+    return { error: "The daily limit of 3 requests for this email address has been reached. Try again after midnight (Algiers time)." };
+  }
+  return { message: "If the account is eligible, you’ll receive a reset link by email." };
 }
 
 /** Serialized response shows the raw link once. It is never put in redirect/query/log/audit data. */
