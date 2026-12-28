@@ -7,9 +7,11 @@ type Locale = "fr" | "en" | "ar";
 const words = {
   fr: {
     title: "Notifications sur téléphone", intro: "Recevez les alertes VISA OS même lorsque le portail est fermé.",
-    enabled: "Notifications activées sur cet appareil", disabled: "Notifications non activées",
+    enabled: "Notifications activées sur cet appareil", disabled: "Notifications désactivées sur cet appareil",
     activate: "Activer sur cet appareil", deactivate: "Désactiver sur cet appareil",
-    test: "Envoyer une notification test", unsupported: "Ce navigateur ne prend pas en charge Web Push. Sur Android, utilisez une version récente de Chrome hors navigateur intégré.",
+    testOne: "Envoyer un test à mon appareil inscrit", testAll: "Envoyer un test à tous mes appareils inscrits",
+    testFailed: "Le test n’a pas pu être envoyé. Vérifiez les notifications sur l’appareil inscrit.",
+    unsupported: "Ce navigateur ne prend pas en charge Web Push. Sur Android, utilisez une version récente de Chrome hors navigateur intégré.",
     iosUnsupported: "Web Push nécessite iOS 16.4 ou ultérieur et VISA OS installé comme application sur l’écran d’accueil. Vérifiez votre version iOS et ouvrez l’icône de VISA OS.",
     install: "Sur iPhone : ouvrez le portail dans Safari, puis Partager → Sur l'écran d'accueil. Lancez VISA OS depuis son icône et réessayez.",
     blocked: "Notifications refusées dans les réglages du téléphone ou du navigateur.",
@@ -26,9 +28,11 @@ const words = {
   },
   en: {
     title: "Phone notifications", intro: "Receive VISA OS alerts even while the portal is closed.",
-    enabled: "Notifications enabled on this device", disabled: "Notifications not enabled",
+    enabled: "Notifications enabled on this device", disabled: "Notifications off on this device",
     activate: "Enable on this device", deactivate: "Disable on this device",
-    test: "Send a test notification", unsupported: "This browser does not support Web Push. On Android, use an up-to-date Chrome browser instead of an in-app browser.",
+    testOne: "Send a test to my registered device", testAll: "Send a test to all my registered devices",
+    testFailed: "The test could not be sent. Check notifications on your registered device.",
+    unsupported: "This browser does not support Web Push. On Android, use an up-to-date Chrome browser instead of an in-app browser.",
     iosUnsupported: "Web Push requires iOS 16.4 or later and VISA OS installed as a Home Screen web app. Check your iOS version and launch VISA OS from its icon.",
     install: "On iPhone: open in Safari, Share → Add to Home Screen; launch VISA OS from its icon and retry.",
     blocked: "Notification permission is blocked in your browser or phone settings.",
@@ -45,9 +49,11 @@ const words = {
   },
   ar: {
     title: "إشعارات الهاتف", intro: "احصل على تنبيهات نظام التأشيرات حتى عند إغلاق الموقع.",
-    enabled: "الإشعارات مفعلة على هذا الجهاز", disabled: "الإشعارات غير مفعلة",
+    enabled: "الإشعارات مفعلة على هذا الجهاز", disabled: "الإشعارات غير مفعلة على هذا الجهاز",
     activate: "تفعيل على هذا الجهاز", deactivate: "إلغاء التفعيل على هذا الجهاز",
-    test: "إرسال إشعار تجريبي", unsupported: "هذا المتصفح لا يدعم إشعارات الويب. على أندرويد استخدم أحدث إصدار من Chrome خارج المتصفح المدمج.",
+    testOne: "إرسال إشعار تجريبي إلى جهازي المسجّل", testAll: "إرسال إشعار تجريبي إلى جميع أجهزتي المسجّلة",
+    testFailed: "تعذّر إرسال الإشعار التجريبي. تحقّق من إعدادات الإشعارات على الجهاز المسجّل.",
+    unsupported: "هذا المتصفح لا يدعم إشعارات الويب. على أندرويد استخدم أحدث إصدار من Chrome خارج المتصفح المدمج.",
     iosUnsupported: "تتطلب الإشعارات iOS 16.4 أو أحدث وتثبيت VISA OS على الشاشة الرئيسية. تحقق من إصدار iOS وافتح التطبيق من أيقونته.",
     install: "على iPhone: افتح الموقع في Safari ثم مشاركة ← إضافة إلى الشاشة الرئيسية وأعد المحاولة.",
     blocked: "إذن الإشعارات محظور من إعدادات الهاتف أو المتصفح.",
@@ -72,6 +78,19 @@ function toBytes(key: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+export function PushTestButton({ locale, deviceCount, busy, onTest }: {
+  locale: Locale;
+  deviceCount: number;
+  busy: boolean;
+  onTest: () => void;
+}) {
+  if (!Number.isSafeInteger(deviceCount) || deviceCount < 1) return null;
+  const t = words[locale];
+  return <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={onTest}>
+    {deviceCount === 1 ? t.testOne : t.testAll}
+  </button>;
+}
+
 export function PushSettings({ locale }: { locale: Locale }) {
   const t = words[locale];
   const [ready, setReady] = useState(false);
@@ -88,12 +107,18 @@ export function PushSettings({ locale }: { locale: Locale }) {
     let live = true;
     const eligible = typeof window !== "undefined" &&
       "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-    if (!eligible) { setSupported(false); setReady(true); return; }
+    if (!eligible) setSupported(false);
     (async () => {
       try {
         const response = await fetch("/api/push", { cache: "no-store" });
         if (!response.ok) throw new Error("PUSH_UNAVAILABLE");
         const status = await response.json() as { configured: boolean; publicKey: string | null; registeredHashes: string[]; devices: number; canSimulate: boolean };
+        // A test targets the account's existing subscriptions. This browser
+        // need not be one of them or request notification permission.
+        if (!live) return;
+        setConfigured(status.configured);
+        setDeviceCount(status.devices);
+        if (!eligible) return;
         const registration = await navigator.serviceWorker.getRegistration("/");
         const existing = await registration?.pushManager.getSubscription();
         let isRegistered = false;
@@ -108,10 +133,8 @@ export function PushSettings({ locale }: { locale: Locale }) {
           if (status.configured) {
             void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
           }
-          setConfigured(status.configured);
           setKey(status.publicKey || "");
           setActive(isRegistered);
-          setDeviceCount(status.devices);
           setCanSimulate(status.canSimulate);
         }
       } catch { if (live) setMessage(t.failed); }
@@ -179,12 +202,13 @@ export function PushSettings({ locale }: { locale: Locale }) {
     finally { setBusy(false); }
   }
   async function test() {
+    if (busy || !configured || deviceCount < 1) return;
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/push/test", { method: "POST" });
       const data = await response.json() as { delivered?: number };
-      setMessage(response.status === 429 ? t.rateLimited : response.ok && (data.delivered || 0) > 0 ? t.sent : t.failed);
-    } catch { setMessage(t.failed); }
+      setMessage(response.status === 429 ? t.rateLimited : response.ok && (data.delivered || 0) > 0 ? t.sent : t.testFailed);
+    } catch { setMessage(t.testFailed); }
     finally { setBusy(false); }
   }
 
@@ -215,6 +239,10 @@ export function PushSettings({ locale }: { locale: Locale }) {
     finally { setBusy(false); }
   }
 
+  const testButton = ready && configured && deviceCount > 0
+    ? <PushTestButton locale={locale} deviceCount={deviceCount} busy={busy} onTest={test} />
+    : null;
+
   return <section className="mb-6 rounded-xl border border-line bg-white p-5" aria-labelledby="phone-push-title">
     <h2 id="phone-push-title" className="text-lg font-semibold text-navy-900">{t.title}</h2>
     <p className="mt-1 text-sm text-slate-600">{t.intro}</p>
@@ -228,11 +256,12 @@ export function PushSettings({ locale }: { locale: Locale }) {
           <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={active ? disable : enable}>
             {active ? t.deactivate : t.activate}
           </button>
-          {active ? <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={test}>{t.test}</button> : null}
+          {testButton}
           {active && canSimulate ? <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={simulateEvent}>{t.eventTest}</button> : null}
           {deviceCount > 0 ? <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={revokeAll}>{t.revokeAll} ({deviceCount})</button> : null}
         </div>
       </>}
+    {availability !== "ready" && testButton ? <div className="mt-3">{testButton}</div> : null}
     <p className="mt-3 text-xs text-slate-500">{t.device}</p>
     {message ? <p role="status" className="mt-3 text-sm text-slate-700">{message}</p> : null}
   </section>;
