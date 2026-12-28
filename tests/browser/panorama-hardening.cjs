@@ -61,6 +61,12 @@ async function openPortal(browser, email, password, totp, mailPath, rotate=false
   if(totp){
     await page.waitForURL(url=>url.origin===origin && url.pathname==="/mfa",{waitUntil:"domcontentloaded"});
     assert.equal((await page.request.get(origin+"/admin/billing",{maxRedirects:0})).status(),307);
+    // A cold development build can leave the form visible before hydration
+    // and defer the first action until the next TOTP window.
+    await page.waitForLoadState("load");
+    await page.waitForLoadState("networkidle",{timeout:12000}).catch(()=>{});
+    const remaining=30_000-Date.now()%30_000;
+    if(remaining<15_000)await pause(remaining+1200);
     await page.locator("#mfa-code").fill(await require("otplib").generate({secret:totp}));
     await page.locator("form:has(#mfa-code) button").first().click();
     await page.waitForURL(url=>url.origin===origin && url.pathname===(mailPath?"/admin/billing":"/admin"),{waitUntil:"domcontentloaded"});

@@ -22,6 +22,7 @@ export async function runFlows({pool,socket,tasks,stage}:Harness){
       activation_pending boolean default false,must_change_password boolean default false);
     create table visa_os.agency_registrations(id uuid primary key,agency_id uuid,admin_user_id uuid,status text,
       locale text,contact_first_name text,decided_at timestamptz);
+    create table visa_os.document_requests(id uuid primary key,application_id uuid,status text,fulfilled_document_id uuid);
     update visa_os_mail.control set hold=false,reminders=true;
   `);
   const tenant=randomUUID(),foreign=randomUUID(),id=randomUUID(),other=randomUUID(),inactive=randomUUID();
@@ -87,5 +88,18 @@ export async function runFlows({pool,socket,tasks,stage}:Harness){
   assert.equal(calls,1);
   assert.equal(bad,false);
   assert.equal((await pool.query("select 1 from visa_os_mail.outbox where state='cancelled'")).rowCount,4);
+  stage("retirement of completed replacements without a Gmail call");
+  const request=randomUUID(),scope=randomUUID(),event=randomUUID();
+  await pool.query("insert into visa_os.document_requests values ($1,$2,'FULFILLED',$3)",[request,scope,randomUUID()]);
+  await pool.query(`insert into visa_os_mail.outbox
+    (event_id,kind,source_id,scope_id,recipient_id,agency_id,address_tag,available_at,due_at)
+    values ($1,'MISSING_DOCUMENTS',$2,$3,$4,$5,repeat('0',64),now()+interval '1 hour',now()+interval '1 hour')`,
+    [event,request,scope,inactive,tenant]);
+  await Promise.all([runMailWorker(true),runMailWorker(true)]);
+  const {rows:[retired]}=await pool.query("select state,outcome,reserved from visa_os_mail.outbox where event_id=$1",[event]);
+  assert.deepEqual(retired,{state:"cancelled",outcome:"resolved_before_due",reserved:false});
+  assert.equal(calls,1);
+  assert.equal(attempts,1);
+  assert.equal(bad,false);
   console.log("PASS qualified tenant, rollback, version, address, role, 8 contenders, 2 workers, RTL and one completed reservation");
 }
