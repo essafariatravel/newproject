@@ -1,5 +1,8 @@
 // Only curated strings and the canonical URL already authorized by the text composer.
 // Never pass a case description, recipient, decision, amount or note to the layout.
+// New transactional messages follow the compact Mail 03 format: one purpose,
+// one primary action when needed, still art and only the details needed to act.
+// Keep request counters and rejection feedback in the portal.
 import {randomUUID} from 'node:crypto';
 import {editorial} from './editorial.mjs';
 import {lead} from './lead.mjs';

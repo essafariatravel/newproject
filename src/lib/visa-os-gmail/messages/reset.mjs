@@ -6,7 +6,7 @@ export const agencyReset = {
     intro: 'Vous avez demandé à réinitialiser le mot de passe de votre compte agence.',
     action: 'Choisir un nouveau mot de passe',
     privacy: 'Ce lien est à usage unique. Ne le partagez pas.',
-    note: 'Si vous n’avez pas fait cette demande, ignorez cet e-mail.',
+    note: 'Si vous n’avez rien demandé, ignorez cet e-mail.',
     place: 'Alger, Algérie',
   },
   ar: {
