@@ -52,6 +52,22 @@ describe("signed VFS OCR pilot scope", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    ["origin", ""], ["origin", "null"], ["origin", "https://untrusted.invalid"],
+    ["origin", "local"], ["sec-fetch-site", "same-origin"], ["sec-fetch-site", "cross-site"],
+  ])("rejects signed browser OCR traffic %s=%s before any work", async (name, value) => {
+    configurePilot(qualificationDocumentId);
+    for (const request of [signed("POST", "", "{}"), signed("GET", "?action=queue"),
+      signed("GET", "?action=file&documentId=" + qualificationDocumentId)]) {
+      request.headers.set(name, value === "local" ? new URL(request.url).origin : value);
+      const response = request.method === "POST" ? await POST(request) : await GET(request);
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(request.bodyUsed).toBe(false);
+    }
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
   it("stops an authenticated Preview queue without a scoped fixture before querying", async () => {
     configurePilot();
 

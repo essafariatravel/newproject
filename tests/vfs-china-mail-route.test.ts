@@ -310,6 +310,19 @@ describe("VFS China signed mail handler with an offline database double", () => 
 
   afterAll(() => vi.doUnmock("server-only"));
 
+  it.each([
+    ["origin", ""], ["origin", "null"], ["origin", "https://untrusted.invalid"],
+    ["origin", "local"], ["sec-fetch-site", "same-origin"], ["sec-fetch-site", "cross-site"],
+  ])("rejects browser mail metadata %s=%s before consuming a signed request", async (name, value) => {
+    const request = signedRequest(mailInput());
+    request.headers.set(name, value === "local" ? new URL(request.url).origin : value);
+    const response = await post(request);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(request.bodyUsed).toBe(false);
+    expect(reads).toEqual([]);
+  });
+
   describe("Preview worker contract", () => {
     beforeEach(() => {
       vi.stubEnv("VERCEL_ENV", "preview");

@@ -185,6 +185,9 @@ function outcome(outcome: string): NextResponse {
 export async function POST(request: Request) {
   try {
     if (!vfsIntegrationEnabled()) throw new AppError("NOT_ENABLED", "VFS integration is disabled.");
+    // Only the server-side Gmail connector may submit a certificate. No browser origin is allowed.
+    if (request.headers.get("origin") !== null || request.headers.has("sec-fetch-site"))
+      return NextResponse.json({ code: "FORBIDDEN" }, { status: 403, headers: HEADERS });
     const raw = await readRequestBodyLimited(request, MAX_VFS_INTAKE_BYTES);
     const pilot = await requireSignedVfsRequest(request, raw, "mail");
     const input = mailShape.parse(JSON.parse(raw.toString("utf8")) as unknown);

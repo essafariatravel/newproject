@@ -42,6 +42,11 @@ function requireOcrPilotDocumentId(): string {
   return documentId;
 }
 
+// This channel is machine-only. Even a same-site browser cannot submit OCR or obtain a file.
+function browserContext(request: Request) {
+  return request.headers.get("origin") !== null || request.headers.has("sec-fetch-site");
+}
+
 function failed(err: unknown): NextResponse {
   if (err instanceof AppError) {
     const status = err.code === "UNAUTHENTICATED" ? 401 : err.code === "NOT_ENABLED" ? 404
@@ -58,6 +63,7 @@ function failed(err: unknown): NextResponse {
 export async function GET(request: Request) {
   try {
     if (!vfsOcrWorkerEnabled()) throw new AppError("NOT_ENABLED", "OCR worker is disabled.");
+    if (browserContext(request)) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403, headers: NO_STORE });
     const pilot = await requireSignedVfsRequest(request, new Uint8Array(), "ocr");
     const scopedDocumentId = pilot?.documentId ?? requireOcrPilotDocumentId();
     const u = new URL(request.url);
@@ -158,6 +164,7 @@ const ocrResult = z.object({
 export async function POST(request: Request) {
   try {
     if (!vfsOcrWorkerEnabled()) throw new AppError("NOT_ENABLED", "OCR worker is disabled.");
+    if (browserContext(request)) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403, headers: NO_STORE });
     const raw = await readRequestBodyLimited(request, 100_000);
     const pilot = await requireSignedVfsRequest(request, raw, "ocr");
     const scopedDocumentId = pilot?.documentId ?? requireOcrPilotDocumentId();
