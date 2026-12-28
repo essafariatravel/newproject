@@ -17,6 +17,7 @@ const flows = new URL('./gmail-qa/flows.integration.ts', import.meta.url);
 let stage = 'setup';
 const tasks = [];
 const unexpected = [];
+const clients = new Set();
 
 // The application imports receive these bindings only inside this Node process.
 // Post-response callbacks are flushed explicitly. Their Drizzle queries are not stubbed.
@@ -63,6 +64,8 @@ async function check(socket) {
   const {default:pg} = await import('pg');
   pool = new pg.Pool({user:'postgres', database:'postgres', host:socket, port:5432, ssl:false,
     max:5, connectionTimeoutMillis:5000, options:'-c search_path=pg_catalog,visa_os -c statement_timeout=5000'});
+  pool.on('connect',client=>clients.add(client));
+  pool.on('remove',client=>clients.delete(client));
   pool.on('error',()=>unexpected.push('pool'));
   const {rows:[state]} = await pool.query(`SELECT inet_server_addr() IS NULL AND inet_client_addr() IS NULL AS local,
     current_setting('listen_addresses') AS bind, current_setting('data_directory') AS dir,
@@ -126,14 +129,21 @@ async function run() {
     for (let i=0;i<300 && !ready && !unexpected.length && server.exitCode===null;i++) await delay(50);
     assert.ok(ready,'Private PostgreSQL startup failed');
     await check(socket);
+    stage = 'private connection teardown';
   } finally {
+    // pg-pool can resolve end() as soon as idle clients leave its array.
+    // Wait for each actual client end callback before signalling PostgreSQL.
     await pool?.end().catch(()=>unexpected.push('shutdown'));
+    for (let n=0; clients.size && n<500; n++) await delay(10);
+    if (clients.size) unexpected.push('drain');
     if (server) {
       if (server.exitCode===null) server.kill('SIGINT');
       await stopped;
     }
     await rm(socket,{recursive:true,force:true});
   }
+  if (unexpected.length) console.error('Unexpected events:', [...new Set(unexpected)].join(','));
+  assert.equal(clients.size,0);
   assert.deepEqual(unexpected,[]);
   console.log('PASS Portal integration, no external delivery and disposable PostgreSQL removed');
 }

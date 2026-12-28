@@ -104,7 +104,10 @@ jobs:
         run: node scripts/gmail-preview-postgres-check.mjs --run
       - name: Eligibility and mocked Gmail on disposable PostgreSQL
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: node scripts/gmail-portal-integration.mjs --run
+        run: |
+          for attempt in 1 2 3; do
+            node scripts/gmail-portal-integration.mjs --run
+          done
       - name: Real business transactions and deferred rollback with synthetic accounts
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm test -- tests/gmail-business-flows.test.ts tests/zz-teardown.test.ts
