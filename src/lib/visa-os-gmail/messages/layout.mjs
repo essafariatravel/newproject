@@ -4,13 +4,15 @@ import {randomUUID} from 'node:crypto';
 import {editorial} from './editorial.mjs';
 import {lead} from './lead.mjs';
 import {pictures} from './pictures.mjs';
+import {approvalPicture} from './approval-picture.mjs';
+import {isStillImage} from './still-image.mjs';
 
 const direction = {
   REGISTRATION_RECEIVED: ['alger','welcome'], REGISTRATION_SUBMITTED: ['terminal','brief'],
   REGISTRATION_INFORMATION: ['arcade','brief'], REGISTRATION_FOLLOWUP: ['arcade','secure'],
-  REGISTRATION_FILES_RECEIVED: ['terminal','brief'], REGISTRATION_APPROVED: ['wing','welcome'],
-  REGISTRATION_DECLINED: ['dunes','brief'], REGISTRATION_ACTIVATION: ['wing','welcome'],
-  AGENCY_ONBOARDED: ['alger','welcome'], ACTIVATION: ['arcade','secure'],
+  REGISTRATION_FILES_RECEIVED: ['terminal','brief'], REGISTRATION_APPROVED: ['approval','welcome'],
+  REGISTRATION_DECLINED: ['dunes','brief'], REGISTRATION_ACTIVATION: ['approval','welcome'],
+  AGENCY_ONBOARDED: ['approval','welcome'], ACTIVATION: ['arcade','secure'],
   ACCOUNT_READY: ['shore','welcome'], RECOVERY_REQUESTED: ['arcade','secure'],
   PASSWORD_RESET: ['arcade','secure'], PASSWORD_CHANGED: ['facade','secure'],
   APPLICATION_SUBMITTED: ['terminal','welcome'], APPLICATION_ASSIGNED: ['terminal','brief'],
@@ -35,11 +37,15 @@ const font = "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Ar
 const navy = '#0b2038';
 const red = '#b22c31';
 const escape = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const imageBytes = name => Buffer.from(pictures[name],'base64url').toString('base64');
 const assets = new Map();
 function photo(name) {
-  if (!assets.has(name)) assets.set(name,imageBytes(name));
-  return {id:randomUUID()+'@visa.essafariavoyages.com',mime:name==='logo'?'image/png':'image/jpeg',data:assets.get(name)};
+  if (!assets.has(name)) {
+    const mime = name === 'logo' || name === 'approval' ? 'image/png' : 'image/jpeg';
+    const bytes = Buffer.from(name === 'approval' ? approvalPicture : pictures[name],'base64url');
+    if (!isStillImage(mime, bytes)) throw new TypeError('MAIL_STILL_IMAGE_REQUIRED');
+    assets.set(name,{mime,data:bytes.toString('base64')});
+  }
+  return {id:randomUUID()+'@visa.essafariavoyages.com',...assets.get(name)};
 }
 
 export function design({type,locale,audience,text}) {
@@ -47,7 +53,9 @@ export function design({type,locale,audience,text}) {
   const rtl=lang==='ar', dir=rtl?'rtl':'ltr', side=rtl?'right':'left', end=rtl?'left':'right';
   const family=rtl?'Tahoma, Arial, sans-serif':font;
   const c=copy[lang];
-  const [scene,style]=direction[type];
+  const [scene,style]=type==='ACTIVATION' && audience==='agency'
+    ? direction.REGISTRATION_ACTIVATION : direction[type];
+  const background=scene==='approval'?'#ffffff':'#f3f5f7';
   const [logo,hero]=[photo('logo'),photo(scene)];
   const {section,heading,action}=editorial(type,lang,audience);
   const intro=lead(type,lang,audience);
@@ -80,9 +88,9 @@ img{border:0;outline:0;text-decoration:none} a[x-apple-data-detectors]{color:inh
 .intro{font-size:${rtl?17:16}px!important}.button{width:100%!important}.button a{padding:14px 10px!important}
 }
 </style></head>
-<body style="background-color:#f3f5f7;color:${navy};font-family:${family};">
+<body style="background-color:${background};color:${navy};font-family:${family};">
 <div style="display:none!important;max-height:0;overflow:hidden;opacity:0;visibility:hidden;mso-hide:all;font-size:1px;line-height:1px;">${escape(intro)}</div>
-<table ${table} width="100%" bgcolor="#f3f5f7" dir="${dir}"><tr><td class="shell" align="center" style="padding:24px 12px;">
+<table ${table} width="100%" bgcolor="${background}" dir="${dir}"><tr><td class="shell" align="center" style="padding:24px 12px;">
 <div style="max-width:640px;margin:0 auto;">
 <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table ${table} align="center" bgcolor="#ffffff" width="100%" dir="${dir}" style="width:100%;max-width:640px;table-layout:fixed;background-color:#ffffff;">

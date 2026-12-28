@@ -15,7 +15,7 @@ test('Galerie protégée, liens inertes, hors ligne et sans donnée réelle',asy
  assert.match(result.headers.get('content-security-policy'),/connect-src 'none'/);
  const markup=await result.text();
  const {data,art}=JSON.parse(markup.split('type="application/json">')[1].split('</script>')[0]);
- assert.equal(data.length,35);assert.equal(art.length,9);
+ assert.equal(data.length,35);assert.equal(art.length,10);
  assert.ok(!/href=|cid:|qa@example|x{43}|https?:\/\//i.test(JSON.stringify(data)));
  assert.ok(art.every(s=>/^data:image\/(png|jpeg);base64,/.test(s)));
  assert.equal(globalThis.fetch.mock.callCount(),0);

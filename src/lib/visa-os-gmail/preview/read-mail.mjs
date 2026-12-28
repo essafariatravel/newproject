@@ -1,6 +1,7 @@
 // Offline contract reader for the portal's own Gmail payloads, not an inbox MIME parser.
 // Never include a message, address, access link or image in assertion failures.
 import {Buffer} from 'node:buffer';
+import {isStillImage} from '../messages/still-image.mjs';
 
 function check(ok) {
   if (!ok) throw new Error('INVALID_PREVIEW_MIME');
@@ -59,12 +60,12 @@ function picture(node) {
   check(id && node.disposition === 'inline');
   const mime = node.type;
   const bytes = leaf(node);
-  check((mime === 'image/png' && bytes.subarray(0,8).toString('hex') === '89504e470d0a1a0a') ||
-    (mime === 'image/jpeg' && bytes.subarray(0,3).toString('hex') === 'ffd8ff'));
+  check(isStillImage(mime, bytes));
   return {id, mime, data:bytes.toString('base64')};
 }
 
 function checkMarkup(text, html, images) {
+  check(!/@(?:-\w+-)?keyframes\b|\banimation(?:-[\w-]+)?\s*:|<(?:video|svg|marquee)\b/i.test(html));
   // Restrict checks to the static, double-quoted markup emitted by this transport.
   check(!/<(?:script|iframe|form|base|object|embed|link)\b|\s(?:on\w+|srcset|background)\s*=|http-equiv\s*=\s*["']?refresh\b|@import\b|url\s*\(/i.test(html));
   const links = text.match(/https?:\/\/\S+/g) ?? [];
