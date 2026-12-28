@@ -22,7 +22,7 @@ async function stopApp(server) {
   await Promise.race([stopped, pause(15000, null, { ref:false }).then(() => { throw Error("App still running"); })]);
 }
 
-async function openPortal(browser, email, password, totp) {
+async function openPortal(browser, email, password, totp, mailPath, rotate=false) {
   const context = await browser.newContext({ baseURL: origin, locale:"fr-FR", reducedMotion:"reduce", serviceWorkers:"block" });
   context.setDefaultTimeout(60000);
   context.setDefaultNavigationTimeout(180000);
@@ -30,7 +30,8 @@ async function openPortal(browser, email, password, totp) {
   const page = await context.newPage();
   const faults = [];
   page.on("pageerror", e => faults.push(e.name));
-  await page.goto("/login?lang=fr");
+  await page.goto(mailPath || "/login?lang=fr");
+  if(mailPath)assert.ok(new URL(page.url()).hash.startsWith("#essafaria/"));
   // Wait for the live local spelling hint before using the form. The server
   // markup may be visible before the client can handle a submit.
   await page.locator("#email").fill("synthetic@gmial.com");
@@ -44,15 +45,28 @@ async function openPortal(browser, email, password, totp) {
   assert.equal(login.status(),200,"Local login response");
   // The document navigation can release the previous page's response body.
   // Verify the destination and access to the next protected page directly.
+  if(rotate){
+    await page.waitForURL(url=>url.origin===origin&&url.pathname==="/change-password",{waitUntil:"domcontentloaded"});
+    assert.ok(new URL(page.url()).hash.startsWith("#essafaria/"));
+    const required=await page.request.get(mailPath,{maxRedirects:0});
+    assert.equal(required.status(),307);
+    assert.ok(required.headers().location.startsWith('/change-password#essafaria/'));
+    await required.dispose();
+    const replacement=require('node:crypto').randomBytes(24).toString('hex')+'Az!';
+    await page.locator('#cp-current').fill(password);
+    await page.locator('#cp-new').fill(replacement);
+    await page.locator('#cp-confirm').fill(replacement);
+    await page.locator('form:has(#cp-new) button[type=submit]').click();
+  }
   if(totp){
     await page.waitForURL(url=>url.origin===origin && url.pathname==="/mfa",{waitUntil:"domcontentloaded"});
     assert.equal((await page.request.get(origin+"/admin/billing",{maxRedirects:0})).status(),307);
     await page.locator("#mfa-code").fill(await require("otplib").generate({secret:totp}));
     await page.locator("form:has(#mfa-code) button").first().click();
-    await page.waitForURL(url=>url.origin===origin && url.pathname==="/admin",{waitUntil:"domcontentloaded"});
+    await page.waitForURL(url=>url.origin===origin && url.pathname===(mailPath?"/admin/billing":"/admin"),{waitUntil:"domcontentloaded"});
     return {page,faults};
   }
-  await page.waitForURL(url => url.origin === origin && url.pathname === "/portal", { waitUntil:"domcontentloaded",timeout:180000 });
+  await page.waitForURL(url => url.origin === origin && (mailPath?url.pathname.startsWith("/portal/applications/"):url.pathname === "/portal"), { waitUntil:"domcontentloaded",timeout:180000 });
   await page.locator('[data-do="menu:more"]').first().waitFor({state:"visible"});
   assert.equal(await page.evaluate(expected => live.me.email === expected,email), true);
   return {page,faults};
@@ -124,6 +138,9 @@ async function main() {
     console.log("Administrator connected");
     const proof=await qualify(admin.page,pool,browser,secret);
     await staffCredit(browser,pool,secret,totp,proof);
+    if(process.env.ESSAFARIA_MAIL_ROUTES==="1"){
+      await require("./gmail-links.cjs")({browser,admin,pool,secret,totp,openPortal,attempt:proof,origin});
+    }
     assert.deepEqual(admin.faults,[]);
   } finally {
     try {
@@ -317,6 +334,11 @@ async function staffCredit(browser,pool,secret,totp,attempt) {
 }
 
 main().then(()=>console.log("Panorama local browser checks passed")).catch(error=>{
+  if(process.env.ESSAFARIA_MAIL_ROUTES==="1"){
+    console.error(error.name, error.code||"",error.stack?.split("\n").filter(line=>line.trim().startsWith("at ")&&/(gmail-links|panorama-hardening)\.cjs/.test(line)).slice(0,4).join("\n"));
+    process.exitCode=1;
+    return;
+  }
   console.error(error.name, error.code || "", String(error.message).replace(/postgres(?:ql)?:\/\/[^\s]+/gi,"[database]").slice(0,220),
     error.stack?.split("\n").filter(line=>line.includes("panorama-hardening.cjs")).slice(0,3).join("\n"));
   process.exitCode=1;

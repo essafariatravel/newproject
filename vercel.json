@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [{"path": "/api/visa-os-mail-dispatch", "schedule": "*/15 * * * *"}],
   "git": {
     "deploymentEnabled": {
       "codex/phase2a-release-qualification-2026-10-20": false,

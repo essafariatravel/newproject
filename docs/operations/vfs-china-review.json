@@ -1,8 +1,8 @@
 {
   "status": "REVIEW_ONLY",
-  "productionBase": "bf68b4d501e46bdd7a6f60f2306101dc91edfdac",
+  "productionBase": "689f3e69ba3aad52ab60d0b29f13ec8d7e8f39c6",
   "vfsMerge": "0ac6360895518f3ce1db260a70af20f668ffe8d8",
-  "registryObservedAt": "2026-12-28 09:05:02.779725+00",
+  "registryObservedAt": "2026-12-28 16:02:20.494285+00",
   "registryNames": [
     "0001_init.sql",
     "0002_branding.sql",
@@ -54,5 +54,5 @@
   "automaticDecisions": false,
   "executionAuthorized": false,
   "migrationDirectory": "migrations/vfs-china",
-  "integrationBase": "bf68b4d501e46bdd7a6f60f2306101dc91edfdac"
+  "integrationBase": "689f3e69ba3aad52ab60d0b29f13ec8d7e8f39c6"
 }

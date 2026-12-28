@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { expect, it } from "vitest";
 import { applyMigrations } from "../scripts/lib/migrations";
 import { prepareLocalDrRegistry } from "../scripts/lib/dr-local-registry";
 import { privateArtifactPath } from "../scripts/lib/dr-private-path";
-import { captureRecoverySnapshot, compareRecoverySnapshots, exportEncryptedSnapshot } from "../scripts/lib/dr-export";
+import { captureRecoverySnapshot, compareRecoverySnapshots, exportEncryptedSnapshot, readEncryptedArchive } from "../scripts/lib/dr-export";
 import { encryptStreamAes256Gcm, sha256File, storageInventorySha256, verifyEncryptedFileAes256Gcm } from "../scripts/lib/dr-backup";
 import { assessBackupManifest, PRODUCTION_PROJECT_REF, requiredDrTables, type BackupManifest } from "../scripts/lib/dr-safety";
 import type { RestoreEvidence } from "../scripts/lib/dr-finalization";
@@ -24,6 +24,9 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
       VFS_PRIVATE_TABLES_SQL: string;
       assertVfsLedger44: (actual: string[], baseline: string[]) => void;
       assertVfsPrivateTables: (tables: unknown[]) => void;
+    };
+    const { checkMailAccess } = createRequire(import.meta.url)("../scripts/lib/gmail-release-check.mjs") as {
+      checkMailAccess: (client: PoolClient) => Promise<{ hold: boolean; reminders: boolean }>;
     };
     const nonce = process.env.VFS_LOCAL_NONCE!, port = Number(process.env.VFS_LOCAL_PORT);
     const bin = process.env.DR_LOCAL_PG_BIN!, password = process.env.VFS_LOCAL_DB_KEY!;
@@ -48,6 +51,20 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
       // Match the observed provider layout. Extension members do not belong
       // to the application schema and must not receive application ACLs.
       await pool.query("create schema extensions; create extension pgcrypto with schema extensions");
+      // Recreate the existing transactional mail schema in this synthetic lab only.
+      await pool.query(await readFile("src/lib/visa-os-gmail/limites/proposition.sql", "utf8"));
+      await pool.query(`
+        with first_case as (
+          insert into visa_os_mail.first_submissions(agency_id,application_id)
+          values (gen_random_uuid(),gen_random_uuid()) returning agency_id,application_id
+        ), intent as (
+          insert into visa_os_mail.outbox(event_id,kind,source_id,scope_id,agency_id,recipient_id,
+            address_tag,due_at,available_at,state,attempts,reserved)
+          select gen_random_uuid(),'APPLICATION_DECISION',application_id,application_id,agency_id,
+            gen_random_uuid(),repeat('a',64),now(),now(),'accepted',1,true from first_case returning event_id
+        )
+        insert into visa_os_mail.portal_send_reservations(event_id) select event_id from intent
+      `);
       let previousLedger: string[] = [];
       for (const size of [40, 44]) {
         const delta = size === 44;
@@ -81,20 +98,26 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
         const key = randomBytes(32);
         const id = "SYNTHETIC-REGISTRY-" + size;
         const dump = path.join(scratch, id + ".dump.enc");
+        const mailDump = path.join(scratch, id + ".mail.dump.enc");
+        const mailKey = randomBytes(32);
+        const dbEnv: NodeJS.ProcessEnv = { ...env, NODE_ENV: "test", PGHOST: "127.0.0.1", PGPORT: String(port),
+          PGUSER: "postgres", PGSSLMODE: "disable", PGDATABASE: "vfs_synthetic", PGPASSWORD: password };
         const source = await pool.connect();
-        const snapshot = await (async () => {
+        const { snapshot, mailSnapshot } = await (async () => {
           try {
             await source.query("begin isolation level repeatable read read only");
             const original = await captureRecoverySnapshot(source, "visa_os");
+            const mail = await captureRecoverySnapshot(source, "visa_os_mail");
             const snapshotId = (await source.query("select pg_export_snapshot() as id")).rows[0].id;
+            const binary = path.join(bin, process.platform === "win32" ? "pg_dump.exe" : "pg_dump");
             await exportEncryptedSnapshot({
-              binary: path.join(bin, process.platform === "win32" ? "pg_dump.exe" : "pg_dump"),
-              schema: "visa_os", extensions: original.extensions.map(ext => ext.name), snapshot: snapshotId,
-              key, output: dump,
-              env: { ...env, NODE_ENV: "test", PGHOST: "127.0.0.1", PGPORT: String(port), PGUSER: "postgres", PGSSLMODE: "disable",
-                PGDATABASE: "vfs_synthetic", PGPASSWORD: password },
+              binary, schema: "visa_os", extensions: original.extensions.map(ext => ext.name), snapshot: snapshotId,
+              key, output: dump, env: dbEnv,
             });
-            return original;
+            await exportEncryptedSnapshot({
+              binary, schema: "visa_os_mail", snapshot: snapshotId, key: mailKey, output: mailDump, env: dbEnv,
+            });
+            return { snapshot: original, mailSnapshot: mail };
           } finally {
             await source.query("rollback");
             source.release();
@@ -179,6 +202,16 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
           backupId: id, target: { mode: "LOCAL", schema: "visa_os" }, sourceManifestSha256: await sha256File(file),
           databaseVerificationPassed: true, walletReconciliationPassed: true, storageReconciliationPassed: true,
         });
+        // A verified portal archive by itself says nothing about mail delivery state.
+        try {
+          await readEncryptedArchive({
+            binary: path.join(bin, process.platform === "win32" ? "pg_restore.exe" : "pg_restore"),
+            args: ["--no-password", "--single-transaction", "--exit-on-error", "--dbname=" + target],
+            env: { ...dbEnv, PGDATABASE: target }, artifact: mailDump, key: mailKey,
+          });
+        } finally {
+          mailKey.fill(0);
+        }
         const restored = connect(target);
         try {
           const recorded = await restored.query("select name from visa_os.schema_migrations order by applied_at,name");
@@ -190,7 +223,24 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
           // that with extra privileges or a missing RLS rule on a table.
           const fault = await restored.connect();
           try {
+            await fault.query("begin read only");
+            expect(await checkMailAccess(fault)).toEqual({ hold: true, reminders: false });
+            await fault.query("rollback");
             await fault.query("begin");
+            const mailTables = ["control", "first_submissions", "outbox", "portal_send_reservations"];
+            expect(Object.keys(mailSnapshot.tables).sort()).toEqual(mailTables);
+            expect(mailTables.every(t => mailSnapshot.tables[t]?.rows === 1)).toBe(true);
+            expect(compareRecoverySnapshots(mailSnapshot, await captureRecoverySnapshot(fault, "visa_os_mail"))).toEqual([]);
+            expect((await fault.query("select hold from visa_os_mail.control where singleton")).rows).toEqual([{ hold: true }]);
+            expect((await fault.query("select state,attempts from visa_os_mail.outbox")).rows).toEqual([
+              { state: "accepted", attempts: 1 },
+            ]);
+            expect((await fault.query(
+              "insert into visa_os_mail.portal_send_reservations(event_id) select event_id from visa_os_mail.outbox on conflict do nothing",
+            )).rowCount).toBe(0);
+            await fault.query("alter table visa_os_mail.outbox no force row level security");
+            const mailDifference = compareRecoverySnapshots(mailSnapshot, await captureRecoverySnapshot(fault, "visa_os_mail"));
+            expect(mailDifference.join(",")).toContain("relation:outbox");
             await fault.query("grant usage on schema visa_os to anon");
             await fault.query("grant select on visa_os.applications to anon");
             await fault.query("grant usage on sequence visa_os.wallet_reference_seq to anon");
@@ -206,6 +256,8 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
             if (delta) expect(mismatch).toContain("relation:vfs_china_mail_events");
             await fault.query("rollback");
             expect(compareRecoverySnapshots(snapshot, await captureRecoverySnapshot(fault, "visa_os"))).toEqual([]);
+            expect(compareRecoverySnapshots(mailSnapshot, await captureRecoverySnapshot(fault, "visa_os_mail"))).toEqual([]);
+            await annotate("PILOT_STEP same_snapshot_mail_4_tables hold_preserved reservation_not_replayed forced_rls_restored registry=" + size);
           } finally {
             await fault.query("rollback");
             fault.release();

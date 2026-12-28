@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import { requirePermission } from "@/lib/rbac";
 import {logEvent,logErrorOnce} from "@/lib/observability";
 import { configuredStorageProvider } from "@/lib/storage-config";
@@ -187,6 +188,7 @@ export async function createTopupRequest(params: {
       const staff = await tx.select({ id: users.id }).from(users).where(staffAudience());
       if (staff.length) await tx.insert(notifications).values(staff.map((u) => ({ userId: u.id, type: "TOPUP_REQUESTED", title: `Wallet top-up request ${row!.reference}`,
         body: `${actor.agencyName ?? "Agency"} requested ${amountAbs} DZD.`, link: `/admin/billing#topup-${row!.id}`, topupRequestId: row!.id, agencyId: params.agencyId })));
+      await recordMail(tx,{kind:"TOPUP_REQUESTED",sourceId:row!.id,agencyId:params.agencyId});
       await storageReferenceCommitted(tx, key);
       committing=true;
       return { id: row!.id, reference: row!.reference, amount: row!.amount, reused: false };
@@ -232,6 +234,7 @@ export async function listTopupRequestsForAgency(agencyId: string, limit = 25, f
 export async function listTopupRequests(options?: {
   status?: TopupStatus | "ALL";
   agencyId?: string;
+  focusId?: string;
   limit?: number;
 }): Promise<(TopupRequestRow & { agencyStatus: string; agencyBalance: string })[]> {
   const conditions = [];
@@ -264,7 +267,8 @@ export async function listTopupRequests(options?: {
     .leftJoin(walletTransactions, eq(walletTopupRequests.walletTransactionId, walletTransactions.id));
 
   const rows = await (conditions.length > 0 ? base.where(and(...conditions)) : base)
-    .orderBy(desc(walletTopupRequests.createdAt))
+    .orderBy(...(options?.focusId ? [sql`case when ${walletTopupRequests.id} = ${options.focusId}::uuid then 0 else 1 end`] : []),
+      desc(walletTopupRequests.createdAt))
     .limit(options?.limit ?? 100);
   return rows.map((r) => ({ ...r, requestedByName: null, processedByName: null }));
 }
@@ -403,6 +407,7 @@ export async function processTopupRequest(params: {
       );
       await recordAuditPg(client, { actor, action: "WALLET_TOPUP_REJECTED", entity: "wallet_topup_request",
         entityId: req.id, agencyId: req.agency_id, metadata: { reference: req.reference, reason: note }, ipAddress: params.ipAddress ?? null });
+      await recordMail(client,{kind:"WALLET_TOPUP_DECIDED",sourceId:req.id,agencyId:req.agency_id});
       await client.query("commit");
       outcome = {
         status: "REJECTED",
@@ -496,6 +501,7 @@ export async function processTopupRequest(params: {
           params.ipAddress ?? null,
         ],
       );
+      await recordMail(client,{kind:"WALLET_TOPUP_DECIDED",sourceId:req.id,agencyId:req.agency_id});
       await client.query("commit");
       outcome = {
         status: "PROCESSED",

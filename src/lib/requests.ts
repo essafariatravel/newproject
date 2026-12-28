@@ -1,3 +1,4 @@
+import { recordMail } from "@/lib/visa-os-gmail/portal-gmail";
 import {canAccessGroups} from "@/lib/group-access";
 import {groupWithinBudget,distinctGroupIdentities,groupDocumentConflict} from "@/lib/group-policy";
 import {uuid} from "@/lib/traveller-hub-policy";
@@ -626,6 +627,7 @@ export async function submitVisaRequest(input: SubmitVisaRequestInput): Promise<
         ],
       );
 
+      await recordMail(client,{kind:"APPLICATION_SUBMITTED",agencyId,sourceId:applicationId,applicationId});
       await storageReferenceCommitted(client, writtenKeys);
       // COMMIT can succeed even if the connection drops before its reply.
       // The agency can recover the receipt but not a deleted attachment.
@@ -892,6 +894,7 @@ export async function submitVisaGroup(actorInput:AuthUser,groupId:string,manifes
 
 
  await client.query(`insert into ${qualifiedTable("visa_request_group_members")}(agency_id,group_id,application_id,position) values($1,$2,$3,$4)`,[agencyId,groupId,applicationId,position+1]);
+ await recordMail(client,{kind:"APPLICATION_SUBMITTED",agencyId,sourceId:applicationId,applicationId});
  results.push({applicationId,reference,reused:false,charge:{balanceBefore:balance_before,balanceAfter:balance_after,transactionId:txRes.rows[0]!.id}});
  }
  await storageReferenceCommitted(client,writtenKeys);

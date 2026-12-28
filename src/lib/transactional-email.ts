@@ -1,3 +1,5 @@
+import { gmailReadiness } from "./visa-os-gmail/gmail.mjs";
+
 const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 
 const EMAIL_ELIGIBLE_TYPES = new Set([
@@ -91,6 +93,7 @@ async function sendBrevo(input: {
 
 export function transactionalEmailReadiness(env: Partial<NodeJS.ProcessEnv> = process.env) {
   const provider = env.TRANSACTIONAL_EMAIL_PROVIDER?.trim().toLowerCase() ?? "disabled";
+  if (provider === "gmail-api") return gmailReadiness(env);
   const missing: string[] = [];
   if (provider !== "brevo") {
     missing.push("TRANSACTIONAL_EMAIL_PROVIDER=brevo");

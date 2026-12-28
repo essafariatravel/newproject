@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {specimen,internalSample} from '../../src/lib/visa-os-gmail/gmail.mjs';
+import {readMail} from '../../src/lib/visa-os-gmail/preview/read-mail.mjs';
+import {budget} from '../../src/lib/visa-os-gmail/preview/certify.mjs';
+import {variants} from '../../src/lib/visa-os-gmail/messages/catalog.mjs';
+import {isStillImage} from '../../src/lib/visa-os-gmail/messages/still-image.mjs';
+const hash=i=>createHash('sha256').update(i.data,'base64').digest('hex');
+const logo=hash(readMail(specimen('03','fr')).images[0]);
+const seen=new Set();
+for(const [n] of variants)for(const lang of ['fr','ar','en'])test('Static MIME, weight, typography, recorded image set · '+n+' '+lang,()=>{
+ const raw=specimen(n,lang),b=budget(n);
+ const {headers,text,html,images}=readMail(raw);
+ assert.equal(images.length,b.images);
+ assert.equal(new Set(images.map(i=>i.id)).size,images.length);
+ assert.ok(images.every(i=>isStillImage(i.mime,Buffer.from(i.data,'base64'))));
+ assert.ok(images.map(hash).includes(logo));
+ assert.ok(Buffer.byteLength(html)<=b.html&&Buffer.from(raw,'base64url').length<=b.mime);
+ assert.ok(!/data:|<script|onerror=|@import|font-face|tracking|javascript:|<video|<iframe|url\(|image\/gif|https:\/\/visa\./i.test(html+text));
+ assert.ok(headers.includes('multipart/alternative')&&headers.includes('partenaires@essafariavoyages.com'));
+ assert.ok(html.includes('lang="'+lang+'" dir="'+(lang==='ar'?'rtl':'ltr')+'"'));
+ assert.ok(/<h1\b/.test(html)&&/role="presentation"/.test(html)&&/<meta name="viewport"/.test(html));
+ assert.ok(text.length>100 && !text.includes('undefined')&&!text.includes('null'));
+ if(lang==='fr'&&Number.parseInt(n)>3)seen.add(hash(images.find(i=>hash(i)!==logo)));
+ if(n==='03')assert.ok(!/quota|\b24\b|3 demandes|heures|hours|ساعة|compteur|daily limit|minuit/i.test(text+html.replace(/<[^>]+>/g,'')));
+});
+test('Editorial illustration system for the new messages',()=>assert.equal(seen.size,21));
+test('Technical pilot is still a fixed plain text sample with no links',()=>{
+ const {headers,text,html,images}=readMail(internalSample().raw);
+ assert.ok(headers.includes('To: info@essafariavoyages.com')&&headers.includes('partenaires@essafariavoyages.com'));
+ assert.equal(images.length,0);assert.equal(html,'');assert.ok(!/https?:\/\//.test(text));
+});

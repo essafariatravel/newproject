@@ -62,6 +62,7 @@ import { recordAudit } from "@/lib/audit";
 import {attachReferral} from "@/lib/growth-2027-referral-attribution";
 import {emailFingerprint, MARKETING_ENTITY} from "@/lib/marketing-preferences";
 import {ONBOARDING_VERSION,REGISTRATION_MARKETING_EVENT,parseRegistrationMarketingChoice,type RegistrationMarketingChoice} from "@/lib/marketing-onboarding";
+import { recordMail, channelOpen } from "@/lib/visa-os-gmail/portal-gmail";
 import { notifyUsers, staffUserIds } from "@/lib/notifications";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/crypto";
 import type { RegistrationCopy, RegistrationLocale } from "@/lib/i18n";
@@ -534,6 +535,7 @@ async function persistRegistration(
                 method: kind === "terms" ? "EXPLICIT_CHECKBOX" : "ACKNOWLEDGEMENT" } }, tx);
           }
         }
+        await recordMail(tx,{kind:"REGISTRATION_RECEIVED",sourceId:id});
         await storageReferenceCommitted(tx, stored.map(({ key }) => key));
         beforeCommit();
         return reference;
@@ -944,6 +946,19 @@ export async function approveRegistration(params: {
       await client.query(`insert into ${q("audit_logs")} (actor_id,actor_email,actor_role,agency_id,action,entity,entity_id,metadata,ip_address) values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,[actor.id,actor.email,actor.role,agencyId,event.action,event.entity,event.id,JSON.stringify(event.metadata),params.ipAddress??null]);
     }
 
+    // An authorized approval can invite only the newly created account.
+    // No link is returned to the approver. Standalone reissue still requires a recovery manager.
+    if (!actor.agencyId && await channelOpen(client,"REGISTRATION_ACTIVATION")) {
+      const firstLink = generateSessionToken();
+      const expiresAt = new Date(Date.now() + ACTIVATION_TTL_HOURS * 3600000);
+      const invitation=await client.query(`insert into ${q("account_activation_tokens")} (user_id,token_hash,purpose,expires_at,created_by)
+        values ($1,$2,'AGENCY_ADMIN_ACTIVATION',$3,$4) returning id,created_at`, [adminUserId,hashToken(firstLink),expiresAt,actor.id]);
+      await recordMail(client,{kind:"REGISTRATION_ACTIVATION",sourceId:invitation.rows[0].id,userId:adminUserId,agencyId,
+        token:firstLink,issuedAt:invitation.rows[0].created_at});
+      await client.query(`insert into ${q("audit_logs")} (actor_id,actor_email,actor_role,agency_id,action,entity,entity_id,metadata)
+        values ($1,$2,$3,$4,'ACTIVATION_LINK_CREATED','user',$5,$6::jsonb)`,
+        [actor.id,actor.email,actor.role,agencyId,adminUserId,JSON.stringify({registrationId,expiresAt:expiresAt.toISOString()})]);
+    }
     await client.query("commit");
     result = {
       agencyId,
@@ -1004,12 +1019,14 @@ export async function createActivationTokenForRegistration(
     }
     // single live link at a time: revoke previous unused tokens
     await revokeUnusedAccessTokens(tx, reg.adminUserId!);
-    await tx.insert(accountActivationTokens).values({
+    const [invitation]=await tx.insert(accountActivationTokens).values({
       userId: reg.adminUserId!,
       tokenHash: hashToken(token),
       expiresAt,
       createdBy: current.id,
-    });
+    }).returning({id:accountActivationTokens.id,at:accountActivationTokens.createdAt});
+    if(reg.agencyId&&account.user.activationPending)await recordMail(tx,{kind:"REGISTRATION_ACTIVATION",
+      sourceId:invitation!.id,userId:reg.adminUserId!,agencyId:reg.agencyId,token,issuedAt:invitation!.at});
     await recordIdentityAudit(tx, { actor: current, action: "ACTIVATION_LINK_CREATED", entity: "user", entityId: reg.adminUserId,
       agencyId: reg.agencyId, metadata: { registrationId, expiresAt: expiresAt.toISOString() } });
     return reg;
@@ -1047,7 +1064,7 @@ export async function resolveActivation(token: string): Promise<ActivationInfo |
   const row = rows[0];
   if (!row) return null;
   if (row.t.usedAt) return null;
-  if (row.t.expiresAt < new Date()) return null;
+  if (row.t.expiresAt <= new Date()) return null;
   if (row.userStatus !== "ACTIVE") return null;
   if (row.agencyStatus !== "ACTIVE") return null;
   const locale = row.locale === "fr" || row.locale === "ar" ? row.locale : "en";
@@ -1103,6 +1120,7 @@ export async function activateAccount(
       role: row.u.role as AuthUser["role"], agencyId: row.u.agencyId, userStatus: row.u.status, agencyStatus: row.agencyStatus, agencyName: null },
       action: "ACCOUNT_ACTIVATED", entity: "user", entityId: row.u.id, agencyId: row.u.agencyId,
       metadata: { method: "activation_link" }, ipAddress: ipAddress ?? null });
+    if(row.u.agencyId)await recordMail(tx,{kind:row.u.activationPending?"ACCOUNT_READY":"PASSWORD_CHANGED",userId:row.u.id,agencyId:row.u.agencyId,version:credentialVersion});
     return { row, credentialVersion };
   });
   return {

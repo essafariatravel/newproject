@@ -89,7 +89,7 @@ declare function renderWallet():void;
 declare function openBank3():void;
 declare function openCapacity35():void;
 declare function openRecharge3(amount?:number,note?:string):void;
-declare function showTransactions():void;
+declare function showTransactions(reference?:string):void;
 declare function openRecharge33(ref?:string):void;
 declare function receiptFromCase(id:string):void;
 declare function receiptAction36(ref:string):string;

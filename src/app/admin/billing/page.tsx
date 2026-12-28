@@ -44,10 +44,14 @@ export default async function AdminBillingPage({
   const flash = flashFrom(sp);
   const agencyFilter = typeof sp.agency === "string" ? sp.agency : undefined;
   const page = Number(sp.page ?? "1") || 1;
+  // A pending request from a financial alert may have fallen beyond the first
+  // 50 rows. Preserve the access policy and pending filter when prioritizing it.
+  const focusId = typeof sp.topup === "string" && hasPermission(staff, "wallet.adjust") &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sp.topup) ? sp.topup : undefined;
   const [txs, agencies, topups, totalBalance, bankAccounts] = await Promise.all([
     listWalletTransactions({ agencyId: agencyFilter, page }),
     listBillingAgencies(),
-    listTopupRequests({ status: "PENDING", limit: 50 }),
+    listTopupRequests({ status: "PENDING", limit: 50, focusId }),
     totalWalletBalance(),
     staff.role === "SUPER_ADMIN" ? listBankAccounts(staff) : Promise.resolve([]),
   ]);
@@ -87,7 +91,7 @@ export default async function AdminBillingPage({
         ) : (
           <div className="ops-queue">
             {topups.map((t) => (
-              <details key={t.id} className="ops-disclosure">
+              <details key={t.id} className="ops-disclosure" open={focusId === t.id || undefined}>
                 <summary>
                   <span className="ops-subject">
                     <strong><bdi>{t.agencyName?.trim() || t.agencyId}</bdi></strong>

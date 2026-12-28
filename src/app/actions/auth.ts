@@ -12,6 +12,7 @@ import type { ActionState } from "@/components/forms";
 import { runAction } from "@/lib/action-helpers";
 import { getUiLocale } from "@/lib/ui-i18n";
 import { passwordLogin } from "@/lib/password-login";
+import { resumeMail } from "@/lib/visa-os-gmail/messages/links.mjs";
 import { mfaEnforcementEnabled } from "@/lib/mfa-policy";
 
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -50,7 +51,9 @@ const changePasswordSchema = z.object({
  */
 export async function changePasswordAction(formData: FormData): Promise<void> {
   let successPath = "/change-password";
-  await runAction("/change-password", async () => {
+  const fragment = formData.get("mailFragment");
+  const route = typeof fragment === "string" ? fragment : "";
+  await runAction(resumeMail("/change-password", route), async () => {
     const user = await requirePasswordChangeSession();
     try { await assertPublicBotProtection(formData, "password_change", await headers()); }
     catch (error) { throw new AppError("BOT_INVALID", botProtectionError(await getUiLocale(), error)); }
@@ -65,7 +68,10 @@ export async function changePasswordAction(formData: FormData): Promise<void> {
     const version = await changeAccountPassword(user, parsed.data.current, parsed.data.password);
     const session = await createSession(user.id, { expectedCredentialVersion: version });
     await setSessionCookie(session.token, session.expiresAt);
-    if (user.mustChangePassword) successPath = isAgencyRole(user.role) ? "/portal" : mfaEnforcementEnabled() ? "/mfa" : "/admin";
+    if (user.mustChangePassword) {
+      const home = isAgencyRole(user.role) ? "/portal" : mfaEnforcementEnabled() ? "/mfa" : "/admin";
+      successPath = resumeMail(home, route);
+    }
     return "Password updated. Welcome!";
   }, { successPath: () => successPath });
 }

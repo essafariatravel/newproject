@@ -44,6 +44,11 @@ describe("VFS integration against the Production registry snapshot (offline)", (
     expect(plan.automaticDecisions).toBe(false);
     expect(plan.executionAuthorized).toBe(false);
     const config = JSON.parse(readFileSync("vercel.json", "utf8"));
+    expect(config.crons).toEqual([{ path: "/api/visa-os-mail-dispatch", schedule: "*/15 * * * *" }]);
+    const gate = readFileSync("essafaria-private-stage-readonly.mjs", "utf8");
+    expect(gate).toContain("assertVfsReleaseInert(process.env)");
+    expect(gate).toContain("await checkMailAccess(client)");
+    expect(gate).toContain("checkMailConfiguration(process.env)");
     for (const ref of [
       "codex/vfs-china-production-review-20261221",
       "codex/vfs-china-integrated-38ba43c-20261221",

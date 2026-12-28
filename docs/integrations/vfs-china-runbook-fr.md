@@ -20,15 +20,19 @@ le titre, avec autodécision explicitement à `false`. Son résultat
 ## Procédure du candidat intégré du 28 décembre 2026
 
 La branche `codex/vfs-china-production-20261228` reprend les corrections du portail
-`bf68b4d501e46bdd7a6f60f2306101dc91edfdac`. Vérifier le domaine public et le
+`689f3e69ba3aad52ab60d0b29f13ec8d7e8f39c6`. Vérifier le domaine public et le
 SHA immédiatement avant chaque opération. Si la version en ligne a changé,
 intégrer les nouveaux correctifs puis requalifier les composants concernés.
 
 1. Confirmer une sauvegarde récente, chiffrée et récupérée depuis une copie
    indépendante. Restaurer dans une instance isolée et comparer les montants,
    les transactions, les dossiers, les autorisations et les contenus, y compris
-   les objets hors base. Un point physique hébergé seul ne satisfait pas
-   l'exigence de restauration indépendante.
+   les objets hors base. Couvrir au même instant les schémas de Production
+   `visa_os` et `visa_os_mail`. Vérifier les quatre tables de messagerie,
+   leurs politiques RLS, les réservations, les identifiants de dédoublonnage
+   et l’état des envois. Ne jamais expédier de messages pendant la restauration.
+   Un point physique hébergé seul ne satisfait pas l'exigence de restauration
+   indépendante.
 2. Geler les écritures, contrôler les opérations en vol, le périmètre et
    les autorisations. Comparer les 40 noms du registre, y compris les deux
    paires 0034 et 0035 et la migration 0042, à
@@ -42,8 +46,11 @@ intégrer les nouveaux correctifs puis requalifier les composants concernés.
    historiques ni le répertoire racine. Aucun seed.
 4. Garder les fonctions VFS inactives pour la première version, protéger la
    compilation avec `ESSAFARIA_READONLY_BUILD=true`, vérifier le domaine et
-   le SHA final sans changer le pare-feu. Tester le portail existant et
-   les refus d'accès avant de déclarer la livraison exploitable.
+   le SHA final sans changer le pare-feu. Conserver les contrôles privés
+   de messagerie, les réglages des envois et la tâche existante
+   `/api/visa-os-mail-dispatch`. Ne pas rejouer le SQL de la messagerie.
+   Confirmer que le rapprochement à blanc ne crée aucun envoi. Tester le portail
+   existant et les refus d'accès avant de déclarer la livraison exploitable.
 5. Pour la recette à blanc, utiliser uniquement le compte technique désigné,
    sans mot de passe utilisable, session ou historique de connexion. L'inclure
    dans `NON_INTERACTIVE_STAFF_IDS` et conserver les droits minimaux. Ne lever

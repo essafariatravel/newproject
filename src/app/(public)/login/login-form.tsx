@@ -1,5 +1,6 @@
 "use client";
 
+import { resumeMail } from "@/lib/visa-os-gmail/messages/links.mjs";
 import { suggestedAddress } from "@/lib/email-domain-hint";
 import { premiumLoginCopy } from "@/lib/premium-login-copy";
 import type { ActionState } from "@/components/forms";
@@ -50,7 +51,7 @@ export function LoginForm({ copy, locale, botConfig }: { copy: LoginCopy; locale
       if (response.status !== 200 && response.status !== 503) return { error: botProtectionCopy(locale).unavailable };
       const result = await response.json();
       if (["/change-password", "/mfa", "/portal", "/admin"].includes(result.destination)) {
-        window.location.assign(result.destination);
+        window.location.assign(resumeMail(result.destination, window.location.hash));
         return {};
       }
       if (typeof result.error === "string") {

@@ -1,5 +1,6 @@
 import review from "../docs/operations/vfs-china-review.json";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { extractVerifiedPassportMrz } from "@/lib/passport-mrz";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -71,12 +72,32 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     await applyMigrations(pool, path.resolve("migrations"), "visa_os");
     await applyMigrations(pool, path.resolve("migrations/candidates"), "visa_os");
     expect((await pool.query("select name from schema_migrations order by name")).rows.map(r => r.name)).toEqual(review.registryNames);
+    // This schema already exists on the live portal. Install it only in this empty lab.
+    await pool.query(readFileSync("src/lib/visa-os-gmail/limites/proposition.sql", "utf8"));
+    const outbox = async () => (await pool.query(
+      "select kind, source_id, scope_id, agency_id, recipient_id, state, attempts from visa_os_mail.outbox",
+    )).rows;
     expect(await applyMigrations(pool, path.resolve("migrations/vfs-china"), "visa_os", { hashes: review.pendingInOrder }))
       .toEqual(Object.keys(review.pendingInOrder));
     expect((await pool.query("select count(*)::int n from schema_migrations")).rows[0].n).toBe(44);
     const specimen = await pdf(text), certificate = await pdf(certificateText);
     await fixtures(pool, specimen);
     vi.resetModules();
+    // Exercise the live portal's transactional outbox on the disposable cluster.
+    // Only the mail configuration is simulated. No delivery worker can contact Gmail.
+    vi.doMock("@/lib/visa-os-gmail/mail-runtime.mjs", async () => {
+      const { randomBytes } = await import("node:crypto");
+      const config = {
+        VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "codex/vfs-china-production-20261228",
+        DATABASE_SCHEMA: "visa_os", TRANSACTIONAL_EMAIL_APP_ORIGIN: "https://visa.essafariavoyages.com",
+        TRANSACTIONAL_EMAIL_PROVIDER: "gmail-api", VISA_OS_GMAIL_MODE: "transactional",
+        VISA_OS_GMAIL_UPDATES: "1", VISA_OS_GMAIL_QUEUE_KEY: randomBytes(32).toString("base64url"),
+        VISA_OS_GMAIL_CLIENT_ID: "offline-client", VISA_OS_GMAIL_CLIENT_SECRET: "offline-secret",
+        VISA_OS_GMAIL_REFRESH_TOKEN: "offline-refresh",
+      };
+      return { mailEnvironment: () => config };
+    });
+    vi.doMock("@/lib/visa-os-gmail/worker", () => ({ runMailWorker: vi.fn() }));
     vi.stubEnv("DATABASE_SCHEMA", "visa_os");
     vi.stubGlobal("__evosPool", pool);
     const data = await import("@/lib/db");
@@ -173,7 +194,8 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
       const native = spawnSync(python, ["-I", "-B", "-X", "utf8", "tests/helpers/vfs-native-ocr.py"], {
         env: { ...env, NODE_ENV: "test" }, input: downloaded, encoding: "utf8", windowsHide: true, timeout: 90000, maxBuffer: 400000,
       });
-      expect(native.status).toBe(0);
+      const nativeError = (native.error as NodeJS.ErrnoException | undefined)?.code;
+      expect(native.status, nativeError ?? native.signal ?? "native OCR process").toBe(0);
       ocrText = native.stdout;
       expect(extractVerifiedPassportMrz(ocrText)?.passportNumber === passport).toBe(true);
       await annotate("PILOT_STEP signed_download native_poppler_tesseract mrz_valid");
@@ -191,6 +213,7 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     expect(await (await queue()).json()).toEqual({ documents: [] });
     expect((await file()).status).toBe(404);
     expect(await (await intake()).json()).toEqual({ outcome: "MATCHED_DRY_RUN" });
+    expect(await outbox()).toEqual([]);
     expect(await count("vfs_china_mail_events")).toBe(0);
     expect(await count("documents")).toBe(1);
     expect(await count("notifications")).toBe(0);
@@ -214,6 +237,7 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     expect(await count("vfs_china_mail_events")).toBe(0);
     expect(await count("documents")).toBe(1);
     expect(await count("notifications")).toBe(0);
+    expect(await outbox()).toEqual([]);
     await pool.query("update users set status='ACTIVE' where id=$1", [userA]);
     await annotate("PILOT_STEP no_eligible_owner_no_approval");
     const send = async () => (await intake(mode)).json();
@@ -227,6 +251,11 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     expect(decision).toMatchObject({ code: "APPROVED", is_terminal: true });
     const note = (await pool.query("select user_id,agency_id,application_id from notifications where type='APPLICATION_DECISION'")).rows;
     expect(note).toEqual([{ user_id: userA, agency_id: p.agencyId, application_id: id }]);
+    expect(await outbox()).toEqual([{
+      kind: "APPLICATION_DECISION", source_id: id, scope_id: id, agency_id: p.agencyId,
+      recipient_id: userA, state: "ready", attempts: 0,
+    }]);
+    await annotate("PILOT_STEP dry_run_zero_outbox decision_single_owner_intent duplicate_suppressed no_dispatch");
     expect((await pool.query("select status,attempts,pdf_sha256 from vfs_china_mail_events")).rows)
       .toEqual([{ status: "COMPLETED", attempts: 1, pdf_sha256: scope.certificateSha256 }]);
     expect((await pool.query("select count(*)::int n from documents d join document_blobs b on d.storage_key=b.key where d.application_id=$1 and d.sha256=$2 and b.data=$3", [id, scope.certificateSha256, certificate])).rows[0].n).toBe(1);
@@ -252,6 +281,8 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     await annotate("PILOT_STEP timer_stopped_24h certificate_verified_bytes_owner_200 non_owner_404");
     await annotate("PILOT_STEP sandbox_only one_certificate one_notification duplicate_denied zero_wallet_movements");
   } finally {
+    vi.doUnmock("@/lib/visa-os-gmail/mail-runtime.mjs");
+    vi.doUnmock("@/lib/visa-os-gmail/worker");
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.resetModules();
