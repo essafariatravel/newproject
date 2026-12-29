@@ -13,6 +13,7 @@
  */
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { singleCampaignCode } from "@/lib/registration-campaign";
 import { recordAudit } from "@/lib/audit";
 import { registrationCopy, resolveLocale, type RegistrationCopy } from "@/lib/i18n";
 import {
@@ -153,6 +154,7 @@ export async function submitRegistrationAction(
       data: {
         ...parsed.data,
         locale,
+        campaignCode: singleCampaignCode(formData.getAll("vos")),
         referralCode:formData.get("referralConsent")==="on"&&validReferralCode(formData.get("referralCode"))?String(formData.get("referralCode")):null,
         legalConsentVersions: {
           terms: {

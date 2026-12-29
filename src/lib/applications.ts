@@ -30,7 +30,8 @@ import {
   documentRequests,
   documentBlobs,
 } from "@/db/schema";
-import { AppError, OVERRIDE_ROLES, type AuthUser, MAX_UPLOAD_BYTES, isStaffRole, isAgencyRole } from "@/lib/types";
+import { AppError, OVERRIDE_ROLES, type AuthUser, isStaffRole, isAgencyRole } from "@/lib/types";
+import { isStaffUploader, storeStaffUpload, type DocumentFile } from "@/lib/staff-uploads";
 import { fileNameProblem, fileNameErrorMessage } from "@/lib/filename";
 import { validateDocumentFormat } from "@/lib/upload-validation";
 import { sha256Hex } from "@/lib/file-integrity";
@@ -740,13 +741,13 @@ export async function getDecisionDocuments(applicationId: string) {
  */
 interface DecisionInput {
   applicationId: string; outcome: DecisionOutcome; actor: AuthUser;
-  file?: { name: string; type: string; size: number; data: Buffer };
+  file?: DocumentFile;
   note?: string | null; ipAddress?: string | null;
   assertEligibility?: (tx: Pick<typeof db, "select">, locked: { id: string; agencyId: string }) => Promise<void>;
 }
 export async function recordApplicationDecision(params: DecisionInput): Promise<{ documentId: string; statusCode: string }> {
   const { actor, file: f } = params;
-  if (!isStaffRole(actor.role) || actor.agencyId || actor.mustChangePassword) {
+  if (!isStaffUploader(actor)) {
     throw new AppError("FORBIDDEN", "Only ESSAFARIA staff can record application decisions.");
   }
   if (!["APPROVED", "REJECTED"].includes(params.outcome)) throw new AppError("VALIDATION", "Choose a final decision.");
@@ -754,18 +755,16 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
   if (note && note.length > 4000) throw new AppError("VALIDATION", "The note is too long.");
   if (!f) throw new AppError("NO_FILE", "Select the official approval or refusal document before recording the decision.");
   {
-    if (f.size <= 0 || !f.data.length) throw new AppError("NO_FILE", "The uploaded file is empty.");
-    if (f.size > MAX_UPLOAD_BYTES || f.data.length > MAX_UPLOAD_BYTES) throw new AppError("UPLOAD_TOO_LARGE", "Files must be 2 MB or smaller.");
+    if (f.size <= 0 || ("data" in f && !f.data.length)) throw new AppError("NO_FILE", "The uploaded file is empty.");
     const problem = fileNameProblem(f.name);
     if (problem) throw new AppError("INVALID_FILENAME", fileNameErrorMessage(problem));
     if (!["application/pdf", "image/jpeg", "image/png"].includes(f.type)) throw new AppError("UPLOAD_TYPE", "Only matching PDF, JPG or PNG decision documents are accepted.");
-    try { validateDocumentFormat(f); } catch { throw new AppError("UPLOAD_TYPE", "Only matching PDF, JPG or PNG decision documents are accepted."); }
+    try { if ("data" in f) validateDocumentFormat(f); } catch { throw new AppError("UPLOAD_TYPE", "Only matching PDF, JPG or PNG decision documents are accepted."); }
   }
   const app = (await getApplicationForUser(params.applicationId, actor)).app;
   const documentId = crypto.randomUUID();
-  const sha256 = sha256Hex(f.data);
   const storageKey = buildStorageKey(app.id, documentId);
-  await storageProvider().put(storageKey, f.data, f.type);
+  if ("data" in f) await storageProvider().put(storageKey, f.data, f.type);
   let committing = false;
   try {
     return await db.transaction(async (tx) => {
@@ -794,8 +793,10 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
       {
         const [dt] = await tx.select().from(documentTypes).where(and(eq(documentTypes.code, documentTypeForOutcome(params.outcome)), eq(documentTypes.active, true)));
         if (!dt) throw new AppError("CONFIG_ERROR", "Decision document type is not available.");
+        const sha256 = "data" in f ? sha256Hex(f.data) :
+          (await storeStaffUpload(tx, actor, f, "decision", app.id, storageKey)).sha256;
         await tx.insert(documents).values({ id: documentId, applicationId: app.id, documentTypeId: dt.id,
-          originalFilename: f.name, mimeType: f.type, sizeBytes: f.data.length, sha256, storageKey, status: "ACCEPTED",
+          originalFilename: f.name, mimeType: f.type, sizeBytes: "data" in f ? f.data.length : f.size, sha256, storageKey, status: "ACCEPTED",
           uploadedBy: actor.id, version: 1, reviewedBy: actor.id, reviewedAt: now,
           reviewNotes: "Official decision document",
         });
@@ -833,7 +834,7 @@ export async function recordApplicationDecision(params: DecisionInput): Promise<
       return { documentId, statusCode: to.code };
     });
   } catch (error) {
-    if (!committing) await storageProvider().delete(storageKey).catch(() => {});
+    if (!committing && "data" in f) await storageProvider().delete(storageKey).catch(() => {});
     throw error;
   }
 }

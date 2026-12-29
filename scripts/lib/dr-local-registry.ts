@@ -21,7 +21,7 @@ export async function prepareLocalDrRegistry(scratch: string) {
       names.set(name, path.join(directory, name));
     }
   }
-  if (names.size !== 44 || pending.length !== 4 || review.registryNames.length !== 40) throw new Error("Unreviewed synthetic migration set");
+  if (names.size !== 45 || pending.length !== 4 || review.registryNames.length !== 41) throw new Error("Unreviewed synthetic migration set");
   requiredDrTables([...names.keys()]);
   await mkdir(baseline);
   await mkdir(delta);

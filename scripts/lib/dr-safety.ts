@@ -57,19 +57,21 @@ export const DR_CRITICAL_TABLES = [
 /** Restore the source's actual ledger, not unapplied future hardening tables. */
 export function requiredDrTables(ledger:readonly string[]):readonly string[]{
   const sorted = [...ledger].sort();
-  // Recovery only. These two exact hosted snapshots include both legal changes
+  // Recovery only. These exact hosted snapshots include both legal changes
   // AND the two similarly numbered push changes. Never strip a filename or
   // accept just a prefix of this alternative history.
   const prior = [...RECOVERY_HISTORY.slice(0, 37),
     "0034_document_retention.sql", "0035_legal_document_kinds.sql"].sort();
-  const current = [...prior, "0042_registration_guard_privileges.sql"];
+  const registration = [...prior, "0042_registration_guard_privileges.sql"];
+  const current = [...registration, "0043_staff_decision_uploads.sql"];
   const same = (names: readonly string[]) =>
     sorted.length === names.length && sorted.every((name, index) => name === names[index]);
   const delta = Object.keys(vfsReview.pendingInOrder);
-  const completeVfs = current.length === 40 && delta.length === 4 &&
+  const completeVfs = current.length === 41 && delta.length === 4 &&
+    vfsReview.registryNames.length === current.length &&
     current.every((name, index) => name === vfsReview.registryNames[index]) &&
     same([...current, ...delta].sort());
-  if (same(prior) || same(current) || completeVfs) {
+  if (same(prior) || same(registration) || same(current) || completeVfs) {
     return [...DR_CRITICAL_TABLES, "document_retention_policy", "document_retention_case_events",
       "document_retention_receipts", "legal_acceptances",
       ...(completeVfs ? ["vfs_china_bindings", "passport_mrz_evidence", "vfs_china_mail_events"] : [])];

@@ -1,4 +1,5 @@
 import { configuredStorageProvider } from "@/lib/storage-config";
+import { isStaffUploader, storeStaffUpload, type DocumentFile } from "@/lib/staff-uploads";
 import { validateDocumentFormat } from "@/lib/upload-validation";
 import { sha256Hex } from "@/lib/file-integrity";
 import { qualifiedTable } from "./database-schema";
@@ -130,7 +131,7 @@ export interface UploadDocumentInput {
   expectedRequestId?: string;
   applicationId: string;
   actor: AuthUser;
-  file: { name: string; type: string; size: number; data: Buffer };
+  file: DocumentFile;
   checklistItemId?: string | null;
   documentTypeId?: string | null;
   applicantId?: string | null;
@@ -198,8 +199,10 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
     }
   }
 
-  if (input.file.size <= 0 || input.file.data.length === 0) throw new AppError("EMPTY_FILE", "The uploaded file is empty.");
-  if (input.file.size > MAX_UPLOAD_BYTES || input.file.data.length > MAX_UPLOAD_BYTES) {
+  const file = input.file;
+  const sizeBytes = "data" in file ? file.data.length : file.size;
+  if (file.size <= 0 || sizeBytes === 0) throw new AppError("EMPTY_FILE", "The uploaded file is empty.");
+  if (!isStaffUploader(input.actor) && (!("data" in file) || file.size > MAX_UPLOAD_BYTES || sizeBytes > MAX_UPLOAD_BYTES)) {
     throw new AppError("FILE_TOO_LARGE", "Files must be 2 MB or smaller.");
   }
   if (!ALLOWED_MIME_TYPES.includes(input.file.type)) {
@@ -209,8 +212,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
   const problem = fileNameProblem(name);
   if (problem) throw new AppError("INVALID_FILENAME", fileNameErrorMessage(problem));
 
-  validateDocumentFormat(input.file);
-  const sha256 = sha256Hex(input.file.data);
+  if ("data" in file) validateDocumentFormat(file);
   const dtRows = await db
     .select({ id: documentTypes.id, code: documentTypes.code, name: documentTypes.name, active: documentTypes.active, agencyUploadable: documentTypes.agencyUploadable })
     .from(documentTypes)
@@ -243,7 +245,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
   const storageKey = buildStorageKey(input.applicationId, documentId);
   const provider = storageProvider();
   const databaseStorage = configuredStorageProvider() !== "supabase";
-  await provider.put(storageKey, input.file.data, input.file.type);
+  if ("data" in file) await provider.put(storageKey, file.data, file.type);
   let doc: typeof documents.$inferSelect;
   let fulfilledRequest = false;
   let committing = false;
@@ -275,20 +277,22 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
         .where(and(eq(documents.applicationId, input.applicationId), checklistItem
           ? eq(documents.checklistItemId, checklistItem.id) : eq(documents.documentTypeId, documentTypeId)));
       const version = (versions[0]?.max ?? 0) + 1;
-      if (databaseStorage) {
+      const sha256 = "data" in file ? sha256Hex(file.data) :
+        (await storeStaffUpload(tx, input.actor, file, "document", input.applicationId, storageKey)).sha256;
+      if (databaseStorage && "data" in file) {
         // Storage staging precedes the metadata transaction. A qualified purge
         // may have removed an unclaimed staged object while this upload waited.
         // Recheck and hold the exact bytes until the document/audit commit.
         const stored = await tx.execute(sql`select key from ${sql.raw(qualifiedTable("document_blobs"))}
-          where key=${storageKey} and mime_type=${input.file.type} and size_bytes=${input.file.data.length}
-            and octet_length(data)=${input.file.data.length} and encode(pg_catalog.sha256(data),'hex')=${sha256}
+          where key=${storageKey} and mime_type=${input.file.type} and size_bytes=${sizeBytes}
+            and octet_length(data)=${sizeBytes} and encode(pg_catalog.sha256(data),'hex')=${sha256}
           for share`);
         if (!stored.rows.length) throw new AppError("STORAGE_CHANGED", "The stored file changed before the upload completed. Upload it again.");
       }
       const [created] = await tx.insert(documents).values({
         id: documentId, applicationId: input.applicationId, applicantId: input.applicantId ?? null,
         checklistItemId: checklistItem?.id ?? null, documentTypeId,
-        originalFilename: name, mimeType: input.file.type, sizeBytes: input.file.data.length, sha256,
+        originalFilename: name, mimeType: input.file.type, sizeBytes, sha256,
         storageKey, status: "UPLOADED", uploadedBy: input.actor.id, version,
       }).returning();
       if (request) {
@@ -306,7 +310,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
       }
       await tx.insert(auditLogs).values({ actorId: input.actor.id, actorEmail: input.actor.email,
         actorRole: input.actor.role, agencyId: access.agencyId, action: "DOCUMENT_UPLOADED", entity: "document",
-        entityId: created!.id, metadata: { sizeBytes: input.file.data.length, sha256, version, checklistItemId: checklistItem?.id ?? null },
+        entityId: created!.id, metadata: { sizeBytes, sha256, version, checklistItemId: checklistItem?.id ?? null },
         ipAddress: input.ipAddress ?? null,
       });
       if (resubmittedDocumentId) await recordAudit({ actor: input.actor, action: "DOCUMENT_RESUBMITTED", entity: "document",
@@ -318,7 +322,7 @@ export async function uploadDocument(input: UploadDocumentInput, resubmittedDocu
       return created!;
     });
   } catch (error) {
-    if (!committing) await provider.delete(storageKey).catch(() => {});
+    if (!committing && "data" in file) await provider.delete(storageKey).catch(() => {});
     throw error;
   }
 

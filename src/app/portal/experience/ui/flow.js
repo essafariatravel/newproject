@@ -27,6 +27,8 @@ function options35(p,opts={}){
  const foot='<div class="ofFoot35">'+B3('reviseCountry35','Autre pays','ArrowLeftRight','miniResume35')+action('compareOffer35','Comparer les formules'+icon('ArrowRight',17),'miniResume35')+'</div>';
  modal3('Nouvelle demande',pic+'<div class="choices35">'+top+resume+detail+foot+'</div>','options35');
  const el=q('.options35');q('.between',el).remove();
+ agencyJourney.signal('destination',list[0]);
+ qa('.offer35 strong',el).forEach((node,i)=>agencyJourney.price(node,list[i]));
  const first=q('.offer35',el);focus34(first);
  if(keyMode)first.scrollIntoView({block:'nearest'});
  el.onkeydown=e=>{

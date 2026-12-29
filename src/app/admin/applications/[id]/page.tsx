@@ -43,6 +43,7 @@ import {
 } from "@/app/actions/applications";
 import { requestAdditionalDocumentAction, requestReplacementAction, reviewDocumentAction } from "@/app/actions/documents";
 import { ConfirmButton, SubmitButton } from "@/components/forms";
+import { StaffUploadForm } from "@/components/staff-upload-form";
 import { Card, CardHeader, Flash, PageHeader, Tabs } from "@/components/ui";
 import { PriorityBadge, StatusBadge } from "@/components/badges";
 import {
@@ -308,7 +309,7 @@ export default async function AdminApplicationDetailPage({
                   <p className="px-4 pt-1 text-xs text-slate-500">{ct("No decision document recorded yet.")}</p>
                 )}
                 {allowedDecisionOutcomes.length > 0 ? (
-                  <form id="ops-final" action={recordDecisionAction} encType="multipart/form-data" className="flex flex-wrap items-end gap-4 px-4 py-4">
+                  <StaffUploadForm id="ops-final" action={recordDecisionAction} purpose="decision" targetId={id} locale={uiLocale} className="flex flex-wrap items-end gap-4 px-4 py-4">
                     <input type="hidden" name="applicationId" value={id} />
                     <input type="hidden" name="back" value={back} />
                     <div>
@@ -320,12 +321,12 @@ export default async function AdminApplicationDetailPage({
                       </select>
                     </div>
                     <div className="min-w-[260px] flex-1">
-                      <label className="label" htmlFor="decision-file">{ct("Official decision document (PDF/JPG/PNG, required, 2 MB)")}</label>
-                      <input id="decision-file" aria-label={ct("Official decision document (PDF/JPG/PNG, required, 2 MB)")} name="file" type="file" required accept="application/pdf,image/jpeg,image/png" className="input" />
+                      <label className="label" htmlFor="decision-file">{ct("Official decision document (PDF/JPG/PNG, required)")}</label>
+                      <input id="decision-file" name="file" type="file" required accept="application/pdf,image/jpeg,image/png" className="input" />
                     </div>
                     <div className="w-full"><label className="label" htmlFor="decision-note">{ct("Message to agency (optional)")}</label><textarea id="decision-note" name="note" maxLength={4000} className="input" rows={2} /></div>
                     <ConfirmButton className="btn-primary" message={ct("Confirm this final decision? The application will be closed.")}>{ct("Record decision")}</ConfirmButton>
-                  </form>
+                  </StaffUploadForm>
                 ) : (
                   <p className="px-4 pb-4 text-xs text-slate-500">{["APPROVED","REJECTED","COMPLETED","CANCELLED"].includes(detail.statusCode) ? ct("File closed.") : ct("Decisions unlock in Processing / Awaiting Decision.")}</p>
                 )}

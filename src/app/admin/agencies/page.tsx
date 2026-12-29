@@ -1,3 +1,5 @@
+import { journeyOwner, journeyRoute } from "@/lib/agency-journey-profile";
+import { journeyCopy } from "@/lib/agency-journey-copy";
 import { directorySuffix } from "./directory";
 import "../billing/operations.css";
 import { pageUser } from "@/lib/page-auth";
@@ -56,6 +58,7 @@ export default async function AdminAgenciesPage({
       <nav className="ops-index" aria-label={ct("Agencies")}>
         <Link href={"/admin/agencies" + directorySuffix("agencies", { q })} aria-current={!closed ? "page" : undefined}>{closureT("current")}</Link>
         <Link href={"/admin/agencies" + directorySuffix("agencies", { q, closed:"1" })} aria-current={closed ? "page" : undefined}>{closureT("archives")}</Link>
+        {journeyOwner(user) && <Link prefetch={false} href={journeyRoute + "?lang=" + uiLocale}>{journeyCopy[uiLocale].queue}</Link>}
         <span>{labels.count} <bdi>{rows.length}</bdi></span>
       </nav>
       <form method="get" action="/admin/agencies" className="filter-bar flex flex-wrap items-end gap-3">

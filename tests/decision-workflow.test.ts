@@ -30,10 +30,86 @@ import {
 import { getDocumentForUser, reviewDocument, uploadDocument } from "@/lib/documents";
 import { adjustWallet } from "@/lib/wallet";
 import { storageProvider } from "@/lib/storage";
+import { stageStaffChunk, cancelStaffUpload } from "@/lib/staff-uploads";
+import { MAX_UPLOAD_BYTES } from "@/lib/types";
+import { storedFileResponse } from "@/lib/stored-file-response";
+import { sha256Hex } from "@/lib/file-integrity";
+import { setBrandLogo, validateLogoUpload, BRAND_LOGO_KEY } from "@/lib/branding";
 
 suiteSetup();
 
 const PDF = Buffer.from("%PDF-1.7 decision letter stub content");
+
+function transfer(targetId: string, data: Buffer, purpose = "decision") {
+  const type = purpose === "brand" ? "image/png" : "application/pdf";
+  const name = purpose === "brand" ? "test.png" : "test.pdf";
+  const file = { uploadId: crypto.randomUUID(), name, type, size: data.length };
+  function part(index: number) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ targetId, purpose, uploadId: file.uploadId,
+      fileName: name, fileType: type, fileSize: data.length, index })) form.set(key, String(value));
+    form.set("chunk", new Blob([new Uint8Array(data.subarray(index * MAX_UPLOAD_BYTES, (index + 1) * MAX_UPLOAD_BYTES))]));
+    return form;
+  }
+  return { file, part };
+}
+
+describe("staff-only uploads", () => {
+  it("consumes an exact sequence once, preserves all bytes and rejects mixed scopes", async () => {
+    const { app, staff, staffB } = await appAt();
+    const data = Buffer.alloc(3 * MAX_UPLOAD_BYTES + 47, 0x61);
+    PDF.copy(data);
+    data[MAX_UPLOAD_BYTES] = 0x62;
+    const { file, part } = transfer(app.id, data);
+    const decide = (actor = staff) => recordApplicationDecision({ applicationId: app.id, outcome: "APPROVED", actor, file });
+    await expect(stageStaffChunk(staffB, part(0))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(stageStaffChunk({ ...staff, agencyId: staffB.agencyId }, part(0))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(stageStaffChunk({ ...staff, mfaPending: true }, part(0))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await stageStaffChunk(staff, part(0));
+    await expect(decide()).rejects.toMatchObject({ code: "INVALID_FILE" });
+    expect(await currentStatus(app.id)).toBe("IN_PROCESS");
+    for (const index of [3, 2, 1]) await stageStaffChunk(staff, part(index));
+    await expect(decide(await particularStaff("VISA_AGENT"))).rejects.toMatchObject({ code: "INVALID_FILE" });
+    await expect(decide(staffB)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const { documentId } = await decide();
+    const { doc } = await getDocumentForUser(documentId, staffB);
+    expect(doc.sizeBytes).toBe(data.length);
+    expect(doc.sha256).toBe(sha256Hex(data));
+    expect((await getDecisionDocuments(app.id)).map(d => d.id)).toContain(documentId);
+    const download = await storedFileResponse(doc.storageKey, doc);
+    expect(sha256Hex(new Uint8Array(await new Response(download.body).arrayBuffer()))).toBe(doc.sha256);
+    await expect(storedFileResponse(doc.storageKey, { ...doc, sha256: "0".repeat(64) })).rejects.toThrow();
+    expect((await db.execute(sql`select key from document_blobs where key like 'pending-request/staff/%'`)).rows).toEqual([]);
+  });
+
+  it("rolls back an invalid signature and lets only the staff uploader cancel", async () => {
+    const { app, staff, staffB } = await appAt();
+    const { file, part } = transfer(app.id, Buffer.alloc(MAX_UPLOAD_BYTES + 1, 0x41));
+    await stageStaffChunk(staff, part(0));
+    await stageStaffChunk(staff, part(1));
+    await expect(recordApplicationDecision({ applicationId: app.id, outcome: "REJECTED", actor: staff, file }))
+      .rejects.toMatchObject({ code: "UNSUPPORTED_TYPE" });
+    expect(await currentStatus(app.id)).toBe("IN_PROCESS");
+    await expect(cancelStaffUpload(staffB, part(0))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await cancelStaffUpload(staff, part(0));
+    expect((await db.execute(sql`select key from document_blobs where key like 'pending-request/staff/%'`)).rows).toEqual([]);
+  });
+
+  it("keeps the agency logo cap and validates large staff logos", async () => {
+    const staff = await particularStaff();
+    const data = Buffer.alloc(MAX_UPLOAD_BYTES + 10);
+    Buffer.from("89504e470d0a1a0a", "hex").copy(data);
+    const { file, part } = transfer("platform", data, "brand");
+    expect(() => validateLogoUpload(file.name, file.type, file.size)).toThrow();
+    expect(() => validateLogoUpload(file.name, file.type, file.size, staff)).not.toThrow();
+    await stageStaffChunk(staff, part(0));
+    await stageStaffChunk(staff, part(1));
+    const save = () => setBrandLogo({ staged: file, mimeType: file.type }, staff);
+    await save();
+    await expect(save()).rejects.toMatchObject({ code: "INVALID_FILE" });
+    expect((await storageProvider().get(BRAND_LOGO_KEY)).data.equals(data)).toBe(true);
+  });
+});
 
 describe("official final documents retain their decision record", () => {
   for (const outcome of ["APPROVED", "REJECTED"] as const) {

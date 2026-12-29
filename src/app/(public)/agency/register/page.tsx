@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { registrationCampaignCode } from "@/lib/registration-campaign";
 import RegistrationForm from "./registration-form";
 import { RegistrationSpread } from "./registration-spread";
 import { registrationCopy, resolveLocale } from "@/lib/i18n";
@@ -22,7 +23,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 }
 
 export default async function AgencyRegisterPage({ searchParams }: PageProps) {
-  const { lang, ref } = await searchParams;
+  const { lang, ref, vos } = await searchParams;
   const locale = resolveLocale(pickUiLocale(lang) ?? await getUiLocale());
   const copy = registrationCopy(locale);
   const [terms, privacy] = await Promise.all([
@@ -49,7 +50,8 @@ export default async function AgencyRegisterPage({ searchParams }: PageProps) {
   });
 
   return (
-    <RegistrationForm referralCode={process.env.ESSAFARIA_REFERRAL_ENABLED==="true"&&validReferralCode(ref)?ref:null} locale={locale} copy={copy} phoneOptions={phoneOptions} botConfig={publicTurnstileConfig()}
+    <RegistrationForm campaignCode={registrationCampaignCode(vos)}
+      referralCode={process.env.ESSAFARIA_REFERRAL_ENABLED==="true"&&validReferralCode(ref)?ref:null} locale={locale} copy={copy} phoneOptions={phoneOptions} botConfig={publicTurnstileConfig()}
       renderedAt={Date.now()} legalVersions={{
         terms: { id: terms.id, version: terms.version },
         privacy: { id: privacy.id, version: privacy.version },

@@ -1,8 +1,8 @@
 {
   "status": "REVIEW_ONLY",
-  "productionBase": "cde525f106e013e311609fd395cc9c1199a183f4",
+  "productionBase": "32baec28b42bf0604439f1005a17e515faa67926",
   "vfsMerge": "0ac6360895518f3ce1db260a70af20f668ffe8d8",
-  "registryObservedAt": "2026-12-29 10:33:02.774308+00",
+  "registryObservedAt": "2026-12-29 16:50:47.911462+00",
   "registryNames": [
     "0001_init.sql",
     "0002_branding.sql",
@@ -43,7 +43,8 @@
     "0035_staff_push_access_hardening.sql",
     "0040_agency_registration_email_once.sql",
     "0041_application_cancellation_requests.sql",
-    "0042_registration_guard_privileges.sql"
+    "0042_registration_guard_privileges.sql",
+    "0043_staff_decision_uploads.sql"
   ],
   "pendingInOrder": {
     "0036_vfs_china_reference_bindings.sql": "ff5a49d9432a56f6ccd2b3e00054cfa228c1981fee35919b1029a929c1fb35e9",
@@ -54,5 +55,5 @@
   "automaticDecisions": false,
   "executionAuthorized": false,
   "migrationDirectory": "migrations/vfs-china",
-  "integrationBase": "cde525f106e013e311609fd395cc9c1199a183f4"
+  "integrationBase": "32baec28b42bf0604439f1005a17e515faa67926"
 }

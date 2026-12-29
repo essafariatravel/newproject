@@ -1,3 +1,131 @@
+// Optional agency assistance, independent of e-mail preferences. Only opaque
+// catalogue IDs and bounded stages leave this tab. No draft, amount or URL.
+const agencyJourney=(()=>{
+ const recent=new Map();
+ let state=null,saving=false,requestId=0,pending=Promise.resolve(),inFlight=0;
+ const available=()=>live.me.admin&&live.can.create;
+ const url='/api/agency/journey';
+ const labels=()=>{
+   const text={
+     fr:['Accompagnement de votre agence','J’autorise le suivi de mon parcours visa',
+       'ESSAFARIA peut utiliser les destinations, les formules, les tarifs affichés et les étapes de demande des 30 derniers jours pour personnaliser ses conseils. Aucune donnée voyageur. Ce choix reste facultatif, révocable ici et indépendant des e-mails commerciaux.',
+       'Choix enregistré.','Enregistrement impossible. Vérifiez votre choix.','Préférence indisponible.','Réessayer','Enregistrement…'],
+     en:['Agency support','Allow tracking of my visa workflow',
+       'ESSAFARIA may use destinations, visa options, price views and request steps from the past 30 days to tailor advice. No traveller data. This optional setting can be turned off here and is separate from marketing emails.',
+       'Preference saved.','Could not save. Check your setting.','Preference unavailable.','Retry','Saving…'],
+     ar:['مرافقة وكالتكم','أوافق على تتبّع خطوات طلب التأشيرة',
+       'يمكن لإيسافاريا استخدام الوجهات والصيغ والأسعار المعروضة ومراحل الطلب خلال آخر 30 يومًا لتخصيص النصائح. لا تُسجّل بيانات المسافرين. هذا الخيار اختياري ومستقل عن الرسائل التجارية، ويمكن إلغاؤه هنا.',
+       'تم حفظ الخيار.','تعذّر الحفظ. تحقّق من خيارك.','الخيار غير متاح.','إعادة المحاولة','جارٍ الحفظ…']
+   };
+   return text[prefs3.lang]||text.fr
+ };
+ function control(){
+   if(!available())return '';
+   const c=labels();
+   return '<section translate="no"><h3>'+c[0]+'</h3><p class="mini3" id="journeyInfo">'+c[2]+'</p>'+
+     '<label class="prCheck"><input type="checkbox" id="journeyChoice" aria-describedby="journeyInfo journeyStatus" disabled>'+c[1]+'</label>'+
+     '<p class="mini3" id="journeyStatus" role="status"></p><button id="journeyRetry" type="button" class="sbtn" hidden>'+c[6]+'</button></section>'
+ }
+ function refresh(message=''){
+   const box=id('journeyChoice'),retry=id('journeyRetry');
+   if(!(box instanceof HTMLInputElement)||!retry)return;
+   box.disabled=saving||!state;
+   box.checked=!!state?.enabled;
+   retry.hidden=!!state||saving;
+   id('journeyStatus').textContent=message
+ }
+ async function postChoice(fields){
+   return withDeadline(async signal=>{
+     const res=await fetch(url,{method:'POST',body:new URLSearchParams(fields),signal,
+       headers:{'x-panorama-scope':live.scope},credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'origin'});
+     if(!res.ok)throw Error();
+     const value=await res.json();
+     if(typeof value?.enabled!=='boolean'||typeof value.revision!=='string')throw Error();
+     return value
+   },5000)
+ }
+ async function load(){
+   if(saving||!available())return;
+   const ticket=++requestId;
+   try{
+     const value=await postChoice({action:'status'});
+     if(ticket!==requestId)return;
+     state=value;
+     refresh()
+   }catch{
+     if(ticket!==requestId)return;
+     state=null;refresh(labels()[5])
+   }
+ }
+ async function change(enabled){
+   if(!state||saving||!available())return;
+   ++requestId;
+   const revision=state.revision;
+   saving=true;state=null;recent.clear();refresh(labels()[7]);
+   try{
+     const value=await postChoice({action:'choice',enabled:enabled?'on':'off',revision});
+     if(value.enabled!==enabled)throw Error();
+     state=value
+   }catch{
+     state=null
+   }finally{
+     saving=false;refresh(labels()[state?3:4])
+   }
+ }
+ function mount(){
+   const box=id('journeyChoice'),retry=id('journeyRetry');
+   if(!(box instanceof HTMLInputElement)||!retry)return;
+   box.onchange=e=>{if(e.isTrusted)void change(box.checked)};
+   retry.onclick=()=>{void load()};
+   if(!saving)void load()
+ }
+ function signal(stage,offer){
+   try{
+     if(!state?.enabled||saving||leavingPortal||document.hidden||!offer?.countryId||!offer.id||inFlight>=12)return;
+     const {revision}=state;
+     const countryId=offer.countryId;
+     const visaTypeId=stage==='destination'?'':offer.id;
+     const key=stage+'|'+countryId+'|'+visaTypeId,now=Date.now();
+     for(const [k,t] of recent)if(now-t>=60000)recent.delete(k);
+     if(recent.has(key)||recent.size>=30)return;
+     recent.set(key,now);inFlight++;
+     const fields=new URLSearchParams({action:'signal',stage,revision,countryId});
+     if(visaTypeId)fields.set('visaTypeId',visaTypeId);
+     pending=pending.then(async()=>{
+       if(!state?.enabled||state.revision!==revision||leavingPortal)return;
+       const response=await withDeadline(s=>fetch(url,{method:'POST',body:fields,signal:s,
+         headers:{'x-panorama-scope':live.scope},credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'origin'}),2500);
+       if([401,403,409].includes(response.status)&&state?.revision===revision){state=null;refresh(labels()[5])}
+     }).catch(()=>{}).finally(()=>{inFlight--})
+   }catch{/* The purchase flow never depends on assistance. */}
+ }
+ // Require a visible price, never count the entire catalogue when a page loads.
+ function price(node,offer){
+   try{
+     if(!state?.enabled||!node||!offer||typeof IntersectionObserver==='undefined')return;
+     const revision=state.revision;
+     let timer;
+     const observer=new IntersectionObserver(entries=>{
+       const last=entries.at(-1);
+       clearTimeout(timer);
+       if(!last||last.intersectionRatio<0.75)return;
+       timer=setTimeout(()=>{
+         if(!node.isConnected||document.hidden||state?.revision!==revision)return;
+         const r=node.getBoundingClientRect();
+         const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+         if(r.width&&r.height&&top&&(node.contains(top)||top.contains(node))){
+           signal('price',offer);observer.disconnect()
+         }
+       },600)
+     },{threshold:0.75});
+     observer.observe(node);
+     setTimeout(()=>{clearTimeout(timer);observer.disconnect()},30000)
+   }catch{/* A missing visibility API means an unmeasured price. */}
+ }
+ queueMicrotask(()=>{if(!id('journeyChoice'))void load()});
+ return {control,mount,signal,price}
+})();
+
 /* Compte et agence */
 (function(){
  const sections={me:['Mon compte','UserRound'],agency:['Profil de l’agence','Building2'],prefs:['Préférences','SlidersHorizontal'],lang:['Langue','Languages'],help:['Assistance','CircleHelp']};
@@ -196,7 +324,7 @@
  function preferences(){
   return '<div class="heading36"><h2>Préférences de travail</h2><span role="status" id="auto36">'+icon('Check',16)+'Enregistrement automatique</span></div><div class="prGrid">'+pick('nation','Nationalité par défaut',live.nationalities.map(n=>[n[1],n[prefs3.lang==='ar'?3:prefs3.lang==='en'?2:1]]).sort((a,b)=>a[1].localeCompare(b[1],prefs3.lang)),prefs3.nationality)+pick('sort','Tri des dossiers',[['priority','À traiter en premier'],['recent','Activité récente'],['name','Nom du voyageur']],prefs3.sort)+pick('density','Densité',[['standard','Standard'],['compact','Compacte']],prefs3.density)+'</div><h3>Destinations de l’accueil</h3><div class="prGrid prFav">'+prefs3.favorites.map((p,i)=>pick('fav'+i,'Choix '+(i+1),countries3.map(c=>[c,c]),p)).join('')+'</div><h3>Communications</h3><div class="prGrid">'+check('sound','Son des notifications',prefs3.sound)+
    check('service','Suivi par e-mail',!!channelState?.service)+check('news','Actualités visas',channelState?.status==='consented')+
-   '</div>'+note('Le suivi des dossiers par e-mail est géré par ESSAFARIA.')+'<p role="alert" id="prErr" class="warn"></p>'
+   '</div>'+note('Le suivi des dossiers par e-mail est géré par ESSAFARIA.')+agencyJourney.control()+'<p role="alert" id="prErr" class="warn"></p>'
  }
  function savePrefs(){
   const old={favorites:[...prefs3.favorites],sound:prefs3.sound,nationality:prefs3.nationality,density:prefs3.density,sort:prefs3.sort};
@@ -271,6 +399,7 @@
    id('pr-news').disabled=true;
    id('pr-news').setAttribute('aria-haspopup','dialog');
    refreshChannels();
+   agencyJourney.mount();
    id('pr-news').onclick=e=>{e.preventDefault();if(channelState)showChannels(channelState)};
 
    q('.detail3.pr3',view).addEventListener('change',e=>{

@@ -10,12 +10,12 @@ const additions = Object.freeze([
   "0039_vfs_china_form_number_support.sql",
 ]);
 
-export function assertVfsLedger44(actual, approvedLedger40) {
-  assert.equal(approvedLedger40.length, 40);
-  assert.deepEqual(approvedLedger40, review.registryNames, "Unexpected pre-VFS registry.");
+export function assertVfsLedger45(actual, approvedLedger41) {
+  assert.equal(approvedLedger41.length, 41);
+  assert.deepEqual(approvedLedger41, review.registryNames, "Unexpected pre-VFS registry.");
   assert.deepEqual(Object.keys(review.pendingInOrder), additions, "Unexpected VFS batch.");
-  const expected = [...approvedLedger40, ...additions].sort();
-  assert.equal(new Set(expected).size, 44);
+  const expected = [...approvedLedger41, ...additions].sort();
+  assert.equal(new Set(expected).size, 45);
   assert.deepEqual(actual, expected, "Unexpected post-migration ledger.");
 }
 

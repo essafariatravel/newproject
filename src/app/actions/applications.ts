@@ -12,6 +12,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { applications, notifications, priorities, statuses, users } from "@/db/schema";
 import { requireStaff, requireUser } from "@/lib/auth";
+import { staffUploadFromForm } from "@/lib/staff-uploads";
 import { requirePermission } from "@/lib/rbac";
 import { assertApplicationAccess } from "@/lib/documents";
 import { AppError, isStaffRole, type AuthUser } from "@/lib/types";
@@ -142,15 +143,15 @@ export async function recordDecisionAction(formData: FormData): Promise<void> {
   const applicationId = idSchema.parse(formData.get("applicationId"));
   const back = String(formData.get("back") ?? `/admin/applications/${applicationId}`);
   await runAction(back, async () => {
-    const user = await requireUser();
+    const user = await requireStaff();
+    requirePermission(user, "applications.review");
     const outcomeRaw = String(formData.get("outcome") ?? "");
     if (!["APPROVED", "REJECTED"].includes(outcomeRaw)) {
       throw new AppError("VALIDATION", "Choose a decision outcome (Approved / Rejected).");
     }
     const file = formData.get("file");
-    if (!(file instanceof File) || file.size <= 0) throw new AppError("NO_FILE", "Select the official approval or refusal document before recording the decision.");
-    if (file.size > 2 * 1024 * 1024) throw new AppError("UPLOAD_TOO_LARGE", "Files must be 2 MB or smaller.");
-    const decisionFile = { name: file.name, type: file.type, size: file.size, data: Buffer.from(await file.arrayBuffer()) };
+    const decisionFile = formData.has("uploadId") ? staffUploadFromForm(formData) :
+      file instanceof File ? { name: file.name, type: file.type, size: file.size, data: Buffer.from(await file.arrayBuffer()) } : undefined;
     const result = await recordApplicationDecision({
       applicationId,
       outcome: outcomeRaw as DecisionOutcome,

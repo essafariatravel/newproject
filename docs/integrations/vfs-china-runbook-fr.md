@@ -20,7 +20,7 @@ le titre, avec autodécision explicitement à `false`. Son résultat
 ## Procédure du candidat intégré du 29 décembre 2026
 
 La branche `codex/vfs-china-production-20261228` reprend les corrections du portail
-`cde525f106e013e311609fd395cc9c1199a183f4`. Vérifier le domaine public et le
+`32baec28b42bf0604439f1005a17e515faa67926`. Vérifier le domaine public et le
 SHA immédiatement avant chaque opération. Si la version en ligne a changé,
 intégrer les nouveaux correctifs puis requalifier les composants concernés.
 
@@ -34,15 +34,17 @@ intégrer les nouveaux correctifs puis requalifier les composants concernés.
    Un point physique hébergé seul ne satisfait pas l'exigence de restauration
    indépendante.
 2. Geler les écritures, contrôler les opérations en vol, le périmètre et
-   les autorisations. Comparer les 40 noms du registre, y compris les deux
-   paires 0034 et 0035 et la migration 0042, à
+   les autorisations. Comparer les 41 noms du registre, y compris les deux
+   paires 0034 et 0035 et les migrations 0042 et 0043, à
    [la liste examinée](../operations/vfs-china-review.json). Aucune divergence
    n'est permise. Le fichier de revue ne donne aucun droit d'exécution.
 3. Après validation, vérifier les quatre SHA-256 puis exécuter exclusivement
    `migrations/vfs-china` dans une transaction avec verrou de migration.
-   L'ordre est 0036, 0037, 0038, 0039. Contrôler les 44 noms, les clés,
-   l'unicité, les trois tables privées et la RLS avant de valider. Toute
-   anomalie impose un rollback de la transaction. Ne rejouer ni les doublons
+   L'ordre est 0036, 0037, 0038, 0039. Contrôler les 45 noms, les clés,
+   l'unicité, les trois tables privées et la RLS. Vérifier que le déclencheur
+   de décision différé, le corps de la fonction 0043 et ses autorisations sont
+   intacts avant de valider. Toute anomalie impose un rollback de la
+   transaction. Ne rejouer ni les doublons
    historiques ni le répertoire racine. Aucun seed.
 4. Garder les fonctions VFS inactives pour la première version, protéger la
    compilation avec `ESSAFARIA_READONLY_BUILD=true`, vérifier le domaine et

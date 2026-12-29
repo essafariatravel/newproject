@@ -98,7 +98,7 @@ export function createDocumentRetentionService(pool: Pool, options: Options = {}
         where au.entity='application' and au.entity_id=a.id::text and au.action='APPLICATION_DECISION_RECORDED'
           and au.metadata->>'outcome'=s.code and au.actor_id=d.reviewed_by and d.reviewed_at=a.decision_at
           and t.code=case s.code when 'APPROVED' then 'DECISION_VISA_APPROVAL' when 'REJECTED' then 'DECISION_REFUSAL_LETTER' end
-          and ${external?"d.status='ACCEPTED' and d.uploaded_by is not null and d.reviewed_by is not null and d.reviewed_at is not null and d.applicant_id is null and d.checklist_item_id is null and d.sha256 is not null and d.size_bytes between 1 and 2097152 and d.mime_type in ('application/pdf','image/jpeg','image/png')":officialDocumentIntegritySql("d", "b")}
+          and ${external?"d.status='ACCEPTED' and d.uploaded_by is not null and d.reviewed_by is not null and d.reviewed_at is not null and d.applicant_id is null and d.checklist_item_id is null and d.sha256 is not null and d.size_bytes > 0 and d.mime_type in ('application/pdf','image/jpeg','image/png')":officialDocumentIntegritySql("d", "b")}
           and exists(select 1 from ${q("application_status_history")} h join ${q("statuses")} f on f.id=h.from_status_id
             where h.application_id=a.id and h.to_status_id=a.status_id and h.changed_by=au.actor_id and h.created_at=au.created_at
               and f.code in ('IN_PROCESS','EMBASSY_SENT') and au.metadata->>'from'=f.code)

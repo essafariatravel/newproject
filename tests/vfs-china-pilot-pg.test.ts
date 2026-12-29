@@ -79,7 +79,7 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE)("exercises the restricted pilot on local
     )).rows;
     expect(await applyMigrations(pool, path.resolve("migrations/vfs-china"), "visa_os", { hashes: review.pendingInOrder }))
       .toEqual(Object.keys(review.pendingInOrder));
-    expect((await pool.query("select count(*)::int n from schema_migrations")).rows[0].n).toBe(44);
+    expect((await pool.query("select count(*)::int n from schema_migrations")).rows[0].n).toBe(45);
     const specimen = await pdf(text), certificate = await pdf(certificateText);
     await fixtures(pool, specimen);
     vi.resetModules();

@@ -15,8 +15,10 @@ const scripts = (dir: string) => readdirSync(dir).filter(f => f.endsWith(".sql")
 describe("VFS integration against the Production registry snapshot (offline)", () => {
   it("only adds the four pilot scripts to the registered set, in dependency order", () => {
     const pending = scripts("migrations/vfs-china");
-    expect(plan.registryNames).toHaveLength(40);
-    expect(plan.registryNames.at(-1)).toBe("0042_registration_guard_privileges.sql");
+    expect(plan.registryNames).toHaveLength(41);
+    expect(plan.registryNames.slice(-2)).toEqual([
+      "0042_registration_guard_privileges.sql", "0043_staff_decision_uploads.sql",
+    ]);
     expect(scripts("migrations").filter(name => !plan.registryNames.includes(name))).toEqual([]);
     expect(pending).toEqual([
       "0036_vfs_china_reference_bindings.sql",

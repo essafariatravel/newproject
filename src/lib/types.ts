@@ -41,7 +41,7 @@ export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 export const GENDERS = ["MALE", "FEMALE", "OTHER"] as const;
 export type Gender = (typeof GENDERS)[number];
 
-/** Phase 2.3 §8: hard cap per uploaded file — 2 MB everywhere (portal, registration, staff). */
+/** Per-file cap for non-staff uploads, also used as the staff transfer chunk size. */
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
 
 /** MIME types accepted for visa documents. */

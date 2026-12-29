@@ -94,8 +94,8 @@ evidence for the current document, leave the application unchanged.
 - `src/lib/vfs-china-certificate.ts`: matching now refuses cases where
   OCR provenance has not been established.
 - The initial Preview checks covered 0036 and 0037.
-- The 28 December release review uses the exact 40-name Production registry
-  through 0042 and an isolated four-file VFS batch. See the
+- The 29 December release review uses the exact 41-name Production registry
+  through 0043 and an isolated four-file VFS batch. See the
   [controlled cutover procedure](vfs-china-runbook-fr.md) before execution.
 
 ## Activation gate

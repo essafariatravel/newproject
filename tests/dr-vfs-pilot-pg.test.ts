@@ -22,7 +22,7 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
   async ({ annotate }) => {
     const gate = createRequire(import.meta.url)("../scripts/lib/vfs-china-production-ledger.mjs") as {
       VFS_PRIVATE_TABLES_SQL: string;
-      assertVfsLedger44: (actual: string[], baseline: string[]) => void;
+      assertVfsLedger45: (actual: string[], baseline: string[]) => void;
       assertVfsPrivateTables: (tables: unknown[]) => void;
     };
     const { checkMailAccess } = createRequire(import.meta.url)("../scripts/lib/gmail-release-check.mjs") as {
@@ -66,8 +66,8 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
         insert into visa_os_mail.portal_send_reservations(event_id) select event_id from intent
       `);
       let previousLedger: string[] = [];
-      for (const size of [40, 44]) {
-        const delta = size === 44;
+      for (const size of [41, 45]) {
+        const delta = size === 45;
         if (delta) {
           await expect(applyMigrations(pool, reviewed.delta, "visa_os", {
             hashes: reviewed.hashes,
@@ -80,17 +80,17 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
           const current = (await pool.query("select name from visa_os.schema_migrations order by name")).rows;
           expect(current.map(r => r.name)).toEqual(previousLedger);
           expect((await pool.query("select to_regclass('visa_os.vfs_china_bindings') absent")).rows[0].absent).toBeNull();
-          await annotate("PILOT_STEP exact_batch_forced_abort registry_back_to_40 no_vfs_ddl");
+          await annotate("PILOT_STEP exact_batch_forced_abort registry_back_to_41 no_vfs_ddl");
         }
         const applied = await applyMigrations(pool, delta ? reviewed.delta : reviewed.baseline, "visa_os",
           delta ? { hashes: reviewed.hashes } : {});
-        expect(applied).toHaveLength(delta ? 4 : 40);
+        expect(applied).toHaveLength(delta ? 4 : 41);
         const ledger = (await pool.query<{name: string}>("select name from visa_os.schema_migrations order by applied_at,name")).rows.map(r => r.name);
         expect(ledger).toHaveLength(size);
         if (delta) {
-          gate.assertVfsLedger44([...ledger].sort(), previousLedger);
+          gate.assertVfsLedger45([...ledger].sort(), previousLedger);
           expect(await applyMigrations(pool, reviewed.delta, "visa_os", { hashes: reviewed.hashes })).toEqual([]);
-          await annotate("PILOT_STEP exact_approved_ledger_44 replay_noop");
+          await annotate("PILOT_STEP exact_approved_ledger_45 replay_noop");
         } else {
           previousLedger = [...ledger].sort();
         }
@@ -216,6 +216,25 @@ it.skipIf(!process.env.VFS_LOCAL_NONCE || !process.env.DR_LOCAL_PG_BIN)(
         try {
           const recorded = await restored.query("select name from visa_os.schema_migrations order by applied_at,name");
           expect(recorded.rows.map(r => r.name)).toEqual(ledger);
+          const decisionSource = (await readFile("migrations/0043_staff_decision_uploads.sql", "utf8")).split("$decision$");
+          expect(decisionSource).toHaveLength(3);
+          const guard = await restored.query(`
+            select p.prosrc, p.proconfig,
+              has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_exec,
+              exists(select 1 from aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
+                     where a.grantee=0 and a.privilege_type='EXECUTE') as public_exec
+            from pg_trigger t join pg_proc p on p.oid=t.tgfoid
+            where t.tgrelid='visa_os.applications'::regclass and not t.tgisinternal
+              and t.tgname='applications_official_final_decision' and t.tgenabled='O'
+              and t.tgdeferrable and t.tginitdeferred and t.tgtype=21
+              and p.oid='visa_os.enforce_official_final_decision()'::regprocedure and not p.prosecdef
+          `);
+          expect(guard.rows).toEqual([{
+            prosrc: decisionSource[1], proconfig: ["search_path=pg_catalog, visa_os"],
+            anon_exec: false, authenticated_exec: false, public_exec: false,
+          }]);
+          await annotate("PILOT_STEP restored_staff_guard_0043 body_trigger_acl registry=" + size);
           const secured = await restored.query("select count(*)::int as n from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='visa_os' and c.relrowsecurity and c.relname in ('vfs_china_bindings','passport_mrz_evidence','vfs_china_mail_events')");
           expect(secured.rows[0].n).toBe(delta ? 3 : 0);
           if (delta) gate.assertVfsPrivateTables((await restored.query(gate.VFS_PRIVATE_TABLES_SQL)).rows);

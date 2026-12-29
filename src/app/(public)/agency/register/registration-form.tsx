@@ -64,7 +64,8 @@ function fieldSection(name: string) {
   return registrationSections.find(section => fieldsBySection[section].some(field => field === name));
 }
 
-export default function RegistrationForm({ locale, copy, phoneOptions, botConfig, renderedAt, legalVersions,referralCode }: {
+export default function RegistrationForm({ locale, copy, phoneOptions, botConfig, renderedAt, legalVersions, referralCode, campaignCode }: {
+  campaignCode?: string;
   referralCode?: string|null;
   locale: RegistrationLocale;
   copy: RegistrationCopy;
@@ -315,6 +316,7 @@ export default function RegistrationForm({ locale, copy, phoneOptions, botConfig
           markTouched([name]);
           setDraft(readRegistrationDraft(form));
         }}>
+        {campaignCode && <input type="hidden" name="vos" value={campaignCode} />}
         {referralCode&&<input type="hidden" name="referralCode" value={referralCode}/>}
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="renderedAt" value={renderedAt} />
