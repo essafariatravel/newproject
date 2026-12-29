@@ -1,5 +1,6 @@
 import {timingSafeEqual} from "node:crypto";
 import {gmailReadiness} from "@/lib/visa-os-gmail/gmail.mjs";
+import {scheduleIntegrityCheck} from "@/lib/scheduled-integrity";
 import {runMailWorker} from "@/lib/visa-os-gmail/worker";
 
 export const runtime="nodejs";
@@ -20,5 +21,7 @@ export async function GET(request:Request){
     return Response.json(counters,{headers});
   }catch{
     return Response.json({error:"dispatch_unavailable"},{status:503,headers});
+  }finally{
+    scheduleIntegrityCheck();
   }
 }
