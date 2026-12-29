@@ -1,4 +1,5 @@
 import "server-only";
+import { messageNoticeId } from "@/lib/visa-os-gmail/portal-gmail";
 import { sessionScope } from "@/lib/agency-workspace-scope";
 import { cookies } from "next/headers";
 import { workspaceQuery, workspaceSelect } from "./query";
@@ -107,7 +108,7 @@ async function messagesFor(member:Member) {
     join ${table("users")} u on u.id=m.author_id
     where a.agency_id=$1 and m.visibility='AGENCY' and (u.agency_id is null or u.agency_id=a.agency_id)
     order by m.application_id,m.created_at,m.id`,[member.agencyId]);
-  return rows;
+  return rows.map(m=>m.agency?m:{...m,noticeId:messageNoticeId(m.id,member.id)});
 }
 
 export async function caseHistoryFor(member:Member,id:string){

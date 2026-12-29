@@ -28,7 +28,8 @@ export function certify(){
     check(!/https:\/\/visa\.essafariavoyages\.com|data:image\/|<script/i.test(html+text));
     const action=/ href="([^"]+)"/.exec(html)?.[1]?.replaceAll('&amp;','&');
     if(number==='05')check(!action);
-    else if(number==='01'||number==='17m')check(action==='mailto:visa@essafariavoyages.com');
+    else if(number==='01')check(action==='mailto:visa@essafariavoyages.com');
+    else if(number==='17m')check(action==='https://preview.example.invalid/forgot-password?invitation=renew'&&text.includes(action)&&!html.includes('reset-access'));
     else check(action?.startsWith('https://preview.example.invalid/')&&text.includes(action));
     const role=number==='13'?'staff':'agency';
     check(audienceFor(type)===role && permits(flags,type,role) && !permits(flags,type,role==='staff'?'agency':'staff'));

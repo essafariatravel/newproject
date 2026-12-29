@@ -51,6 +51,8 @@ export async function listAgencyRequestableDocumentTypes() {
 }
 
 export interface RequestReplacementInput {
+  /** Staff forms are rendered only when no demand is open. Recheck under the case lock. */
+  requireUnrequested?:boolean;
   workspaceExpected?:WorkspaceDocumentExpectation;
   applicationId: string;
   checklistItemId: string;
@@ -100,7 +102,9 @@ export async function requestDocumentReplacement(input: RequestReplacementInput)
   if(input.workspaceExpected){
     if(input.workspaceExpected.applicationId!==input.applicationId||input.workspaceExpected.checklistItemId!==input.checklistItemId) throw new AppError("INVALID_STATE","Document context changed.");
     await assertWorkspaceDocumentCurrent(tx,input.workspaceExpected);
-    // No silent cancellation/replacement of an outstanding request in the workspace.
+  }
+  if(input.workspaceExpected||input.requireUnrequested){
+    // A stale form or a parallel click must not replace an existing request.
     const [existing]=await tx.select({id:documentRequests.id}).from(documentRequests).where(and(eq(documentRequests.applicationId,input.applicationId),eq(documentRequests.documentTypeId,item.documentTypeId),eq(documentRequests.status,"OPEN"))).limit(1);
     if(existing)throw new AppError("INVALID_STATE","A document request is already open. Refresh the case.");
   }

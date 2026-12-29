@@ -1,11 +1,23 @@
+import {selectedCorrections} from '../../replacement-options.mjs';
+
 // Never copy a free-text field into an email. A recognized instruction maps
 // to local copy. An ambiguous replacement stays inside the authenticated portal.
 const instruction=value=>String(value??'').normalize('NFKC').toLowerCase()
   .replace(/\s+/gu,' ').trim().replace(/^[^.!?؛؟]*[?؟].*$/u,'').split(/[.!?؛؟]/u,1)[0];
 export function replacement(note,doc,t) {
+  const chosen=selectedCorrections(note);
+  if(chosen.length)return {
+    reason:chosen.map(item=>t(...item.reason)).join(" "),
+    expected:[doc,...chosen.map(item=>t(...item.expected))].join(" · ")
+  };
+  if(/[\r\n]/u.test(String(note))||/[?؟]/u.test(String(note)))return null;
   const line=instruction(note);
+  if(/(?:\b(?:si|maybe|if|possibly|without|never|jamais)\b|pas (?:du tout |assez )?(?:trop )?(?:sombre|fonc|flou)|not (?:too |very )?(?:dark|blur)|no (?:need|missing|blur)|ليس|ليست|إذا )/u.test(line))return null;
   if(!line||/(?:pas de problème|aucun défaut|no problem|لا مشكلة|pas (?:flou|expir|signer|coup|incompl|besoin)|not (?:blurr|expired|incompl|missing|required|to sign|cropped)|non (?:expir|flou)|n.est pas expir|aucune signature|sans flou|غير منتهي|لا يلزم)/u.test(line))return null;
   const choices=[];
+  if(/(?:trop sombre|trop fonc[ée]|sous.expos[ée]|too dark|underexposed|داكنة جد|مظلمة جد)/u.test(line)&&!/(?:pas trop|not too|ليس)/u.test(line))
+    choices.push({reason:t("La copie est trop sombre.","The copy is too dark.","النسخة داكنة جدًا."),
+      expected:doc+t(" · copie bien éclairée et lisible"," · clear, well-lit copy"," · نسخة واضحة بإضاءة جيدة")});
   if(/flou|illisibl|non lisibl|pas lisibl|manque de (?:netteté|lisibilité)|blur|unreadable|illegib|not (?:clear|legible)|غير واضح|غير مقروء|مشوش|ضبابي/u.test(line))
     choices.push({reason:t("La copie manque de netteté.","The copy is not clear enough.","النسخة غير واضحة."),
       expected:doc+t(" · copie nette et lisible"," · clear, legible copy"," · نسخة واضحة ومقروءة")});

@@ -98,6 +98,8 @@ export function decode(raw:string) {
   expect(headers.includes("Content-Type: multipart/alternative;")).toBe(true);
   expect(Buffer.from(raw,"base64url").toString().includes("\r\nContent-Type: text/plain; charset=UTF-8\r\n")).toBe(true);
   expect(/^(?:Cc|Bcc|Content-Disposition):/im.test(headers)).toBe(false);
+  const dispatch=/^X-ESSAFARIA-Dispatch: ([0-9a-f-]{36})\r?$/m.exec(headers)?.[1];
+  expect(Boolean(dispatch)&&!text.includes(dispatch!)&&!html.includes(dispatch!)).toBe(true);
   const recipients=[...headers.matchAll(/^To: ([^\r\n]+)/gm)];
   expect(recipients.length).toBe(1);
   const subject=[...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(m=>Buffer.from(m[1]!,"base64").toString()).join("");
@@ -108,7 +110,7 @@ export function decode(raw:string) {
   const path=url.startsWith("https://preview.example.invalid/ouvrir/")?new URL(url).pathname:null;
   const resolved=path?mailTarget(path.slice(8)):null;
   if(path)expect(Boolean(resolved)).toBe(true);
-  return {to:recipients[0]![1]!, subject,text,html,entry:path,url:resolved?"https://preview.example.invalid"+resolved:url,count:images.length};
+  return {dispatch:dispatch!,to:recipients[0]![1]!, subject,text,html,entry:path,url:resolved?"https://preview.example.invalid"+resolved:url,count:images.length};
 }
 
 export async function drain(times=2){

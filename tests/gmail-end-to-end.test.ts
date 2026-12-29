@@ -4,14 +4,17 @@ import { and, eq } from "drizzle-orm";
 import { nextIp, registrationData, userByEmail } from "./helpers/fixtures";
 import {randomUUID} from "node:crypto";
 import {createAccount,changeAccountPassword} from "@/lib/account-security";
+import {readMailActivity} from "@/lib/visa-os-gmail/activity";
+import {recordDeliveryReview} from "@/lib/visa-os-gmail/bounces";
+import * as routing from "@/lib/visa-os-gmail/delivery-domain";
 import {runMailWorker} from "@/lib/visa-os-gmail/worker";
 import {canSendActivation} from "@/lib/visa-os-gmail/portal-gmail";
 import { db, pool } from "@/lib/db";
 import { accountAccessTokens, accountRecoveryRequests, agencies, users } from "@/db/schema";
 import { activateAccount, approveRegistration, submitAgencyRegistration } from "@/lib/registrations";
 import {
-  issueAccessToken, recoveryDay, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_LIMIT_REACHED,
-  requestAccountRecovery, resetAccountFromToken, resolveAccessToken,
+  issueAccessToken, listRecoveryQueue, recoveryDay, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_LIMIT_REACHED,
+  requestAccountRecovery, requestInvitationReview, resetAccountFromToken, resolveAccessToken,
 } from "@/lib/account-recovery";
 
 it("delivers registration, activation and recovery through actual committed events, templates and single-use MIME links", async () => {
@@ -20,7 +23,7 @@ it("delivers registration, activation and recovery through actual committed even
   const data = registrationData({ locale: "fr", legalName: "Horizon Voyages" });
   const submit = () => submitAgencyRegistration({ data, files: [], ipAddress: nextIp() });
   const {id,reference}=await submit();
-  const [receipt]=await flush({[data.email]:"Demande d’inscription reçue — "+reference});
+  const [receipt]=await flush({[data.email]:"Inscription reçue · "+reference});
   expect(receipt!.count).toBe(6);
   containsBoth(receipt!,reference,data.legalName,data.city!,data.contactFirstName);
   expect((receipt!.text+receipt!.html).includes(data.phone)).toBe(false);
@@ -28,7 +31,7 @@ it("delivers registration, activation and recovery through actual committed even
   await flush({});
 
   const approval = await approveRegistration({ registrationId: id, actor });
-  const [activation] = await flush({ [data.email]: "Bienvenue sur ESSAFARIA VISA OS" });
+  const [activation] = await flush({ [data.email]: "Activez votre compte agence" });
   expect((await approveRegistration({ registrationId: id, actor })).alreadyApproved).toBe(true);
   await flush({});
   const token = accessToken(activation!.text, "activate");
@@ -123,7 +126,7 @@ it("retains owner review and a two-hour manual link for staff", async () => {
 });
 
 const owner=()=>userByEmail("superadmin@test.example");
-const welcome="Bienvenue sur ESSAFARIA VISA OS";
+const welcome="Activez votre nouvel accès";
 const resetSubject="Retrouvez l’accès à votre espace";
 const freshEmail=()=>randomUUID()+"@example.invalid";
 async function manual(){
@@ -152,6 +155,8 @@ it("02m → 04 → 05 · manual invitation, 24 h server lifetime, one activation
   await resetAccountFromToken(token,current);
   await flush({[email]:"Votre espace agence est actif"});
   expect(await resolveAccessToken(token)).toBeNull();
+  const retired=await pool.query("select state,outcome,sealed_link is null erased from visa_os_mail.outbox where recipient_id=$1 and kind='ACTIVATION_REMINDER'",[created.id]);
+  expect(retired.rows).toEqual([{state:"cancelled",outcome:"resolved_before_due",erased:true}]);
   const actor=await userByEmail(email);
   await expect(changeAccountPassword(actor,"Preview-Only-Incorrect-123!","Preview-Only-Safe-377!")).rejects.toThrow();
   await flush({});
@@ -198,10 +203,10 @@ async function approved(){
   const actor=await owner();
   const data=registrationData({locale:"fr",legalName:"Soleil Voyages "+String(Math.floor(Math.random()*1000000))});
   const {id,reference}=await submitAgencyRegistration({data,files:[],ipAddress:nextIp()});
-  await flush({[data.email]:"Demande d’inscription reçue — "+reference});
+  await flush({[data.email]:"Inscription reçue · "+reference});
   const start=Date.now();
   const approval=await approveRegistration({registrationId:id,actor});
-  const [msg]=await flush({[data.email]:welcome});
+  const [msg]=await flush({[data.email]:"Activez votre compte agence"});
   const token=accessToken(msg!.text,"activate");
   const r=await pool.query("select expires_at from account_activation_tokens where user_id=$1 and used_at is null",[approval.adminUserId]);
   expect(r.rowCount).toBe(1);
@@ -231,8 +236,8 @@ it("17m · use only the request action on expiry, suppress after revocation, sus
   await advanceInvite(created.id,true,1439);
   await flush({});
   await advanceInvite(created.id,true);
-  const [reminder]=await flush({[email]:"Demandez un nouveau lien"});
-  expect(reminder!.url==="mailto:visa@essafariavoyages.com"&&!reminder!.text.includes("reset-access")).toBe(true);
+  const [reminder]=await flush({[email]:"Votre invitation a expiré"});
+  expect(reminder!.url==="https://preview.example.invalid/forgot-password?invitation=renew"&&!reminder!.text.includes("reset-access")).toBe(true);
   await flush({});
   for(const change of ["revoke","suspend","replace"]){
     const x=await manual();
@@ -367,3 +372,210 @@ it("03 · database errors in the private subsystem keep manual review, the old w
   expect(await requestAccountRecovery(u.email,nextIp())).toBe(RECOVERY_LIMIT_REACHED);
   await check();
 });
+it("DNS · null MX or NXDOMAIN only, ambiguous and temporary failures never prove an unusable mailbox",async()=>{
+  const domain="MAIL.Example";
+  for(const code of ["ENOTFOUND","ENODATA","ESERVFAIL","ETIMEOUT","ECONNREFUSED","EAI_AGAIN"]){
+    const resolve=vi.fn(async()=>{throw Object.assign(Error(),{code});});
+    expect(await routing.domainUnavailable(domain,resolve)).toBe(code==="ENOTFOUND");
+    expect(resolve).toHaveBeenCalledWith("mail.example.");
+  }
+  for(const exchange of ["","."])expect(await routing.domainUnavailable(domain,async()=>[{exchange,priority:0}])).toBe(true);
+  expect(await routing.domainUnavailable(domain,async()=>[])).toBe(false);
+  expect(await routing.domainUnavailable(domain,async()=>[{exchange:".",priority:0},{exchange:"mx.example",priority:1}])).toBe(false);
+  const noCall=vi.fn(async()=>[]);
+  for(const value of ["localhost","admin@host.example","x..example","site.test/test","invalid."]){
+    expect(await routing.domainUnavailable(value,noCall)).toBe(false);
+  }
+  expect(noCall).not.toHaveBeenCalled();
+  expect(await routing.checkRecipientDomain("test@example.invalid")).toBe(false);
+});
+
+it("02m · two durable negatives, no Gmail reservation, linked reminder cancelled and no suppression of another user",async()=>{
+  const who=await manual(),other=await manual();
+  const dns=vi.spyOn(routing,"checkRecipientDomain").mockImplementation(async address=>address===who.email);
+  try{
+    await flush({[other.email]:welcome});
+    const audit=async()=> (await pool.query(`select kind,state,outcome,reserved,sealed_link is null erased,
+      exists(select from visa_os_mail.portal_send_reservations r where r.event_id=j.event_id) spent
+      from visa_os_mail.outbox j where recipient_id=$1 order by kind`,[who.created.id])).rows;
+    expect((await audit())[0]).toMatchObject({state:"ready",outcome:"domain_recheck",spent:false,erased:false});
+    await pool.query("update visa_os_mail.outbox set available_at=now() where recipient_id=$1 and kind='ACTIVATION'",[who.created.id]);
+    await flush({});
+    expect(await audit()).toEqual([
+      {kind:"ACTIVATION",state:"failed",outcome:"delivery_domain_unavailable",reserved:false,spent:false,erased:true},
+      {kind:"ACTIVATION_REMINDER",state:"cancelled",outcome:"reminder_undeliverable",reserved:false,spent:false,erased:true},
+    ]);
+    await advanceInvite(who.created.id,true);
+    await flush({});
+    expect(dns.mock.calls.filter(([address])=>address===who.email)).toHaveLength(2);
+  }finally{dns.mockRestore();}
+},30000);
+
+it("02m · a transient negative clears on retry and uses the original envelope just once",async()=>{
+  const who=await manual();
+  const dns=vi.spyOn(routing,"checkRecipientDomain").mockResolvedValueOnce(true).mockResolvedValue(false);
+  try{
+    await flush({});
+    await pool.query("update visa_os_mail.outbox set available_at=now() where recipient_id=$1 and kind='ACTIVATION'",[who.created.id]);
+    await flush({[who.email]:welcome});
+    await flush({});
+    expect(dns).toHaveBeenCalledTimes(2);
+  }finally{dns.mockRestore();}
+},30000);
+it("17m · expired manual invitations open one protected manager review. No self-issuance, no old token or duplicate",async()=>{
+  const {created,email}=await manual();
+  const [first]=await flush({[email]:welcome});
+  const old=accessToken(first!.text,"reset-access");
+  const pending=async()=> (await pool.query("select id from account_recovery_requests where user_id=$1 and status='PENDING'",[created.id])).rows;
+  expect(await requestInvitationReview(email,nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+  expect(await pending()).toHaveLength(0);
+  await advanceInvite(created.id,true);
+  const [renewal]=await flush({[email]:"Votre invitation a expiré"});
+  expect(renewal!.url.endsWith("/forgot-password?invitation=renew")).toBe(true);
+  expect((renewal!.text+renewal!.html).includes(old)).toBe(false);
+  const results=await Promise.all([1,2,3].map(()=>requestInvitationReview(email.toUpperCase(),nextIp())));
+  expect(results.filter(r=>r===RECOVERY_ACKNOWLEDGEMENT)).toHaveLength(2);
+  expect(results.filter(r=>r===RECOVERY_LIMIT_REACHED)).toHaveLength(1);
+  await flush({});
+  const requests=await pending();
+  expect(requests).toHaveLength(1);
+  const id=requests[0].id;
+  const queue=await listRecoveryQueue(await owner());
+  expect(queue.some(r=>r.request.id===id&&r.renewal&&r.activationPending)).toBe(true);
+  const {rows:[mark]}=await pool.query(`select actor_email,metadata from audit_logs
+    where entity_id=$1 and action='INVITATION_REVIEW_REQUESTED'`,[id]);
+  expect(mark).toEqual({actor_email:null,metadata:null});
+  expect(await resolveAccessToken(old)).toBeNull();
+  await expect(issueAccessToken(await userByEmail("admin@test.example"),created.id,"ACTIVATION",id)).rejects.toThrow();
+  await expect(issueAccessToken(await owner(),created.id,"PASSWORD_RESET",id)).rejects.toThrow();
+  const granted=await issueAccessToken(await owner(),created.id,"ACTIVATION",id);
+  await expect(issueAccessToken(await owner(),created.id,"ACTIVATION",id)).rejects.toThrow();
+  expect(await pending()).toHaveLength(0);
+  const [again]=await flush({[email]:welcome});
+  expect(accessToken(again!.text,"reset-access")===granted.token&&granted.token!==old).toBe(true);
+  expect(await resolveAccessToken(old)).toBeNull();
+  await resetAccountFromToken(granted.token,"Preview-Renewal-Success-681!");
+  await flush({[email]:"Votre espace agence est actif"});
+  await flush({});
+},30000);
+
+it("17m · anonymous renewal refuses unknown, uninvited, suspended and changed identities without consuming reset allowance",async()=>{
+  const {created,email}=await manual();
+  await flush({[email]:welcome});
+  await advanceInvite(created.id,true);
+  await flush({[email]:"Votre invitation a expiré"});
+  const changed=freshEmail();
+  await pool.query("update users set email=$2 where id=$1",[created.id,changed]);
+  for(const value of [freshEmail(),changed,email])expect(await requestInvitationReview(value,nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+  await pool.query("update users set email=$2,status='SUSPENDED' where id=$1",[created.id,email]);
+  expect(await requestInvitationReview(email,nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+  expect((await pool.query("select id from account_recovery_requests where user_id=$1",[created.id])).rowCount).toBe(0);
+  for(let i=0;i<3;i++)expect(await requestAccountRecovery(email,nextIp())).toBe(RECOVERY_ACKNOWLEDGEMENT);
+  await flush({});
+},30000);
+it("Operations · no cross-role access or production reads from Preview, an acknowledged permanent bounce retires only the matched reminders",async()=>{
+  const user=await owner(),admin=await userByEmail("admin@test.example");
+  for(const actor of [await userByEmail("accounting@test.example"),await userByEmail("agent@test.example"),
+    await userByEmail("b-admin@test.example"),{...user,mfaPending:true},{...user,userStatus:"SUSPENDED"},{...user,mustChangePassword:true}]){
+    await expect(readMailActivity(actor)).rejects.toMatchObject({code:"FORBIDDEN"});
+  }
+  const who=await manual(),other=await manual();
+  const deliveries=await flush({[who.email]:welcome,[other.email]:welcome});
+  const accepted=deliveries.find(m=>m.to===who.email)!;
+  const id=accepted.dispatch;
+  const before=await readMailActivity(user);
+  expect(before?.sample===false&&before.accepted>=2&&before.scheduled>=2&&before.duplicates===0).toBe(true);
+  expect((await readMailActivity(admin))?.pendingReview).toBeNull();
+  const old=sandbox.env.VERCEL_ENV;
+  sandbox.env.VERCEL_ENV="preview";
+  try{
+    const query=vi.spyOn(pool,"query");
+    try{expect((await readMailActivity(user))?.sample).toBe(true);expect(query).not.toHaveBeenCalled();}
+    finally{query.mockRestore();}
+    await expect(recordDeliveryReview(user,id,"permanent")).rejects.toThrow();
+  }finally{sandbox.env.VERCEL_ENV=old;}
+  await expect(recordDeliveryReview(admin,id,"permanent")).rejects.toMatchObject({code:"FORBIDDEN"});
+  await expect(recordDeliveryReview({...user,credentialVersion:9999},id,"permanent")).rejects.toThrow();
+  expect(await recordDeliveryReview(user,who.email,"permanent")).toBe(false);
+  expect(await recordDeliveryReview(user,randomUUID(),"permanent")).toBe(false);
+  expect(await recordDeliveryReview(user,id,"permanent")).toBe(true);
+  expect(await recordDeliveryReview(user,id,"permanent")).toBe(false);
+  const after=await readMailActivity(user);
+  expect(after?.accepted).toBe(before!.accepted);
+  expect(after?.rejections).toBe(before!.rejections+1);
+  expect(after?.scheduled).toBe(before!.scheduled-1);
+  expect(after?.incidents.some(i=>i.category==="permanent"&&i.ref===id&&i.correctable)).toBe(true);
+  expect(/@|PRIVATE_MARKER|token_hash|sealed_link|address_tag|reset-access|access_token|Preview-Only/i.test(JSON.stringify(after))).toBe(false);
+  await advanceInvite(who.created.id,true);await advanceInvite(other.created.id,true);
+  await flush({[other.email]:"Votre invitation a expiré"});
+  expect(await recordDeliveryReview(user,id,"corrected")).toBe(true);
+  expect(await recordDeliveryReview(user,id,"corrected")).toBe(false);
+  const closed=await readMailActivity(user);
+  expect(closed?.incidents.some(i=>i.ref===id)).toBe(false);
+  expect(closed?.rejections).toBe(after!.rejections);
+  expect((await pool.query("select actor_email,metadata from audit_logs where entity='mail_dispatch' and entity_id=$1",[id])).rows)
+    .toEqual([{actor_email:null,metadata:null},{actor_email:null,metadata:null}]);
+  await flush({});
+},30000);
+
+it("03 · a confirmed post-acceptance non-delivery reopens the current password request without another send",async()=>{
+  const {email}=await manual();
+  const [message]=await flush({[email]:welcome});
+  await resetAccountFromToken(accessToken(message!.text,"reset-access"),"Preview-Active-Account-926!");
+  await flush({[email]:"Votre espace agence est actif"});
+  const admin=await owner();
+  const reset=async()=>{
+    await requestAccountRecovery(email,nextIp());
+    const [mail]=await flush({[email]:resetSubject});
+    return mail!.dispatch;
+  };
+  const old=await reset(),current=await reset();
+  const status=async(id:string)=>(await pool.query(`select q.status from account_recovery_requests q join visa_os_mail.outbox j on j.scope_id=q.id where j.event_id=$1`,[id])).rows[0].status;
+  expect(await recordDeliveryReview(admin,old,"permanent")).toBe(true);
+  expect(await status(old)).toBe("LINK_ISSUED");
+  expect(await recordDeliveryReview(admin,current,"permanent")).toBe(true);
+  expect(await status(current)).toBe("PENDING");
+  await flush({});
+},30000);
+
+it("Operations · the initial confirmed bounce recorded on a cancelled reminder is counted exactly once, even after review",async()=>{
+  const who=await manual(),user=await owner();
+  await flush({[who.email]:welcome});
+  const before=await readMailActivity(user);
+  const {rows:[x]}=await pool.query(`update visa_os_mail.outbox set state='cancelled',outcome='delivery_domain_unavailable',
+     finished_at=clock_timestamp(),sealed_link=null where recipient_id=$1 and kind='ACTIVATION_REMINDER' returning event_id`,[who.created.id]);
+  const after=await readMailActivity(user);
+  expect(after!.rejections).toBe(before!.rejections+1);
+  expect(after!.failed).toBe(before!.failed);
+  expect(after!.accepted).toBe(before!.accepted);
+  expect(after!.incidents.some(i=>i.ref===x.event_id&&i.category==="permanent")).toBe(true);
+  expect(await recordDeliveryReview(user,x.event_id,"corrected")).toBe(true);
+  const closed=await readMailActivity(user);
+  expect(closed!.rejections).toBe(after!.rejections);
+  expect(closed!.incidents.some(i=>i.ref===x.event_id)).toBe(false);
+  await advanceInvite(who.created.id,true);await flush({});
+},30000);
+
+it("17m · a pending ordinary review keeps its original purpose, and a renewal cannot become a password reset after activation",async()=>{
+  const {created,email}=await manual();
+  await flush({[email]:welcome});
+  const actor=await owner();
+  const {rows:[ordinary]}=await pool.query(`insert into account_recovery_requests(identifier,user_id)
+    values($1,$2) returning id`,[email,created.id]);
+  await advanceInvite(created.id,true);
+  await flush({[email]:"Votre invitation a expiré"});
+  await requestInvitationReview(email,nextIp());
+  const rows=(await listRecoveryQueue(actor)).filter(r=>r.request.userId===created.id);
+  expect(rows).toHaveLength(2);
+  expect(rows.find(r=>!r.renewal)?.request.id).toBe(ordinary.id);
+  const renewal=rows.find(r=>r.renewal)!.request.id;
+  await expect(issueAccessToken(actor,created.id,"ACTIVATION",ordinary.id)).rejects.toThrow();
+  await pool.query("update users set activation_pending=false where id=$1",[created.id]);
+  await expect(issueAccessToken(actor,created.id,"PASSWORD_RESET",renewal)).rejects.toThrow();
+  await expect(issueAccessToken(actor,created.id,"ACTIVATION",renewal)).rejects.toThrow();
+  await flush({});
+  await requestAccountRecovery(email,nextIp());
+  await flush({[email]:"Retrouvez l’accès à votre espace"});
+  const remaining=(await listRecoveryQueue(actor)).filter(r=>r.request.userId===created.id);
+  expect(remaining.map(r=>r.request.id)).toEqual([renewal]);
+},30000);

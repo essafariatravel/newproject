@@ -1,6 +1,9 @@
 // Use real portal transactions and isolate only Gmail, scheduling and HTTP.
 import {sandbox,flush,containsBoth} from "./helpers/mail";
 import {randomUUID} from "node:crypto";
+import {qualifiedTable} from "@/lib/database-schema";
+import {readMailActivity} from "@/lib/visa-os-gmail/activity";
+import * as groupPolicy from "@/lib/group-policy";
 import * as decisionFiles from "@/lib/applications";
 import {expect,it,vi} from "vitest";
 import {and,eq,sql} from "drizzle-orm";
@@ -61,7 +64,7 @@ it("01 · deferred rollback, duplicate, review, refusal and follow-up uploads ne
   const {id,reference}=await register(data);
   await inbox("REGISTRATION_SUBMITTED",team);
   await expect(register(data)).rejects.toMatchObject({code:"DUPLICATE"});
-  await flush({[data.email]:ref("Demande d’inscription reçue",reference).replace(" · "," — ")});
+  await flush({[data.email]:ref("Inscription reçue",reference)});
   const actor=await staff();
   await requestMoreInformation(id,actor,"Confirm the office contact details.");
   await rejectRegistration(id,actor,"Unable to validate the supplied credentials.");
@@ -69,7 +72,7 @@ it("01 · deferred rollback, duplicate, review, refusal and follow-up uploads ne
   await flush({});
   const extra=registrationData({locale:"fr"});
   const registration=await register(extra);
-  await flush({[extra.email]:"Demande d’inscription reçue — "+registration.reference});
+  await flush({[extra.email]:"Inscription reçue · "+registration.reference});
   await startRegistrationReview(registration.id,actor);
   const {token}=await createRegistrationFollowup({registrationId:registration.id,actor,note:"Send both registration documents.",
     slots:[{category:"COMMERCIAL_REGISTRATION",label:"Company record"},{category:"OTHER",label:"Certificate"}]});
@@ -106,8 +109,8 @@ async function draft(passport:string,actor:Awaited<ReturnType<typeof agency>>){
   for(const item of items)await uploadDocument({applicationId,actor,file:registrationPdf(),checklistItemId:item.id});
   return {applicationId,actor,reference:app.reference,items};
 }
-const normal=(r:string)=>"Dossier "+r+" déposé · Japon";
-const first=(reference:string)=>ref("Votre premier dossier est déposé",reference);
+const normal=(r:string)=>ref("Dépôt reçu",r);
+const first=(reference:string)=>ref("Premier dépôt",reference);
 async function submitted(passport:string){
   const d=await draft(passport,await agency());
   await flush({});
@@ -170,7 +173,7 @@ it("07 · agency and internal messages stay silent, visible message only once an
   await postCaseMessage(reviewer,applicationId,fd);
   await flush({}); // In-app is immediate. Leave a short window to read or group.
   await releaseThread(applicationId);
-  const messages=await flush(both("Nouveau message · dossier "+reference));
+  const messages=await flush(both("Message · "+reference));
   for(const m of messages){
     containsBoth(m,reference,"Japon");
     expect(m.url.endsWith("/portal/applications/"+applicationId+"?tab=messages")).toBe(true);
@@ -207,8 +210,8 @@ it("07 · notified thread, per-recipient read status, concurrent schedulers, no 
   await releaseThread(applicationId);
   await post(); // arrives at the end of the first two messages’ grace period
   sandbox.tasks.push(async()=>{await runMailWorker(true);});
-  const results=await flush({[actor.email]:"Nouveau message · dossier "+reference,
-    [agencyB[1]!]:"3 nouveaux messages · dossier "+reference});
+  const results=await flush({[actor.email]:"Message · "+reference,
+    [agencyB[1]!]:"3 messages · "+reference});
   expect(results.every(m=>m.url.endsWith(applicationId+"?tab=messages"))).toBe(true);
   const reservations=await pool.query(`select count(*)::int n,count(distinct j.bundle_id)::int bundles,
     count(*) filter(where j.state='accepted')::int included,
@@ -237,7 +240,7 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
     select id,100,clock_timestamp()+interval '1 second' from copies returning id`);
   expect((await listTopupRequests({status:"PENDING",limit:50})).some(r=>r.id===req.id)).toBe(false);
   expect((await listTopupRequests({status:"PENDING",limit:50,focusId:req.id}))[0]?.id).toBe(req.id);
-  const alerts=await flush(pairs(finance,ref("Nouvelle recharge à vérifier",req.reference)));
+  const alerts=await flush(pairs(finance,ref("Recharge à vérifier",req.reference)));
   await pool.query("delete from wallet_topup_requests where id=any($1::uuid[])",[later.rows.map(r=>r.id)]);
   for(const m of alerts){
     expect(m.url.endsWith("/admin/billing?topup="+req.id+"#topup-"+req.id)).toBe(true);
@@ -251,21 +254,21 @@ it("13, 12 and 12r · finance-only pending alerts, partial credit matches ledger
   expect((await listTopupRequests({status:"PENDING",limit:50,focusId:req.id})).some(r=>r.id===req.id)).toBe(false);
   await inbox("WALLET_TOPUP_DECIDED",[actor.email]);
   await expect(processTopupRequest(decision)).rejects.toThrow();
-  const [receipt]=await flush({[actor.email]:ref("Recharge partiellement créditée",req.reference)});
+  const [receipt]=await flush({[actor.email]:ref("Crédit partiel",req.reference)});
   expect(receipt!.url.endsWith("/portal/wallet?tab=recharges&rq="+encodeURIComponent(req.reference))).toBe(true);
-  containsBoth(receipt!,"611,50","700","Montant demandé",req.reference,"DZD");
+  containsBoth(receipt!,"611,50","700","88,50","Écart non crédité","Montant demandé",req.reference,"DZD");
   expect((await pool.query("select 1 from wallet_transactions where id=$1 and agency_id=$2 and amount=611.50",
     [ok.walletTransactionId,actor.agencyId])).rowCount).toBe(1);
 
   const full=await createTopupRequest({...input,idempotencyKey:randomUUID()});
   await processTopupRequest({...decision,requestId:full.id,amount:700});
-  const [paid]=await flush({[actor.email]:ref("Recharge créditée",full.reference)});
+  const [paid]=await flush({[actor.email]:ref("Crédit reçu",full.reference)});
   expect(paid!.text.includes("Montant demandé")).toBe(false);
   containsBoth(paid!,full.reference,"700","DZD");
   const refused=await createTopupRequest({...input,idempotencyKey:randomUUID()});
   const financeUser=await userByEmail(finance[1]!);
   await db.update(users).set({role:"VISA_AGENT"}).where(eq(users.id,financeUser.id));
-  try{await flush({[finance[0]!]:ref("Nouvelle recharge à vérifier",refused.reference)});}
+  try{await flush({[finance[0]!]:ref("Recharge à vérifier",refused.reference)});}
   finally{await db.update(users).set({role:"ACCOUNTING"}).where(eq(users.id,financeUser.id));}
   const outcome=await processTopupRequest({actor:await staff(),requestId:refused.id,decision:"REJECT",decisionNote:"PRIVATE_MARKER"});
   expect(outcome.walletTransactionId).toBeNull();
@@ -287,7 +290,7 @@ it("11, 10, 16 · refusal, ordinary refund and cancellation credit reconcile exa
   const refund={...adjustment,type:"REFUND" as const,amount:7.5,idempotencyKey:randomUUID()};
   await applyPriceAdjustment(refund);
   expect((await applyPriceAdjustment(refund)).replayed).toBe(true);
-  const [credited]=await flush({[actor.email]:ref("Remboursement crédité",reference)});
+  const [credited]=await flush({[actor.email]:ref("Remboursement",reference)});
   containsBoth(credited!,reference,"7,50","DZD");
   const txRef=new URL(credited!.url).searchParams.get("q");
   expect(txRef).toBeTruthy();
@@ -312,8 +315,8 @@ it("11, 10, 16 · refusal, ordinary refund and cancellation credit reconcile exa
   await decideApplicationCancellation({applicationId,requestId:second,actor:reviewer,reason,decision:"APPROVED",refundAmount:"10"});
   await inbox("CANCELLATION_APPROVED",agencyB,applicationId);
   expect(Number(await balance())-Number(before)).toBe(10);
-  const messages=await flush({[agencyB[1]!]:ref("Annulation acceptée",reference),
-    [actor.email]:ref("Annulation acceptée et remboursement crédité",reference)});
+  const messages=await flush({[agencyB[1]!]:ref("Dossier annulé",reference),
+    [actor.email]:ref("Annulation et crédit",reference)});
   for(const m of messages){
     containsBoth(m,reference,"Dossier complet");
     if(m.to!==actor.email){
@@ -338,7 +341,7 @@ it("10 + 16 · loss of financial rights before Gmail strips the credit, keeps on
   sandbox.hook=async()=>{await db.update(users).set({role:"AGENCY_USER"}).where(eq(users.id,actor.id));};
   sandbox.tasks.splice(0);
   try{
-    const messages=await flush(both(ref("Annulation acceptée",reference)));
+    const messages=await flush(both(ref("Dossier annulé",reference)));
     for(const m of messages){
       expect(/rembours|DZD|portefeuille/i.test(m.text+m.html)).toBe(false);
       expect(m.url.endsWith("/portal/applications/"+applicationId)).toBe(true);
@@ -352,7 +355,7 @@ it("10 + 16 · loss of financial rights before Gmail strips the credit, keeps on
 it("10 · immediate staff cancellation without credit never generates a refund receipt",async()=>{
   const {applicationId,reference}=await submitted("PX900005");
   await decideApplicationCancellation({applicationId,actor:await staff(),reason:"Synthetic cancellation",decision:"APPROVED",refundAmount:"0"});
-  await flush(both(ref("Annulation acceptée",reference)));
+  await flush(both(ref("Dossier annulé",reference)));
 });
 
 async function ageRequirements(id:string,minutes:number,acceptanceAge=minutes){
@@ -364,17 +367,17 @@ async function ageRequirements(id:string,minutes:number,acceptanceAge=minutes){
   await pool.query(`update visa_os_mail.outbox set due_at=now()+(1440-$2::int)*interval '1 minute',
     available_at=now()+(1440-$2::int)*interval '1 minute' where scope_id=$1 and kind='MISSING_DOCUMENTS'`,[id,minutes]);
 }
-it("09 and 15 · require a rejected piece and a precise replacement, one grouped reminder at 24 h after a restart",async()=>{
+it("09 and 15 · rejection alone stays silent, explicit replacement, one grouped reminder at 24 h after a restart",async()=>{
   const {applicationId,reference,items,actor:client}=await submitted("PX900006");
   const actor=await staff();
   const item=items.find(x=>x.documentTypeCode==="PHOTO")!;
   const [doc]=await db.select({id:documents.id}).from(documents).where(eq(documents.checklistItemId,item.id));
   await reviewDocument({actor,documentId:doc!.id,status:"REJECTED",reviewNotes:"PRIVATE_MARKER",rejectionReason:"Image is blurry."});
   await flush({});
-  await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Please review."});
-  await flush({});
+  const retired=await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Please review."});
   const replace=await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Copie floue. PRIVATE_MARKER"});
   const messages=await flush(both(ref("Pièce à remplacer",reference)));
+  expect(messages.every(m=>!m.url.includes(retired.id)&&!m.text.includes("Please review."))).toBe(true);
   for(const m of messages){
     containsBoth(m,reference,"Japon","P. F.","La copie manque de netteté.","PDF, JPEG, PNG","2 Mo");
     expect(m.url.includes("/portal/applications/"+applicationId+"?tab=documents#request-")).toBe(true);
@@ -393,7 +396,7 @@ it("09 and 15 · require a rejected piece and a precise replacement, one grouped
   await pool.query("update visa_os_mail.control set reminders=true");
   sandbox.tasks.push(async()=>{await runMailWorker(true);});
   sandbox.hook=async()=>{await pool.query("update document_requests set status='CANCELLED' where id=$1",[drop.id]);};
-  const reminder=await flush(both(ref("Pièces à fournir",reference)));
+  const reminder=await flush(both(ref("2 pièces à fournir",reference)));
   const ignored=await pool.query(`select event_id from visa_os_mail.outbox
     where kind='MISSING_DOCUMENTS' and source_id=$1 and state='cancelled' and outcome='obsolete'`,[drop.id]);
   expect(ignored.rowCount).toBe(2);
@@ -407,6 +410,81 @@ it("09 and 15 · require a rejected piece and a precise replacement, one grouped
   await ageRequirements(applicationId,3000);
   await flush({});
   await uploadDocument({applicationId,actor:client,checklistItemId:item.id,file:registrationPdf()});
+  await flush({});
+},30000);
+
+
+it("09 · direct staff workspace replacement on an uploaded version not marked rejected, including a late upload",async()=>{
+  const {applicationId,actor:client,reference,items}=await submitted("PX900206");
+  const actor=await staff(),item=items.find(x=>x.documentTypeCode==="PHOTO")!;
+  const [doc]=await db.select().from(documents).where(eq(documents.checklistItemId,item.id));
+  expect(doc!.status).toBe("UPLOADED");
+  const workspaceExpected={applicationId,checklistItemId:item.id,version:doc!.version,updatedAt:doc!.updatedAt.toISOString(),documentId:doc!.id};
+  const input={applicationId,actor,checklistItemId:item.id,workspaceExpected,reason:"Copie floue. PRIVATE_MARKER"};
+  const request=await requestDocumentReplacement(input);
+  await expect(requestDocumentReplacement(input)).rejects.toMatchObject({code:"INVALID_STATE"});
+  await inbox("DOCUMENT_REQUESTED",agencyB,applicationId);
+  const notices=await flush(both(ref("Pièce à remplacer",reference)));
+  for(const notice of notices){
+    expect(notice.url.endsWith("?tab=documents#request-"+request.id)).toBe(true);
+    containsBoth(notice,"La copie manque de netteté.","P. F.");
+  }
+  await flush({});
+  await uploadDocument({applicationId,actor:client,checklistItemId:item.id,expectedRequestId:request.id,file:registrationPdf()});
+  await ageRequirements(applicationId,1441);
+  await flush({});
+  await expect(requestDocumentReplacement(input)).rejects.toMatchObject({code:"INVALID_STATE"});
+  const late=await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Copie floue."});
+  sandbox.tasks.splice(0); // one dispatcher for a deterministic last-read race
+  sandbox.hook=async()=>{await uploadDocument({applicationId,actor:client,checklistItemId:item.id,expectedRequestId:late.id,file:registrationPdf()});};
+  await flush({},1);
+},30000);
+
+
+it("09 · free wording stays in the portal, a precise replacement uses only public copy. 07 folds only its exact repetition",async()=>{
+  const {applicationId,actor:client,items,reference}=await submitted("PX900207");
+  const actor=await staff(),item=items.find(x=>x.documentTypeCode==="PHOTO")!;
+  const reason="Merci de fournir la version conforme.\r\nPRIVATE_MARKER";
+  const req=await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason});
+  const notes=await flush(both(ref("Pièce à remplacer",reference)));
+  for(const m of notes){
+    containsBoth(m,"Voir la consigne",reference,"P. F.");
+    expect(m.url.endsWith("#request-"+req.id)).toBe(true);
+  }
+  const post=async (body:string,writer=actor)=>{
+    const fd=new FormData();
+    fd.set("body",body);fd.set("attempt",randomUUID());fd.set("visibility","AGENCY");
+    await postCaseMessage(writer,applicationId,fd);
+  };
+  await post(reason);
+  // Browsers encode form line breaks as CRLF. A pasted repeat in the
+  // portal composer may have LF. The instruction itself is unchanged.
+  await post(reason.replaceAll("\r\n","\n"));
+  await releaseThread(applicationId);
+  await flush({});
+  await post(reason+" Complément.");
+  await post(reason,await owner());
+  await releaseThread(applicationId);
+  await flush(both("2 messages · "+reference));
+  await pool.query("update documents set created_at=now()-interval '26 hours' where application_id=$1",[applicationId]);
+  await ageRequirements(applicationId,1441);
+  await flush(both(ref("Pièce à fournir",reference)));
+  await flush({});
+  await uploadDocument({applicationId,actor:client,checklistItemId:item.id,expectedRequestId:req.id,file:registrationPdf()});
+  await post(reason);
+  await releaseThread(applicationId);
+  await flush(both("Message · "+reference));
+},30000);
+
+it("09 · an acceptance after the request or an absent document suppresses replacement mail",async()=>{
+  const {applicationId,items}=await submitted("PX900208");
+  const actor=await staff(),item=items.find(x=>x.documentTypeCode==="PHOTO")!;
+  const [doc]=await db.select().from(documents).where(eq(documents.checklistItemId,item.id));
+  await requestDocumentReplacement({applicationId,actor,checklistItemId:item.id,reason:"Copie floue."});
+  await reviewDocument({actor,documentId:doc!.id,status:"ACCEPTED"});
+  await flush({});
+  const empty=await requestAdditionalDocument({applicationId,actor,documentTypeId:await documentTypeIdByCode("INSURANCE"),reason:"PRIVATE_MARKER"});
+  await requestDocumentReplacement({applicationId,actor,checklistItemId:empty.checklistItemId!,reason:"Copie floue."});
   await flush({});
 },30000);
 
@@ -458,7 +536,7 @@ it("08 + 14 · one verified approval, inaccessible to the other tenant, rollback
   expect(app!.at).toBeNull();
   const approved=await decide();
   await inbox("APPLICATION_DECISION",agencyB,applicationId);
-  const emails=await flush(both(ref("Visa disponible",reference)+" · Japon"));
+  const emails=await flush(both(ref("Visa prêt",reference)));
   for(const m of emails){
     containsBoth(m,reference,"P. F.","Japan Business Visa");
     expect(m.url.endsWith("/portal/applications/"+applicationId+"#official-decision")).toBe(true);
@@ -478,12 +556,12 @@ it("08 then 14 · unreadable bytes delay the availability notice until independe
   // Simulate a temporarily empty verified inventory. Never alter an immutable blob.
   const inventory=vi.spyOn(decisionFiles,"getDecisionDocuments").mockResolvedValue([]);
   try{
-    await flush(both(ref("Décision favorable",reference)));
+    await flush(both(ref("Visa accordé",reference)));
     await pool.query("update visa_os_mail.outbox set available_at=now() where scope_id=$1 and kind='VISA_READY'",[applicationId]);
     await flush({});
   }finally{inventory.mockRestore();}
   await pool.query("update visa_os_mail.outbox set available_at=now() where scope_id=$1 and kind='VISA_READY'",[applicationId]);
-  await flush(both(ref("Visa disponible",reference)+" · Japon"));
+  await flush(both(ref("Visa prêt",reference)));
   await flush({});
 },30000);
 
@@ -494,7 +572,7 @@ it("08r · authoritative refusal closes requirements, no availability or reminde
   await requestAdditionalDocument({applicationId,actor,documentTypeId:await documentTypeIdByCode("BANK_STATEMENT"),reason:"PRIVATE_MARKER"});
   await recordApplicationDecision({actor,applicationId,outcome:"REJECTED",file:registrationPdf(),note:"PRIVATE_MARKER"});
   await ageRequirements(applicationId,1441);
-  const messages=await flush(both(ref("Décision de refus",reference)));
+  const messages=await flush(both(ref("Décision visa",reference)));
   for(const m of messages){
     containsBoth(m,reference,"Japon","P. F.");
     expect(!m.url.includes("official-decision")).toBe(true);
@@ -535,4 +613,108 @@ it("06 / 08 · in a legacy case with two applicants, no proof of a single holder
   expect(messages.every(m=>!m.url.includes("#official-decision"))).toBe(true);
   expect((await getDocumentForUser(approval.documentId,actor)).appAgencyId).toBe(actor.agencyId);
   expect((await pool.query("select 1 from visa_os_mail.outbox where kind='VISA_READY' and scope_id=$1",[applicationId])).rowCount).toBe(0);
+},30000);
+it("06 · an open demand at dispatch directs the recipient straight to the right upload",async()=>{
+  const d=await draft("PX905100",await agency());
+  await submitApplication(d);
+  const need=await requestAdditionalDocument({actor:await staff(),applicationId:d.applicationId,
+    documentTypeId:await documentTypeIdByCode("INSURANCE"),reason:"PRIVATE_MARKER"});
+  const receipts=await flush(both(ref("Dépôt à compléter",d.reference)));
+  for(const m of receipts){
+    expect(m.url.endsWith("/portal/applications/"+d.applicationId+"?tab=documents#request-"+need.id)).toBe(true);
+    containsBoth(m,"Déposer les pièces");
+  }
+  await uploadDocument({applicationId:d.applicationId,actor:d.actor,checklistItemId:need.checklistItemId!,expectedRequestId:need.id,file:registrationPdf()});
+  await flush({});
+},30000);
+
+it("14 · only verified files across individually submitted, same-agency applications count toward group readiness",async()=>{
+  const actor=await agency(),group=randomUUID(),agent=await staff();
+  const roster=await Promise.all(["PX905101","PX905102","PX905103"].map(n=>draft(n,actor)));
+  const [a,b,c]=roster as [typeof roster[number],typeof roster[number],typeof roster[number]];
+  // The optional group tables are absent in the embedded test migrations.
+  // Use the production fields and uniqueness constraints in this fixture only.
+  const dbCheck=(await pool.query("select current_database() as db,inet_server_addr()::text as ip")).rows[0];
+  expect(dbCheck.db).toBe("essafaria_test");
+  expect(["127.0.0.1/32","::1/128","127.0.0.1","::1"]).toContain(dbCheck.ip);
+  const groups=qualifiedTable("visa_request_groups"),members=qualifiedTable("visa_request_group_members");
+  await pool.query(`create table ${groups} (
+      id uuid,agency_id uuid,member_count integer,primary key(agency_id,id));
+      create table ${members} (
+        group_id uuid,agency_id uuid,application_id uuid unique,position integer,primary key(agency_id,group_id,position))`);
+  const flag=vi.spyOn(groupPolicy,"groupEnabled").mockReturnValue(true);
+  try{
+    await pool.query(`insert into ${groups} values ($1,$2,3)`,[group,actor.agencyId]);
+    for(const [i,d] of roster.entries()){
+      await submitApplication(d);
+      await pool.query(`insert into ${members} values ($1,$2,$3,$4)`,[group,actor.agencyId,d.applicationId,i+1]);
+    }
+    const receipts=await flush(roster.flatMap(d=>both(normal(d.reference))));
+    for(const [i,d] of roster.entries()){
+      const messages=receipts.filter(m=>m.subject===normal(d.reference));
+      expect(messages.length).toBe(2);
+      for(const m of messages)containsBoth(m,"Dossier "+(i+1)+" sur 3");
+      await progress(d.applicationId);
+    }
+    const approval=(d:typeof a)=>recordApplicationDecision({actor:agent,applicationId:d.applicationId,outcome:"APPROVED",file:registrationPdf()});
+    await approval(a);
+    const ready=(d:typeof a)=>both(ref("Visa prêt",d.reference));
+    const one=await flush(ready(a));
+    for(const m of one)containsBoth(m,"1 visa disponible sur 3");
+    await approval(b);
+    for(const m of await flush(ready(b))){
+      containsBoth(m,"2 visas disponibles sur 3");
+      expect(m.url.endsWith("/"+b.applicationId+"#official-decision")).toBe(true);
+      expect((m.text+m.html).includes(a.reference)).toBe(false);
+    }
+    await pool.query(`update ${members} set agency_id=$1 where application_id=$2`,[(await other()).agencyId,a.applicationId]);
+    await approval(c);
+    for(const m of await flush(ready(c)))expect((m.text+m.html).includes("sur 3")).toBe(false);
+    await flush({});
+  }finally{
+    flag.mockRestore();
+    await pool.query(`drop table ${members},${groups}`);
+  }
+},60000);
+it("09 · the standard form cannot supersede a concurrent request or duplicate the email even after the first dispatch",async()=>{
+  const {applicationId,items,reference,actor:client}=await submitted("PX905201");
+  const item=items.find(x=>x.documentTypeCode==="PHOTO")!,actor=await staff();
+  const input={applicationId,checklistItemId:item.id,actor,reason:"La copie est trop sombre.",requireUnrequested:true};
+  const attempts=await Promise.allSettled([requestDocumentReplacement(input),requestDocumentReplacement(input)]);
+  expect(attempts.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  const [req]=attempts.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+  for(const m of await flush(both(ref("Pièce à remplacer",reference))))containsBoth(m,"La copie est trop sombre.","copie bien éclairée");
+  await expect(requestDocumentReplacement(input)).rejects.toMatchObject({code:"INVALID_STATE"});
+  await flush({});
+  await uploadDocument({applicationId,actor:client,checklistItemId:item.id,expectedRequestId:req!.id,file:registrationPdf()});
+  await flush({});
+},30000);
+it("Operations · one count per grouped envelope, covered instructions, completed documents and no duplicates",async()=>{
+  const report=await readMailActivity(await owner());
+  expect(report?.sample===false&&report.accepted>0&&report.covered>=2&&report.grouped>0).toBe(true);
+  expect(report?.duplicates).toBe(0);
+  expect(typeof report?.docs).toBe("number"); // the standard-form upload above is within the last 24 h
+  expect(/@|PRIVATE_MARKER|address_tag|sealed_link|reset-access/.test(JSON.stringify(report))).toBe(false);
+});
+
+it("07 · two independent replacements with identical wording cannot silence the conversation based on one delivered email",async()=>{
+  const {applicationId,items,reference,actor:client}=await submitted("PX905202");
+  const actor=await staff(),reason="Copie floue.";
+  const requests=[];
+  for(const code of ["PHOTO","PASSPORT"]){
+    const item=items.find(x=>x.documentTypeCode===code)!;
+    const req=await requestDocumentReplacement({applicationId,actor,reason,checklistItemId:item.id});
+    requests.push(req);
+    if(code==="PHOTO")await flush(both(ref("Pièce à remplacer",reference)));
+  }
+  // Reproduce the period when the second notification is not accepted yet.
+  await pool.query(`update visa_os_mail.outbox set available_at=statement_timestamp()+interval '1 hour'
+    where kind='DOCUMENT_REQUESTED' and source_id=$1 and state='ready'`,[requests[1]!.id]);
+  const fd=new FormData();fd.set("body",reason);fd.set("visibility","AGENCY");fd.set("attempt",randomUUID());
+  await postCaseMessage(actor,applicationId,fd);
+  await releaseThread(applicationId);
+  await flush(both("Message · "+reference));
+  for(const req of requests)await uploadDocument({applicationId,actor:client,
+    checklistItemId:req.checklistItemId!,expectedRequestId:req.id,file:registrationPdf()});
+  await ageRequirements(applicationId,1441);await flush({});
 },30000);

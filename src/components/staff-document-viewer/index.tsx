@@ -8,6 +8,7 @@ import {MediaViewer,type MediaReport} from "./media-viewer";
 import {usePreview,hrefFor} from "./use-preview";
 import {workspaceCopy,errors,type Locale} from "./copy";
 import {needsAttention,scopedFiles,previousVersion,nextAttention,type StaffPreviewFile} from "./workspace-policy";
+import {ReplacementReason} from "../replacement-reason";
 import "./viewer.css";
 export type {StaffPreviewFile} from "./workspace-policy";
 
@@ -105,7 +106,7 @@ export function StaffDocumentViewer({files,locale,children,surface="staff"}:{fil
       {review&&<section className="staff-doc-review"><h3>{t.details}</h3>{feedback&&<p role={feedback==="error"?"alert":"status"} className={feedback==="error"?"staff-doc-warning":"staff-doc-success"}>{feedback==="error"?t.actionError:t.saved}</p>}
        {review.canAccept&&<button type="button" className="btn-primary btn-sm" disabled={!canAct} onClick={()=>void act("accept")}>{working?t.busy:t.accept}</button>}
        {review.canReplace&&<button type="button" className="staff-doc-tool" disabled={!canAct} onClick={()=>setReasonOpen(v=>!v)}>{t.replacement}</button>}
-       {reasonOpen&&<form onSubmit={e=>{e.preventDefault();void act("replacement")}}><label>{t.reason}<textarea value={reason} onChange={e=>setReason(e.target.value)} minLength={5} maxLength={1000} required disabled={working}/></label><button className="btn-primary btn-sm" type="submit" disabled={!canAct||reason.trim().length<5}>{t.confirmReplacement}</button></form>}
+       {reasonOpen&&<form onSubmit={e=>{e.preventDefault();void act("replacement")}}><ReplacementReason locale={locale} value={reason} onChange={setReason} disabled={working}/><button className="btn-primary btn-sm" type="submit" disabled={!canAct||reason.trim().length<5}>{t.confirmReplacement}</button></form>}
       </section>}</>}
      </aside>
     </div>

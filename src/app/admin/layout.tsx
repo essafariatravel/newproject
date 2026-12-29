@@ -1,4 +1,5 @@
 import "./staff-workspace.css";
+import { canReadMailActivity } from "@/lib/visa-os-gmail/activity";
 import { groupEnabled } from "@/lib/group-policy";
 import { LiveNotifications } from "@/components/live-notifications";
 import { contentT } from "@/lib/i18n-content";
@@ -82,6 +83,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       title: tr("Insights"),
       items: [
         { href: "/admin/reports", label: tr("Reports")},
+        ...(canReadMailActivity(user) ? [{href:"/admin/emails",label:{fr:"E-mails transactionnels",en:"Transactional email",ar:"البريد الآلي"}[locale]}] : []),
         ...(!user.agencyId && user.role==="SUPER_ADMIN" && hasPermission(user,"config.manage") ? [{href:"/admin/academy",label:{fr:"Academy Studio",en:"Academy Studio",ar:"استوديو الأكاديمية"}[locale]}]:[]),
         ...(hasPermission(user, "audit.view") ? [{href: "/admin/audit", label: tr("Audit Logs")}] : []),
       ],

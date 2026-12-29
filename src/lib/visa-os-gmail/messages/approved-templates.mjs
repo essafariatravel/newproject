@@ -1,3 +1,5 @@
+import {snippetEnd} from './common.mjs';
+
 // B2.1 and the two approved static access designs. No slot may contain raw
 // markup. The narrow version must work even when a reader discards <style>.
 const ink='#0b1c30',text='#243951',muted='#475d72',line='#dbe3ea';
@@ -28,7 +30,7 @@ const foot=mode=>{
   const city=`<div style="${type(12,19,400,muted)}">{{place}}</div>`;
   const sign=`<span dir="ltr" style="${type(12,19,600,ink)}letter-spacing:.045em">ESSAFARIA TRAVEL</span>`;
   if(mode==='reset')return row(table(tr(cell(sign,'width:54%;')+cell(city,'','','right'))),border+'padding:16px 0 27px;');
-  const email=`<a href="mailto:visa@essafariavoyages.com" class="contact" dir="ltr" style="${type(14,22,600,ink)}unicode-bidi:isolate;text-decoration:none;${safe}">visa@essafariavoyages.com</a>`;
+  const email=`<a href="mailto:visa@essafariavoyages.com" class="contact" dir="ltr" style="${type(14,22,600,ink)}unicode-bidi:isolate;display:inline-block;padding:10px 0;text-decoration:underline;text-underline-offset:3px;${safe}">visa@essafariavoyages.com</a>`;
   const identity=sign+`<br><span style="${type(14,21,400,text)}">{{team}}</span><br>`+(mode==='receipt'?email:`<span dir="ltr" style="${type(14,22,600,ink)}">visa@essafariavoyages.com</span>`);
   return row((mode==='receipt'?table(tr(cell(identity,'width:67%;vertical-align:middle;')+
     cell(img('ville',246),'vertical-align:middle;','','right'))):identity)+
@@ -40,12 +42,12 @@ const page=(main,css='',security=false)=>`<!doctype html><html lang="{{lang}}" d
 <style>body{margin:0!important;-webkit-text-size-adjust:100%}table,td{mso-table-lspace:0;mso-table-rspace:0}a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}.button a:hover{background:#163856}.button a:focus-visible,.contact:focus-visible{outline:3px solid #b62036;outline-offset:4px}
 @media screen and (min-width:365px){.inside{padding:0 23px!important}.logo{width:136px!important}h1{font-size:30px!important}}
 @media screen and (min-width:600px){.inside{padding:0 40px!important}.mast{padding:25px 0!important}.logo{width:165px!important}h1{font-size:43px!important;line-height:1.1!important}.brand{font-size:14px!important}.button a{padding:16px 22px!important}.intro{font-size:17px!important;line-height:26px!important}}
-${css}</style></head><body dir="{{dir}}" style="margin:0;padding:0;background:#fff;color:${ink}"><div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;opacity:0;mso-hide:all">${security?'{{privacy}}':'{{preview}}'}</div>
+${css}</style></head><body dir="{{dir}}" style="margin:0;padding:0;background:#fff;color:${ink}"><div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;opacity:0;mso-hide:all">${security?'{{privacy}}':'{{preview}}'}${snippetEnd}</div>
 <!--[if mso]><table role="presentation" align="center" width="690" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${table(row(table(header(security)+main),'padding:0 18px;','inside'),'align="center" dir="{{dir}}" lang="{{lang}}" bgcolor="#ffffff"',`max-width:690px;margin:auto;color:${ink};background:#fff;font-family:${font};direction:{{dir}};`)}<!--[if mso]></td></tr></table><![endif]--></body></html>`;
 
 const data=(label,datum)=>row(table(tr(cell(label,small+'display:block;width:100%;vertical-align:top;','field')+
   cell(datum,type(15,22,600,ink)+'display:block;width:100%;vertical-align:top;','entry'))),'padding-top:9px;','detail');
-const opening=`<div style="${title}">{{greeting}}</div><div style="${body}">{{received}} <strong>{{agencyDot}}</strong></div>`;
+const opening=`<div style="${title}">{{greeting}}</div><div style="${body}">{{received}} <strong>{{agencyDot}}</strong></div><div style="margin-top:8px;${value}">{{wait}}</div>`;
 const record=`<div style="${small}margin-top:18px">{{keep}}</div><div class="reference" style="${type(23,30,700,ink)}letter-spacing:-.02em">{{reference}}</div><div style="${small}">{{date}}</div>`;
 const journey=table(
   row(`<div class="route-wide" style="display:none;max-height:0;overflow:hidden;mso-hide:all">${img('routewide',610)}</div>`+
@@ -64,7 +66,7 @@ export const receipt={
   html:page(row(receiptHero,'padding-top:15px;')+
     row(opening+record,'padding-top:16px;','open-small')+
     row(journey,'padding:24px 0;','track')+
-    row(`<h2 style="margin:0 0 8px;${type(20,26,700,ink)}letter-spacing:-.02em">{{next}}</h2>{{process}}<div style="margin-top:8px;${value}">{{wait}}</div>`,
+    row(`<h2 style="margin:0 0 8px;${type(20,26,700,ink)}letter-spacing:-.02em">{{next}}</h2>{{process}}`,
       border+body+'padding:21px 0 23px;','intro')+
     row(`<strong style="${type(19,25,700,ink)}">{{agency}}</strong><div style="${small}">{{?agencyPin}}${img('pin',12,'','display:inline-block;vertical-align:middle;')} {{/agencyPin}}{{?city}}{{city}}{{/city}}</div>`,
       border+'padding-top:18px;')+

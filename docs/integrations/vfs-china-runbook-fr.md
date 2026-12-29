@@ -17,10 +17,10 @@ Seul le test signé `PREVIEWDRYRUN_` sur la branche VFS Preview peut omettre
 le titre, avec autodécision explicitement à `false`. Son résultat
 `MATCHED_DRY_RUN` ne constitue jamais une décision.
 
-## Procédure du candidat intégré du 28 décembre 2026
+## Procédure du candidat intégré du 29 décembre 2026
 
 La branche `codex/vfs-china-production-20261228` reprend les corrections du portail
-`689f3e69ba3aad52ab60d0b29f13ec8d7e8f39c6`. Vérifier le domaine public et le
+`cde525f106e013e311609fd395cc9c1199a183f4`. Vérifier le domaine public et le
 SHA immédiatement avant chaque opération. Si la version en ligne a changé,
 intégrer les nouveaux correctifs puis requalifier les composants concernés.
 

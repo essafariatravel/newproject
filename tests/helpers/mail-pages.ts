@@ -60,8 +60,8 @@ export async function stopMailPages(){
   }
   server=undefined;
   process.stdout.write("MAIL_PAGES_RESULTS "+JSON.stringify(stats)+"\n");
-  const targets=process.env.ESSAFARIA_MAIL_SUITE==="access"?["activate","reset-access","login"]:
-    ["overview","messages","documents","official","billing","topups","ledger"];
+  const targets=process.env.ESSAFARIA_MAIL_SUITE==="access"?["activate","reset-access","login","renewal"]:
+    ["overview","messages","documents","official","billing","topups","ledger","operations"];
   for(const name of targets)ensure((stats[name]??0)>0,name+"_UNEXERCISED");
 }
 
@@ -83,12 +83,12 @@ function open(path:string,session?:string){
   });
 }
 
-async function login(email:string){
+async function login(email:string,verified=true){
   const row=(await pool.query("select id,agency_id from users where email=$1 and status='ACTIVE'",[email])).rows[0];
   if(!row)throw Error("MAIL_PAGES_ACTOR");
   const {token}=await createSession(row.id);
   // Use an already MFA-verified staff session in this disposable fixture.
-  if(!row.agency_id)await pool.query("update sessions set mfa_verified_at=now() where token_hash=$1 and user_id=$2",
+  if(verified&&!row.agency_id)await pool.query("update sessions set mfa_verified_at=now() where token_hash=$1 and user_id=$2",
     [hashToken(token),row.id]);
   return token;
 }
@@ -96,12 +96,35 @@ async function login(email:string){
 const sections=new Set<string>();
 export async function verifyMailPages(messages:{to:string;url:string;entry:string|null}[]){
   if(!server)return;
+  if(process.env.ESSAFARIA_MAIL_SUITE==="business"&&!sections.has("operations")){
+    const path="/admin/emails";
+    for(const user of ["superadmin","admin"]){
+      const page=await open(path,await login(user+"@test.example"));
+      ensure(page.private&&page.code===200&&!page.redirect&&page.html.includes('data-mail-report="sample"')&&
+        !page.html.includes('name="dispatch"'),"OPERATIONS_"+user.toUpperCase()+"_"+page.code);
+      tick("authorizedOperators");
+    }
+    for(const user of ["","a-admin","b-admin","agent","accounting","superadmin"]){
+      const page=await open(path,user?await login(user+"@test.example",user!=="superadmin"):undefined);
+      ensure(page.code<500&&!page.html.includes("data-mail-report=")&&!page.html.includes("EX-012")&&
+        (page.redirect||page.code===404||/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_REDIRECT/.test(page.html)),
+        "OPERATIONS_DENY_"+user.toUpperCase()+"_"+page.code);
+      tick("deniedOperators");
+    }
+    sections.add("operations");tick("operations");
+  }
   for(const m of messages){
     if(!m.url||m.url==="mailto:visa@essafariavoyages.com")continue;
     const url=new URL(m.url);
     ensure(url.origin==="https://preview.example.invalid","UNEXPECTED_URL");
     const route=url.pathname+url.search;
     const access=/^\/(activate|reset-access)\//.exec(route);
+    if(route==="/forgot-password?invitation=renew"){
+      const page=await open(route);
+      ensure(page.code===200&&page.html.includes('name="identifier"')&&page.html.includes('RENEW_INVITATION')
+        &&!page.html.includes('name="password"'),"RENEWAL_FORM");
+      tick("renewal");continue;
+    }
     if(access||route==="/login"){
       const kind=access?.[1]??"login";
       if(sections.has(kind))continue;

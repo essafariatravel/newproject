@@ -13,6 +13,7 @@ function render(template,values,locale) {
     html=html.replace(/left|right/g,x=>x==='left'?'right':'left').replace(/<table ([^>]*?)dir="ltr"/g,'<table $1dir="rtl"')
       .replace(/letter-spacing:[^;}"]+/g,'letter-spacing:normal')
       .replace(/class="route(wide|small)" style="/g,'class="route$1" dir="rtl" style="transform:scaleX(-1);')
+      .replace('padding:0 0 0 5%!important','padding:0 5% 0 0!important')
       .replace('</style>', 'h1{line-height:1.35!important}</style>');
   }
   html=html.replace(/{{([\w.]+)}}/g,(_,key)=>{
@@ -40,14 +41,14 @@ export function approved(input,locale,link) {
     const reference=clean(f.reference), city=clean(f.city,true),phone=clean(f.phone,true);
     requireFact(!phone||(/•/.test(phone)&&phone.replace(/\D/g,'').length<=8));
     const date=dateTime(f.at,locale);
-    const subject=t('Demande d’inscription reçue','Registration request received','استلمنا طلب التسجيل')+' — '+reference;
+    const subject=t('Inscription reçue','Sign-up received','استلمنا طلب التسجيل')+' · '+reference;
     const wait=t('Aucune action n’est requise pour le moment.','No action is needed for now.','لا يلزمك أي إجراء حاليًا.');
     // The photograph is fixed. Never caption it with another city's name,
     // or show the specimen city for a different agency.
     const oran=/^(?:Oran|وهران)\s*[,،]\s*(?:Algérie|Algeria|الجزائر|DZ)$/iu.test(city);
     const location=oran?'\u00a0'+t('Oran, Algérie','Oran, Algeria','وهران، الجزائر'):'';
     const v={...common,reference,city,phone,date,location,agencyPin:!oran&&city?'pin':'',wait,
-      title:subject,preview:t(`${first}, nous avons bien reçu la demande de ${agency}.`,`${first}, we received the request from ${agency}.`,`مرحبًا ${first}، استلمنا طلب ${agency}.`)+' '+wait,
+      title:subject,preview:t('Notre équipe va vérifier votre demande. Vous n’avez rien à faire.','Our team will review your request. No action is needed.','سيراجع فريقنا طلبك. لا يلزمك أي إجراء.'),
       head1:t('Demande','Registration','استلمنا'), head2:t('d’inscription','request','طلب'), head3:t('reçue','received','التسجيل'),
       greeting:t('Bonjour '+first+',','Hello '+first+',','مرحبًا '+first+'،'),
       received:t('Nous avons reçu la demande d’inscription de','We have received the registration request from','استلمنا طلب تسجيل'),
@@ -60,19 +61,22 @@ export function approved(input,locale,link) {
       manager:t('Responsable','Contact person','المسؤول'),email:t('E-mail professionnel','Business email','البريد المهني'),
       telephone:t('Téléphone','Phone','الهاتف'),
       correction:t('Une information à corriger\u00a0?','Need to correct something?','هل تريد تصحيح معلومة؟'),
-      answer:t('Répondez à cet e-mail.','Reply to this email.','ردّ على هذه الرسالة.')};
-    const text=[subject,v.greeting,v.received+' '+v.agencyDot,v.keep+' · '+reference+'\n'+date,
-      [v.done,v.check,v.decision].join('  ·  '),v.next+'\n'+v.process,wait,[agency,city,v.manager+' · '+name,v.email+' · '+account,phone&&v.telephone+' · '+phone].filter(Boolean).join('\n'),v.correction+' '+v.answer,signature].join('\n\n');
+      answer:t('Répondez à ce message.','Reply to this email.','ردّ على هذه الرسالة.')};
+    const text=[subject,v.greeting,v.received+' '+v.agencyDot,wait,v.keep+' · '+reference+'\n'+date,
+      [v.done,v.check,v.decision].join('  ·  '),v.next+'\n'+v.process,[agency,city,v.manager+' · '+name,v.email+' · '+account,phone&&v.telephone+' · '+phone].filter(Boolean).join('\n'),v.correction+' '+v.answer,signature].join('\n\n');
     return {subject,text,...render(receipt,v,locale)};
   }
   requireFact(['REGISTRATION_ACTIVATION','ACTIVATION'].includes(type));
   const manual=type==='ACTIVATION';
-  const title=t('Bienvenue sur ESSAFARIA VISA OS','Welcome to ESSAFARIA VISA OS','مرحبًا بك في ESSAFARIA VISA OS');
+  const title=manual?t('Activez votre nouvel accès','Activate your new account','فعّل حسابك الجديد'):
+    t('Activez votre compte agence','Activate your agency account','فعّل حساب وكالتك');
   const lead=manual?t('Votre compte pour','Your account for','حسابك لدى'):t('L’inscription de','Registration for','تسجيل');
   const status=manual?t('est créé.','is ready to activate.','جاهز للتفعيل.'):t('est approuvée.','has been approved.','تمت الموافقة عليه.');
   const end=status+' '+t('Créez votre mot de passe pour déposer et suivre les demandes de visa de vos clients.',
     'Create a password to submit and track visa applications for your clients.','أنشئ كلمة مرور لإيداع طلبات التأشيرة الخاصة بعملائك ومتابعتها.');
-  const v={...common,link,title,lead,end,preview:[lead,agency,status,t('Créez votre mot de passe pour accéder à votre espace agence.','Create your password to access the agency portal.','أنشئ كلمة مرور للدخول إلى فضاء الوكالة.')].join(' '),
+  const v={...common,link,title,lead,end,
+    preview:manual?t('Votre compte vient d’être créé. Choisissez votre mot de passe.','Your account has been created. Set your password.','أُنشئ حسابك. اختر كلمة مرورك.'):
+      t('Inscription approuvée. Créez votre mot de passe.','Registration approved. Set your password.','تمت الموافقة على تسجيلك. أنشئ كلمة مرورك.'),
     heading:Array.from(first).length>16?t('Bienvenue à bord','Welcome aboard','أهلًا بك'):
       t('Bienvenue à bord, ','Welcome aboard, ','أهلًا بك، ')+first,
     action:t('Activer mon compte','Activate my account','تفعيل حسابي'),

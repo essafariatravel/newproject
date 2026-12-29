@@ -1,4 +1,5 @@
 import "server-only";
+import { messageNoticeId } from "@/lib/visa-os-gmail/portal-gmail";
 import { workspaceQuery } from "./query";
 import { qualifiedTable as table } from "@/lib/database-schema";
 import { hasPermission, requirePermission } from "@/lib/rbac";
@@ -133,6 +134,7 @@ export async function dossiersFor(member:Member,view:"all"|"index"|"history"="al
     const checked=files;
     const status=statusForCase(code,checked.some(d=>d.decision),needs.length>0);
     result.push({...record,steps:record.steps.map(s=>({at:s.at,status:statusForCase(s.code,checked.some(d=>d.decision),s.code==="DOCUMENTS_REQUESTED")})),iso,price:Number(price),status,code,
+      conversation:record.conversation.map(m=>m.agency?m:{...m,noticeId:messageNoticeId(m.id,member.id)}),
       country:iso==="VN"?"Vietnam":countryName({name,iso2:iso},"fr"),
       cancelPending:record.cancellations[0]?.status==="PENDING",
       canCancel:!!record.submitted&&!terminal&&!["cancelled","refused","approved","ready","draft"].includes(status),

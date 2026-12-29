@@ -31,3 +31,24 @@ test('Technical pilot is still a fixed plain text sample with no links',()=>{
  assert.ok(headers.includes('To: info@essafariavoyages.com')&&headers.includes('partenaires@essafariavoyages.com'));
  assert.equal(images.length,0);assert.equal(html,'');assert.ok(!/https?:\/\//.test(text));
 });
+
+test('17m · no token, redirects, login hints or unapproved action in either MIME alternative',()=>{
+  const url='https://preview.example.invalid/forgot-password?invitation=renew';
+  for(const language of ['fr','en','ar']){
+    const raw=specimen('17m',language);
+    const source=Buffer.from(raw,'base64url').toString('utf8');
+    const {text,html}=readMail(raw);
+    assert.ok(text.includes(url)&&html.includes(url));
+    for(const unsafe of [url+'&next=/admin',url+'#x',url+'ed',url+'?name=test',
+        url.replace('invitation','token'),url.replace('example','external'),url.replace('?', '%3F')]){
+      let count=0;
+      const changed=source.replace(/(Content-Type: text\/(?:plain|html);[^\r]+\r\nContent-Transfer-Encoding: base64\r\n\r\n)([A-Za-z0-9+=/\r\n]+?)(?=\r\n--)/g,(_,headers,body)=>{
+        const part=Buffer.from(body,'base64').toString('utf8');
+        assert.ok(part.includes(url));count++;
+        return headers+Buffer.from(part.replace(url,unsafe)).toString('base64').match(/.{1,76}/g).join('\r\n');
+      });
+      assert.equal(count,2);
+      assert.throws(()=>readMail(Buffer.from(changed).toString('base64url')),/INVALID_PREVIEW_MIME/);
+    }
+  }
+});

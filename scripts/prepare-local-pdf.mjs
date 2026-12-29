@@ -1,10 +1,10 @@
-/** Pinned Mozilla release, Preview only, no install hooks. */
+/** Pinned Mozilla release for production and qualified Previews. No install hooks. */
 import {createHash} from "node:crypto";
 import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
 import {join,dirname} from "node:path";
 import {tmpdir} from "node:os";
 import {spawnSync} from "node:child_process";
-const branches=["codex/urgent-hotfix-staff-document-preview-20261221","codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/urgent-hotfix-feature-integrity-20261206"];
+const branches=["codex/isolated-clean-preview-gmail-20261227","codex/urgent-hotfix-staff-document-preview-20261221","codex/phase2c-document-intelligence-20261126","codex/smart-agency-activation-20261205","codex/urgent-hotfix-feature-integrity-20261206"];
 const production=process.env.VERCEL_ENV==="production"&&process.env.DATABASE_SCHEMA==="visa_os"&&(!process.env.VERCEL_TARGET_ENV||process.env.VERCEL_TARGET_ENV==="production");
 const preview=process.env.VERCEL_ENV==="preview"&&process.env.DATABASE_SCHEMA==="visa_os_preview"&&branches.includes(process.env.VERCEL_GIT_COMMIT_REF);
 if(process.env.VERCEL!=="1"||!(production||preview))throw Error("Preview-only PDF assets");

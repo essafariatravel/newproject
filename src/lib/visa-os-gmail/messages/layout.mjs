@@ -1,4 +1,4 @@
-import {art,escape as e,ltr,words} from './common.mjs';
+import {art,escape as e,ltr,words,snippetEnd} from './common.mjs';
 
 // Narrow, inline baseline for clients that discard the whole head. Screen
 // rules only add space; no fact or action depends on them or on a bitmap.
@@ -19,7 +19,9 @@ export function design(m,locale,link){
   const row=(v,style='',cls='')=>tr(td(v,`text-align:${start};${style}`,cls?'class="'+cls+'"':''));
   const images=art(['logo',m.art]);
   const place=t('Alger, Algérie','Algiers, Algeria','الجزائر العاصمة، الجزائر');
-  const {art:key,title,lead,action,note,rows,amount,route,reference,internal}=m;
+  const {art:key,title,lead,action,note,amount,route,reference,internal}=m;
+  const identity=key==='visa'?m.rows.slice(0,m.group?2:1):[];
+  const rows=m.rows.slice(identity.length);
   const panorama=['ready','first','visa'].includes(key);
   const discussion=key==='note'||key==='thread';
   const list=key==='missing',replace=key==='replace',receipt=key==='receipt'||key==='first';
@@ -33,12 +35,15 @@ export function design(m,locale,link){
       (reference&&!internal?`<span class="serial" style="font-size:14px;font-weight:600;color:${navy}">${ltr(reference)}</span>`:e(m.header)),
       `color:${internal?red:slate};font-size:13px;line-height:20px;text-align:${end};${numeric}`,'class="brand"')));
   const header=row(mast,`padding:19px 0;border-bottom:1px solid ${line};`,'mast');
-  const strip=panorama?row(`<div style="margin:0 auto;max-width:456px">${figure(1,456,'vista')}</div>`,
+  const narrow=key==='first'&&m.due;
+  const strip=panorama?row(`<div style="margin:0 auto;max-width:${narrow?300:456}px">${figure(1,narrow?300:456,'vista')}</div>`,
     'text-align:center;padding:18px 0 0;','horizon'):'';
   const compact=key==='secure'||key==='refused'||key==='continues'||key==='renew';
   const heading=`<h1 style="margin:0;text-wrap:balance;color:${navy};font-size:${compact?25:27}px;line-height:${rtl?1.43:1.15};font-weight:700;letter-spacing:${track(-.031)};${wrap}">${e(title)}<span style="color:${red}">.</span></h1>`;
-  const itinerary=route.length?`<div class="trip" style="margin-top:9px;font-size:16px;line-height:23px;font-weight:600;color:${slate}">${route.map(bdi).join(' · ')}</div>`:'';
-  const heroText=heading+itinerary;
+  const itinerary=route.length?`<div class="trip" style="margin-top:9px;font-size:16px;line-height:23px;font-weight:600;color:${slate}">${route.map((v,i)=>receipt&&i===2?`<span style="white-space:nowrap">${bdi(v)}</span>`:bdi(v)).join(' · ')}</div>`:'';
+  const atAGlance=identity.length?`<div style="margin-top:10px;line-height:23px;font-size:15px;color:${navy}">${e(identity[0].label)} · <strong>${bdi(identity[0].value)}</strong>`+
+    (identity[1]?`<br>${e(identity[1].label)} · <strong>${bdi(identity[1].value)}</strong>`:'')+'</div>':'';
+  const heroText=heading+itinerary+atAGlance;
   const vignette=td(figure(1,60,'mark'),'width:21%;text-align:'+end+';','class="markcell" align="'+end+'"');
   const main=td(heroText,`text-align:${start};padding-${end}:10px;`);
   const hero=row(panorama||amount?heroText:table(tr(main+vignette)),
@@ -87,10 +92,10 @@ export function design(m,locale,link){
     const body=rows.map((x,i)=>{
       const top=!i&&receipt?`border-top:1px dashed #9dafbf;`:i===0||!tight?rule:'';
       const wideMoney=x.latin&&['partial','declined'].includes(key)&&x.value.length>15;
-      const boxed=wideMoney||tight&&(x.value.length>46||key==='renew'&&x.latin||key==='secure'&&x.value.length>20);
+      const boxed=wideMoney||tight&&(x.value.length>46||key==='renew'&&x.latin||key==='secure'&&x.latin&&x.value.length>20);
       const label=`${top}${keyStyle}text-align:${start};padding:10px 0;`;
       if(boxed)return tr(td(`${e(x.label)}<br><span style="${valueStyle}">${display(x)}</span>`,label,'colspan="2"'));
-      return tr(td(e(x.label),label+'width:34%;','class="key"')+
+      return tr(td(e(x.label),label+((key==='partial'||key==='declined')&&x.latin?'width:44%;':'width:34%;'),'class="key"')+
         td(display(x),top+valueStyle+`text-align:${end};padding:10px 0;padding-${start}:8px;`,'class="value"'));
     }).join('');
     return row(table(body),'padding-top:20px;','facts');
@@ -99,16 +104,21 @@ export function design(m,locale,link){
     `<table role="presentation" class="button" border="0" cellpadding="0" cellspacing="0" width="100%" align="${align}" style="border-collapse:separate;width:100%"><tr><td align="center" bgcolor="${navy}" style="background:${navy};border-radius:11px;mso-padding-alt:15px 24px">`+
     `<a href="${e(link)}" style="display:block;border-radius:11px;padding:14px 12px;color:#fff;font-family:${font};text-align:center;text-decoration:none;font-size:16px;font-weight:600;line-height:23px;${wrap}">${e(action)}</a></td></tr></table>`,
     'padding-top:'+(longList||discussion||center?'22px':'15px')+';','action'):'';
+  const limits=replace&&note?.split(' · ');
+  const noteHtml=limits&&limits.length===2?
+    ltr(limits[0])+(dir==='rtl'?'<br>':' · ')+'<span dir="'+dir+'" style="white-space:nowrap;unicode-bidi:isolate">'+e(limits[1])+'</span>':e(note||'');
   const aside=note?row((m.warning?`<strong style="display:block;margin-bottom:4px;color:${navy};font-size:16px">${e(m.warning)}</strong>`:'')+
-    (replace?bdi(note):e(note)),`color:${slate};font-size:${m.warning?15:14}px;line-height:22px;padding-top:${replace?0:16}px;`,'aside'):'';
+    noteHtml,`color:${slate};font-size:${m.warning?15:14}px;line-height:22px;padding-top:${replace?0:16}px;`,'aside'):'';
+  const instruction=m.instruction?row(e(m.instruction),`color:${slate};font-size:14px;line-height:21px;padding-top:12px;`,'instruction'):'';
   const money=amount?balance():'';
   const info=facts();
   let body=para+info+actionBlock+aside;
   if(amount)body=money+para+info+actionBlock;
-  else if(key==='secure')body=info+para+aside;
+  else if(key==='secure')body=aside+info+para;
+  else if(receipt&&m.due)body=para+actionBlock+info;
   else if(key==='visa')body=para+actionBlock+info;
-  else if(replace)body=info+aside+actionBlock;
-  else if(longList)body=actionBlock+info;
+  else if(replace)body=info+aside+actionBlock+instruction;
+  else if(list)body=longList?para+actionBlock+instruction+info:para+info+actionBlock+instruction;
   const footer=row(table(tr(td(`<span dir="ltr" style="letter-spacing:.045em">ESSAFARIA TRAVEL</span>`,
     `padding-top:15px;width:54%;color:${navy};font-weight:600;text-align:${start}`)+td(e(place),'padding-top:15px;text-align:'+end+';')),'',
     `${rule}font-size:12px;color:${slate};line-height:19px;`),
@@ -121,15 +131,16 @@ export function design(m,locale,link){
 @media screen and (min-width:365px){.inside{padding:0 23px!important}.logo{width:136px!important}.serial{font-size:15px!important}h1{font-size:29px!important}.mark{width:68px!important}.regular .figures{font-size:31px!important}.medium .figures{font-size:25px!important}.large .figures{font-size:20px!important}}
 @media screen and (min-width:540px){.inside{padding:0 40px!important}.mast{padding:27px 0!important}.logo{width:155px!important}.brand{font-size:14px!important}.serial{font-size:16px!important}.mark{width:103px!important}.hero{padding-top:37px!important}.horizon{padding-top:22px!important}h1{font-size:38px!important;line-height:${rtl?1.34:1.1}!important}.trip{font-size:18px!important;line-height:26px!important}.paragraph{font-size:17px!important;line-height:27px!important;padding-top:19px!important}.facts{padding-top:26px!important}.value,.key{padding-top:12px!important;padding-bottom:12px!important}.value{font-size:16px!important}.regular .figures,.medium .figures{font-size:39px!important}.large .figures{font-size:28px!important}.button{width:auto!important;min-width:222px}.button a{padding:15px 30px!important}.action{padding-top:23px!important}.closing{padding:35px 0!important}}
 </style></head><body dir="${dir}" style="margin:0;padding:0;background:#fff;color:${navy}">
-<div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;max-width:0;mso-hide:all;opacity:0">${e(m.preview)}</div>
+<div aria-hidden="true" style="display:none;overflow:hidden;max-height:0;max-width:0;mso-hide:all;opacity:0">${e(m.preview)}${snippetEnd}</div>
 <!--[if mso]><table role="presentation" align="center" width="636" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${content}<!--[if mso]></td></tr></table><![endif]--></body></html>`;
   const direction=s=>rtl?'\u2066'+s+'\u2069':s;
   const email=link?.startsWith('mailto:')?link.slice(7):'';
   const entries=rows.filter(x=>!email||x.value!==email).map(x=>x.label+' · '+(x.latin?direction(x.value):x.value)).join('\n');
   const target=action&&link?action+'\n'+(email||link):'';
+  const early=longList||receipt&&m.due||key==='visa',secure=key==='secure';
   const text=['ESSAFARIA VISA OS',internal||!reference?m.header:'',reference?direction(reference):'',
-    title+'.',route.join(' · '),amount?m.amountLabel+' · '+direction((m.positive?'+ ':'')+amount):'',
-    lead,longList?target:'',entries,replace?note:'',longList?'':target,m.warning,replace?'':note,'ESSAFARIA TRAVEL\n'+place]
+    title+'.',route.join(' · '),...identity.map(x=>x.label+' · '+x.value),amount?m.amountLabel+' · '+direction((m.positive?'+ ':'')+amount):'',
+    secure?m.warning:lead,secure?note:'',early?target:'',longList?m.instruction:'',entries,replace?note:'',early?'':target,longList?'':m.instruction,secure?lead:replace?'':note,'ESSAFARIA TRAVEL\n'+place]
     .filter(Boolean).join('\n\n');
   return {html,images,text,subject:m.subject};
 }

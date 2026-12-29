@@ -1,0 +1,58 @@
+/* Scoped to the authenticated staff report. */
+.mail-report {
+  --mail-fg:#132b43;
+  --mail-note:#495f74;
+  --mail-rule:#d8e1ea;
+  --mail-link:#154d87;
+  background:#fff;
+  color:var(--mail-fg);
+  max-inline-size:72rem;
+  margin-inline:auto;
+  padding:clamp(16px,3vw,36px);
+  font-size:14px;
+  line-height:1.5;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.mail-report :is(p,small,time,dt) {color:var(--mail-note)}
+.mail-report h1 {font-size:clamp(1.4rem,2.4vw,2rem);font-weight:650;line-height:1.22;text-wrap:balance}
+.mail-report h2 {font-size:1.12rem;line-height:1.45;font-weight:650}
+.mail-report h2 span {font-weight:500;color:var(--mail-note)}
+.mail-report p {margin-top:6px;max-inline-size:72ch}
+.mail-head,.mail-line,.mail-status,.mail-budget {display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+.mail-status {margin-top:20px;padding-block:14px;justify-content:flex-start;border-block:1px solid var(--mail-rule)}
+.mail-status strong {color:#166347}
+.mail-report .mail-attention {color:#963415}
+.mail-report section {margin-top:28px}
+.mail-report section + section {border-top:1px solid var(--mail-rule);padding-top:24px}
+.mail-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(20px,4vw,56px);margin-block-start:14px}
+.mail-columns dl>div {display:flex;justify-content:space-between;gap:18px;align-items:baseline;padding-block:9px;border-bottom:1px solid var(--mail-rule)}
+.mail-columns dd {font-weight:650;text-align:end;flex-shrink:0;max-inline-size:48%}
+.mail-columns .mail-attention dt {color:inherit}
+.mail-budget {margin-top:20px}
+.mail-budget progress {width:100%;height:6px;appearance:none;border:0;background:#e2eaf2;color:var(--mail-link)}
+.mail-budget progress::-webkit-progress-bar {background:#e2eaf2}
+.mail-budget progress::-webkit-progress-value {background:var(--mail-link)}
+.mail-budget progress::-moz-progress-bar {background:var(--mail-link)}
+.mail-report :is(a,summary) {cursor:pointer;color:var(--mail-link);font-weight:600;text-underline-offset:3px;text-decoration:underline}
+.mail-report :is(a,summary):hover {text-decoration-thickness:2px}
+.mail-report :is(a,summary,input,button):focus-visible {outline:2px solid var(--mail-link);outline-offset:3px}
+.mail-report :is(a,summary,button){min-height:38px;padding-block:8px}
+.mail-incidents {margin-top:14px;list-style:none;padding:0}
+.mail-incidents li {display:grid;grid-template-columns:minmax(112px,1fr) minmax(160px,2.8fr) minmax(170px,1.7fr);gap:6px 20px;padding-block:14px;border-top:1px solid var(--mail-rule);align-items:start}
+.mail-incidents small {display:block;font-size:13px;width:fit-content;margin-top:4px}
+.mail-links {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 18px;justify-content:flex-end}
+.mail-review {max-width:100%}
+.mail-review form {max-width:35rem;margin:8px 0;padding:16px;background:#f1f6fb;display:grid;gap:12px;justify-items:start}
+.mail-review input:is([type=text]){display:block;max-width:100%;width:100%;margin-top:6px;font-size:16px}
+.mail-review label {min-width:0;width:100%}
+.mail-review label.mail-ack {display:flex;gap:10px;align-items:flex-start}
+.mail-review input[type=checkbox] {width:18px;height:18px;flex-shrink:0;margin-top:2px;accent-color:var(--mail-link)}
+.mail-review [role=alert] {color:#963415}
+@media(max-width:900px) {
+  .mail-columns {grid-template-columns:1fr}
+  .mail-incidents li {grid-template-columns:1fr}
+  .mail-incidents li>div:first-child {display:flex;align-items:baseline;gap:12px}
+  .mail-links {justify-content:flex-start}
+  .mail-report :is(a,summary,button) {min-height:44px;padding-block:10px}
+}

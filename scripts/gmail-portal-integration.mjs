@@ -35,6 +35,9 @@ function localImports() {
   const substitutes = new Set(['next/server', 'next/headers', '@/lib/db', '@/lib/web-push-crypto', '@/lib/push-service']);
   return registerHooks({resolve(id,ctx,next) {
     if (ctx.parentURL === flows.href || ctx.parentURL?.startsWith(source.href)) {
+      // This process executes the actual worker outside Next's module loader.
+      // Use the same empty server marker as the Vitest server environment.
+      if (id==='server-only') return next('next/dist/compiled/server-only/empty.js',ctx);
       if (substitutes.has(id)) return {shortCircuit:true, url:import.meta.url};
       if (id.startsWith('@/') || id.startsWith('.')) {
         const file = id.startsWith('@/') ? new URL(id.slice(2), source) : new URL(id, ctx.parentURL);
