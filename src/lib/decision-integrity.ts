@@ -14,7 +14,7 @@ export function officialDocumentIntegritySql(documentAlias: string, blobAlias: s
   return `${d}.status='ACCEPTED' and ${d}.uploaded_by is not null
     and ${d}.reviewed_by is not null and ${d}.reviewed_at is not null
     and ${d}.applicant_id is null and ${d}.checklist_item_id is null
-    and ${d}.size_bytes between 1 and 2097152
+    and ${d}.size_bytes > 0
     and (${stored})
     and ((${d}.mime_type='application/pdf' and substring(${b}.data from 1 for 5)=decode('255044462d','hex'))
       or (${d}.mime_type='image/jpeg' and substring(${b}.data from 1 for 3)=decode('ffd8ff','hex'))

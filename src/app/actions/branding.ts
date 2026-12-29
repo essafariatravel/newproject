@@ -9,7 +9,8 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agencies } from "@/db/schema";
-import { AppError } from "@/lib/types";
+import { AppError, type AuthUser } from "@/lib/types";
+import { staffUploadFromForm } from "@/lib/staff-uploads";
 import { requireStaff, requireUser } from "@/lib/auth";
 
 import { requirePermission, hasPermission } from "@/lib/rbac";
@@ -58,13 +59,18 @@ export async function saveBrandingAction(formData: FormData): Promise<void> {
   });
 }
 
-async function logoFromFile(formData: FormData) {
+async function logoFromFile(formData: FormData, staff?: AuthUser) {
+  if (staff && formData.has("uploadId")) {
+    const staged = staffUploadFromForm(formData);
+    validateLogoUpload(staged.name, staged.type, staged.size, staff);
+    return { staged, mimeType: staged.type };
+  }
   const file = formData.get("logo");
   if (!(file instanceof File) || file.size === 0) {
     throw new AppError("INVALID_FILE", "Choose a logo image first.");
   }
   const data = Buffer.from(await file.arrayBuffer());
-  validateLogoUpload(file.name, file.type, data.length);
+  validateLogoUpload(file.name, file.type, data.length, staff);
   return { data, mimeType: file.type };
 }
 
@@ -73,7 +79,7 @@ export async function uploadBrandLogoAction(formData: FormData): Promise<void> {
   await runAction("/admin/settings", async () => {
     const staff = await requireStaff();
     requirePermission(staff, "cms.manage");
-    const upload = await logoFromFile(formData);
+    const upload = await logoFromFile(formData, staff);
     await setBrandLogo(upload, staff);
     revalidateBrandSurfaces();
     return "Platform logo updated.";
@@ -105,7 +111,7 @@ export async function uploadAgencyLogoAction(formData: FormData): Promise<void> 
   await runAction(`/admin/agencies/${agencyId}`, async () => {
     const staff = await requireStaff();
     await assertAgencyLogoPermission(staff, agencyId);
-    const upload = await logoFromFile(formData);
+    const upload = await logoFromFile(formData, staff);
     await setAgencyLogo(agencyId, upload, staff);
     revalidatePath(`/admin/agencies/${agencyId}`);
     revalidatePath("/portal", "layout");

@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agencies } from "@/db/schema";
-import { storageProvider } from "@/lib/storage";
+import { storedFileResponse } from "@/lib/stored-file-response";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +33,8 @@ export async function GET(
     return new NextResponse(null, { status: 304 });
   }
   try {
-    const { data, mimeType } = await storageProvider().get(row.logoKey);
-    return new NextResponse(new Uint8Array(data), {
+    const { body, mimeType } = await storedFileResponse(row.logoKey);
+    return new NextResponse(body, {
       headers: {
         "Content-Type": mimeType,
         "Cache-Control": "public, max-age=60, stale-while-revalidate=300",

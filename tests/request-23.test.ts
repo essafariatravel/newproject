@@ -244,7 +244,7 @@ describe("Phase 2-Final — atomic simplified request submission", () => {
     expect(after.b).toBe(before.b);
   });
 
-  it("2 MB cap is the single platform constant (portal + registration + staff)", () => {
+  it("keeps the 2 MB cap for agency and registration uploads", () => {
     expect(MAX_UPLOAD_BYTES).toBe(2 * 1024 * 1024);
     const src = readFileSync("src/lib/types.ts", "utf8");
     expect(src).toContain("MAX_UPLOAD_BYTES = 2 * 1024 * 1024");

@@ -16,6 +16,7 @@ import { toggleAgencyStatusAction, updateAgencyAction, createUserAction } from "
 import { searchApplications, listAuditLogs } from "@/lib/queries";
 import { AuditTime } from "@/components/audit-time";
 import { PasswordField, SubmitButton } from "@/components/forms";
+import { StaffUploadForm } from "@/components/staff-upload-form";
 import BrandMark from "@/components/brand-mark";
 import { agencyLogoUrl } from "@/lib/branding";
 import { uploadAgencyLogoAction, removeAgencyLogoAction } from "@/app/actions/branding";
@@ -120,11 +121,12 @@ export default async function AdminAgencyDetailPage({
                       <SubmitButton className="btn-danger btn-sm" pendingLabel={ct("Removing…")}>{ct("Remove logo")}</SubmitButton>
                     </form>
                   ) : null}
-                  <form action={uploadAgencyLogoAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-2">
+                  <StaffUploadForm action={uploadAgencyLogoAction} purpose="agency-logo" targetId={id} locale={uiLocale} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="agencyId" value={id} />
                     <input
                       type="file"
                       name="logo"
+                      aria-label={ct("Agency logo")}
                       accept="image/png,image/jpeg,image/webp"
                       required
                       className="min-h-11 max-w-full text-base file:me-2 file:min-h-11 file:cursor-pointer file:rounded-md file:border-0 file:bg-iris-600 file:px-4 file:py-2 file:text-base file:font-semibold file:text-white"
@@ -132,7 +134,7 @@ export default async function AdminAgencyDetailPage({
                     <SubmitButton className="btn-secondary btn-sm" pendingLabel={ct("Uploading…")}>
                       {agency.logoKey ? ct("Replace logo") : ct("Upload logo")}
                     </SubmitButton>
-                  </form>
+                  </StaffUploadForm>
                 </>
               ) : (
                 <p className="text-xs text-slate-400">{agency.logoKey ? ct("Uploaded.") : ct("No logo uploaded yet.")}</p>

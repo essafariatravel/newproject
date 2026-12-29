@@ -5,7 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { readBranding } from "@/lib/branding";
-import { storageProvider } from "@/lib/storage";
+import { storedFileResponse } from "@/lib/stored-file-response";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,8 @@ export async function GET(request: Request) {
     return new NextResponse(null, { status: 304 });
   }
   try {
-    const { data, mimeType } = await storageProvider().get(b.logoKey);
-    return new NextResponse(new Uint8Array(data), {
+    const { body, mimeType } = await storedFileResponse(b.logoKey);
+    return new NextResponse(body, {
       headers: {
         "Content-Type": mimeType,
         "Cache-Control": "public, max-age=60, stale-while-revalidate=300",

@@ -108,7 +108,7 @@ describe("DR backup manifest", () => {
     expect(result.findings).toEqual([]);
     expect(result.manifest?.source.migrationLedger).toEqual(CURRENT_MIGRATION_LEDGER);
     expect(CURRENT_MIGRATION_LEDGER[32]).toBe("0033_rule_provenance_and_bounded_history.sql");
-    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe("0042_registration_guard_privileges.sql");
+    expect(CURRENT_MIGRATION_LEDGER.at(-1)).toBe("0043_staff_decision_uploads.sql");
   });
 
   it("does not call a merely-created archive VERIFIED", () => {
@@ -244,14 +244,16 @@ describe("DR restore target guard", () => {
 
 describe("exact hosted recovery histories", () => {
   const additions = ["0034_document_retention.sql", "0035_legal_document_kinds.sql"];
-  const after = [...CURRENT_MIGRATION_LEDGER, ...additions].sort();
-  const before = after.slice(0, -1);
+  const current = [...CURRENT_MIGRATION_LEDGER, ...additions].sort();
+  const registration = current.slice(0, -1);
+  const before = registration.slice(0, -1);
   const evidence = ["document_retention_policy", "document_retention_case_events", "document_retention_receipts", "legal_acceptances"];
 
-  it("requires all four extra tables and the original set before and after 0042", () => {
+  it("requires all four extra tables and the original set through 0041, 0042 and 0043", () => {
     expect(before).toHaveLength(39);
-    expect(after).toHaveLength(40);
-    for (const history of [before, after]) {
+    expect(registration).toHaveLength(40);
+    expect(current).toHaveLength(41);
+    for (const history of [before, registration, current]) {
       const required = requiredDrTables(history);
       expect(new Set(required)).toEqual(new Set([...DR_CRITICAL_TABLES, ...evidence]));
       const manifest = verifiedManifest();
@@ -266,10 +268,10 @@ describe("exact hosted recovery histories", () => {
 
   it("refuses incomplete, substituted, extra and duplicate migrations in these histories", () => {
     for (const n of [...additions, "0034_staff_web_push.sql", "0035_staff_push_access_hardening.sql",
-      "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql"]) {
-      expect(() => requiredDrTables(after.filter(value => value !== n))).toThrow();
+      "0040_agency_registration_email_once.sql", "0041_application_cancellation_requests.sql", "0042_registration_guard_privileges.sql"]) {
+      expect(() => requiredDrTables(current.filter(value => value !== n))).toThrow();
     }
-    for (const history of [before, after]) {
+    for (const history of [before, registration, current]) {
       expect(() => requiredDrTables([...history, "0036_extra.sql"])).toThrow();
       expect(() => requiredDrTables([...history, "0043_future.sql"])).toThrow();
       expect(() => requiredDrTables([...history, history[0]!])).toThrow();

@@ -7,6 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { isStaffUploader, staffUploadFromForm } from "@/lib/staff-uploads";
 import { requirePermission } from "@/lib/rbac";
 import { AppError, DOCUMENT_REVIEW_ROLES } from "@/lib/types";
 import { deleteDocument, reviewDocument, uploadDocument, uploadResubmission } from "@/lib/documents";
@@ -40,7 +41,7 @@ export async function uploadDocumentAction(formData: FormData): Promise<void> {
   const back = String(formData.get("back") ?? `/portal/applications/${applicationId}`);
   await runAction(back, async () => {
     const user = await requireUser();
-    const file = await fileFrom(formData);
+    const file = isStaffUploader(user) && formData.has("uploadId") ? staffUploadFromForm(formData) : await fileFrom(formData);
     const checklistItemId = formData.get("checklistItemId");
     const documentTypeId = formData.get("documentTypeId");
     const applicantId = formData.get("applicantId");

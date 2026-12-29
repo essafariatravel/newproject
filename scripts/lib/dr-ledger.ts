@@ -39,4 +39,5 @@ export const RECOVERY_HISTORY = [
   "0040_agency_registration_email_once.sql",
   "0041_application_cancellation_requests.sql",
   "0042_registration_guard_privileges.sql",
+  "0043_staff_decision_uploads.sql",
 ] as const;

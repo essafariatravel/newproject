@@ -1,4 +1,5 @@
 import { configuredStorageProvider } from "@/lib/storage-config";
+import { isStaffUploader, storeStaffUpload, type StaffUpload } from "@/lib/staff-uploads";
 /** Configurable identity and artwork; approved product tokens are fixed. */
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -133,16 +134,13 @@ export function brandingCssOverride(_branding: Branding): string {
 
 /* ------------------------------- logo storage ----------------------------- */
 
-export interface LogoUpload {
-  data: Buffer;
-  mimeType: string;
-}
+export type LogoUpload = { mimeType: string } & ({ data: Buffer } | { staged: StaffUpload });
 
-export function validateLogoUpload(name: string, mimeType: string, size: number): void {
+export function validateLogoUpload(name: string, mimeType: string, size: number, actor?: AuthUser): void {
   if (!LOGO_MIME_TYPES.includes(mimeType as (typeof LOGO_MIME_TYPES)[number])) {
     throw new AppError("INVALID_FILE", "Logo must be a PNG, JPEG or WebP image.");
   }
-  if (size <= 0 || size > AGENCY_LOGO_MAX_BYTES) {
+  if (size <= 0 || (size > AGENCY_LOGO_MAX_BYTES && !(actor && isStaffUploader(actor)))) {
     throw new AppError("INVALID_FILE", "Logo must be between 1 byte and 2 MB.");
   }
   if (name.length > 200) {
@@ -150,7 +148,7 @@ export function validateLogoUpload(name: string, mimeType: string, size: number)
   }
 }
 
-function validateLogoContent(upload: LogoUpload): void {
+function validateLogoContent(upload: {data: Buffer; mimeType: string}): void {
   const bytes = upload.data;
   const matches =
     upload.mimeType === "image/png"
@@ -164,15 +162,26 @@ function validateLogoContent(upload: LogoUpload): void {
 }
 
 const externalLogoStorage = () => configuredStorageProvider() === "supabase";
-async function putLogo(key: string, upload: LogoUpload, actor: AuthUser, mutate: (tx: SettingsTransaction) => Promise<string | null>): Promise<void> {
-  validateLogoContent(upload);
+async function putLogo(key: string, upload: LogoUpload, actor: AuthUser, targetId: string, mutate: (tx: SettingsTransaction) => Promise<string | null>): Promise<void> {
   const external=externalLogoStorage();
-  if (external) await storageProvider().put(key,upload.data,upload.mimeType);
+  if ("data" in upload) {
+    validateLogoUpload("", upload.mimeType, upload.data.length, actor);
+    validateLogoContent(upload);
+    if (external) await storageProvider().put(key,upload.data,upload.mimeType);
+  } else if (external || upload.staged.type !== upload.mimeType || !isStaffUploader(actor)) {
+    throw new AppError("INVALID_FILE", "Invalid logo upload.");
+  }
   let committing = false;
   try {
     await db.transaction(async tx => {
-      await currentOperationActor(tx,actor);
-      if (!external) await tx.insert(documentBlobs).values({key,data:upload.data,mimeType:upload.mimeType,sizeBytes:upload.data.length}).onConflictDoUpdate({target:documentBlobs.key,set:{data:upload.data,mimeType:upload.mimeType,sizeBytes:upload.data.length}});
+      const current = await currentOperationActor(tx,actor);
+      if ("staged" in upload) {
+        const { header } = await storeStaffUpload(tx, current, upload.staged,
+          targetId === "platform" ? "brand" : "agency-logo", targetId, key);
+        validateLogoContent({ data: header, mimeType: upload.mimeType });
+      } else if (!external) {
+        await tx.insert(documentBlobs).values({key,data:upload.data,mimeType:upload.mimeType,sizeBytes:upload.data.length}).onConflictDoUpdate({target:documentBlobs.key,set:{data:upload.data,mimeType:upload.mimeType,sizeBytes:upload.data.length}});
+      }
       const previous = await mutate(tx);
       if (external) {
         await storageReferenceCommitted(tx, key);
@@ -190,7 +199,7 @@ async function putLogo(key: string, upload: LogoUpload, actor: AuthUser, mutate:
 export async function setBrandLogo(upload: LogoUpload, actor: AuthUser): Promise<void> {
   let previous: string | null=null;
   const key=externalLogoStorage() ? `${BRAND_LOGO_KEY}/${randomUUID()}` : BRAND_LOGO_KEY;
-  await putLogo(key,upload,actor,async tx => {
+  await putLogo(key,upload,actor,"platform",async tx => {
     const [old]=await tx.select().from(siteSettings).where(eq(siteSettings.key,"brand.logoKey")).for("update");
     previous=typeof old?.value==="string"?old.value:null;
     await updateSetting("brand.logoKey",key,actor.id,tx);
@@ -223,7 +232,7 @@ const agencyLogoKey = (agencyId: string) => `agency-logos/${agencyId}/logo`;
 export async function setAgencyLogo(agencyId: string, upload: LogoUpload, actor: AuthUser): Promise<void> {
   const key=externalLogoStorage() ? `${agencyLogoKey(agencyId)}/${randomUUID()}` : agencyLogoKey(agencyId);
   let previous: string | null=null;
-  await putLogo(key,upload,actor,async tx => {
+  await putLogo(key,upload,actor,agencyId,async tx => {
     await assertAgencyOperational(tx,agencyId);
     const [row]=await tx.select({logoKey:agencies.logoKey}).from(agencies).where(eq(agencies.id,agencyId)).for("update");
     if (!row) throw new AppError("NOT_FOUND","Agency not found.");

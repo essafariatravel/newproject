@@ -3,12 +3,11 @@ import { NextResponse } from "next/server";
 import { staleWorkspace } from "@/lib/agency-workspace-scope";
 import { getSessionUser } from "@/lib/auth";
 import { getDocumentForUser } from "@/lib/documents";
-import { storageProvider } from "@/lib/storage";
+import { storedFileResponse } from "@/lib/stored-file-response";
 import { AppError } from "@/lib/types";
 import { recordAuditStrict } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { currentOperationActor } from "@/lib/operation-identity";
-import { assertStoredFileIntegrity } from "@/lib/file-integrity";
 import { downloadContentDisposition } from "@/lib/download-content-disposition";
 
 export const dynamic = "force-dynamic";
@@ -40,17 +39,15 @@ export async function GET(
       return NextResponse.json({error:"PREVIEW_TOO_LARGE"}, {status:413,headers:{"Cache-Control":"private, no-store"}});
     }
     stage = "storage";
-    const { data } = await storageProvider().get(row.doc.storageKey);
-    stage = "integrity";
-    assertStoredFileIntegrity({ data, expectedSizeBytes: row.doc.sizeBytes, expectedSha256: row.doc.sha256 });
+    const { body, size } = await storedFileResponse(row.doc.storageKey, row.doc);
     stage = "response";
     // Build the response before recording a successful download. A Unicode
     // filename must not turn a verified read into a 500 after the audit commit.
-    const response = new NextResponse(new Uint8Array(data), {
+    const response = new NextResponse(body, {
       status: 200,
       headers: {
         "Content-Type": row.doc.mimeType,
-        "Content-Length": String(data.length),
+        "Content-Length": String(size),
         "Content-Disposition": downloadContentDisposition(row.doc.originalFilename),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
