@@ -34,7 +34,11 @@ describe("Workspace V3 policy",()=>{
   expect(previewExceedsLimit(STAFF_PREVIEW_MAX_BYTES)).toBe(false);expect(previewExceedsLimit(STAFF_PREVIEW_MAX_BYTES+1)).toBe(true);
   expect(previewExceedsLimit(NaN)).toBe(true);
   for(const route of ["src/app/api/documents/[id]/route.ts","src/app/api/registrations/[id]/documents/[docId]/route.ts","src/app/api/topups/[id]/proof/route.ts"]){
-   const text=readFileSync(route,"utf8");expect(text).toContain('get("X-Document-Intent") === "preview" && previewExceedsLimit');expect(text.indexOf("previewExceedsLimit(",text.indexOf("export async function"))).toBeLessThan(text.indexOf("storageProvider().get("));
+   const text=readFileSync(route,"utf8").split("export async function GET")[1]!;
+   const previewCheck=text.indexOf('get("X-Document-Intent") === "preview" && previewExceedsLimit');
+   const firstRead=text.search(/storageProvider\(\)\.get\(|storedFileResponse\(/);
+   expect(previewCheck).toBeGreaterThanOrEqual(0);
+   expect(firstRead).toBeGreaterThan(previewCheck);
   }
  });
  it("keeps rotation and width fitting within the viewport geometry",()=>{expect(rotatedSize(1200,800,90)).toEqual({width:800,height:1200});expect(fittedSize(800,1200,400,600,"page",100)).toEqual({width:400,height:600});expect(fittedSize(800,1200,400,200,"width",100)).toEqual({width:400,height:600})});
