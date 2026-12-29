@@ -1,3 +1,5 @@
+import { journeyOwner, journeyRoute } from "@/lib/agency-journey-profile";
+import { journeyCopy } from "@/lib/agency-journey-copy";
 import { directorySuffix } from "../directory";
 import "../../billing/operations.css";
 import { WalletAdjustmentForm } from "@/components/wallet-adjustment-form";
@@ -77,6 +79,7 @@ export default async function AdminAgencyDetailPage({
         actions={
           <>
             {agency.status==='CLOSED'?<span>{agencyClosureCopy(uiLocale)('closedLabel')}</span>:<ActiveBadge locale={uiLocale} active={agency.status === "ACTIVE"} />}
+            {journeyOwner(staff) && agency.status === "ACTIVE" && <Link prefetch={false} className="btn-secondary btn-sm" href={journeyRoute + "?lang=" + uiLocale + "&agency=" + agency.id}>{journeyCopy[uiLocale].profile}</Link>}
             <Link href={"/admin/agencies" + directorySuffix("agencies", sp)} className="btn-secondary btn-sm"><span className="directional-arrow" aria-hidden>←</span>{ct("Agencies")}</Link>
           </>
         }

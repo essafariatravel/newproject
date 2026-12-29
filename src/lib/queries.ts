@@ -441,6 +441,7 @@ export async function adminDashboard() {
   const recentAudit = await db
     .select()
     .from(auditLogs)
+    .where(staffAuditScope())
     .orderBy(desc(auditLogs.createdAt))
     .limit(8);
 
@@ -999,6 +1000,11 @@ export async function listUsers(
   return rows.map(({user,agencyName,profile})=>({user:{...user,...(user.agencyId?{staffPermissions:null}:resolveStaffProfile(profile))},agencyName}));
 }
 
+// The three staff surfaces must not expose agency journey data or choices.
+function staffAuditScope() {
+  return sql`${auditLogs.entity} IS DISTINCT FROM 'agency_journey'`;
+}
+
 export async function listAuditLogs(filters: { q?: string; agencyId?: string; actorId?: string; action?: string; entity?: string; from?: string; to?: string; page?: number; pageSize?: number }) {
   const requestedPage = Number.isSafeInteger(filters.page) && filters.page! > 0 ? filters.page! : 1;
   const pageSize = resolvePageSize(String(filters.pageSize ?? DEFAULT_PAGE_SIZE));
@@ -1018,7 +1024,7 @@ export async function listAuditLogs(filters: { q?: string; agencyId?: string; ac
   const from = day(filters.from);
   const lastDay = day(filters.to);
   if (from && lastDay && from > lastDay) filterError = "The start date must precede the end date.";
-  const conditions = [];
+  const conditions = [staffAuditScope()];
   if (filters.q) {
     const term = `%${filters.q.trim()}%`;
     conditions.push(or(ilike(auditLogs.action, term), ilike(auditLogs.entity, term), ilike(auditLogs.actorEmail, term),ilike(auditLogs.entityId,term))!);
@@ -1036,7 +1042,7 @@ export async function listAuditLogs(filters: { q?: string; agencyId?: string; ac
 
   const [totalRows, filterOptions] = await Promise.all([
     db.select({ total: count() }).from(auditLogs).where(where),
-    db.selectDistinct({ action: auditLogs.action, entity: auditLogs.entity }).from(auditLogs).orderBy(asc(auditLogs.action), asc(auditLogs.entity)),
+    db.selectDistinct({ action: auditLogs.action, entity: auditLogs.entity }).from(auditLogs).where(staffAuditScope()).orderBy(asc(auditLogs.action), asc(auditLogs.entity)),
   ]);
   const total = Number(totalRows[0]?.total ?? 0);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));

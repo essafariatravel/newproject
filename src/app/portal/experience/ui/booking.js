@@ -161,6 +161,9 @@ function session(country){
   if(order)rows.sort((a,b)=>(order==='max'?a.o.max-b.o.max:0)||rate(a.i)-rate(b.i)||a.o.max-b.o.max);
   return rows
  }
+ function watchPrices(){
+  qa('.vsPick',shell).forEach(button=>agencyJourney.price(q('.vsPrice',button),offers[Number(button.dataset.i)]))
+ }
  function offerRows(){
   return filteredOffers().map(({o,i})=>{
    const optional=o.optional||[],n=o.docs.filter(d=>!optional.includes(d)).length;
@@ -184,16 +187,19 @@ function session(country){
   const cards=[a,b].map((i,j)=>{const o=offers[i];return '<section><select class="field" id="vsCompare'+j+'" aria-label="Formule '+(j+1)+'">'+opts(offers.map((x,k)=>[k,x.name]),i)+'</select>'+offerPrice(i)+'<span class="vsDelivery">'+dayText(o)+'</span>'+btn('program','Choisir '+icon('ArrowRight',17),'btn primary',i)+'<b>'+labelN(o.docs.length)+'</b><ul>'+o.docs.map(x=>'<li class="'+(offers[j?a:b].docs.includes(x)?'':'vsDiff')+'">'+esc(x)+((o.optional||[]).includes(x)?'<span> · Facultatif</span>':'')+'</li>').join('')+'</ul><details><summary>Conditions</summary><p>'+esc(o.desc||'')+'</p></details></section>'});
   if(already){
    already.innerHTML=cards.join('');
+   qa('.vsPrice',already).forEach((node,j)=>agencyJourney.price(node,offers[[a,b][j]]));
    qa('details',already).forEach((x,i)=>x.open=expanded[i]);return
   }
   openVS('Comparer les formules','<h2>'+esc(country)+'</h2>'+groupCaption()+'<div class="vsComparison">'+cards.join('')+'</div>');
-  q('.sheet',overlay).classList.add('vsWide')
+  q('.sheet',overlay).classList.add('vsWide');
+  qa('.vsComparison .vsPrice',overlay).forEach((node,j)=>agencyJourney.price(node,offers[[a,b][j]]))
  }
  function conditions(i){
   const o=offers[i];
   openVS('Conditions et pièces','<h2>'+esc(o.name)+'</h2>'+groupCaption()+'<div class="vsConditionsFare">'+offerPrice(i)+'<span class="vsDelivery">'+dayText(o)+'</span></div><p>'+esc(o.desc||'Consultez les pièces requises pour cette formule.')+'</p><h3>'+labelN(o.docs.length)+'</h3>'+
    o.docs.map((s,i)=>'<div class="vsLine">'+paper(filename(s),28)+'<span>'+esc(s)+((o.optional||[]).includes(s)?'<small>Facultatif</small>':'')+'</span></div>').join('')+
-   (pick!==i?btn('program','Choisir cette formule '+icon('ArrowRight'),'btn primary',i):''))
+   (pick!==i?btn('program','Choisir cette formule '+icon('ArrowRight'),'btn primary',i):''));
+  agencyJourney.price(q('.vsConditionsFare .vsPrice',overlay),o)
  }
  function readIdentity(){
   return vacant({name:id('vsName').value.trim(),nationality:id('vsNat').value.trim(),passport:id('vsPass').value.toUpperCase().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/\s/g,''),expiry:id('vsExpiry').dataset.day,note:id('vsMemo').value.trim()})
@@ -298,6 +304,7 @@ function session(country){
   if(!person().name||person().id&&person().id===p.id){p.files=person().files;p.shelf=person().shelf}
   const choosing=!person().name&&group()&&!legal(p,true);
   pendingIdentity.delete(person());editing=null;members[current]=p;
+  agencyJourney.signal('start',sel());
   if(choosing){
    const next=members.findIndex((m,i)=>i!==current&&!m.name&&!safeFiles(m).length&&!pendingIdentity.has(m));
    if(next>=0){
@@ -413,6 +420,7 @@ function session(country){
   if(active===api&&location.pathname===paths.visa)linkVisa();
   if(first){q('h1',shell).focus({preventScroll:true});window.scrollTo(0,0)}
   if(pick<0){
+   watchPrices();
    const finder=q('#vsSearch',shell);
    if(finder)finder.onkeydown=e=>{
     if(e.isComposing)return;
@@ -511,6 +519,7 @@ function session(country){
  function importFiles(files,i,direct=false){
   const input=Array.from(files);
   if(!input.length)return;
+  agencyJourney.signal('start',sel());agencyJourney.signal('documents',sel());
   if(target>=0&&input.length!==1)return err('Sélectionnez un seul fichier pour le remplacement.');
   const failed=[], valid=[];
   input.forEach(f=>{
@@ -572,6 +581,7 @@ function session(country){
   const reason=issue();
   if(!checkout&&reason){toast(reason,'error');focusStep('.vsSend');return}
   const programme=sel(),seq=++cycle;
+  if(!checkout)agencyJourney.signal('review',programme);
   const currentScreen=()=>seq===cycle&&active===api&&shell.isConnected&&route==='visa';
   freezed=true;
   const send=q('[data-vs=send]',shell);
@@ -674,7 +684,9 @@ function session(country){
  function choose(i){
   if(lastPick!==-1&&lastPick!==i)
    members.forEach(p=>Object.assign(p,moveDraftFiles(p,offers[lastPick],offers[i])));
-  pick=lastPick=i;window.lastPrograms3[country]=sel().name;draw(true)
+  pick=lastPick=i;window.lastPrograms3[country]=sel().name;draw(true);
+  agencyJourney.signal('visa',sel());
+  agencyJourney.price(q('.vsMoney>div:last-child dd',shell),sel())
  }
  async function click(b){
   if(freezed||!b||b.disabled)return;
@@ -764,7 +776,7 @@ function session(country){
     if(a==='load'&&members.some(m=>!next.includes(m)&&safeFiles(m).length)){
      openVS('Mes groupes','<h2>'+esc(lists[i].label)+'</h2><p class="vsNote">Les fichiers des voyageurs absents de cette liste seront retirés de la demande.</p>'+btn('loadConfirmed','Utiliser cette liste','btn primary',i)+btn('lists','Annuler','btn vsDone'));break
     }
-    members=next;current=0;closeDrawer(false);draw(false,'member');break
+    members=next;current=0;closeDrawer(false);draw(false,'member');agencyJourney.signal('start',sel());break
    }
    case 'rename':id('vsList').value=lists[i].label;id('vsList').dataset.index=String(i);id('vsList').focus();q('[data-vs=saveGroup]',overlay).textContent='Enregistrer le nom';break;
    case 'deleteList':openVS('Mes groupes','<h2>'+esc(lists[i].label)+'</h2><p class="vsNote">Supprimer cette liste enregistrée ? Les voyageurs restent dans votre carnet.</p>'+btn('confirmDeleteList','Supprimer','btn primary',i)+btn('lists','Annuler','btn vsDone'));break;
@@ -794,6 +806,7 @@ function session(country){
    case 'vault35':{
     const entries=fromVault35().map(reuseFile);
     for(const row of entries)p.files[row.slot]=[row];
+    if(entries.length){agencyJourney.signal('start',sel());agencyJourney.signal('documents',sel())}
     refresh(-1);undoFiles35(p,entries,'Pièces reprises depuis le coffre');break
    }
    case 'add':staged=[];target=-1;batchSlot=i;showBatch();break;
@@ -802,7 +815,7 @@ function session(country){
 
    case 'del':openVS('Retirer ce fichier','<h2>'+esc(ownFiles(batchSlot)[i].name)+'</h2><p class="vsNote">Seule la copie de cette demande sera retirée.</p>'+btn('confirmDel','Retirer ce fichier','btn primary',i)+btn('file','Annuler','btn vsDone',batchSlot));break;
    case 'confirmDel':ownFiles(batchSlot).splice(i,1);fileConfig(batchSlot);refresh(batchSlot);break;
-   case 'reuse':if(vault(i)){const old=ownFiles(i);if(old.length>=3)return err('Retirez une pièce pour en réutiliser une autre.');if(!old.some(x=>x.vault&&x.name===vault(i).name))p.files[i]=old.concat(reuseFile(i))}closeDrawer(false);refresh(i);toast('Pièce reprise depuis le coffre');break;
+   case 'reuse':if(vault(i)){const old=ownFiles(i);if(old.length>=3)return err('Retirez une pièce pour en réutiliser une autre.');if(!old.some(x=>x.vault&&x.name===vault(i).name))p.files[i]=old.concat(reuseFile(i));agencyJourney.signal('start',sel());agencyJourney.signal('documents',sel())}closeDrawer(false);refresh(i);toast('Pièce reprise depuis le coffre');break;
    case 'share':members.forEach(a=>{if(a!==p&&!(a.files[i]||[]).length)a.files[i]=ownFiles(i).map(x=>({...x,shared:true}))});closeDrawer(false);refresh(i);toast('Pièce commune ajoutée aux voyageurs concernés');break;
    case 'zoom':preview(i);break;
    case 'fit':case 'plus':case 'minus':
@@ -815,7 +828,7 @@ function session(country){
 
 
    case 'inspect':showCase(v);break;
-   case 'pause':kept36=true;go('home');toast('Brouillon conservé dans cet onglet');break;
+   case 'pause':agencyJourney.signal('pause',sel());kept36=true;go('home');toast('Brouillon conservé dans cet onglet');break;
    case 'send':submit();break;
    case 'confirmed':case 'retry':closeDrawer(false);submit(a==='confirmed');break;
    case 'reloadOffer':await reloadOffer();break;
@@ -849,6 +862,7 @@ function session(country){
   const destination=q('.vsOfferList',shell);
   if(!destination)return;
   destination.innerHTML=offerRows();
+  watchPrices();
   if(el.id!=='vsSearch')qa('.vsOffer',destination).forEach(x=>x.classList.add('vsChange34'))
  }
  function drag(e){
@@ -932,7 +946,9 @@ window.startVisa=country=>{
  const item=same&&drafts.get(same.id36);
  if(active)active.leave();
  active=item||session(country);
- drafts.delete(active.id36);drafts.set(active.id36,active);active.mount(opts)
+ agencyJourney.signal('destination',catalog3[country][0]);
+ drafts.delete(active.id36);drafts.set(active.id36,active);active.mount(opts);
+ if(item)agencyJourney.signal('resume',catalog3[country].find(o=>o.id===item.selection().offer))
 };
 
 window.visaDraft3=()=>drafts36()[0]||null;
