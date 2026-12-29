@@ -14,21 +14,22 @@ function parse(fields: Record<string,string>) {
 
 for (const stage of JOURNEY_STAGES) {
   test("journey whitelist " + stage, () => {
-    const fields = stage==="destination" ? {countryId} : {countryId, visaTypeId:id};
+    const fields: Record<string, string> = stage==="destination" ? {countryId} : {countryId, visaTypeId:id};
     assert.deepEqual(parse({action:"signal",revision,stage,...fields}),{action:"signal",revision,signal:{stage,...fields}});
     if (stage!=="destination") assert.equal(parse({action:"signal",revision,stage,countryId}),null);
   });
 }
-for (const entry of [
+const negativeCases: Array<Record<string, string>> = [
   {action:"status",extra:"1"}, {action:"choice", enabled:"yes",revision},
   {action:"choice",enabled:"on",revision:"invalid"}, {...valid,action:"send"},
   {...valid,stage:"submitted"}, {...valid,stage:"destination"}, {...valid,stage:""},
   {...valid,revision:"none"}, {...valid,actorId:id}, {...valid,agencyId:id},
   {...valid,name:"any"}, {...valid,fee:"2000"}, {...valid,url:"x"},
   {...valid,countryId:"country"}, {...valid,visaTypeId:"visa"},
-]) {
+];
+for (const entry of negativeCases) {
   test("rejects untrusted fields " + Object.keys(entry).join("/") + " " + Object.values(entry).join("/"), () => {
-    assert.equal(parse({...entry} as Record<string,string>), null);
+    assert.equal(parse(entry), null);
   });
 }
 test("does not accept duplicate choice parameters", () => {
