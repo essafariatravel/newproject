@@ -144,8 +144,6 @@ export default async function NewApplicationPage({
     back: ct("Back"),
     required: ct("Required"),
     optional: ct("Optional"),
-    uploadHint: ct("PDF, JPEG, PNG, WEBP, DOC or DOCX · maximum 2 MB per file"),
-    fileTooLarge: ct("Files must be 2 MB or smaller."),
     chooseFile: ct("Choose file"),
     documents: ct("Upload the required documents"),
     reviewTitle: ct("Preview & confirm"),

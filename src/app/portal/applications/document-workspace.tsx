@@ -1,4 +1,5 @@
 "use client";
+import {uploadLimitLabel} from "@/lib/prepare-agency-upload";
 import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent} from "react";
 import {DocumentPreviewButton} from "./document-viewer";
 import {supportsDocumentPreview} from "./document-preview-blob";
@@ -78,7 +79,7 @@ export function DocumentWorkspace({terminal,locale,entries,summary,complete,miss
  <div className="r091-preview-footer"><div className="r091-navigation"><button type="button" className="r091-tool" aria-label={extra.previous} title={extra.previous} disabled={index<=0} onClick={()=>{const entry=visible[index-1];if(entry)choose(entry.key)}}>‹</button><span aria-live="polite"><bdi>{index>=0?index+1:"–"} / {visible.length}</bdi></span><button type="button" className="r091-tool" aria-label={extra.next} title={extra.next} disabled={index<0||index>=visible.length-1} onClick={()=>{const entry=visible[index+1];if(entry)choose(entry.key)}}>›</button></div>{current.group==="decision"?<span className="r09-hint">{extra.decisionHint}</span>:null}</div>
  <details className="r091-file-details"><summary>{extra.info}</summary><p className="r091-filename"><bdi>{current.file.name}</bdi></p><dl className="r09-meta"><div><dt>{t.version}</dt><dd><bdi>v{current.file.version}</bdi></dd></div><div><dt>{t.size}</dt><dd><bdi>{fileSize(current.file.size)}</bdi></dd></div><div><dt>{t.date}</dt><dd><bdi>{current.file.date}</bdi></dd></div></dl>{!current.priority&&!current.uploadable?current.content:null}</details></>:!current.priority&&!current.uploadable?current.content:null}
  </div>:<p className="r09-empty">{t.none}</p>}
- {!terminal&&!current?.uploadable?<details className="r09-policy"><summary>{t.policy}</summary><p>{policy}</p><p>PDF, JPEG, PNG, WEBP, DOC, DOCX · 2 MB</p></details>:null}
+ {!terminal&&!current?.uploadable?<details className="r09-policy"><summary>{t.policy}</summary><p>{policy}</p><p>{uploadLimitLabel(locale)}</p></details>:null}
  </aside></div>
  </section>
 }

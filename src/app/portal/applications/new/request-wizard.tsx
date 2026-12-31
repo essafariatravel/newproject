@@ -1,4 +1,5 @@
 "use client";
+import {needsPreparation, prepareAgencyFiles, preparingLabel, preparedLabel, preparationMessage, uploadLimitLabel} from "@/lib/prepare-agency-upload";
 import {attachmentOwner,failureState} from "./intake-state";
 import {workflowCopy} from "./workflow-copy";
 import {RequestRecovery} from "./request-recovery";
@@ -17,7 +18,7 @@ import { useAgencyPopover } from "@/components/agency-popover-controller";
  *      floating list (maximum six rows visible), plus popular quick picks.
  *      All active DZD destinations remain browseable by scroll or typing.
  *   2. DOCUMENTS    — requirement cards from the visa-type configuration,
- *      2 MB per file enforced here AND server-side.
+ *      Up to 20 MiB per scan, with a final limit of 2 MiB per file.
  *   3. REVIEW       — VISA / APPLICANT / DOCUMENTS / PAYMENT SUMMARY, one
  *      explicit money action with the exact amount on the button.
  *
@@ -25,7 +26,7 @@ import { useAgencyPopover } from "@/components/agency-popover-controller";
  * can never leave a dossier behind.
  */
 
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { assessTravelDeadline,algeriaToday } from "@/lib/travel-deadline";
 import { operationalCopy } from "@/lib/operational-copy";
 import { TravelDeparture,TravelTiming } from "./travel-departure";
@@ -111,8 +112,6 @@ export interface WizardLabels {
   back: string;
   required: string;
   optional: string;
-  uploadHint: string;
-  fileTooLarge: string;
   chooseFile: string;
   documents: string;
   reviewTitle: string;
@@ -169,7 +168,6 @@ interface Props {
   topupPath?: string;
 }
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const POPULAR_COUNT = 6;
 
 /** Accent-insensitive, case-insensitive destination matching (§13). */
@@ -317,7 +315,15 @@ export function RequestWizard(props: Props) {
     const label={fr:count===1?"pièce requise":"pièces requises",en:count===1?"required document":"required documents",ar:"وثائق مطلوبة"}[props.locale];
     return count+" "+label;
   }
-  const [pending, setPending] = useState(false);
+  const [sending, setPending] = useState(false);
+  const [preparing, setPreparing] = useState<string|null>(null);
+  const preparation = useRef<{stale:boolean}|null>(null);
+  const optimized = useRef(new WeakSet<File>());
+  const pending = sending || preparing !== null;
+  // A late result must never cross a change of traveller, draft, programme or slot.
+  useLayoutEffect(()=>()=>{
+    if(preparation.current) preparation.current.stale=true;
+  }, [identity, travellerSource, visaTypeId, countryId, step, files, batch, mode?.draftId, props.recoveryKey]);
   const submittingRef = useRef(false);
   const leavingAfterSuccess = useRef(false);
   const [dirty, setDirty] = useState(Boolean(draft));
@@ -504,7 +510,7 @@ export function RequestWizard(props: Props) {
   }, [clientError,pending]);
 
   function goNext() {
-    if (submittingRef.current || checkOwner || !validateStep(1) || !validateStep(2)) return;
+    if (preparation.current || submittingRef.current || checkOwner || !validateStep(1) || !validateStep(2)) return;
     setOwner(identity);setUndo(null);setInterrupted(false);
     setDirty(true);
     setWizardDirection("forward");
@@ -512,15 +518,15 @@ export function RequestWizard(props: Props) {
   }
 
   function goBack() {
-    if (submittingRef.current||uncertain) return;
+    if (preparation.current||submittingRef.current||uncertain) return;
     setUndo(null);setInterrupted(false);setClientError("");
     setWizardDirection("back");
     setStep(1);
   }
 
-  function onFileChange(documentTypeId: string, list: FileList | File[] | null): boolean {
+  function onFileChange(documentTypeId: string, list: FileList | File[] | null, onAccepted?:()=>void): boolean {
     try{
-    if (!list || autoBusy || checkOwner || submittingRef.current || pending || uncertain) return false;
+    if (!list || preparation.current || autoBusy || checkOwner || submittingRef.current || pending || uncertain) return false;
     const incoming = Array.from(list);
     const kept=files[documentTypeId]?.length?" "+attachment.kept:"";
     if(!incoming.length)return false;
@@ -529,17 +535,34 @@ export function RequestWizard(props: Props) {
     const invalidName=incoming.find(f=>fileNameProblem(f.name));
     if(invalidName){reportUploadFailure("selection","INVALID_FILENAME",invalidName);setFileError(ui.invalid+" ("+invalidName.name+")"+kept);return false;}
     if(incoming.length>3){reportUploadFailure("selection","SLOT_LIMIT",incoming[3]);setFileError(attachment.limit+kept);return false;}
-    const tooBig = incoming.find((f) => f.size > MAX_FILE_BYTES);
-    if (tooBig) {
-      reportUploadFailure("selection","FILE_TOO_LARGE",tooBig);
-      setFileError(`${t.fileTooLarge} (${tooBig.name})`+kept);
-      return false;
+    function commit(selection: File[]) {
+      setFileError("");
+      setDirty(true);
+      setOwner(identity);setUndo(null);setInterrupted(false);
+      setFiles(prev => ({ ...prev, [documentTypeId]: selection }));
+      setClientError("");
+      onAccepted?.();
     }
+    if (!needsPreparation(incoming)) {
+      commit(incoming);
+      return true;
+    }
+    const job={stale:false};
+    preparation.current=job;
+    setPreparing(documentTypeId);
     setFileError("");
-    setDirty(true);
-    setOwner(identity);setUndo(null);setInterrupted(false);setFiles((prev) => ({ ...prev, [documentTypeId]: incoming }));
-    setClientError("");
-    return true;
+    void prepareAgencyFiles(incoming).then(ready=>{
+      if(job.stale || submittingRef.current)return;
+      ready.forEach((file,i)=>{if(file!==incoming[i])optimized.current.add(file)});
+      commit(ready);
+    }).catch(error=>{
+      if(!job.stale)setFileError(preparationMessage(error,props.locale)+kept);
+    }).finally(()=>{
+      preparation.current=null;
+      setPreparing(null);
+    });
+    // Synchronous callers must not treat a pending selection as accepted.
+    return false;
     }catch(error){reportClientUploadError(error);setFileError({fr:"Sélection impossible. Vos fichiers précédents sont conservés. Réessayez.",en:"Selection failed. Existing files are retained. Try again.",ar:"تعذر تحديد الملف. تم الاحتفاظ بالملفات السابقة. أعيدوا المحاولة."}[props.locale]);return false;}
   }
 
@@ -648,7 +671,7 @@ export function RequestWizard(props: Props) {
     window.location.assign("/portal/applications/"+id+"?submitted=1");
   }
   async function submit(form: HTMLFormElement, explicitRetry=false) {
-    if (step !== 3 || submittingRef.current || (uncertain && !explicitRetry)) return;
+    if (preparation.current || step !== 3 || submittingRef.current || (uncertain && !explicitRetry)) return;
     if (checkoutGuidance) { setClientError(checkoutGuidance); return; }
     if (checkOwner || !reviewReady || !canAfford || catalogueRecovery || sessionRecovery || !validateStep(1) || !validateStep(2)) return;
     if(mode?.otherDirty&&!uncertain&&!window.confirm(copy.otherDraft)) return;
@@ -759,7 +782,7 @@ export function RequestWizard(props: Props) {
   }
 
   return (
-    <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={pending} onChange={e=>{if(!(e.target instanceof Element && e.target.closest(".th-lookup")))setDirty(true)}} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
+    <form method="post" ref={formRef} translate="no" className="agency-v2-wizard booking-experience" data-submitting={sending} aria-busy={pending} onChange={e=>{if(!(e.target instanceof Element && e.target.closest(".th-lookup")))setDirty(true)}} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       {countryId ? <input type="hidden" name="countryId" value={countryId} /> : null}
       <input type="hidden" name="locale" value={props.locale} />
@@ -1064,7 +1087,7 @@ export function RequestWizard(props: Props) {
           {requirements.length?<div className="intake-tools" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const incoming=Array.from(e.dataTransfer.files);if(!incoming.length||checkOwner||autoBusy||pending)return;setDirty(true);setOwner(identity);setBatch(prev=>[...prev,...incoming])}}>
             <small>
               <svg width="17" height="17" stroke="currentColor" fill="none" viewBox="0 0 24 24" strokeWidth="1.7" aria-hidden="true"><path d="M4 14v5h16v-5M12 15V4M7 9l5-5 5 5"/></svg>
-              {t.uploadHint}
+              {uploadLimitLabel(props.locale)}
             </small>
             {requirements.length>1&&<label className="booking-link intake-picker">
               {assist.batch}
@@ -1083,7 +1106,7 @@ export function RequestWizard(props: Props) {
               <select className="input intake-assign" aria-label={assist.assign+" · "+file.name} value="" disabled={pending}
                 onChange={e=>{
                   const id=e.currentTarget.value;
-                  if(id&&onFileChange(id,[...(files[id]??[]),file])) setBatch(prev=>prev.filter((_,j)=>j!==i));
+                  if(id)onFileChange(id,[...(files[id]??[]),file],()=>setBatch(prev=>prev.filter((_,j)=>j!==i)));
                 }}>
                 <option value="" disabled>{intake.destination}</option>
                 {requirements.map(r=><option key={r.documentTypeId} disabled={(files[r.documentTypeId]?.length??0)>=3} value={r.documentTypeId}>{r.name}</option>)}
@@ -1127,10 +1150,11 @@ export function RequestWizard(props: Props) {
                     <strong>{r.name}</strong>
                     {!r.required&&<small>{ui.optional}</small>}
                     {r.notes&&<small>{r.notes}</small>}
+                    {preparing===id&&<small role="status">{preparingLabel(props.locale)}</small>}
                     {list.map((f,i)=><button type="button" className="booking-link intake-preview"
                       aria-label={ui.preview+" · "+r.name+" · "+f.name} key={i} onClick={()=>setReviewFile(f)}>
                       <bdi>{f.name}</bdi> · <bdi>{Math.ceil(f.size/1024)} {props.locale==="fr"?"Ko":props.locale==="ar"?"ك.ب":"KB"}</bdi>
-                      {reused.current.has(f)?" · "+intake.reused:""}
+                      {reused.current.has(f)?" · "+intake.reused:optimized.current.has(f)?" · "+preparedLabel(props.locale):""}
                     </button>)}
                   </div>
                   {list.length>0 ? <span className="intake-added" role="status" aria-label={r.name+" · "+intake.attached}>{intake.attached}</span> :
@@ -1232,6 +1256,7 @@ export function RequestWizard(props: Props) {
           {reviewReady&&reviewCheck?.status==="ready"&&reviewCheck.possibleDuplicate?<div className="booking-duplicate-note" role="status"><div><strong>{({fr:"Dossier similaire détecté",en:"Similar application found",ar:"تم العثور على طلب مشابه"}[props.locale])}</strong><p>{({fr:"Vérifiez s’il s’agit du même voyageur ou d’un homonyme.",en:"Check whether this is the same traveller or a different person with the same name.",ar:"تحققوا مما إذا كان المسافر نفسه أو شخصاً آخر يحمل الاسم نفسه."}[props.locale])}</p></div>{typeof reviewCheck.similarApplicationId==="string"&&/^[0-9a-f-]{36}$/i.test(reviewCheck.similarApplicationId)?<a className="booking-link" href={`/portal/applications/${encodeURIComponent(reviewCheck.similarApplicationId)}`} target="_blank" rel="noopener noreferrer">{({fr:"Consulter le dossier ↗",en:"View application ↗",ar:"عرض الطلب ↗"}[props.locale])}</a>:null}</div>:null}
           <div className="checkout-documents">
             <div className="checkout-doc-heading"><h3>{t.summaryDocuments}</h3>{requiredDocs.length>0&&<span className="checkout-count"><bdi>{completedDocs}/{requiredDocs.length}</bdi> {intake.count}</span>}<button type="button" className="checkout-edit" disabled={pending||uncertain} onClick={()=>editStep(2)} aria-label={ui.edit+" · "+t.summaryDocuments}><CheckoutIcon kind="edit"/><span>{ui.edit}</span></button></div>
+            {preparing!==null&&<p role="status" className="booking-muted">{preparingLabel(props.locale)}</p>}
             {fileError?<p role="alert" className="booking-warning" data-testid="checkout-file-error">{fileError}</p>:null}
             {requirements.length===0?<p className="booking-muted">{t.noDocumentsRequired}</p>:<div className="checkout-gallery" data-single={requirements.length===1} role="group" aria-label={t.summaryDocuments}>
               {requirements.map(r=>{
@@ -1240,7 +1265,7 @@ export function RequestWizard(props: Props) {
                   <div className="checkout-document-label">
                     <strong>{r.name}</strong>
                   </div>
-                  {attached.length?attached.map((f,i)=><button key={i} type="button" className="checkout-document-preview" disabled={pending} onClick={()=>setReviewFile(f)} aria-label={ui.preview+" · "+r.name+" · "+f.name}><CheckoutThumbnail file={f} active={step===3}/><span className="checkout-file-caption"><span title={f.name} dir="auto">{f.name}</span><CheckoutIcon kind="expand"/></span></button>):<div className="checkout-missing"><CheckoutIcon kind="file"/><span>{r.required?checkout.missing:ui.optional}</span></div>}
+                  {attached.length?attached.map((f,i)=><button key={i} type="button" className="checkout-document-preview" disabled={pending} onClick={()=>setReviewFile(f)} aria-label={ui.preview+" · "+r.name+" · "+f.name}><CheckoutThumbnail file={f} active={step===3}/><span className="checkout-file-caption"><span title={f.name} dir="auto">{f.name}{optimized.current.has(f)?" · "+preparedLabel(props.locale):""}</span><CheckoutIcon kind="expand"/></span></button>):<div className="checkout-missing"><CheckoutIcon kind="file"/><span>{r.required?checkout.missing:ui.optional}</span></div>}
                   <label className="checkout-replace intake-picker" data-disabled={pending||uncertain}>
                     <CheckoutIcon kind="edit"/><span>{attached.length>1?checkout.replaceAll:attached.length?checkout.replace:checkout.add}</span>
                     <input className="sr-only" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" disabled={pending||uncertain} aria-label={(attached.length>1?checkout.replaceAll:attached.length?checkout.replace:checkout.add)+" · "+r.name} onChange={e=>{if(!submittingRef.current&&!pending)onFileChange(r.documentTypeId,e.currentTarget.files);e.currentTarget.value=""}}/>
@@ -1260,7 +1285,7 @@ export function RequestWizard(props: Props) {
           <div className="booking-preflight" aria-live="polite">
             {!reviewCheck||reviewCheck.status==="checking"?<p className="booking-muted">{preflightText.checking}</p>:reviewCheck.status==="unavailable"?<div className="booking-line"><p className="booking-warning">{preflightText.unavailable}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{preflightText.retry}</button></div>:quoteChanged?<div><p className="booking-warning">{reviewCheck.catalogueChanged?ops.changed:preflightText.changed}</p><button type="button" className="booking-link" disabled={pending} onClick={()=>window.location.reload()}>{preflightText.refresh}</button></div>:null}
           </div>
-          {pending&&transfer?<div className="agency-v2-submit-progress" role="status" aria-live="polite"><strong>{transfer.phase==="files"?`${progressCopy.files} · ${progressCopy.received} ${transfer.done} / ${transfer.total}`:progressCopy.confirm}</strong>{transfer.phase==="files"&&transfer.total>0?<progress aria-label={progressCopy.files} value={transfer.done} max={transfer.total}/>:null}{transfer.phase==="files"?<details className="core-transfer-details"><summary>{t.documents}</summary>{requirements.filter(r=>(files[r.documentTypeId]??[]).length>0).map(r=><div key={r.documentTypeId}><span>{r.name}</span><bdi>{transferItems[r.documentTypeId]??0}/{(files[r.documentTypeId]??[]).length}</bdi></div>)}</details>:null}<p>{progressCopy.notice}</p></div>:null}
+          {sending&&transfer?<div className="agency-v2-submit-progress" role="status" aria-live="polite"><strong>{transfer.phase==="files"?`${progressCopy.files} · ${progressCopy.received} ${transfer.done} / ${transfer.total}`:progressCopy.confirm}</strong>{transfer.phase==="files"&&transfer.total>0?<progress aria-label={progressCopy.files} value={transfer.done} max={transfer.total}/>:null}{transfer.phase==="files"?<details className="core-transfer-details"><summary>{t.documents}</summary>{requirements.filter(r=>(files[r.documentTypeId]??[]).length>0).map(r=><div key={r.documentTypeId}><span>{r.name}</span><bdi>{transferItems[r.documentTypeId]??0}/{(files[r.documentTypeId]??[]).length}</bdi></div>)}</details>:null}<p>{progressCopy.notice}</p></div>:null}
           {expiryBlocked?<p className="booking-warning" role="alert">{guardText.block} <button type="button" className="booking-link" onClick={()=>editStep(1)}>{ui.edit}</button></p>:null}
           {!pending&&checkoutGuidance&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?<div className="checkout-guidance" id="checkout-guidance" role="status" aria-live="polite"><strong>{guidance.remaining}</strong><p>{checkoutGuidance}</p>{identityBlock?<button type="button" className="booking-link" onClick={()=>editStep(1)}>{guidance.fix}</button>:documentsBlock?<button type="button" className="booking-link" onClick={()=>{editStep(2)}}>{guidance.editFiles}</button>:null}</div>:null}
           {uncertain&&!pending ? <RequestRecovery<string>
@@ -1270,7 +1295,7 @@ export function RequestWizard(props: Props) {
               const form=formRef.current;
               if(form) void submit(form,true);
             } : undefined}
-          /> : canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={!pending&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?"checkout-guidance":undefined} data-testid="wizard-submit">{pending?(checking?copy.checking:t.submitting):<>{interrupted?copy.again:visa&&Number(visa.fee)>0?{fr:"Confirmer et payer",en:"Confirm and pay",ar:"تأكيد ودفع"}[props.locale]:t.submitApplication} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
+          /> : canAfford||!reviewReady?<button type="submit" className="btn-primary w-full" disabled={pending||Boolean(checkoutGuidance)||!reviewReady||!canAfford} aria-describedby={!pending&&(identityBlock||documentsBlock||sessionRecovery||catalogueRecovery)?"checkout-guidance":undefined} data-testid="wizard-submit">{preparing!==null?preparingLabel(props.locale):sending?(checking?copy.checking:t.submitting):<>{interrupted?copy.again:visa&&Number(visa.fee)>0?{fr:"Confirmer et payer",en:"Confirm and pay",ar:"تأكيد ودفع"}[props.locale]:t.submitApplication} · <bdi>{visa?formatDZD(visa.fee):"—"}</bdi></>}</button>:<><p className="booking-warning">{t.insufficientTitle} · <bdi>{formatDZD(missing)}</bdi></p><a href={topupHref} className="btn-primary" data-testid="wizard-topup-cta" target="_blank" rel="noopener noreferrer">{t.requestTopup} <span aria-hidden="true">↗</span></a><p className="booking-muted">{guidance.keep}</p><button type="button" className="btn-secondary w-full" disabled={pending} onClick={()=>{setPreflight(null);setPreflightRetry(n=>n+1)}}>{({fr:"Actualiser le solde",en:"Refresh balance",ar:"تحديث الرصيد"}[props.locale])}</button></>}
         </aside>
       </section>
 

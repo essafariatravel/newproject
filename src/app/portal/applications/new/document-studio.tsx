@@ -1,12 +1,13 @@
 "use client";
+import {uploadLimitLabel} from "@/lib/prepare-agency-upload";
 import {DatePicker} from "@/app/portal/agency-calendar";
 import {formatCivilDate} from "@/app/portal/civil-calendar";
 import {expiryAssessment} from "@/lib/document-intelligence";
 type Locale="fr"|"en"|"ar";
 export const attachmentCopy={
-  fr:{paste:"Cliquez sur une pièce pour y coller une image (Ctrl ou ⌘ + V).",retry:"Réessayer la récupération",page:"Ajouter une page",replace:"Remplacer",added:"Ajouté",ready:"Voyageurs avec toutes les pièces requises",local:"Les fichiers seront envoyés à la confirmation.",limit:"3 fichiers maximum par pièce, 2 Mo par fichier.",format:"Choisissez un fichier PDF, JPEG, PNG, WEBP, DOC ou DOCX.",kept:"La sélection précédente est conservée."},
-  en:{paste:"Click a document row to paste an image (Ctrl or ⌘ + V).",retry:"Retry retrieval",page:"Add a page",replace:"Replace",added:"Added",ready:"Travellers with all required documents",local:"Files will be sent when you confirm.",limit:"Up to 3 files per document, 2 MB per file.",format:"Choose a PDF, JPEG, PNG, WEBP, DOC or DOCX file.",kept:"Your previous selection is unchanged."},
-  ar:{paste:"انقروا على سطر الوثيقة للصق صورة (Ctrl أو ⌘ + V).",retry:"إعادة الاسترجاع",page:"إضافة صفحة",replace:"استبدال",added:"تمت الإضافة",ready:"المسافرون الذين أُضيفت كل وثائقهم المطلوبة",local:"ستُرسَل الملفات عند تأكيد الطلب.",limit:"حتى 3 ملفات لكل وثيقة، بحد أقصى 2 ميغابايت لكل ملف.",format:"اختاروا ملف PDF أو JPEG أو PNG أو WEBP أو DOC أو DOCX.",kept:"تم الاحتفاظ بالاختيار السابق."}
+  fr:{paste:"Cliquez sur une pièce pour y coller une image (Ctrl ou ⌘ + V).",retry:"Réessayer la récupération",page:"Ajouter une page",replace:"Remplacer",added:"Ajouté",ready:"Voyageurs avec toutes les pièces requises",local:"Les fichiers seront envoyés à la confirmation.",limit:"3 fichiers maximum par pièce. "+uploadLimitLabel("fr"),format:"Choisissez un fichier PDF, JPEG, PNG, WEBP, DOC ou DOCX.",kept:"La sélection précédente est conservée."},
+  en:{paste:"Click a document row to paste an image (Ctrl or ⌘ + V).",retry:"Retry retrieval",page:"Add a page",replace:"Replace",added:"Added",ready:"Travellers with all required documents",local:"Files will be sent when you confirm.",limit:"Up to 3 files per document. "+uploadLimitLabel("en"),format:"Choose a PDF, JPEG, PNG, WEBP, DOC or DOCX file.",kept:"Your previous selection is unchanged."},
+  ar:{paste:"انقروا على سطر الوثيقة للصق صورة (Ctrl أو ⌘ + V).",retry:"إعادة الاسترجاع",page:"إضافة صفحة",replace:"استبدال",added:"تمت الإضافة",ready:"المسافرون الذين أُضيفت كل وثائقهم المطلوبة",local:"ستُرسَل الملفات عند تأكيد الطلب.",limit:"حتى 3 ملفات لكل وثيقة. "+uploadLimitLabel("ar"),format:"اختاروا ملف PDF أو JPEG أو PNG أو WEBP أو DOC أو DOCX.",kept:"تم الاحتفاظ بالاختيار السابق."}
 };
 
 // Never read the system clipboard. Handle only a deliberate file paste in a document row.
