@@ -161,7 +161,10 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
             select balance_after
             from ${qualifiedTable("wallet_transactions")} wt
             where wt.agency_id = a.id
-            order by wt.created_at desc, wt.id desc
+            -- Use the same order as the ledger continuity check. Multiple
+            -- transactions in one SQL transaction share created_at; UUIDs
+            -- are random, whereas wallet references follow the ledger sequence.
+            order by wt.created_at desc, wt.reference desc
             limit 1
           ) latest on true
           where a.balance <> latest.balance_after
