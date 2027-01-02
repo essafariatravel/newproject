@@ -633,7 +633,7 @@ function session(country){
    for(const slot of Object.keys(p.files))p.files[slot]=p.files[slot].filter(valid);
    if(p.shelf)for(const [slot,files] of p.shelf)p.shelf.set(slot,files.filter(valid));
    fresh.note=pendingIdentity.get(p)?.existing?.note??p.note;
-   fresh.files=p.files;fresh.shelf=p.shelf;
+   fresh.files=p.files;
    usePerson(fresh);
    toast('Fiche actualisée. Vérifiez les pièces avant l’envoi.')
   }finally{freezed=false}
