@@ -11,6 +11,7 @@ const suites=[
   "hardening-preview","qualification-postgres","agency-failure","agency-observability",
   "panorama-03-6","panorama-agency-live","panorama-transport","panorama-refresh",
   "panorama-permissions","vault-alerts","observability-watchdog",
+  "traveller-profile-completion","panorama-passport",
 ];
 function verify(script:string,args:string[]){
   const child=spawnSync(process.execPath,[script,...args],{env,stdio:"inherit",shell:false,windowsHide:true});

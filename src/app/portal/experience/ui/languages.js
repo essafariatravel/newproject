@@ -342,6 +342,21 @@ Expiration du passeport|Passport expiry|انتهاء جواز السفر
 Choisir une date|Choose a date|اختر تاريخاً
 Note pour ESSAFARIA|Note for ESSAFARIA|ملاحظة إلى ESSAFARIA
 Utiliser pour cette demande|Use for this application|استخدام لهذا الطلب
+Compléter la fiche|Complete traveller profile|استكمال ملف المسافر
+Vérifier la fiche|Review traveller profile|مراجعة ملف المسافر
+Numéro de passeport|Passport number|رقم جواز السفر
+Ces informations seront enregistrées dans la fiche du voyageur et utilisées pour cette demande.|These details will be saved in the traveller’s profile and used for this application.|ستُحفظ هذه المعلومات في ملف المسافر وتُستخدم في هذا الطلب.
+Enregistrer et continuer|Save and continue|حفظ ومتابعة
+Revenir au formulaire|Back to the form|العودة إلى الاستمارة
+Fiche voyageur complétée.|Traveller profile completed.|تم استكمال ملف المسافر.
+Actualiser la fiche|Refresh profile|تحديث الملف
+La fiche a changé. Actualisez-la puis vérifiez les pièces avant de renvoyer la demande.|The profile has changed. Refresh it and review the documents before submitting again.|تغيّرت بيانات المسافر. حدّث الملف ثم راجع الوثائق قبل إعادة إرسال الطلب.
+Fiche actualisée. Vérifiez les pièces avant l’envoi.|Profile refreshed. Check the documents before submitting.|تم تحديث الملف. راجع الوثائق قبل الإرسال.
+Ce passeport figure déjà dans une autre fiche. Vérifiez le numéro ou sélectionnez la fiche existante.|This passport is already linked to another profile. Check the number or select the existing profile.|جواز السفر هذا مرتبط بملف آخر. تحقّق من الرقم أو اختر الملف الموجود.
+Vérifiez le voyageur sélectionné.|Check the selected traveller.|تحقّق من المسافر المحدد.
+Modifiez le nom dans la fiche voyageur.|Edit the name in the traveller’s profile.|عدّل الاسم في ملف المسافر.
+Modifiez la nationalité dans la fiche voyageur.|Edit the nationality in the traveller’s profile.|عدّل الجنسية في ملف المسافر.
+Modifiez la date déjà enregistrée dans la fiche voyageur.|Edit the saved expiry date in the traveller’s profile.|عدّل تاريخ الانتهاء المحفوظ في ملف المسافر.
 Rechercher un voyageur|Find a traveller|البحث عن مسافر
 Déjà sélectionné|Already selected|محدد مسبقا
 Passeport valide|Valid passport|جواز صالح

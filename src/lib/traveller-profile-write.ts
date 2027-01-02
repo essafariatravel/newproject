@@ -8,7 +8,8 @@ import {AppError,type AuthUser} from "@/lib/types";
 import {isValidNationality} from "@/lib/nationalities";
 import {hasPermission} from "@/lib/rbac";
 import {scope,type Actor} from "./traveller-hub";
-import {hubEnabled,uuid,passportKey,civilDate,sameDeclaredIdentity,vaultEnabled,nameKey} from "./traveller-hub-policy";
+import {hubEnabled,uuid,passportKey,civilDate,sameDeclaredIdentity,vaultEnabled,nameKey,validApplicationPassport,type TravellerIdentity} from "./traveller-hub-policy";
+import {algeriaToday} from "./travel-deadline";
 type Fields={name:string;nationality:string;passport?:string;expiry?:string;dob?:string};
 function validated(f:Fields){const name=f.name.trim(),nationality=f.nationality.trim().toUpperCase(),passport=passportKey(f.passport),expiry=civilDate(f.expiry),dob=civilDate(f.dob);if(dob&&dob>new Date().toISOString().slice(0,10))throw new AppError("VALIDATION","Invalid birth date");if(!name||name.length>200||!isValidNationality(nationality)||(f.passport?.trim()&&!passport)||(f.expiry&&!expiry)||(f.dob&&!dob))throw new AppError("VALIDATION","Invalid profile");return {name,nationality,passport:passport||null,expiry,dob}}
 async function lock(c:PoolClient,agency:string){await c.query("select pg_advisory_xact_lock(hashtextextended($1,0))",["traveller:"+agency])}
@@ -28,6 +29,55 @@ export async function saveTraveller(user:Actor,fields:Fields,id?:string,version?
  await recordAuditPg(c,{actor,agencyId:agency,action:id?"TRAVELLER_PROFILE_UPDATED":"TRAVELLER_PROFILE_CREATED",entity:"traveller_profile",entityId:row.id});await c.query("commit");return row.id;
  }catch(e){await c.query("rollback");throw e}finally{c.release()}
 }
+type PassportCompletion=TravellerIdentity & {id:string;version:number;confirmed:true};
+
+// Filling a blank on a saved profile is a separate, explicit action. Never
+// treat an edited request as authority to replace an existing identity.
+export async function completePassport(user:Actor,input:PassportCompletion){
+ const agency=scope(user);
+ if(!hasPermission(user,"applications.create"))throw new AppError("FORBIDDEN","Forbidden");
+ const {id,version}=input;
+ if(input.confirmed!==true||!uuid(id)||!Number.isSafeInteger(version)||version<1)throw new AppError("VALIDATION","Invalid confirmation");
+ const f=validated(input);
+ if(!validApplicationPassport(f.passport,f.expiry,algeriaToday()))throw new AppError("PASSPORT_VALIDITY","Invalid passport validity");
+ const c=await pool.connect();
+ try{
+  await c.query("begin");
+  const actor=await currentOperationActorPg(c,user);
+  await lock(c,agency);
+  const active=vaultEnabled()?"and archived_at is null and merged_into is null":"";
+  const {rows:[row]}=await c.query<TravellerIdentity>(
+   `select full_name as name,nationality,coalesce(passport_number,'') as passport,
+           coalesce(passport_expiry::text,'') as expiry
+    from ${qt("traveller_profiles")} where agency_id=$1 and id=$2 and version=$3 ${active} for update`,
+   [agency,id,version]
+  );
+  if(!row||nameKey(row.name)!==nameKey(f.name)||row.nationality.trim().toUpperCase()!==f.nationality||
+     (row.passport.trim()&&row.passport.trim().toUpperCase()!==f.passport)||(row.expiry&&row.expiry!==f.expiry)){
+   throw new AppError("TRAVELLER_CHANGED","Profile changed");
+  }
+  const addNumber=!row.passport.trim()&&!!f.passport;
+  if(!addNumber&&row.expiry){
+   await c.query("commit");
+   return {id,version};
+  }
+  if(addNumber)await checkDuplicate(c,agency,f.passport,f.nationality,id);
+  const result=await c.query<{id:string;version:number}>(
+   `update ${qt("traveller_profiles")}
+    set passport_number=case when nullif(trim(passport_number),'') is null then $4 else passport_number end,
+        passport_expiry=coalesce(passport_expiry,$5::date),version=version+1,updated_at=now()
+    where agency_id=$1 and id=$2 and version=$3 ${active} returning id,version`,
+   [agency,id,version,f.passport,f.expiry]
+  );
+  const updated=result.rows[0];
+  if(!updated)throw new AppError("TRAVELLER_CHANGED","Profile changed");
+  await recordAuditPg(c,{actor,agencyId:agency,action:"TRAVELLER_PROFILE_UPDATED",entity:"traveller_profile",entityId:id,
+                         metadata:{source:"booking",passportAdded:addNumber,expiryAdded:!row.expiry}});
+  await c.query("commit");
+  return updated;
+ }catch(e){await c.query("rollback");throw e}finally{c.release()}
+}
+
 export async function linkTravellerInSubmission(c:PoolClient,actor:AuthUser,applicantId:string,fields:Fields,selectedId?:string){
  if(!hubEnabled()||!actor.agencyId)return;
  const agency=actor.agencyId,f=validated(fields);await lock(c,agency);

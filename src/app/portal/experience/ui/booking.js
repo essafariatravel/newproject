@@ -121,6 +121,9 @@ function session(country){
  let swapPerson=null,cycle=0,draftRef='',pick=-1, members=[vacant()], current=0,date='',category='',search='',order='',lastPick=-1,freezed=false,staged=[],batchSlot=0,target=-1;
  const pendingIdentity=new WeakMap();
  let editing=null;
+ let completion=null;
+ const identity=p=>({id:p.id,name:p.name,nationality:nationalityCode(p.nationality),passport:p.passport,expiry:p.expiry});
+ const passportApi='/api/agency/travellers';
  const shell=document.createElement('section');shell.className='vsRoot';
  const sel=()=>offers[pick], person=()=>members[current],group=()=>members.length>1,unit=()=>Number(sel().price),total=()=>members.length*unit();
  const docs=()=>sel().docs.map(n=>typeof n==='string'?n:n.name);
@@ -301,9 +304,12 @@ function session(country){
    openVS('Changer de voyageur','<h2>'+esc(p.name)+'</h2><p class="vsNote">Les pièces de '+esc(person().name)+' seront retirées de cette demande.</p>'+btn('swap','Changer de voyageur','btn primary')+btn('done','Annuler','btn vsDone'));return
   }
   if(duplicate(p,members.filter((_,i)=>i!==current))){err('Ce voyageur ou son passeport est déjà dans le groupe.');return}
-  if(!person().name||person().id&&person().id===p.id){p.files=person().files;p.shelf=person().shelf}
+  if(!person().name||person().id&&person().id===p.id){
+   if(person().id&&p.files!==person().files)p.note=person().note;
+   p.files=person().files;p.shelf=person().shelf
+  }
   const choosing=!person().name&&group()&&!legal(p,true);
-  pendingIdentity.delete(person());editing=null;members[current]=p;
+  pendingIdentity.delete(person());editing=null;completion=null;members[current]=p;
   agencyJourney.signal('start',sel());
   if(choosing){
    const next=members.findIndex((m,i)=>i!==current&&!m.name&&!safeFiles(m).length&&!pendingIdentity.has(m));
@@ -568,6 +574,70 @@ function session(country){
  let checkout=null;
  /** @type {PanoramaReceipt[]|null} */
  let confirmed=null;
+ async function changedMember(){
+  const profiles=members.filter(p=>p.id).map(identity);
+  if(!profiles.length)return -1;
+  const {changed}=await jsonPost(passportApi,{action:'checkProfiles',profiles});
+  if(!Array.isArray(changed))throw bookingError('UNAVAILABLE');
+  return members.findIndex(p=>changed.includes(p.id))
+ }
+ function reviewProfile(index){
+  current=index;
+  const p=person();
+  draw(false,'member');
+  openVS('Vérifier la fiche','<h2 dir="auto" translate="no">'+esc(p.name)+'</h2>'+
+   '<p class="vsNote">La fiche a changé. Actualisez-la puis vérifiez les pièces avant de renvoyer la demande.</p>'+
+   btn('refreshPerson','Actualiser la fiche','btn primary')+btn('lookup','Autre voyageur','vsTextAction')+btn('done','Retour','btn vsDone'))
+ }
+ function askCompletion(p,f,source){
+  completion={person:p,fields:f,source};
+  const line=(label,value)=>'<div><dt>'+label+'</dt><dd dir="ltr" translate="no">'+esc(value)+'</dd></div>';
+  openVS('Compléter la fiche','<h2 dir="auto" translate="no">'+esc(p.name)+'</h2>'+
+   '<p class="vsNote">Ces informations seront enregistrées dans la fiche du voyageur et utilisées pour cette demande.</p>'+
+   '<dl class="vsMoney">'+(!source.passport&&f.passport?line('Numéro de passeport',f.passport):'')+
+   (!source.expiry?line('Expiration du passeport',when(f.expiry)):'')+'</dl>'+errorSlot+
+   btn('confirmPassport','Enregistrer et continuer','btn primary')+btn('editPerson','Revenir au formulaire','btn vsDone'))
+ }
+ async function confirmPassport(button){
+  const draft=completion,p=person();
+  if(!draft||draft.person!==p||!button.isConnected)return;
+  const {source,fields:f}=draft;
+  const stillHere=()=>active===api&&p===person()&&completion===draft&&button.isConnected;
+  freezed=true;button.disabled=true;button.setAttribute('aria-busy','true');
+  try{
+   const reply=await jsonPost(passportApi,{action:'completePassport',...identity(f),version:source.version,confirmed:true});
+   if(!stillHere())return;
+   if(reply.id!==p.id||!Number.isSafeInteger(reply.version))throw bookingError('TRAVELLER_CHANGED');
+   f.source={...source,...identity(f),version:reply.version,reusable:[]};
+   usePerson(f);
+   toast('Fiche voyageur complétée.','success')
+  }catch(e){
+   if(!stillHere())return;
+   if(e.code==='TRAVELLER_CHANGED')return reviewProfile(current);
+   if(e.code==='TRAVELLER_DUPLICATE')return err('Ce passeport figure déjà dans une autre fiche. Vérifiez le numéro ou sélectionnez la fiche existante.');
+   err(purchaseFeedback(e))
+  }finally{
+   freezed=false;button.disabled=false;button.removeAttribute('aria-busy')
+  }
+ }
+ async function refreshPerson(button){
+  const p=person();
+  freezed=true;
+  try{
+   const fresh=await hydrate(p);
+   if(active!==api||person()!==p||!button.isConnected)return;
+   if(!fresh||fresh.id!==p.id||duplicate(fresh,members.filter(m=>m!==p)))return err('Vérifiez le voyageur sélectionné.');
+   // A draft can contain a mix of local uploads and obsolete vault links.
+   // Keep local files, including those set aside for another programme.
+   const valid=file=>!file.source||fresh.source.reusable.some(doc=>doc.id===file.source.id&&doc.typeId===file.source.typeId&&doc.size===file.source.size&&doc.name===file.source.name);
+   for(const slot of Object.keys(p.files))p.files[slot]=p.files[slot].filter(valid);
+   if(p.shelf)for(const [slot,files] of p.shelf)p.shelf.set(slot,files.filter(valid));
+   fresh.note=pendingIdentity.get(p)?.existing?.note??p.note;
+   fresh.files=p.files;fresh.shelf=p.shelf;
+   usePerson(fresh);
+   toast('Fiche actualisée. Vérifiez les pièces avant l’envoi.')
+  }finally{freezed=false}
+ }
  function receiptError(e,unknown){
   const title=unknown?'Vérifier l’envoi':e?.code==='CATALOGUE_CHANGED'?'Le tarif a changé':'Envoi interrompu';
   const hint=e?.code==='NO_RECEIPT'?'Aucun reçu trouvé. Vérifiez vos dossiers avant de renvoyer la même demande.':unknown?'Vérifiez la réception de cette demande avant de recommencer.':purchaseFeedback(e);
@@ -589,8 +659,9 @@ function session(country){
   try{
    await operation('activity');
    if(!checkout){
-    const related=await checkBeforeSend(programme,members);
+    const [changed,related]=await Promise.all([changedMember(),checkBeforeSend(programme,members)]);
     if(!currentScreen())return;
+    if(changed>=0)return reviewProfile(changed);
     const similar=rows.find(r=>r.id===related?.similarApplicationId)||members.map(match).find(Boolean);
     if(!ok&&(related||similar)){
      openVS('Vérifier le voyageur','<h2>Un dossier similaire existe</h2><p class="vsNote">'+
@@ -613,6 +684,13 @@ function session(country){
    active=null;closeDrawer(false);finishVisa(done)
   }catch(e){
    if(!confirmed&&checkout?.rejected)checkout=null;
+   if(!checkout&&currentScreen()&&e?.code==='TRAVELLER_CHANGED'){
+    const changed=await changedMember().catch(()=>-1);
+    if(!currentScreen())return;
+    const index=changed>=0?changed:members.findIndex(p=>p.id&&safeFiles(p).some(f=>f.source));
+    if(index>=0)return reviewProfile(index);
+    if(person().id)return reviewProfile(current)
+   }
    if(!checkout&&e?.code==='VISA_TYPE_INVALID')e=bookingError('CATALOGUE_CHANGED');
    if(currentScreen())receiptError(e,!!checkout);else toast(purchaseFeedback(e),'error');
   }finally{
@@ -651,7 +729,8 @@ function session(country){
    const previous=members[index];
    hydrate(previous).then(entry=>{
     if(!entry||members[index]!==previous)return;
-    members[index]={...entry,files:previous.files,note:previous.note};
+    if(editing?.person===previous||pendingIdentity.has(previous)){previous.source=entry.source;return}
+    members[index]={...entry,files:previous.files,shelf:previous.shelf,note:previous.note};
     if(active===api&&!freezed)draw(false,'member')
    }).catch(e=>{if(active===api)reportFailure(e)})
  }
@@ -718,6 +797,8 @@ function session(country){
     editor(vacant({name:!pass?term.slice(0,60):'',passport:pass?term.toUpperCase().replace(/\s/g,'').slice(0,20):'',nationality:prefs3.nationality}));break
    }
    case 'editPerson':editor(p);break;
+   case 'confirmPassport':await confirmPassport(b);break;
+   case 'refreshPerson':await refreshPerson(b);break;
    case 'expiry':openCalendar(b,{value:b.dataset.day,min:today,max:'2050-12-31',label:'Expiration du passeport',onSelect:d=>{b.dataset.day=d||'';b.innerHTML=(d?when(d):'Choisir une date')+icon('CalendarDays',17);if(b.getAttribute('aria-describedby')==='vsError')clearError();b.setAttribute('aria-describedby','vsValidity');validityHint();trackIdentity()}});break;
    case 'savePerson':{
     const f=readIdentity();
@@ -727,14 +808,24 @@ function session(country){
      if(key==='vsExpiry')id('vsValidity').hidden=true;
      err(text,id(key));return
     }
-    if(i){
-      if(p.source&&(nameKey(f.name)!==nameKey(p.source.name)||f.passport!==p.source.passport||f.expiry!==p.source.expiry||nationalityCode(f.nationality)!==p.source.nationality)){
-        if(p.source.passport&&f.passport!==p.source.passport)return err('Modifiez ce passeport dans la fiche voyageur.',id('vsPass'));
-        if(safeFiles(p).some(file=>file.source))return err('Retirez les pièces reprises du coffre avant de modifier cette identité.');
-      }
-      f.id=p.id;f.files=p.files;f.shelf=p.shelf;f.dob=p.dob;f.source=p.source;
-    }
+    if(i){f.id=p.id;f.files=p.files;f.shelf=p.shelf;f.dob=p.dob;f.source=p.source}
     if(duplicate(f,members.filter((m,j)=>j!==current)))return err('Ce voyageur ou son passeport est déjà dans le groupe.',id('vsPass'));
+    if(f.id){
+      const source=Number.isSafeInteger(p.source?.version)?p.source:(await hydrate(p))?.source;
+      if(active!==api||person()!==p||!b.isConnected)return;
+      if(!source||source.id!==f.id||!Number.isSafeInteger(source.version))return reviewProfile(current);
+      const canonical=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+      if(canonical(f.name)!==canonical(source.name))return err('Modifiez le nom dans la fiche voyageur.',id('vsName'));
+      if(nationalityCode(f.nationality)!==source.nationality)return err('Modifiez la nationalité dans la fiche voyageur.',id('vsNat'));
+      if(source.passport&&f.passport!==source.passport)return err('Modifiez ce passeport dans la fiche voyageur.',id('vsPass'));
+      if(source.expiry&&f.expiry!==source.expiry)return err('Modifiez la date déjà enregistrée dans la fiche voyageur.',id('vsExpiry'));
+      f.source=source;
+      if(f.passport!==source.passport||f.expiry!==source.expiry){
+        if(safeFiles(p).some(file=>file.source))return err('Retirez les pièces reprises du coffre avant de modifier cette identité.');
+        trackIdentity();
+        return askCompletion(p,f,source)
+      }
+    }
     usePerson(f);break
    }
    case 'date':openCalendar(b,{label:'Date de départ',value:date,min:today,max:'2040-12-31',onSelect:d=>{

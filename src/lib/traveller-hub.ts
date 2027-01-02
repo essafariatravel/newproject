@@ -2,10 +2,10 @@ import "server-only";
 import {pool} from "@/lib/db";
 import {qualifiedTable as qt} from "@/lib/database-schema";
 import {hasPermission} from "@/lib/rbac";
-import {isAgencyRole,type AuthUser} from "@/lib/types";
+import {AppError,isAgencyRole,type AuthUser} from "@/lib/types";
 import {directorySort,uuid,passportKey,normalizedQuery,pageNumber,minimumExpiry,reusableDocument,tripSpecificDocument,hubEnabled,nameKey,type ReuseFile} from "./traveller-hub-policy";
 import {vaultOptions,vaultList} from "./traveller-vault";
-import {autoEligible,vaultEnabled} from "./traveller-hub-policy";
+import {autoEligible,vaultEnabled,sameDeclaredIdentity,type TravellerIdentity} from "./traveller-hub-policy";
 import {algeriaToday} from "./travel-deadline";
 export type Actor=AuthUser&{agencyId:string};
 export function scope(user:Actor){if(!hubEnabled()||!isAgencyRole(user.role)||!uuid(user.agencyId)||user.userStatus!=="ACTIVE"||user.agencyStatus!=="ACTIVE"||user.mustChangePassword||!hasPermission(user,"applicants.view.all"))throw Error("Traveller access denied");return user.agencyId}
@@ -52,13 +52,37 @@ export async function travellerDocuments(user:Actor,profile:NonNullable<Awaited<
  const today=algeriaToday();
  return r.rows.map(({sha256,passport,expiry,latest,open_request,name,nationality,...d})=>{const identity=Boolean(passportKey(passport)&&passportKey(passport)===passportKey(profile.anchor.passport)&&expiry===profile.anchor.expiry&&nameKey(name)===nameKey(profile.anchor.name)&&nationality.trim().toUpperCase()===profile.anchor.nationality);const auto=Boolean(vaultEnabled()&&identity&&autoEligible({code:d.code,status:d.status,size:d.size,mime:d.mime,sha256,expiry,today,latest,openRequest:open_request,attributable:true,issuedAt:null,uploadedAt:d.created_at.toISOString(),vault:false}));return {...d,automatic:auto,reusable:auto||Boolean(passportKey(passport)&&passportKey(passport)===passportKey(profile.anchor.passport)&&expiry===profile.anchor.expiry&&nameKey(name)===nameKey(profile.anchor.name)&&nationality.trim().toUpperCase()===profile.anchor.nationality&&reusableDocument({code:d.code,status:d.status,size:d.size,mime:d.mime,sha256,expiry,today,latest,openRequest:open_request,attributable:true,uploadedAt:d.created_at.toISOString()}))}});
 }
+type SelectedIdentity = TravellerIdentity & {id:string};
+
+// A short preflight before staging files. The locked comparison in the
+// submission transaction remains authoritative if a profile changes afterward.
+export async function changedProfiles(user:Actor,profiles:SelectedIdentity[]){
+ const agency=scope(user);
+ if(!hasPermission(user,"applications.create"))throw new AppError("FORBIDDEN","Forbidden");
+ if(!profiles.length||profiles.length>5||profiles.some(p=>!uuid(p.id)))throw new AppError("VALIDATION","Invalid selection");
+ const {rows}=await pool.query<SelectedIdentity>(
+  `select id,full_name as name,nationality,coalesce(passport_number,'') as passport,
+          coalesce(passport_expiry::text,'') as expiry
+   from ${qt("traveller_profiles")}
+   where agency_id=$1 and id=any($2::uuid[]) ${vaultEnabled()?"and archived_at is null and merged_into is null":""}`,
+  [agency,profiles.map(p=>p.id)]
+ );
+ // A foreign, missing or inactive profile yields exactly the same result.
+ const saved=new Map(rows.map(row=>[row.id,row]));
+ return profiles.filter(p=>{
+  const row=saved.get(p.id.toLowerCase());
+  return !row||!sameDeclaredIdentity(p,row);
+ }).map(p=>p.id);
+}
+
 export async function repeatSource(user:Actor,id:string){
  const profile=await travellerProfile(user,id);if(!profile||profile.anchor.archived_at||!hasPermission(user,"applications.create"))return null;
  const a=profile.anchor;
  const documents=hasPermission(user,"documents.upload.own")?await travellerDocuments(user,profile):[];
  const reusable:ReuseFile[]=documents.filter(d=>d.reusable).slice(0,40).map(d=>({id:d.id,typeId:d.type_id,code:d.code,name:d.filename,mime:d.mime,size:d.size,sourceReference:d.reference,createdAt:d.created_at.toISOString(),programmeId:d.programme_id,tripSpecific:tripSpecificDocument(d.code),automatic:d.automatic}));
- if(vaultEnabled()&&hasPermission(user,"documents.upload.own")&&hasPermission(user,"documents.view.all")){const stored=await vaultList(user,a.id);const current=new Set(stored.filter(d=>d.latest).map(d=>d.type_id));const direct=await vaultOptions(user,a.id);return {id:a.id,name:a.name,nationality:a.nationality,passport:passportKey(a.passport),expiry:a.expiry??"",reference:a.reference,reusable:[...direct,...reusable.filter(d=>!current.has(d.typeId))]};}
- return {id:a.id,name:a.name,nationality:a.nationality,passport:passportKey(a.passport),expiry:a.expiry??"",reference:a.reference,reusable};
+ const source={id:a.id,version:a.version,name:a.name,nationality:a.nationality,passport:passportKey(a.passport),expiry:a.expiry??"",reference:a.reference};
+ if(vaultEnabled()&&hasPermission(user,"documents.upload.own")&&hasPermission(user,"documents.view.all")){const stored=await vaultList(user,a.id);const current=new Set(stored.filter(d=>d.latest).map(d=>d.type_id));const direct=await vaultOptions(user,a.id);return {...source,reusable:[...direct,...reusable.filter(d=>!current.has(d.typeId))]};}
+ return {...source,reusable};
 }
 
 /** Count attributable historical input pieces for the visible directory page, without reading bytes or filenames. */
