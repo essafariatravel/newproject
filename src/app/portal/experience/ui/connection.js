@@ -216,7 +216,7 @@ async function downloadAttachment(address,file){
 }
 
 function observeSession(){
-  let nextTouch=0,checking=false,allowedUntil=Infinity,absolute=false,noticesBusy=false;
+  let serverDay=live.today,trackingChanged=false,nextTouch=0,checking=false,allowedUntil=Infinity,absolute=false,noticesBusy=false;
   async function check(){
     if(checking||leavingPortal)return;
     checking=true;
@@ -232,6 +232,7 @@ function observeSession(){
       const end=Date.parse(s.absoluteExpiresAt),idle=Date.parse(s.idleDeadlineAt);
       const now=Date.parse(s.serverNow);
       if(![end,idle,now].every(Number.isFinite))return;
+      serverDay=isoDay(s.serverNow);
       allowedUntil=Date.now()+Math.min(end,idle)-now;
       absolute=end<=idle;
       if(allowedUntil-Date.now()>300000)id('sessionWarning')?.remove();
@@ -263,15 +264,22 @@ function observeSession(){
       if(data&&next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
       const seen=new Set(notice3.map(n=>n.id));
       const parts=new Set(partsForNotices(next.filter(n=>!seen.has(n.id))));
+      // Re-evaluate working-day deadlines after midnight, including tabs left open overnight.
+      const day=serverDay;
+      if(day&&day!==live.today)parts.add('cases');
       if(live.unavailable?.includes('contact'))parts.add('contact');
       if(live.unavailable?.includes('banks')&&live.can.ledger)parts.add('finance');
       if(parts.size)await refreshWorkspace(...parts);
       if(latestRefresh!==version+Number(parts.size>0))return;
+      if(parts.has('cases')&&day&&day!==live.today){
+        live.today=dsToday=day;
+        trackingChanged=true;
+      }
       if(data){
         live.notices=data.notices;notice3=next;syncNotices3();
         live.unavailable=live.unavailable.filter(k=>k!=='notices');
       }
-      if(parts.size&&!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa')redrawWorkspace();
+      if((parts.size||trackingChanged)&&!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa'){redrawWorkspace();trackingChanged=false}
     }catch{/* No synthetic feed. A later poll repeats the scoped read. */}
     finally{noticesBusy=false}
   }

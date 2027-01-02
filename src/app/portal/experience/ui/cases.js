@@ -58,17 +58,22 @@ function paper(fileName, size = 40) {
 }
 
 ;
+// Four milestones for every destination. A pending request still takes precedence.
+function agencyStage(r){
+ if(r.status==='embassy')return r.code==='AWAITING_DECISION'?'review':'filed';
+ if(r.status==='processing')return r.code==='IN_PROCESS'&&r.confirmedAt?'filed':'review';
+ return r.status
+}
 const stage={
  draft:{level:0,short:'Brouillon',sign:'FilePenLine',title:'Votre demande est en préparation',next:'Le dossier n’a pas encore été envoyé. Aucun débit effectué.',who:'Votre agence',tone:'#495d74',wash:'#f1f5f8'},
- embassy:{level:4,short:'Envoyé à l’ambassade',sign:'Landmark',title:'Dossier déposé à l’ambassade',next:'Vous serez averti dès réception de la décision.',who:'Ambassade',tone:'#5446a5',wash:'#eeecfe'},
+ filed:{level:3,short:'Demande déposée',sign:'Landmark',title:'Demande déposée',next:'Nous attendons la décision du service compétent.',who:'Service des visas',tone:'#5446a5',wash:'#eeecfe'},
  approved:{level:4,short:'Approuvé · fichier à venir',sign:'BadgeCheck',title:'Visa approuvé',next:'Le fichier sera disponible ici dès sa réception.',who:'ESSAFARIA',tone:'#10577e',wash:'#e8f4fa'},
- refused:{level:4,short:'Refusé',sign:'CircleX',title:'La demande a été refusée',next:'Consultez la décision jointe au dossier.',who:'Votre agence',tone:'#a12c36',wash:'#fdeef0'},
+ refused:{level:4,short:'Refusé',sign:'CircleX',title:'Demande refusée',next:'Consultez la décision jointe au dossier.',who:'Votre agence',tone:'#a12c36',wash:'#fdeef0'},
  cancelled:{level:4,short:'Annulé',sign:'CircleSlash',title:'Dossier annulé',next:'Consultez l’historique de la demande d’annulation.',who:'Clôturé',tone:'#515769',wash:'#eff1f4'},
- sent:{level:1,short:'Demande reçue',sign:'Send',title:'Le dossier est arrivé chez ESSAFARIA',next:'La vérification des pièces est la prochaine étape.',who:'ESSAFARIA',tone:'#455c73',wash:'#eef2f7'},
- review:{level:2,short:'Pièces en vérification',sign:'ScanSearch',title:'ESSAFARIA vérifie les pièces',next:'Vous serez averti si un document doit être remplacé.',who:'ESSAFARIA',tone:'#155bbb',wash:'#eaf3ff'},
- replace:{level:2,short:'Pièces à compléter',sign:'FileWarning',title:'Le dossier est à compléter',next:'Consultez les instructions de notre équipe.',who:'Votre agence',tone:'#a33717',wash:'#fff0e8'},
- processing:{level:3,short:'En traitement',sign:'Clock3',title:'La demande est en traitement',next:'Les pièces ont été vérifiées. Vous serez averti de la décision.',who:'Service des visas',tone:'#6642ae',wash:'#f2edfc'},
- ready:{level:4,short:'Visa disponible',sign:'CircleCheck',title:'Le visa est prêt à être téléchargé',next:'Récupérez le document pour le remettre au voyageur.',who:'Votre agence',tone:'#06704f',wash:'#e4f6ee'}
+ sent:{level:1,short:'Demande reçue',sign:'Send',title:'Demande reçue',next:'ESSAFARIA a reçu votre demande et va vérifier les pièces.',who:'ESSAFARIA',tone:'#455c73',wash:'#eef2f7'},
+ review:{level:2,short:'En préparation',sign:'ScanSearch',title:'En préparation',next:'Nous vérifions vos documents et préparons votre demande.',who:'ESSAFARIA',tone:'#155bbb',wash:'#eaf3ff'},
+ replace:{level:2,short:'À compléter',sign:'FileWarning',title:'À compléter',next:'Consultez les instructions de notre équipe.',who:'Votre agence',tone:'#a33717',wash:'#fff0e8'},
+ ready:{level:4,short:'Visa disponible',sign:'CircleCheck',title:'Visa disponible',next:'Téléchargez le visa pour le remettre au voyageur.',who:'Votre agence',tone:'#06704f',wash:'#e4f6ee'}
 };
 const tones=k=>'--tone:'+stage[k].tone+';--wash:'+stage[k].wash;
 const icoStage=(k,s=19)=>'<span aria-hidden="true" class="stIcon">'+icon(stage[k].sign,s)+'</span>';
@@ -76,7 +81,8 @@ const dsTodo=r=>r.status==='replace'&&!r.cancelPending;
 const nActive=()=>rows.filter(dsTodo).length;
 
 let chosen='',caseOrder='priority',filesExpanded=true,prevView='home',pinned='',homeScroll=0;
-const dsToday=live.today,dsPageSize=8;
+let dsToday=live.today;
+const dsPageSize=8;
 const dsDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const dsEnd=r=>['cancelled','approved','refused','ready'].includes(r.status);
 let dsPage=0,dsSel=new Set(),dsMulti=false,dsLib={},dsSession='',dsBatch=false;
@@ -171,10 +177,10 @@ function renderCases(){
  updateTable(true)
 }
 const orderOpts={priority:'Priorité',recent:'Plus récents',name:'Nom du voyageur'};
-const statusOpts={all:'Tous les statuts',replace:'À compléter',ready:'Visa disponible',review:'Pièces en vérification',processing:'En traitement',sent:'Demande reçue',embassy:'Ambassade',approved:'Approuvé',refused:'Refusé',cancelled:'Annulé',draft:'Brouillon'};
+const statusOpts={all:'Tous les statuts',replace:'À compléter',ready:'Visa disponible',sent:'Demande reçue',review:'En préparation',filed:'Demande déposée',approved:'Approuvé',refused:'Refusé',cancelled:'Annulé',draft:'Brouillon'};
 function dateText(){
  const short=d=>shortDay(d);
- return filters.from&&filters.to?(filters.from===filters.to?when(filters.from):short(filters.from)+' – '+when(filters.to)):filters.from?'Depuis le '+short(filters.from):filters.to?'Au '+short(filters.to):filters.filed?'Date de dépôt':'Période'
+ return filters.from&&filters.to?(filters.from===filters.to?when(filters.from):short(filters.from)+' – '+when(filters.to)):filters.from?'Depuis le '+short(filters.from):filters.to?'Au '+short(filters.to):filters.filed?'Date d’envoi':'Période'
 }
 function ordered(){
  const list=filterList(filters).filter(r=>filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status));
@@ -192,7 +198,7 @@ function queueRow(r){
  const task=dsMulti||r.cancelPending?null:dsTodo(r)?['reprompt:'+r.ref,'Upload','Compléter le dossier']:k==='ready'?['dsDownload:'+r.ref+'_d','Download','Télécharger le visa']:k==='draft'?['dsResume:'+r.ref,'FilePenLine','Reprendre le brouillon']:null;
  const quick=task?action(task[0],icon(task[1],17),'dsQuick35','aria-label="'+task[2]+'" aria-describedby="dsRow35-'+esc(r.ref)+'" title="'+task[2]+'" style="'+tones(k)+'"'):'';
  return '<div class="dsSlot'+(quick?' dsActive35':'')+'">'+(dsMulti?'<input type="checkbox" aria-label="Sélectionner '+esc(r.ref)+'" data-dsbox="'+esc(r.ref)+'" '+(dsSel.has(r.ref)?'checked':'')+'>':'')+
- action('pick:'+r.ref,'<span class="qrowname" id="dsRow35-'+esc(r.ref)+'">'+esc(r.name)+'</span><time>'+localDate(r)+'</time><span class="origin">'+esc(r.country)+'<span> · '+esc(r.ref)+'</span></span><span class="queueState">'+icon(r.cancelPending?'Hourglass':stage[k].sign,18)+esc(dsLabel(r))+'</span><i>'+icon('ChevronRight',17)+'</i>','queueRow','style="'+(r.cancelPending?'--tone:#914408':tones(k))+'" aria-pressed="'+(r.ref===chosen)+'"')+quick+'</div>'
+ action('pick:'+r.ref,'<span class="qrowname" id="dsRow35-'+esc(r.ref)+'">'+esc(r.name)+'</span><time>'+(r.overdue&&isRunning(r)&&!r.cancelPending?'<b class="caseLate">Délai dépassé</b>':localDate(r))+'</time><span class="origin">'+esc(r.country)+'<span> · '+esc(r.ref)+'</span></span><span class="queueState">'+icon(r.cancelPending?'Hourglass':stage[k].sign,18)+esc(dsLabel(r))+'</span><i>'+icon('ChevronRight',17)+'</i>','queueRow','style="'+(r.cancelPending?'--tone:#914408':tones(k))+'" aria-pressed="'+(r.ref===chosen)+'"')+quick+'</div>'
 }
 function dsNav(a,sign,title,disabled=false){
  return action(a,icon(sign,17),'ico-btn','title="'+title+'" aria-label="'+title+'"'+(disabled?' disabled':''))
@@ -221,7 +227,7 @@ function updateTable(reveal=false){
  id('count').textContent=list.length;id('plural').textContent=list.length>1?' dossiers':' dossier';id('sortby').textContent=orderOpts[caseOrder];
  const extra=f.scope&&f.scope!=='all';viewShortcut36();
  for(let [k,txt,sel] of [['statusval',statusOpts[f.status],f.status!=='all'],['destval',f.country||'Destination',f.country],['dateval',dateText(),f.from||f.to],['dsAdvanced',extra?dsScopes[f.scope]:'Filtres',extra||f.filed]]){
-  id(k).textContent=txt;id(k).parentElement.title=k==='dateval'?(filters.filed?'Date de dépôt':'Dernière activité'):txt;id(k).parentElement.classList.toggle('filtered',!!sel)
+  id(k).textContent=txt;id(k).parentElement.title=k==='dateval'?(filters.filed?'Date d’envoi':'Dernière activité'):txt;id(k).parentElement.classList.toggle('filtered',!!sel)
  }
  const field=id('caseSearch');
  if(field.value!==f.search)field.value=f.search;
@@ -253,7 +259,7 @@ function selectRecord(ref,reveal){
  }});
  const target=id('record'),rec=getCase(ref);
  const old=q('.rec',target),same=old?.dataset.ref===ref;
- const key=JSON.stringify([ref,rec.status,rec.day,rec.time,rec.cancelPending,rec.replaced,rec.refund,filesExpanded,hasUnread3(ref),dsNeeds(rec),rec.files]);
+ const key=JSON.stringify([ref,rec.status,rec.statusAt,rec.overdue,rec.day,rec.time,rec.cancelPending,rec.replaced,rec.refund,filesExpanded,hasUnread3(ref),dsNeeds(rec),rec.files]);
  if(same&&target.dataset.key===key){
   const list=ordered(),i=list.indexOf(rec);
   q('[data-do="dsStep:-1"]',target).disabled=i===0;
@@ -278,12 +284,18 @@ function showCase(ref){
 }
 function dsSteps(r){
  const k=r.status;
- const embassy=r.country==='Chine'||k==='embassy';
  if(k==='draft')return [['Brouillon','FilePenLine']];
  if(k==='cancelled')return [['Réception','Send'],['Annulation','CircleSlash']];
- return [['Réception','Send'],['Vérification','ScanSearch'],['Traitement','Clock3'],...(embassy?[['Ambassade','Landmark']]:[]),['Décision','Flag']]
+ return [['Réception','Send'],['Préparation','ScanSearch'],['Dépôt','Landmark'],['Décision','Flag']]
 }
 const dsStep=(r,steps)=>dsEnd(r)?steps.length:Math.max(1,stage[r.status].level);
+function trackingNote(r){
+ if(r.status==='draft')return '';
+ const at=r.statusAt||r.submitted;
+ const stamp=at?'<span>'+(r.statusAt?'Statut mis à jour':'Date d’envoi')+'</span> <bdi>'+when(isoDay(at))+' · '+timeOf(at)+'</bdi>':'';
+ const late=r.overdue&&!r.cancelPending&&isRunning(r)?'<strong role="status">'+icon('Clock3',16)+'<span>Délai indicatif dépassé</span></strong>':'';
+ return stamp||late?'<div class="caseTracking">'+stamp+late+'</div>':''
+}
 function journey(r){
  let s=stage[r.status],steps=dsSteps(r),idx=dsStep(r,steps);
  if(r.status==='draft')return '';
@@ -316,15 +328,15 @@ function dsDocument(r,d){
 }
 function recordMarkup(r){
  const k=r.status,s=stage[k],req=dsNeeds(r),list=ordered(),index=list.indexOf(r),pending=r.cancelPending;
- const needsMore=dsTodo(r)&&req.length>0;const n=dsNeeds(r).length;
+ const needsMore=dsTodo(r)&&req.length>0;
  let call=r.decision?action('dsOpen:'+r.ref+'_d',icon('Eye',19)+(k==='ready'?'Voir le visa':'Voir la décision'),'solidAction'):needsMore?action('reprompt:'+r.ref,icon('Upload',19)+'Compléter','solidAction'):k==='draft'?action('dsResume:'+r.ref,'Reprendre'+icon('ArrowRight',18),'solidAction'):k==='cancelled'||pending?action('dsCancel:'+r.ref,'Suivi','solidAction'):'';
- const title=pending?'Annulation en attente':needsMore?dsLabel(r):r.replaced&&k==='review'?'Nouvelles pièces reçues':s.title;
- const next=pending?'ESSAFARIA examine votre demande. Le remboursement reste à confirmer.':needsMore?n>1?req.map(x=>x.title).join(' et ').toLowerCase().replace(/^./,c=>c.toUpperCase())+' demandés par ESSAFARIA.':req[0].reason:r.replaced&&k==='review'?'L’équipe ESSAFARIA reprend la vérification.':k==='refused'&&!r.decision?'La décision est enregistrée. Aucun fichier n’est disponible.':s.next;
+ const title=pending?'Annulation en attente':s.title;
+ const next=pending?'ESSAFARIA examine votre demande. Le remboursement reste à confirmer.':needsMore?dsLabel(r):r.replaced&&k==='review'?'Nouvelles pièces reçues. Nous reprenons la vérification.':k==='refused'&&!r.decision?'La décision est enregistrée. Aucun fichier n’est disponible.':s.next;
  const entries=dsFiles(r),docs=entries.filter(x=>typeof x.slot==='number').sort((a,b)=>Number(!!b.need)-Number(!!a.need)),prior=entries.filter(x=>String(x.slot)[0]==='v');
  return '<article class="rec" style="'+tones(k)+'"><div class="recTop"><div class="rname"><h2>'+action('dsIdentity:'+r.ref,esc(r.name)+icon('ChevronDown',18),'dsName','title="Informations du voyageur"')+'</h2><div class="rmeta"><strong>'+esc(r.country)+'</strong><span>'+esc(r.program)+'</span></div></div><div class="rtools">'+
  action('copy:'+r.ref,esc(r.ref)+icon('Copy',15),'copyBtn','title="Copier la référence"')+dsNav('dsStep:-1','ChevronLeft','Dossier précédent',index===0)+dsNav('dsStep:1','ChevronRight','Dossier suivant',index>=list.length-1)+action('rowmenu:'+r.ref,icon('Ellipsis',21),'qbutton dots','aria-label="Actions du dossier" aria-expanded="false"')+'</div></div>'+
- (sentSummary35(r)||'<div class="recState" '+(pending?'style="--tone:#8d4713;--wash:#fff3e4"':'')+'>'+(pending?'<span class="stIcon">'+icon('Hourglass',24)+'</span>':icoStage(k,24))+'<div class="recBody"><h3>'+esc(title)+'</h3><p>'+esc(next)+'</p></div>'+call+'</div>')+
- journey(r)+
+ (sentSummary35(r)||'<div class="recState" '+(pending?'style="--tone:#8d4713;--wash:#fff3e4"':'')+'>'+(pending?'<span class="stIcon">'+icon('Hourglass',24)+'</span>':icoStage(k,24))+'<div class="recBody"><h3>'+esc(title)+'</h3><p>'+esc(next)+'</p>'+(needsMore&&req.length===1&&req[0].reason?'<p translate="no">'+esc(req[0].reason)+'</p>':'')+'</div>'+call+'</div>')+
+ trackingNote(r)+journey(r)+
  '<div class="rdata">'+action('dsHistory:'+r.ref,'<span>Historique'+icon('ChevronRight',15)+'</span><b>'+when(r.day)+' · '+r.time+'</b>','dsMinor')+
  (k!=='draft'&&live.can.ledger?action('dsMoney:'+r.ref,'<span>'+(r.refund?'Net payé':'Transaction')+icon('ChevronRight',15)+'</span><b>'+money(r.price-(r.refund||0))+'</b>','dsMinor'):'<div><span>Montant</span><b>'+money(r.price)+'</b></div>')+action('quickMsg35:'+r.ref,icon('MessageSquareText',18)+(hasUnread3(r.ref)?'Message non lu':'Écrire à ESSAFARIA'),'sbtn')+'</div>'+
  '<div class="docsGate">'+action('files',icon('Paperclip',20)+'<span>Pièces jointes</span><b>'+r.files.length+(docs.length>r.files.length?' / '+docs.length:'')+'</b>'+icon('ChevronDown',17),'rfiles','aria-expanded="'+filesExpanded+'"')+
@@ -343,26 +355,30 @@ async function dsHistory(r){
   if(ticket!==navigationTicket||route!==from||layer!==topLayer)return;
   r={...r,steps:data.steps};
  }catch(e){if(ticket===navigationTicket)reportFailure(e);return}
- const offer=r.minDays!=null?{min:r.minDays,max:r.maxDays}:null;
- const start=r.filed||r.day,end=dsEnd(r)?r.day:dsToday;
+ const offer=r.minDays>0&&r.maxDays>=r.minDays?{min:r.minDays,max:r.maxDays}:null;
+ const start=r.filed||r.day,end=dsEnd(r)?isoDay(r.statusAt)||r.day:dsToday;
  const days=Math.max(0,(Date.parse(end)-Date.parse(start))/86400000);
- const events=r.steps.map(step=>{
-  const item=stage[step.status];
-  return [isoDay(step.at),item.short,item.sign]
- });
- if(!events.length||events[0][0]!==start)events.unshift([start,r.status==='draft'?'Brouillon':'Réception','Send']);
- for(const request of r.cancellations){
-   events.push([isoDay(request.at),'Annulation demandée','History']);
-   if(request.date)events.push([isoDay(request.date),request.status==='APPROVED'?'Annulation acceptée':'Demande d’annulation refusée','History'])
+ const events=[];
+ const push=(at,label,sign)=>{if(at)events.push({at,label,sign})};
+ for(const step of r.steps){
+   const item=stage[agencyStage({status:step.status})];
+   if(item)push(step.at,item.short,item.sign);
+   if(step.status==='processing'&&step.confirmedAt)push(step.confirmedAt,stage.filed.short,stage.filed.sign);
  }
- events.sort((a,b)=>a[0].localeCompare(b[0]));
-
+ if(r.submitted&&!r.steps.some(step=>step.status==='sent'))push(r.submitted,stage.sent.short,stage.sent.sign);
+ if(r.confirmedAt&&!r.steps.some(step=>step.confirmedAt))push(r.confirmedAt,stage.filed.short,stage.filed.sign);
+ for(const request of r.cancellations){
+   push(request.at,'Annulation demandée','History');
+   push(request.date,request.status==='APPROVED'?'Annulation acceptée':'Demande d’annulation refusée','History')
+ }
+ events.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+ const timeline=events.filter((event,i)=>events[i+1]?.label!==event.label);
  const showPeriod=r.status!=='draft';
  dsPopup('Historique du dossier',r,
  (showPeriod?detail(dsEnd(r)?'Durée en jours calendaires':'Jours calendaires écoulés',days?String(days):'Moins d’un jour'):'')+
  (offer?detail('Délai indicatif',(offer.min===offer.max?offer.min:offer.min+' à '+offer.max)+' jour'+(offer.max>1?'s ouvrés':' ouvré')):'')+
  (r.vfs?detail('Référence VFS Chine',action('copy:'+r.vfs,esc(r.vfs)+icon('Copy',15),'tiny')):'')+
- '<ol class="dsEvents">'+events.map(([day,event,sym])=>'<li><i>'+icon(sym,19)+'</i><span><b>'+esc(event)+'</b><small>'+when(day)+'</small></span></li>').join('')+'</ol>'+
+ '<ol class="dsEvents">'+timeline.map(({at,label,sign})=>'<li><i>'+icon(sign,19)+'</i><span><b>'+esc(label)+'</b><small>'+when(isoDay(at))+' · '+timeOf(at)+'</small></span></li>').join('')+'</ol>'+
  (r.cancelReason?action('dsCancel:'+r.ref,'Suivi de l’annulation'+icon('ArrowRight',17),'sbtn'):''))
 }
 function dsMoney(r){
@@ -376,7 +392,7 @@ function dsMoney(r){
      detail(debit?'Débit':'Crédit',(debit?'− ':'+ ')+money(amount))+detail(debit?'Solde après débit':'Solde après',money(Number(e.after)))+
      action('receiptLive:'+e.id,icon('Download',18)+'Télécharger le reçu','sbtn')
  }).join('');
- dsPopup('Transaction du dossier',r,detail('Date de dépôt',when(r.filed||r.day))+detail('Tarif du dossier',money(r.price))+
+ dsPopup('Transaction du dossier',r,detail('Date d’envoi',when(r.filed||r.day))+detail('Tarif du dossier',money(r.price))+
    (body?body+detail('Montant net payé',money(net)):'<p class="dsSub">Aucune transaction enregistrée pour ce dossier.</p>')+
    '<div class="receiptButtons36">'+action('go:wallet','Ouvrir le portefeuille'+icon('ArrowRight',17),'sbtn')+'</div>')
 
@@ -624,7 +640,7 @@ function dsFilterPanel(){
  const opt=(key,val,title)=>'<option value="'+key+'" '+(key===val?'selected':'')+'>'+title+'</option>';
  drawer('Filtres avancés','<div class="dsControls"><label>Vue du dossier<select class="field" id="dsScope">'+
  Object.entries(dsScopes).map(([key,label])=>opt(key,filters.scope||'all',label+' · '+scopePool.filter(r=>dsScopeMatch(r,key)).length)).join('')+'</select></label>'+
- '<label>Appliquer la période à<select class="field" id="dsField">'+opt('activity',filters.filed?'filed':'activity','Dernière activité')+opt('filed',filters.filed?'filed':'activity','Date de dépôt')+'</select></label>'+
+ '<label>Appliquer la période à<select class="field" id="dsField">'+opt('activity',filters.filed?'filed':'activity','Dernière activité')+opt('filed',filters.filed?'filed':'activity','Date d’envoi')+'</select></label>'+
  '<label>Affichage<select class="field" id="dsDensity">'+opt('standard',prefs3.density,'Standard')+opt('compact',prefs3.density,'Compact')+'</select></label>'+
  '<p>La vue se combine avec le statut, le pays et la période choisis dans la liste.</p>'+memoryPanel36()+action('dsApply','Appliquer <b id="dsPreview34" aria-live="polite"></b>','btn primary')+action('dsClear','Effacer tous les filtres','sbtn')+'</div>','dsFilter');
  const preview=()=>{

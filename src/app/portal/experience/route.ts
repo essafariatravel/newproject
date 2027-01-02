@@ -31,6 +31,10 @@ export async function GET(request:Request){
   return new Response(`<!DOCTYPE html><html lang="${locale}" dir="${locale==="ar"?"rtl":"ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>ESSAFARIA Visa OS · Panorama 03.6</title>
 <link rel="preload" as="script" href="${experiencePath}/script" nonce="${nonce}">
 ${art.style}<style>
+.rec .caseTracking { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; margin-block:8px 12px; color:#526379; font-size:14px; line-height:1.5 }
+.rec .caseTracking strong { display:inline-flex; align-items:center; gap:6px; color:#99400e; font-weight:600; margin-inline-start:auto }
+.queueRow time .caseLate { color:#99400e; font-size:13px; font-weight:600 }
+@media(max-width: 560px){ .rec .caseTracking strong { flex-basis:100% } }
 /* Keep the two original columns within the message pane on narrow screens. */
 .thread-index { display: none }
 @media (max-width: 750px) {

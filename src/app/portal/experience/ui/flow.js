@@ -118,7 +118,7 @@ function sentSummary35(r){
  const z=recentReceipt35;
  if(!z||r.status!=='sent'||r.cancelPending||!z.refs.includes(r.ref))return '';
  const many=z.refs.length>1;
- return '<div class="recState sent35" role="status"><span class="confirmed35">'+icon('Check',22)+'</span><div class="recBody"><h3>'+(many?z.refs.length+' demandes envoyées':'Demande envoyée')+'</h3>'+
+ return '<div class="recState sent35" role="status"><span class="confirmed35">'+icon('Check',22)+'</span><div class="recBody"><h3>'+(many?z.refs.length+' demandes envoyées':stage.sent.title)+'</h3><p>'+stage.sent.next+'</p>'+
  action('receipt35','<span>Débit</span><span dir="ltr">'+money(z.total)+'</span>'+icon('ChevronRight',15),'seeReceipt35')+'</div>'+B3('again3','Même formule','Plus','nextVisa35')+'</div>'
 }
 function receiptPanel35(){

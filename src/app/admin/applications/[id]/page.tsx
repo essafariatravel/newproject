@@ -15,6 +15,7 @@ import {qualifiedTable as qt} from "@/lib/database-schema";
 import { notFound } from "next/navigation";
 import { pageUser } from "@/lib/page-auth";
 import { hasPermission } from "@/lib/rbac";
+import { confirmedFilingAtSql, filingHistoryIdSql, filingCopy } from "@/lib/filing-confirmation";
 import { getApplicationDetail, getEmbassyApplicability } from "@/lib/queries";
 import {
   allowedNextStatuses,
@@ -38,6 +39,7 @@ import { staffDirectory } from "@/app/actions/communications";
 import {
   assignOfficerAction,
   changeStatusAction,
+  confirmFilingAction,
   recordDecisionAction,
   updateInternalNotesAction,
 } from "@/app/actions/applications";
@@ -142,6 +144,15 @@ export default async function AdminApplicationDetailPage({
   const applicant = applicants[0];
   const openRequests = docRequests.filter((r) => r.req.status === "OPEN");
 
+  const filingText = filingCopy[uiLocale];
+  const embassyOption = selectableStatuses.some(s => ["EMBASSY_SENT", "EMBASSY_SUBMISSION"].includes(s.status.code));
+  const filing = canStatusChange && !user.agencyId && hasPermission(user, "applications.view.all") && app.submittedAt &&
+    detail.statusCode === "IN_PROCESS" && embassyApplicability !== "APPLICABLE"
+    ? (await pool.query<{ confirmed_at: Date | null; history_id: string | null }>(
+        `select ${confirmedFilingAtSql()} as confirmed_at, ${filingHistoryIdSql()} as history_id
+         from ${qt("applications")} a where a.id=$1 and a.agency_id=$2 and a.status_id=$3`,
+        [app.id, app.agencyId, app.statusId])).rows[0] : null;
+  const offerFiling = filing && !filing.confirmed_at && !openRequests.length && !cancellations.some(r => r.status === "PENDING");
   const canWorkspaceReview=canReview&&hasPermission(user,"documents.review")&&!isClosed&&!user.agencyId;
   const canRequest = !isClosed && !user.agencyId && hasPermission(user,"documents.review");
   const t = desk[uiLocale];
@@ -212,6 +223,10 @@ export default async function AdminApplicationDetailPage({
             <p>{ct("Waiting for agency documents")} · {openRequests.length}</p>
             <Link href={`${back}?tab=documents${sticky}#ops-requests`} className="btn-secondary btn-sm">{t.seeRequests}</Link>
           </> :
+          offerFiling ? <>
+            <p>{filingText.pending}</p>
+            <Link href={`${back}?tab=overview${sticky}#ops-filing`} className="btn-primary btn-sm">{filingText.action}</Link>
+          </> :
           canStatusChange && selectableStatuses.length ? <>
             <p>{ct("Choose the next processing step. Use Final decision to approve or refuse the application.")}</p>
             <Link href={`${back}?tab=overview${sticky}#ops-workflow`} className="btn-primary btn-sm">{ct("Workflow")}</Link>
@@ -263,15 +278,35 @@ export default async function AdminApplicationDetailPage({
                       : ct("Choose the next processing step. Use Final decision to approve or refuse the application.")
                   }
                 />
+                {filing?.confirmed_at ? (
+                  <p id="ops-filing" className="px-4 py-3 text-sm font-semibold" role="status">
+                    {filingText.confirmed} · <bdi>{new Date(filing.confirmed_at).toLocaleString(uiLocale, {
+                      timeZone: "Africa/Algiers", dateStyle: "medium", timeStyle: "short",
+                    })}</bdi>
+                  </p>
+                ) : offerFiling && filing ? (
+                  <form id="ops-filing" action={confirmFilingAction} className="flex flex-wrap items-center gap-4 px-4 py-3">
+                    <input type="hidden" name="applicationId" value={app.id} />
+                    <input type="hidden" name="historyId" value={filing.history_id ?? ""} />
+                    <span className="text-sm text-slate-600">{filingText.pending}</span>
+                    <ConfirmButton name="confirmFiling" value="yes" message={filingText.question} className="btn-primary btn-sm">
+                      {filingText.action}
+                    </ConfirmButton>
+                  </form>
+                ) : null}
                 <form id="ops-workflow" action={changeStatusAction} className="flex flex-wrap items-end gap-4 px-4 py-4">
                   <input type="hidden" name="applicationId" value={id} />
                   <input type="hidden" name="back" value={back} />
                   <div>
                     <label className="label">{ct("Change status to")}</label>
                     <select aria-label={ct("Change status to")} name="toStatusCode" className="input w-56" required>
+                      {embassyOption ? <option value="">{ct("Change status to")}</option> : null}
                       {selectableStatuses.length === 0 ? <option value="">{ct("No routine transitions available")}</option> : null}
                       {selectableStatuses.map((s) => (
-                        <option key={s.status.id} value={s.status.code}>{localizedStatusName(s.status.code, s.status.name, uiLocale)}</option>
+                        <option key={s.status.id} value={s.status.code}>
+                          {["EMBASSY_SENT", "EMBASSY_SUBMISSION"].includes(s.status.code)
+                            ? filingText.embassy : localizedStatusName(s.status.code, s.status.name, uiLocale)}
+                        </option>
                       ))}
                     </select>
                   </div>

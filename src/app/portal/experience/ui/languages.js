@@ -43,6 +43,20 @@ Avant-hier|Two days ago|أول أمس
 Pièces en vérification|Document review|مراجعة الوثائق
 En traitement|In progress|قيد المعالجة
 Demande reçue|Application received|تم استلام الطلب
+ESSAFARIA a reçu votre demande et va vérifier les pièces.|ESSAFARIA received your application and will check the documents.|استلمت ESSAFARIA طلبكم وستراجع الوثائق.
+En préparation|In preparation|قيد التحضير
+Nous vérifions vos documents et préparons votre demande.|We’re checking your documents and preparing your application.|نراجع وثائقكم ونحضّر طلبكم.
+Nouvelles pièces reçues. Nous reprenons la vérification.|We received the new documents and will check them now.|استلمنا الوثائق الجديدة ونستأنف مراجعتها.
+Demande déposée|Application filed|تم إيداع الطلب
+Nous attendons la décision du service compétent.|We’re waiting for the visa authority’s decision.|ننتظر قرار الجهة المختصة.
+Préparation|Preparation|التحضير
+Dépôt|Filing|الإيداع
+Téléchargez le visa pour le remettre au voyageur.|Download the visa and give it to the traveller.|حمّلوا التأشيرة لتسليمها للمسافر.
+Demande refusée|Application refused|رُفض الطلب
+Statut mis à jour|Status updated|آخر تحديث للحالة
+Date d’envoi|Date sent|تاريخ الإرسال
+Délai dépassé|Overdue|تجاوز المدة
+Délai indicatif dépassé|Estimated processing time exceeded|انقضت المدة المتوقعة
 Envoyé à l’ambassade|Sent to embassy|أرسل إلى السفارة
 Service des visas|Visa service|مصلحة التأشيرات
 Ambassade|Embassy|السفارة

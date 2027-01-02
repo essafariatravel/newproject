@@ -90,8 +90,9 @@ export async function noticesFor(member:Member){
     const kind=wallet?"wallet":n.type==="MESSAGE_POSTED"?"message":n.type.startsWith("TRAVELLER_")?"person":
       n.type.startsWith("DOCUMENT_")||n.type==="RESUBMISSION_REQUIRED"?"doc":"case";
     const profile=kind==="person"?n.link?.match(/^\/portal\/applicants\/([a-f0-9-]{36})(?:[?#]|$)/i)?.[1]:undefined;
+    const filed=n.type==="STATUS_CHANGED"&&n.title==="Application "+n.reference+": Filing confirmed";
     return [{id:n.id,kind,profile,ref:n.reference??n.topupReference??n.ledgerReference??"",read:!!n.readAt,at:n.createdAt,
-      title:businessLabel(n.type,"fr"),titleEn:businessLabel(n.type,"en"),titleAr:businessLabel(n.type,"ar"),
+      title:filed?"Demande déposée":businessLabel(n.type,"fr"),titleEn:filed?"Application filed":businessLabel(n.type,"en"),titleAr:filed?"تم إيداع الطلب":businessLabel(n.type,"ar"),
       body:[n.travellerName,n.requestNameFr??n.requestName,n.topupReference,n.ledgerReference,n.reference].filter(Boolean).join(" · ")}];
   });
 }

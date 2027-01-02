@@ -18,7 +18,7 @@ function icon(name,s=19){if(!icons[name])console.error('Icone inconnue '+name);r
 function money(n){return new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g,' ')+' DZD'}
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const when=iso=>new Date(iso+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
-const states={review:'Documents en vérification',sent:'Demande envoyée',processing:'En traitement',replace:'Pièce à remplacer',ready:'Visa disponible'};
+
 const programmes=Object.create(null), tariff=Object.create(null);
 
 let rows,account,unread=true,route='home',country='',lastVisa='',heroTimer,alertTimer,anchor=null,popup='',currentCase='',lastFocus,topLayer='',activeMode='all',home=false;
@@ -26,8 +26,8 @@ const newState=()=>({search:'',status:'all',sort:'date',dir:-1,country:'',from:'
 let filters=newState(),homeFilters=newState();
 
 const getCase=ref=>rows.find(r=>r.ref===ref);
-const isRunning=r=>['sent','processing','review','embassy'].includes(r.status);
-const stateLabel=r=>'<span class="state" data-state="'+r.status+'">'+states[r.status]+'</span>';
+const isRunning=r=>['sent','review','filed'].includes(r.status);
+const stateLabel=r=>'<span class="state" data-state="'+r.status+'">'+stage[r.status].short+'</span>';
 const action=(act,html,cls='',props='')=>'<button type="button" class="'+cls+'" data-do="'+esc(act)+'" '+props+'>'+html+'</button>';
 const ib=(act,ic,label,sz=19)=>action(act,icon(ic,sz),'ico-btn','aria-label="'+esc(label)+'" title="'+esc(label)+'"');
 const hint=(v)=>'<span class="muted">'+esc(v)+'</span>';

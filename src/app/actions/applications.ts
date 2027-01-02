@@ -1,16 +1,20 @@
 "use server";
 import { nonInteractiveStaffIds } from "@/lib/notification-audience";
+import { confirmedFilingAtSql, filingHistoryIdSql, filingAction, filingCopy, FILING_CONFIRMED, type FilingState } from "@/lib/filing-confirmation";
+import { qualifiedTable } from "@/lib/database-schema";
+import { agencyUserIds, notifyUsers } from "@/lib/notifications";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { currentOperationActor } from "@/lib/operation-identity";
 
 /**
  * Application lifecycle actions — used by both the agency portal and the
  * Back Office. Authorization and tenant checks happen inside each action.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { applications, notifications, priorities, statuses, users } from "@/db/schema";
+import { applications, notifications, priorities, statuses, users, visaTypes } from "@/db/schema";
 import { requireStaff, requireUser } from "@/lib/auth";
 import { staffUploadFromForm } from "@/lib/staff-uploads";
 import { requirePermission } from "@/lib/rbac";
@@ -134,6 +138,61 @@ export async function changeStatusAction(formData: FormData): Promise<void> {
     revalidatePath("/admin");
     revalidatePath(`/portal/applications/${applicationId}`);
     return "Application status updated.";
+  });
+}
+
+/** Record official filing for direct applications without inventing an embassy transition. */
+export async function confirmFilingAction(formData: FormData): Promise<void> {
+  const applicationId = idSchema.parse(formData.get("applicationId"));
+  const back = `/admin/applications/${applicationId}`;
+  await runAction(back, async () => {
+    const user = await requireStaff();
+    requirePermission(user, "applications.status.change");
+    const copy = filingCopy[await getUiLocale()];
+    const historyId = z.union([z.literal(""), idSchema]).parse(formData.get("historyId")) || null;
+    if (formData.get("confirmFiling") !== "yes") throw new AppError("VALIDATION", copy.pending);
+    const ipAddress = clientIp(await headersOf());
+    const saved = await db.transaction(async (tx) => {
+      const actor = await currentOperationActor(tx, user);
+      requirePermission(actor, "applications.status.change");
+      requirePermission(actor, "applications.view.all");
+      if (actor.agencyId || !isStaffRole(actor.role)) throw new AppError("FORBIDDEN", "Staff access required.");
+      // Acquire the row before reading its evidence. A second click observes the first commit.
+      const [app] = await tx.select({ id: applications.id, agencyId: applications.agencyId, reference: applications.reference })
+        .from(applications).where(eq(applications.id, applicationId)).for("update");
+      if (!app) throw new AppError("NOT_FOUND", "Application not found.");
+      const state = await tx.execute<FilingState & Record<string, unknown>>(sql`
+        select s.code as "statusCode", (s.active and not s.is_terminal and not s.is_draft) as active,
+          a.submitted_at is not null as submitted,
+          coalesce(a.visa_rule_snapshot->>'embassyApplicability', vt.embassy_applicability) as embassy,
+          ${sql.raw(filingHistoryIdSql())} as "historyId", ${sql.raw(confirmedFilingAtSql())} as "confirmedAt",
+          exists(select 1 from ${sql.raw(qualifiedTable("document_requests"))} dr
+            where dr.application_id=a.id and dr.status='OPEN') as "openRequest",
+          exists(select 1 from ${sql.raw(qualifiedTable("application_cancellation_requests"))} cr
+            where cr.application_id=a.id and cr.status='PENDING') as "pendingCancellation"
+        from ${applications} a join ${statuses} s on s.id=a.status_id
+        join ${visaTypes} vt on vt.id=a.visa_type_id
+        where a.id=${app.id} for share of s,vt`);
+      const row = state.rows[0];
+      const next = row ? filingAction(row, historyId) : "blocked";
+      if (next === "blocked") throw new AppError("BAD_STATE", copy.changed);
+      if (next === "already-confirmed") return null;
+      await tx.update(applications).set({ updatedAt: new Date() }).where(eq(applications.id, app.id));
+      await recordAudit({ actor, action: FILING_CONFIRMED, entity: "application", entityId: app.id,
+        agencyId: app.agencyId, metadata: { statusHistoryId: historyId }, ipAddress }, tx);
+      return app;
+    });
+    if (saved) {
+      await notifyUsers(await agencyUserIds(saved.agencyId), {
+        type: "STATUS_CHANGED", title: `Application ${saved.reference}: Filing confirmed`,
+        body: "Your application has been filed. We are waiting for a decision.",
+        applicationId: saved.id, agencyId: saved.agencyId, link: `/portal/applications/${saved.id}`,
+      });
+    }
+    revalidatePath(back);
+    revalidatePath("/portal");
+    revalidatePath(`/portal/applications/${applicationId}`);
+    return copy.confirmed;
   });
 }
 

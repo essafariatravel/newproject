@@ -1,5 +1,8 @@
 import "server-only";
 import { messageNoticeId } from "@/lib/visa-os-gmail/portal-gmail";
+import { algeriaToday } from "@/lib/travel-deadline";
+import { agencyDelayExceeded } from "@/lib/agency-delay";
+import { confirmedFilingAtSql } from "@/lib/filing-confirmation";
 import { workspaceQuery } from "./query";
 import { qualifiedTable as table } from "@/lib/database-schema";
 import { hasPermission, requirePermission } from "@/lib/rbac";
@@ -22,7 +25,7 @@ export function assertMember(member:Member) {
   requirePermission(member, "applicants.view.all");
 }
 
-type Step={code:string;at:string};
+type Step={code:string;at:string;confirmedAt?:string|null};
 type Attachment={id:string;filename:string;mime:string;size:number;at:string;version:number;state:string;
   code:string;name:string;fr:string|null;item:string|null;decision:boolean;validity?:{profileId:string;from:string;until:string;version:number}};
 type Need={id:string;item:string;reason:string;code:string;name:string;fr:string|null;available:boolean};
@@ -32,6 +35,7 @@ type CaseRecord={
   minDays:number|null;maxDays:number|null;personId:string|null;nationality:string|null;groupId:string|null;vfs:string|null;
   otherProfiles:string[];groupPosition:number|null;
   cancellations:{reason:string;status:string;at:string;decision:string|null;date:string|null;refund:string|null}[];
+  changedAt:string|null; directFilingAt:string|null; requestedAt:string|null; fulfilledAt:string|null;
   steps:Step[];files:Attachment[];needs:Need[];
   conversation:{id:string;agency:boolean;body:string;at:string}[];
 };
@@ -47,7 +51,9 @@ export function statusForCase(code:string,available:boolean,open:boolean) {
   switch(code) {
     case "SUBMITTED": return "sent";
     case "DOCUMENTS_REQUESTED": case "DOCUMENTS_REQUIRED": case "DOCUMENTS_CHECKING": case "UNDER_REVIEW": return "review";
-    case "EMBASSY_SUBMISSION": case "EMBASSY_SENT": case "AWAITING_DECISION": return "embassy";
+    case "EMBASSY_SUBMISSION": case "EMBASSY_SENT": return "embassy";
+    // A legacy waiting state, an operator note or a reference alone is not proof of filing.
+    case "AWAITING_DECISION": return "review";
     default: return "processing";
   }
 }
@@ -73,6 +79,11 @@ export async function dossiersFor(member:Member,view:"all"|"index"|"history"="al
       a.processing_min_days "minDays",a.processing_max_days "maxDays",a.visa_type_id "visaId", a.visa_type_name program, s.code, s.is_terminal terminal,
       coalesce(nullif(trim(t.full_name),''), nullif(concat_ws(' ',t.first_name,t.last_name),''),a.reference) name,
       t.nationality, a.submitted_at submitted, a.created_at created,
+      coalesce(a.decision_at,(select max(h.created_at) from ${table("application_status_history")} h
+        where h.application_id=a.id and h.to_status_id=a.status_id)) "changedAt",
+      case when s.code='IN_PROCESS' then ${confirmedFilingAtSql("a")} end "directFilingAt",
+      (select max(r.created_at) from ${table("document_requests")} r where r.application_id=a.id and r.status='OPEN') "requestedAt",
+      (select max(r.fulfilled_at) from ${table("document_requests")} r where r.application_id=a.id and r.status='FULFILLED') "fulfilledAt",
       greatest(a.updated_at,a.created_at,
         (select max(m.created_at) from ${table("communications")} m where m.application_id=a.id and m.visibility='AGENCY'),
         (select max(r.updated_at) from ${table("document_requests")} r where r.application_id=a.id)) activity,
@@ -86,7 +97,8 @@ export async function dossiersFor(member:Member,view:"all"|"index"|"history"="al
       coalesce((select json_agg(json_build_object('reason',r.request_reason,'status',r.status,'at',r.requested_at,
         'decision',r.decision_reason,'date',r.decided_at,'refund',r.refund_amount::text) order by r.requested_at desc,r.id desc)
         from ${table("application_cancellation_requests")} r where r.application_id=a.id),'[]') cancellations,
-      ${view==="index"?"'[]'::json":`coalesce((select json_agg(json_build_object('code',st.code,'at',h.created_at) order by h.created_at,h.id)
+      ${view==="index"?"'[]'::json":`coalesce((select json_agg(json_build_object('code',st.code,'at',h.created_at,
+        'confirmedAt',case when st.code='IN_PROCESS' then ${confirmedFilingAtSql("a","h")} end) order by h.created_at,h.id)
         from ${table("application_status_history")} h join ${table("statuses")} st on st.id=h.to_status_id
         where h.application_id=a.id),'[]')`} steps,
       coalesce((select json_agg(json_build_object('id',d.id,'filename',d.original_filename,'size',d.size_bytes,
@@ -129,14 +141,26 @@ export async function dossiersFor(member:Member,view:"all"|"index"|"history"="al
   await Promise.all(Array.from({length:Math.min(toVerify.length,3)},checkNext));
   const result=[];
   const label=(d:Attachment|Need)=>panoramaLabel(agencyDocumentName(d.code,d.name,"fr",d.fr));
+  const today=algeriaToday();
   for(const item of rows) {
-    const {countryName:name,iso,files,needs,price,code,terminal, ...record}=item;
+    const {countryName:name,iso,files,needs,price,code,terminal,changedAt,directFilingAt,requestedAt,fulfilledAt, ...record}=item;
     const checked=files;
-    const status=statusForCase(code,checked.some(d=>d.decision),needs.length>0);
-    result.push({...record,steps:record.steps.map(s=>({at:s.at,status:statusForCase(s.code,checked.some(d=>d.decision),s.code==="DOCUMENTS_REQUESTED")})),iso,price:Number(price),status,code,
+    const available=checked.some(d=>d.decision);
+    const status=statusForCase(code,available,needs.length>0);
+    const cancelPending=record.cancellations[0]?.status==="PENDING";
+    // Keep wire keys compatible with open tabs. The new client combines the
+    // two preparation states and projects a direct filing only with evidence.
+    const confirmedAt=code==="IN_PROCESS"?directFilingAt:null;
+    const resumed=status==="review" && fulfilledAt && (!changedAt||new Date(fulfilledAt)>new Date(changedAt)) ? fulfilledAt:null;
+    const statusAt=cancelPending?record.cancellations[0]?.at:
+      status==="replace"?requestedAt:confirmedAt??resumed??changedAt??
+      (status==="sent"?record.submitted:status==="draft"?record.created:null);
+    const overdue=agencyDelayExceeded({submitted:record.submitted,minDays:record.minDays,maxDays:record.maxDays,status,terminal,cancelPending},today);
+    const steps=record.steps.map(s=>({at:s.at,status:statusForCase(s.code,available,s.code==="DOCUMENTS_REQUESTED"||s.code==="DOCUMENTS_REQUIRED"),confirmedAt:s.confirmedAt??null}));
+    result.push({...record,steps,iso,price:Number(price),status,code,statusAt,confirmedAt,overdue,replaced:!!resumed,
       conversation:record.conversation.map(m=>m.agency?m:{...m,noticeId:messageNoticeId(m.id,member.id)}),
       country:iso==="VN"?"Vietnam":countryName({name,iso2:iso},"fr"),
-      cancelPending:record.cancellations[0]?.status==="PENDING",
+      cancelPending,
       canCancel:!!record.submitted&&!terminal&&!["cancelled","refused","approved","ready","draft"].includes(status),
       needs:needs.map((r,at)=>({id:r.id,item:r.item,title:label(r),reason:r.reason,at,available:r.available && hasPermission(member,"documents.upload.own")})),
       files:checked.map(d=>({id:d.id,filename:d.filename,mime:d.mime,size:d.size,title:label(d),

@@ -1,16 +1,18 @@
+import * as auth from "@/lib/auth";
+import { confirmFilingAction } from "../src/app/actions/applications";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { postCaseMessage } from "@/lib/case-messages";
 import { applicants, auditLogs, communications, visaTypes, walletTransactions } from "@/db/schema";
 import { db, pool } from "@/lib/db";
-import { createDraftApplication, getChecklist, submitApplication } from "@/lib/applications";
+import { changeApplicationStatus, createDraftApplication, getChecklist, submitApplication } from "@/lib/applications";
 import { uploadDocument } from "@/lib/documents";
 import { getAgencyWalletStatement } from "@/lib/wallet-statement";
 import { adjustWallet } from "@/lib/wallet";
 import { caseIdentity, dossiersFor, type Member } from "../src/app/portal/experience/dossiers";
 import * as banks from "@/lib/bank-accounts";
 import * as feed from "@/lib/agency-notification-center";
-import { caseHistoryFor, financeFor, readWorkspaceParts } from "../src/app/portal/experience/workspace";
+import { noticesFor, caseHistoryFor, financeFor, readWorkspaceParts } from "../src/app/portal/experience/workspace";
 import { suiteSetup } from "./helpers/global-state";
 import { userByEmail } from "./helpers/fixtures";
 
@@ -190,5 +192,51 @@ describe("The live Panorama projection",()=>{
     const section = statement.sections[0]!;
     expect(section.transactions.map(t=>t.transactionRef)).toEqual([...refs].reverse());
     expect(section).toMatchObject({openingBalance:400,closingBalance:200,totalDebits:200,totalCredits:0});
+  });
+
+  it("confirms direct filing exactly once on a real local database and keeps the evidence in this agency",async()=>{
+    const staff=await userByEmail("admin@test.example");
+    await changeApplicationStatus({applicationId:id,toStatusCode:"DOCUMENTS_CHECKING",actor:staff});
+    await changeApplicationStatus({applicationId:id,toStatusCode:"IN_PROCESS",actor:staff});
+    const read=async()=> (await dossiersFor(admin,"index",id))[0]!;
+    const before=await read();
+    expect(before.status).toBe("processing");
+    expect(before.confirmedAt).toBeNull();
+    expect(before.overdue).toBe(false);
+    // The suite runs on the disposable seeded localhost cluster only.
+    await pool.query("update applications set submitted_at=now()-interval '40 days' where id=$1",[id]);
+    expect((await read()).overdue).toBe(true);
+    const last=await pool.query("select id from application_status_history where application_id=$1 order by created_at desc,id desc limit 1",[id]);
+    const submit=async(historyId:string)=>{
+      const form=new FormData();
+      form.set("applicationId",id);
+      form.set("historyId",historyId);
+      form.set("confirmFiling","yes");
+      await expect(confirmFilingAction(form)).rejects.toThrow("NEXT_REDIRECT");
+    };
+    const authCheck=vi.spyOn(auth,"requireStaff").mockResolvedValue(staff);
+    try {
+      await submit(crypto.randomUUID());
+      expect((await read()).confirmedAt).toBeNull();
+      await Promise.all([submit(last.rows[0].id),submit(last.rows[0].id)]);
+    } finally {authCheck.mockRestore()}
+    const record=await read();
+    expect(record.confirmedAt).toBeTruthy();
+    expect(record.statusAt).toEqual(record.confirmedAt);
+    expect(record.overdue).toBe(true);
+    expect((await dossiersFor(colleague,"index",id))[0]?.confirmedAt).toEqual(record.confirmedAt);
+    expect((await pool.query("select count(*)::int n from audit_logs where entity_id=$1 and action='APPLICATION_FILING_CONFIRMED'",[id])).rows[0].n).toBe(1);
+    const entries=await noticesFor(admin);
+    expect(entries.filter(n=>n.ref===record.ref&&n.title==="Demande déposée")).toHaveLength(1);
+    expect((await dossiersFor(other,"index",id))).toHaveLength(0);
+    const history=await caseHistoryFor(admin,id);
+    expect(history.steps.filter(s=>s.confirmedAt)).toHaveLength(1);
+    await postCaseMessage(admin,id,(()=>{const data=new FormData();data.set("body","Tracking check");data.set("attempt",crypto.randomUUID());return data})());
+    expect((await read()).statusAt).toEqual(record.statusAt);
+    await changeApplicationStatus({applicationId:id,toStatusCode:"EMBASSY_SENT",actor:staff});
+    const embassy=await read();
+    expect(embassy.status).toBe("embassy");
+    expect(embassy.confirmedAt).toBeNull();
+    expect((await caseHistoryFor(admin,id)).steps.filter(s=>s.confirmedAt)).toHaveLength(1);
   });
 });

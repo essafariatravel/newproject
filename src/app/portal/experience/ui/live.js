@@ -70,11 +70,11 @@ function readCases(items){
       return {...n,at:at<0?missing++:at};
     });
     const cancel=r.cancellations[0];
-    return {...r,program:offer?.name||r.program,dsid:i+1,needs,decision,fileMeta,versions,
+    return {...r,status:agencyStage(r),program:offer?.name||r.program,dsid:i+1,needs,decision,fileMeta,versions,
       validFrom:decision?.validity?.from,validTo:decision?.validity?.until,
       files:fileMeta.map(d=>d.name),day:isoDay(r.activity),time:timeOf(r.activity),
       filed:isoDay(r.submitted||r.created),nationality:nationalityName(r.nationality),
-      logs:[],originalDay:isoDay(r.created),originalStatus:r.status,
+      logs:[],originalDay:isoDay(r.created),originalStatus:agencyStage(r),
       cancelDay:isoDay(cancel?.date||cancel?.at),refund:Number(cancel?.refund||0),cancelReason:cancel?.reason||''};
   });
 }
