@@ -25,6 +25,7 @@
   },
   "include": [
     "src/app/portal/experience/ui/*.js",
-    "scripts/types/panorama.d.ts"
+    "scripts/types/panorama.d.ts",
+    "scripts/types/agency-actions.d.ts"
   ]
 }

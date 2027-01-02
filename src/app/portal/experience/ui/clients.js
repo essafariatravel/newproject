@@ -20,8 +20,14 @@ const sheet=(name,body)=>drawer(name,'<div class="cxSheet">'+body+'<p class="war
 
 // Form drafts are local to this signed-in tab.
 const cache34 = new Map();
+const profileForms6=new WeakMap();
+const draftVersions6=new Map();
+
+let pendingRecharge6=null;
+let peopleIndex6, indexedRows6;
 // Clearing a form also clears its pending proof.
 let pendingFile36=null;
+window.pendingClient6=()=>!!pendingFile36||cache34.size>0;
 const walletFilters35 = new Map();
 function switchWallet35(next,clear=false){
  walletFilters35.set(wt,{order36,wq,wfrom,wto,ws,page});
@@ -93,12 +99,20 @@ function focusCX(k){
  if(el&&keyMode){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'})}
 }
 const find=id=>people3.find(p=>asRef(p.id)===asRef(id));
-const personCases=p=>rows.filter(r=>p&&(asRef(r.personId)===asRef(p.id)||p.refs?.includes(r.ref)));
+function personCases(p){
+ if(!p)return [];
+ // applyState assigns the same reference list to every linked traveller.
+ if(indexedRows6!==rows){
+   indexedRows6=rows;
+   peopleIndex6=new Map(rows.map(r=>[r.ref,r]));
+ }
+ return (p.refs||[]).map(ref=>peopleIndex6.get(ref)).filter(Boolean)
+}
 const getDocs=p=>p.vault||(p.vault=[]);
 
 const latest=p=>getDocs(p).filter((d,i,a)=>d.latest);
 function reset(){
- walletFilters35.clear();cache34.clear();pendingFile36=null;current=null;filter='all';personTab='history';query='';showPass=false;
+ walletFilters35.clear();cache34.clear();draftVersions6.clear();pendingFile36=null;pendingRecharge6=null;current=null;filter='all';personTab='history';query='';showPass=false;
  topups=readTopups(live.finance);
  wt='transactions';order36='new';wq='';ws='all';wfrom='';wto='';page=0
 }
@@ -151,9 +165,14 @@ function visaRows(p){
 }
 const upcoming=p=>visaRows(p).filter(v=>v.validTo>=today&&Date.parse(v.validTo)<=Date.parse(today)+30*864e5).sort((a,b)=>a.validTo.localeCompare(b.validTo));
 function myPeople(){
- return people3.filter(p=>!p.merged&&(
-    filter==='archived'?p.archived:!p.archived&&(filter==='all'||filter==='renew'&&renew(p)||filter==='incomplete'&&missing(p)||filter==='visas'&&upcoming(p).length>0)
-   )&&((matchedPassport('cxsearch',query,p))||norm([p.name,p.passport,p.nationality,translate3(p.nationality||''),...personCases(p).map(r=>r.ref+' '+r.country+' '+translate3(r.country))].join(' ')).includes(refTerm34(normalDigits(query)))))
+ const needle=refTerm34(normalDigits(query)),tokens=needle.split(/\s+/).filter(Boolean);
+ return people3.filter(p=>{
+   if(p.merged||!(filter==='archived'?p.archived:!p.archived&&(filter==='all'||filter==='renew'&&renew(p)||filter==='incomplete'&&missing(p)||filter==='visas'&&upcoming(p).length>0)))return false;
+   if(!needle||matchedPassport('cxsearch',query,p))return true;
+   const name=norm(p.name);
+   if(tokens.every(t=>name.includes(t)))return true;
+   return norm([name,p.passport,p.nationality,translate3(p.nationality||''),...personCases(p).map(r=>r.ref+' '+r.country+' '+translate3(r.country))].join(' ')).includes(needle)
+ })
 }
 const avatar=p=>'<span class="cxAvatar" aria-hidden="true">'+esc(p.name.split(/\s+/).slice(0,2).map(t=>t.charAt(0).toUpperCase()).join(''))+'</span>';
 window.renderPeople=function(){
@@ -173,12 +192,12 @@ function list(skipStable=false){
  const previous=current,choices=myPeople();
  if(!choices.includes(find(current))){current=choices.length?choices[0].id:null;personTab=filter==='visas'?'visas':'history';showPass=false}
  const pane=id('cxList'),y=pane.scrollTop;
- pane.innerHTML=choices.map(p=>x('person:'+p.id,avatar(p)+'<div><strong>'+esc(p.name)+'</strong><small class="'+(renew(p)?'warn':'')+'">'+(p.archived?'Archivé':filter==='visas'?'Visa au '+shortdate(upcoming(p)[0].validTo):missing(p)?'Passeport à compléter':renew(p)?'À renouveler · '+shortdate(p.expiry):'Passeport au '+shortdate(p.expiry))+'</small></div>'+icon('ChevronRight',17),'cxPerson','aria-pressed="'+(current===p.id)+'"')).join('')||empty('Aucun profil dans cette vue.');
+ pane.innerHTML=choices.map(p=>x('person:'+p.id,avatar(p)+'<div><strong>'+esc(p.name)+'</strong><small class="'+(renew(p)?'warn':'')+'">'+(p.passport?'<bdi dir="ltr">•••• '+esc(p.passport.slice(-4))+'</bdi> · ':'')+(p.archived?'Archivé':filter==='visas'?'Visa au '+shortdate(upcoming(p)[0].validTo):missing(p)?'Passeport à compléter':renew(p)?'À renouveler · '+shortdate(p.expiry):'Passeport au '+shortdate(p.expiry))+'</small></div>'+icon('ChevronRight',17),'cxPerson','aria-pressed="'+(current===p.id)+'"')).join('')||empty('Aucun profil dans cette vue.');
  pane.scrollTop=y;const selected=q('[aria-pressed=true]',pane);
  if(selected){const b=selected.getBoundingClientRect(),a=pane.getBoundingClientRect();if(b.top<a.top||b.bottom>a.bottom)pane.scrollTop+=b.top-a.top}
  if(!skipStable||!current||current!==previous||!id('cxDetail').children.length)person()
 }
-const candidates=p=>people3.filter(b=>!b.archived&&b.id!==p.id&&!b.merged&&((p.passport&&p.passport.slice(-4)===b.passport.slice(-4))||norm(b.name)===norm(p.name)));
+const candidates=p=>people3.filter(b=>!b.archived&&b.id!==p.id&&!b.merged&&((p.passport&&p.passport.slice(-4)===b.passport?.slice(-4))||norm(b.name)===norm(p.name)));
 const eligible=(a,b)=>a&&b&&!a.archived&&!b.archived&&a.id!==b.id&&a.passport&&a.passport===b.passport&&
  norm(a.name)===norm(b.name)&&a.nationality===b.nationality&&!getDocs(b).length&&
  (!a.dob||!b.dob||a.dob===b.dob)&&(!a.expiry||!b.expiry||a.expiry===b.expiry)&&
@@ -190,7 +209,7 @@ function caseLine35(p,r){
  const same=sameOffer35(p,r);
  const canStart=!p.archived&&catalog3[r.country]&&r.status!=='draft';
  const start=canStart?x('repeat:'+r.ref,icon(same?'RotateCcw':'MapPin',16)+(same?'Même formule':'Même pays'),'cxRepeat35','title="'+esc(translate3('Nouvelle demande')+' · '+translate3(r.country)+(same?' · '+translate3(r.program):''))+'"'):!p.archived&&r.status==='draft'?action('dsResume:'+r.ref,icon('FilePenLine',16)+'Reprendre','cxRepeat35'):'';
- return '<div class="cxCase35">'+x('record:'+r.ref,'<div><strong>'+esc(r.country)+'</strong><small>'+esc(r.ref)+' · '+esc(r.program)+'</small></div><span class="cxValue" style="color:'+stage[r.status].tone+'">'+icon(stage[r.status].sign,17)+esc(stage[r.status].short)+'</span>'+icon('ChevronRight',17),'cxLine')+start+'</div>'
+ return '<div class="cxCase35">'+x('record:'+r.ref,'<div><strong>'+esc(r.country)+'</strong><small>'+esc(r.ref)+' · '+esc(r.program)+'</small></div><span class="cxValue" style="color:'+stage[r.status].tone+'">'+icon(stage[r.status].sign,17)+esc(dsLabel(r))+'</span>'+icon('ChevronRight',17),'cxLine')+start+'</div>'
 }
 function person(onlyTab=false){
  const p=find(current),holder=id('cxDetail');if(!p){holder.innerHTML='<div class="cxRecover34">'+icon('Search',24)+empty(query?'Aucun voyageur trouvé.':'Sélectionnez un voyageur ou changez de filtre.')+x('clearPeople',icon('RotateCcw',17)+'Effacer les filtres')+'</div>';return}
@@ -216,40 +235,66 @@ function person(onlyTab=false){
 }
 function vault(p){
  const docs=getDocs(p);
- return '<div class="cxActions between"><span class="muted">Ces pièces restent dans l’agence jusqu’au dépôt.</span>'+(p.archived||!live.can.vault?'':x('addDoc',icon('Plus',17)+'Ajouter une pièce'))+'</div>'+
+ return '<div class="cxActions between"><span class="muted">Ces pièces restent dans l’agence jusqu’au dépôt.</span>'+(p.archived||!live.can.vault?'':x('addDoc',missing(p)?icon('Pencil',17)+'Compléter le passeport':icon('Plus',17)+'Ajouter une pièce'))+'</div>'+
  (latest(p).map(d=>{
- const rowsV=docs.filter(u=>u.type_id===d.type_id), i=docs.indexOf(d);
- return '<div class="cxLine">'+paper(d.name,38)+'<div><strong>'+esc(d.type)+'</strong><small>'+esc(d.name)+' · '+(d.day?shortdate(d.day):'')+(rowsV.length>1?' · <span>Version active</span>':'')+'</small></div><span class="cxValue '+(!d.reusable?'warn':'green')+'">'+(!d.reusable?'À actualiser':'Réutilisable')+'</span>'+mini('getDoc:'+i,'Download','Télécharger')+(p.archived||!p.types.some(t=>t.id===d.type_id)?'':mini('addDoc:'+i,'RefreshCw','Ajouter une version'))+'</div>'+
- (rowsV.length>1?'<details><summary><span>Autres versions</span> ('+(rowsV.length-1)+')</summary>'+rowsV.slice(1).map(z=>x('getDoc:'+docs.indexOf(z),esc(z.name)+' · '+shortdate(z.day)+icon('Download',16),'cxLine')).join('')+'</details>':'')
+ const rowsV=docs.filter(u=>u.type_id===d.type_id);
+ return '<div class="cxLine">'+paper(d.name,38)+'<div><strong>'+esc(d.type)+'</strong><small>'+esc(d.name)+' · '+(d.day?shortdate(d.day):'')+(rowsV.length>1?' · <span>Version active</span>':'')+'</small></div><span class="cxValue '+(!d.reusable?'warn':'green')+'">'+(!d.reusable?'À actualiser':'Réutilisable')+'</span>'+mini('getDoc:'+d.id,'Download','Télécharger')+(p.archived||!p.types.some(t=>t.id===d.type_id)?'':mini('addDoc:'+d.id,'RefreshCw','Ajouter une version'))+'</div>'+
+ (rowsV.length>1?'<details><summary><span>Autres versions</span> ('+(rowsV.length-1)+')</summary>'+rowsV.slice(1).map(z=>x('getDoc:'+z.id,esc(z.name)+' · '+shortdate(z.day)+icon('Download',16),'cxLine')).join('')+'</details>':'')
  }).join('')||empty('Le coffre est vide.'))+
- (personCases(p).some(r=>r.files.length)?'<details><summary>Documents des anciens dossiers</summary>'+personCases(p).map(r=>r.files.map((f,i)=>x('historic:'+r.ref+':'+i,icon('FileText',16)+esc(f)+' · '+esc(r.ref)+icon('ArrowUpRight',16),'cxLine')).join('')).join('')+'</details>':'')
+ (personCases(p).some(r=>r.files.length)?'<details><summary>Documents des anciens dossiers</summary>'+personCases(p).map(r=>r.files.map((f,i)=>x('historic:'+r.ref+':'+r.fileMeta[i].id,icon('FileText',16)+esc(f)+' · '+esc(r.ref)+icon('ArrowUpRight',16),'cxLine')).join('')).join('')+'</details>':'')
 }
 function visas(p){
  return visaRows(p).map(r=>{
  const left=Math.round((Date.parse(r.validTo)-Date.parse(today))/86400000);
  const caption=!r.validTo?'Dates à renseigner':left<0?'Expiré':left===0?'Expire aujourd’hui':left===1?'Expire demain':left<=30?'<span>Expire dans</span> '+left+' <span>jours</span>':'Valide';
- return '<div class="cxLine">'+paper('visa.pdf',38)+'<div><strong>'+esc(r.country)+' · '+esc(r.ref)+'</strong><small>'+(r.validTo?shortdate(r.validFrom)+' – '+shortdate(r.validTo):'')+'</small></div><span class="cxValue '+(left<=30?'warn':'green')+'">'+caption+'</span>'+mini('getVisa:'+r.ref,'Download','Télécharger le visa')+(!p.archived&&live.can.vault?mini('valid:'+r.ref,'CalendarDays','Modifier les dates'):'')+'</div>'
+ return '<div class="cxLine">'+paper('visa.pdf',38)+'<div><strong>'+esc(r.country)+' · '+esc(r.ref)+'</strong><small>'+(r.validTo?shortdate(r.validFrom)+' – '+shortdate(r.validTo):'')+'</small></div><span class="cxValue '+(left<=30?'warn':'green')+'">'+caption+'</span>'+mini('getVisa:'+r.ref+':'+r.decision.id,'Download','Télécharger le visa')+(!p.archived&&live.can.vault?mini('valid:'+r.ref+':'+r.decision.id,'CalendarDays','Modifier les dates'):'')+'</div>'
  }).join('')||empty('Aucun visa disponible sur ce profil.')
 }
 
-function edit(p={},prefill=true){
+window.editVisaTraveller6=async(pid,onSaved)=>{
+ const token=currentVisaSelection()?.id36,prior=topLayer;
+ const full=await loadProfile(find(pid),true);
+ if(!token||route!=='visa'||topLayer!==prior||token!==currentVisaSelection()?.id36)return;
+ if(full.archived||full.version!==find(pid)?.version)throw bookingError('TRAVELLER_CHANGED');
+ edit(full,false,async()=>{if(token===currentVisaSelection()?.id36)await onSaved()})
+};
+function edit(p={},prefill=true,after=null,resume=false){
+ const k='person:'+(p.id||'');
+ const stored=cache34.get(k);
+ if(!p.id&&stored&&!resume){
+  return sheet('Nouveau voyageur','<h2>Une fiche est en cours</h2><p translate="no">'+esc(stored[0]||'')+'</p><div class="row">'+x('resumePerson','Reprendre la fiche','btn primary')+x('freshPerson','Nouvelle fiche')+'</div><p class="muted">Une nouvelle fiche efface ce brouillon.</p>')
+ }
+ if(p.id&&stored&&draftVersions6.get(k)!==p.version){
+   cache34.delete(k);
+   toast('La fiche a changé. Vérifiez les informations à jour.','info')
+ }
+ if(p.id)draftVersions6.set(k,p.version);
+
  sheet(p.id?'Modifier la fiche':'Nouveau voyageur','<h2>'+(p.id?esc(p.name):'Identité du voyageur')+'</h2><p class="muted">Recopiez les informations du passeport.</p>'+
   field('Nom complet','name',p.id?p.name:(prefill&&!myPeople().length&&filter==='all'&&!/[0-9٠-٩۰-۹]/.test(query)?query.trim().slice(0,60):''),'maxlength="60" required')+
   '<div class="cxPair34">'+field('Nationalité','nation',nationalityInput(p.nationality||prefs3.nationality),'maxlength="80" required list="cxNations"')+'<datalist id="cxNations">'+live.nationalities.map(n=>'<option value="'+esc(n[prefs3.lang==='ar'?3:prefs3.lang==='en'?2:1])+'"></option>').join('')+'</datalist>'+date('Date de naissance','dob',p.dob,'1900-01-01',today)+'</div>'+
   field('Numéro de passeport','passport',p.passport,'maxlength="24" dir="ltr" autocapitalize="characters" spellcheck="false"')+
   date('Expiration du passeport','expiry',p.expiry)+x('savePerson:'+(p.id||''),'Enregistrer','btn primary')+(!p.id?x('saveBooking',icon('ArrowRight',17)+'Enregistrer et demander un visa','cxSave35'):''));
 
- bindDraft34('person:'+(p.id||''),['name','nation','dob','passport','expiry'],()=>edit(p,false));
+ bindDraft34(k,['name','nation','dob','passport','expiry'],()=>edit(p,false,after));
+ profileForms6.set(named('name'),{id:p.id||'',version:p.version,after});
+ if(after)named(!p.passport?'passport':'expiry').focus();
  if(prefill&&!p.id&&named('name').value)named('name').dispatchEvent(new Event('input'))
 }
 async function savePerson(v,book=false){
+ const el=named('name'),form=profileForms6.get(el);
+ if(!form||form.id!==v||form.busy)return;
+ if(v&&form.version!==find(v)?.version)throw bookingError('TRAVELLER_CHANGED');
+
  const name=input('name'),passport=normalDigits(input('passport')).toUpperCase().replace(/\s/g,''),nationality=nationalityCode(input('nation')),expiry=iso('expiry'),dob=iso('dob');
  if(!name)return err('Indiquez le nom complet.','name');
  if(!nationality)return err('Choisissez une nationalité.','nation');
  if(passport&&(!/^(?=.*[0-9])[A-Z0-9]{6,20}$/.test(passport)||/^([A-Z0-9])\1+$/.test(passport)))return err('Saisissez 6 à 20 lettres ou chiffres, dont au moins un chiffre.','passport');
  if(dob&&expiry&&dob>=expiry)return err('La date d’expiration doit suivre la naissance.','expiry');
  showPass=false;
- const version=v?find(v)?.version:undefined;
+ const version=form.version;
+ form.busy=true;
+ try{
  await operation('activity');
  const reply=await jsonPost(profileApi,{action:v?'update':'create',id:v||undefined,version,name,passport,nationality,expiry,dob});
  await refreshWorkspace('people');
@@ -257,7 +302,11 @@ async function savePerson(v,book=false){
  if(!p)throw bookingError('STALE');
 
 
- cache34.delete('person:'+v);
+ if(!el.isConnected||el!==named('name'))return;
+ cache34.delete('person:'+v);draftVersions6.delete('person:'+v);
+ if(form.after){
+   closeDrawer(false);toast('Fiche mise à jour');await form.after();return
+ }
  if(!v){
   current=p.id;query='';filter='all';personTab='history';showPass=false;
   closeDrawer(false);renderPeople();
@@ -268,6 +317,7 @@ async function savePerson(v,book=false){
  if(!remains){filter='all';query='';renderPeople()}else list();
  focusCX('edit')
  toast('Fiche mise à jour')
+ }finally{form.busy=false}
 }
 async function merge(){
  const target=find(current),others=candidates(target);
@@ -284,13 +334,29 @@ async function combine(b){
 
 function pickFile(){return '<label class="cxFile">'+icon('Upload',18)+'<span>Choisir ou déposer un fichier</span><input id="cxfile" type="file" accept=".jpg,.jpeg,.png,.pdf"></label><p class="sub">PDF, JPG ou PNG · maximum 2 Mo</p>'}
 function validFile(f){return f&&/\.(pdf|png|jpe?g)$/i.test(f.name)&&f.size<=2097152&&f.size>0}
-function addDoc(i){
- const p=find(current),file=getDocs(p)[i];
+async function addDoc(key){
+ const p=find(current);
+ if(!p||!live.can.vault||p.archived)return;
+ const file=key&&getDocs(p).find(d=>d.id===key);
+ if(key&&!file)return unavailableLink();
+ if(missing(p)){
+   const full=await loadProfile(p,true);
+   if(route!=='people'||find(current)!==p||personTab!=='vault')return;
+   return edit(full,false,async()=>{
+     if(route!=='people'||current!==p.id)return;
+     const saved=find(p.id);
+     if(!saved)return;
+     await loadProfile(saved);
+     if(current!==p.id||route!=='people'||find(current)!==saved)return;
+     person(true);
+     if(!missing(saved))await addDoc(key)
+   })
+ }
 
   const types=p.types;
-  if(missing(p))return toast('Complétez le passeport avant d’ajouter une pièce.','info');
+
   if(!types?.length)return toast('Aucune rubrique disponible.','info');
- sheet('Coffre documentaire','<h2>'+(file?'Nouvelle version':'Ajouter une pièce')+'</h2><p>'+esc(p.name)+'</p>'+sel('Type de pièce','type',types.map(t=>[t.id,personalLabel(t)]),file?.type_id||types[0].id)+date('Émission ou prise de vue','issued',today,'1900-01-01',today)+pickFile()+x('saveDoc','Enregistrer dans le coffre','btn primary'))
+ sheet('Coffre documentaire','<h2>'+(file?'Nouvelle version':'Ajouter une pièce')+'</h2><p>'+esc(p.name)+'</p>'+sel('Type de pièce','type',types.map(t=>[t.id,personalLabel(t)]),file?.type_id||types[0].id)+date('Émission ou prise de vue','issued',today,'1900-01-01',today)+pickFile()+x('saveDoc:'+p.id+':'+p.version,'Enregistrer dans le coffre','btn primary'))
 }
 async function saveDoc(){
  const p=find(current),f=id('cxfile').files[0],type=input('type'),day=iso('issued');
@@ -319,8 +385,16 @@ function ledger(){
 }
 function filtered(){
  const data=wt==='topups'?topups.map((t,i)=>({...t,i,date:t.day,ref:t.id,type:statusText[t.status],label:t.note||'Virement bancaire'})):ledger();
- const needle=refTerm34(normalDigits(wq)),digits=/^[\d\s\u066c]+$/.test(needle)?needle.replace(/[\s\u066c]/g,''):'';
- const visible=data.filter(d=>(!wfrom||d.date>=wfrom)&&(!wto||d.date<=wto)&&(ws==='all'||d.type===ws)&&(digits?String(Math.abs(d.amount)).includes(digits)||d.ref.includes(digits):norm([d.ref,d.number,d.type,translate3(d.type),d.label,translate3(d.label),d.amount].join(' ')).includes(needle)))
+ const raw=normalDigits(wq).trim();
+ const needle=refTerm34(raw);
+ const match=/^([+-]?)([0-9]+(?:[\s\u066c]+[0-9]{3})*(?:[,.\u066b][0-9]{1,2})?)\s*(?:DA|DZD|د\.?\s*ج\.?)?$/i.exec(raw);
+ const exact=match?Number(match[2].replace(/[\s\u066c]+/g,'').replace(/[,\u066b]/,'.')):null;
+ const visible=data.filter(d=>{
+   if(wfrom&&d.date<wfrom||wto&&d.date>wto||ws!=='all'&&d.type!==ws)return false;
+   if(match)return Math.abs(d.amount)===exact&&(!match[1]||(match[1]==='-'?d.amount<0:d.amount>=0));
+   if(!needle)return true;
+   return norm([d.ref,d.number,d.type,translate3(d.type),d.label,translate3(d.label)].join(' ')).includes(needle)
+ });
  if(order36==='old')visible.reverse();
  if(order36==='low'||order36==='high')visible.sort((a,b)=>(a.amount-b.amount)*(order36==='low'?1:-1));
  return visible
@@ -329,17 +403,17 @@ const resetW=()=>{order36='new';wq=wfrom=wto='';ws='all';page=0};
 window.renderWallet=function(){
  if(!live.can.ledger)return go("home");const pend=pending();
  view.innerHTML='<section class="cx cxWallet">'+title('Portefeuille',x('bank',icon('Landmark')+'Coordonnées bancaires'))+
- '<div class="cxBalance between"><div><span>Solde disponible</span><h2>'+money(account)+'</h2></div><div class="row">'+x('capacity',icon('Calculator')+'Capacité de réservation','btn')+x('recharge',icon(pend?'Clock3':'Plus')+(pend?'Suivre la recharge':'Recharger'),'btn primary')+'</div></div>'+
+ '<div class="cxBalance between"><div><span>Solde disponible</span><h2>'+money(account)+'</h2></div><div class="row">'+x('capacity',icon('Calculator')+'Capacité de réservation','btn')+(live.can.fund?x('recharge',icon(pend?'Clock3':'Plus')+(pend?'Suivre la recharge':'Recharger'),'btn primary'):'')+'</div></div>'+
  (pend?callout('<span>Recharge</span> · <bdi>'+money(pend.amount)+'</bdi> · <span>En attente</span>','La somme sera créditée après confirmation des fonds.',true):'')+
  '<div class="cxActions between">'+tabs([['transactions','Transactions'],['topups','Recharges']],wt,'wt')+(wt==='transactions'?x('export',icon('Download',18)+'Exporter'+icon('ChevronDown',16)):'')+'</div>'+
  '<div class="cxWF">'+search('wsearch','Référence, voyageur ou montant',wq)+sel('','kind',[['all','Tous les types'],...(wt==='topups'?Object.values(statusText):['Recharge','Débit','Remboursement']).map(k=>[k,k])],ws)+x('wrange',icon('CalendarDays',18)+(wfrom?shortdate(wfrom)+' – '+shortdate(wto):'Période'))+mini('clearW','RotateCcw','Effacer les filtres')+'</div><div id="cxTx"></div>'+'</section>';
  id('cxkind').setAttribute('aria-label','Type d’opération');finance()
 };
 function transaction35(r){
- const top=wt==='topups'?r.i:topups.findIndex(t=>t.id===r.ref);
- const shortcut=top>=0&&topups[top].proof?mini('downloadProof:'+top,'Download','Télécharger le justificatif'):getCase(r.ref)?mini('record:'+r.ref,'ArrowUpRight','Voir le dossier'):'';
- const receipt=wt==='transactions'?mini('receipt:'+r.i,'FileDown','Télécharger le reçu PDF · '+r.ref):'';
- return '<div class="cxTx35">'+x((wt==='transactions'?'tx:':'proof:')+r.i,'<span>'+shortdate(r.date)+'</span><b>'+esc(r.ref)+'</b><div><b class="'+(r.status==='pending'?'warn':r.status==='credit'?'green':'')+'">'+r.type+'</b><small>'+esc(r.label)+'</small></div><strong class="'+(r.amount>0&&!r.status?'green':'')+'">'+(r.amount>0&&!r.status?'+ ':'')+money(r.amount)+'</strong><span>'+(r.status?esc(r.proof):money(r.after))+'</span>'+(!shortcut?icon('ChevronRight',17):''),'cxGrid')+'<div class="cxTools36">'+receipt+shortcut+'</div></div>'
+ const top=wt==='topups'?r:topups.find(t=>t.id===r.ref);
+ const shortcut=top?.proof?mini('downloadProof:'+top.key,'Download','Télécharger le justificatif'):getCase(r.ref)?mini('record:'+r.ref,'ArrowUpRight','Voir le dossier'):'';
+ const receipt=wt==='transactions'?mini('receipt:'+r.id,'FileDown','Télécharger le reçu PDF · '+r.ref):'';
+ return '<div class="cxTx35">'+x(wt==='transactions'?'tx:'+r.id:'proof:'+r.key,'<span>'+shortdate(r.date)+'</span><b>'+esc(r.ref)+'</b><div><b class="'+(r.status==='pending'?'warn':r.status==='credit'?'green':'')+'">'+r.type+'</b><small>'+esc(r.label)+'</small></div><strong class="'+(r.amount>0&&!r.status?'green':'')+'">'+(r.amount>0&&!r.status?'+ ':'')+money(r.amount)+'</strong><span>'+(r.status?esc(r.proof):money(r.after))+'</span>'+(!shortcut?icon('ChevronRight',17):''),'cxGrid')+'<div class="cxTools36">'+receipt+shortcut+'</div></div>'
 }
 function sort36(label,key,first,last){
  const active=order36===first||order36===last,next=order36===first?last:first;
@@ -352,14 +426,16 @@ function finance(){
  (data.slice(page*7,page*7+7).map(transaction35).join('')||'<div class="cxRecover34">'+empty('Aucun mouvement ne correspond à ces critères.')+x('clearW','Effacer les filtres')+'</div>')+
  (count>7?'<div class="row cxPager">'+x('prev',icon('ChevronLeft'), 'ico-btn','aria-label="Page précédente" '+(page?'':'disabled'))+'<span>'+(page+1)+' / '+Math.ceil(count/7)+'</span>'+x('next',icon('ChevronRight'),'ico-btn','aria-label="Page suivante" '+((page+1)*7<count?'':'disabled'))+'</div>':'')
 }
+function bankInfo6(){
+ const banks=live.finance.banks;
+ return banks.map(bank=>'<div class="cxBank6">'+detail('Titulaire',esc(bank.holderName))+detail('Banque',esc(bank.bankName))+
+    '<div class="cxSnapshot"><small>RIB</small><b dir="ltr">'+esc(bank.rib)+'</b></div>'+x('rib',icon('Copy')+'Copier le RIB')+'</div>').join('')||empty('Aucun compte bancaire disponible.')
+}
 window.openBank3=function(){
  if(waitForSection('finance',()=>openBank3()))return;
  if(!live.can.ledger)return;
- const banks=live.finance.banks;
- const block=banks.map((bank,i)=>detail('Titulaire',esc(bank.holderName))+detail('Banque',esc(bank.bankName))+
-    '<div class="cxSnapshot"><small>RIB</small><b dir="ltr">'+esc(bank.rib)+'</b></div>'+x('rib:'+i,icon('Copy')+'Copier le RIB')).join('');
- sheet('Coordonnées bancaires','<h2>Virement bancaire</h2>'+(block||empty('Aucun compte bancaire disponible.'))+
-   x('recharge',pending()?'Suivre la recharge':'Déclarer un virement','btn primary'))
+ sheet('Coordonnées bancaires','<h2>Virement bancaire</h2>'+bankInfo6()+
+   (live.can.fund?x('recharge',pending()?'Suivre la recharge':'Déclarer un virement','btn primary'):''))
 };
 const getDraft=()=>window.visaDraft3&&window.visaDraft3();
 function capacity(){
@@ -384,15 +460,40 @@ function estimate(){
  (same&&draft32(input('country'))?.name?detail('Voyageur',esc(draft32(input('country')).name)):'')+
  (same?detail('Demande en cours',n+' × '+money(p)):'')+
  (short?detail('Montant manquant',money(short)):detail('Solde après envoi',money(account-n*p)))+
- (short?x('cover',pending()?'Suivre la recharge':'Recharger le portefeuille','btn primary'):x('book',same?'Reprendre la demande':'Nouvelle demande','btn primary'))
+ (short?live.can.fund?x('cover',pending()?'Suivre la recharge':'Recharger le portefeuille','btn primary'):callout('Solde insuffisant','Contactez le responsable de votre agence.'):x('book',same?'Reprendre la demande':'Nouvelle demande','btn primary'))
 }
+
 window.openRecharge3=function(proposed=0,retryNote=null){
- if(waitForSection('finance',()=>openRecharge3(proposed,retryNote)))return;
- if(!live.can.fund)return;const d=getDraft(),offer=d&&catalog3[d.country]&&catalog3[d.country].find(o=>o.name===d.program);
+ const visa=route==='visa'?currentVisaSelection():null;
+ if(waitForSection('finance',()=>{
+   const now=route==='visa'?currentVisaSelection():null;
+   if(!visa||visa.id36===now?.id36&&visa.offer===now?.offer&&visa.count===now?.count)openRecharge3(proposed,retryNote)
+ }))return;
+ if(!live.can.ledger||!live.can.fund)return;
+ if(pending())return proof(pending().key);
+ if(proofAttempt?.sent){
+   return sheet('Vérifier la recharge','<h2>'+money(proofAttempt.request.amount)+'</h2><p>Vérifiez la réception avant de déclarer un autre virement.</p>'+x('deposit','Vérifier la recharge','btn primary'))
+ }
+ const d=getDraft(), offer=d&&catalog3[d.country]?.find(o=>visa?.offer?o.id===visa.offer:o.name===d.program);
  const short=offer?Math.max(0,offer.price*(d.count||1)-account):0;
- const suggestion=proposed||short;
- if(pending())return proof(topups.indexOf(pending()));
- sheet('Nouvelle recharge','<h2>Déclarer un virement</h2><p class="muted">La somme sera créditée après confirmation des fonds.</p>'+field('Montant en DZD','amount',String(suggestion||10000),'inputmode="numeric" maxlength="14" dir="ltr" required')+(suggestion&&retryNote===null?'<div class="cxMissing"><span>Montant manquant pour la demande</span>'+x('amount:'+suggestion,money(suggestion),'cxFill35')+'</div>':'')+'<div class="cxPresets">'+[10000,20000,50000].map(n=>x('amount:'+n,money(n),'tiny')).join('')+'</div><div id="cxNet" aria-live="polite" aria-atomic="true"></div>'+field('Note facultative','note',retryNote||'','maxlength="90"')+'<strong>Justificatif du virement</strong>'+pickFile()+x('deposit','Envoyer la demande','btn primary'));bindDraft34('recharge',['amount','note'],()=>openRecharge3(proposed,retryNote));
+ if(proposed>0&&visa?.offer&&retryNote===null&&offer&&!short){
+   closeDrawer(false);window.syncVisaBalance35?.();toast('Solde suffisant. Vous pouvez continuer.','info');return
+ }
+ const suggestion=visa?.offer&&retryNote===null&&offer?short:proposed||short;
+ const stored=cache34.get('recharge');
+ if(stored||pendingFile36){
+   pendingRecharge6=()=>openRecharge3(proposed,retryNote);
+   return sheet('Nouvelle recharge','<h2>Un virement est en brouillon</h2>'+
+    (stored?.[0]?'<p dir="ltr">'+esc(stored[0])+' DZD</p>':'')+
+    (pendingFile36?'<p translate="no">'+esc(pendingFile36.file.name)+'</p>':'')+
+    '<div class="row">'+x('resumeRecharge','Reprendre le virement','btn primary')+x('freshRecharge','Nouvelle recharge')+'</div><p class="muted">Une nouvelle recharge efface ce brouillon et son justificatif.</p>')
+ }
+ rechargeForm6(suggestion,retryNote)
+};
+function rechargeForm6(suggestion,retryNote){
+ if(!live.can.ledger||!live.can.fund)return;
+ if(pending())return proof(pending().key);
+ sheet('Nouvelle recharge','<h2>Déclarer un virement</h2><p class="muted">La somme sera créditée après confirmation des fonds.</p><details><summary>Coordonnées bancaires</summary>'+bankInfo6()+'</details>'+field('Montant en DZD','amount',String(suggestion||''),'inputmode="numeric" maxlength="14" dir="ltr" required')+(suggestion&&retryNote===null?'<div class="cxMissing"><span>Montant manquant pour la demande</span>'+x('amount:'+suggestion,money(suggestion),'cxFill35')+'</div>':'')+'<div class="cxPresets">'+[10000,20000,50000].map(n=>x('amount:'+n,money(n),'tiny')).join('')+'</div><div id="cxNet" aria-live="polite" aria-atomic="true"></div>'+field('Note facultative','note',retryNote||'','maxlength="90"')+'<strong>Justificatif du virement</strong>'+pickFile()+x('deposit','Envoyer la demande','btn primary'));bindDraft34('recharge',['amount','note'],()=>openRecharge3(suggestion,retryNote));
  if(pendingFile36)showFile34(named('file'),pendingFile36.file,true);
  if(valid(amount())){named('amount').value=money(amount()).split('DZD')[0].trim();named('amount').select()}net()
 };
@@ -407,7 +508,8 @@ const valid=n=>Number.isSafeInteger(n)&&n>=1&&n<1000000000;
 /** @type {PanoramaTransfer|null} */
 let proofAttempt=null;
 async function deposit(){
- if(pending())return;
+ if(!live.can.ledger||!live.can.fund)return;
+ if(pending())return proof(pending().key);
  if(!proofAttempt?.sent){
  const a=amount(),f=id('cxfile').files[0]||pendingFile36?.file;if(!valid(a))return err('Saisissez un montant entier positif, de neuf chiffres maximum.','amount');
  if(!validFile(f))return err('Ajoutez un justificatif valable.','file');
@@ -416,7 +518,13 @@ async function deposit(){
  if(!previous||previous.file!==f||previous.amount!==a||previous.note!==note)
    proofAttempt={request:{attempt:crypto.randomUUID(),amount:a,note,file:f},sent:false};
  }
- const reference=await confirmTransfer(proofAttempt);
+ let reference;
+ try{reference=await confirmTransfer(proofAttempt)}
+ catch(e){
+   if(e?.code==='NO_TRANSFER'){openRecharge3();toast('Aucune recharge trouvée. Vérifiez avant de renvoyer.','info');return}
+   if(proofAttempt?.sent)openRecharge3();
+   throw e
+ }
  await refreshWorkspace('finance','agency','notices');
  const i=topups.findIndex(t=>t.id===reference);
  if(i<0)throw bookingError('UNAVAILABLE');
@@ -429,7 +537,7 @@ function reflect35(i){
   switchWallet35('topups',true);renderWallet();
   if(topups[i]?.status==='credit')pulse34(q('.cxBalance h2'))
  }else if(route==='visa'&&topups[i]?.status==='credit')window.syncVisaBalance35?.();
- proof(i)
+ proof(topups[i].key)
 }
 window.showTransactions=(reference='')=>{
  if(!live.can.ledger)return go('home');
@@ -438,7 +546,7 @@ window.showTransactions=(reference='')=>{
  const entry=reference?ledger().find(row=>row.number===reference):null;
  if(entry)wq=entry.number;
  go('wallet');
- if(entry)tx(entry.i);
+ if(entry)tx(entry.id);
  else if(reference)unavailableLink()
 };
 window.openRecharge33=function(ref=''){
@@ -447,24 +555,24 @@ window.openRecharge33=function(ref=''){
  const i=topups.findIndex(t=>t.id===ref);
  if(i>=0)page=Math.floor(i/7);
  go('wallet');selectedLink('wallet',null,{tab:'recharges'});
- if(i>=0)proof(i);
+ if(i>=0)proof(topups[i].key);
  else if(ref)unavailableLink()
 };
-function proof(i){
- const t=topups[i];if(!t)return;
+function proof(key){
+ const t=topups.find(row=>row.key===key);if(!t)return unavailableLink();
  const posted=t.status==='credit'?ledger().find(row=>row.ref===t.id&&row.amount>0):null;
  const comparison=posted&&posted.amount<t.amount?detail('Montant demandé',money(t.amount)):'';
  sheet('Recharge · '+t.id,'<h2>'+money(posted?posted.amount:t.amount)+'</h2>'+comparison+'<p class="muted">'+when(t.day)+'</p>'+callout(statusText[t.status],t.status==='pending'?'Demande reçue. La confirmation des fonds est en attente.':t.status==='cancel'?'Demande annulée.':t.status==='credit'?'Fonds confirmés et portefeuille crédité.':'Cette demande n’a donné lieu à aucun crédit.',t.status!=='credit')+
- (t.status==='credit'?window.receiptAction36(t.id):'')+(t.note?detail('Note',esc(t.note)):'')+(t.proof?'<div class="cxLine">'+paper(t.proof,35)+'<div><b>Justificatif</b><small>'+esc(t.proof)+'</small></div>'+mini('downloadProof:'+i,'Download','Télécharger le justificatif')+'</div>':'')+
+ (t.status==='credit'?window.receiptAction36(t.id):'')+(t.note?detail('Note',esc(t.note)):'')+(t.proof?'<div class="cxLine">'+paper(t.proof,35)+'<div><b>Justificatif</b><small>'+esc(t.proof)+'</small></div>'+mini('downloadProof:'+t.key,'Download','Télécharger le justificatif')+'</div>':'')+
  (route==='visa'?x('continueVisa',icon('ArrowLeft',17)+'Retour à la demande','btn primary'):
-  t.status==='pending'?'':t.status==='reject'&&!pending()&&!cache34.has('recharge')?x('correct:'+i,'Corriger la demande','btn primary'):
+  t.status==='pending'||!live.can.fund?'':t.status==='reject'&&!pending()&&!cache34.has('recharge')?x('correct:'+t.key,'Corriger la demande','btn primary'):
     x('recharge',pending()?'Suivre la recharge':'Nouvelle recharge','btn primary')))
 }
 
-function tx(i){
- const t=ledger()[i];if(!t)return;const top=topups.findIndex(v=>v.id===t.ref);
- sheet('Transaction · '+esc(t.ref),'<h2>'+money(t.amount)+'</h2><p>'+t.type+' · '+when(t.date)+'</p>'+detail('Référence',esc(t.number))+detail('Motif',esc(t.label))+detail('Solde avant',money(t.before))+detail('Solde après',money(t.after))+'<div class="cxCopy36">'+x('copyTx:'+i,icon('Copy',17)+'Copier la référence','tiny')+'</div>'+x('receipt:'+i,icon('FileDown',18)+'Télécharger le reçu PDF','sbtn cxReceipt36')+
- (top>=0?x('proof:'+top,'Voir la recharge','btn primary'):getCase(t.ref)?x('record:'+t.ref,'Voir le dossier','btn primary'):''))
+function tx(key){
+ const t=ledger().find(row=>row.id===key);if(!t)return unavailableLink();const top=topups.find(v=>v.id===t.ref);
+ sheet('Transaction · '+esc(t.ref),'<h2>'+money(t.amount)+'</h2><p>'+t.type+' · '+when(t.date)+'</p>'+detail('Référence',esc(t.number))+detail('Motif',esc(t.label))+detail('Solde avant',money(t.before))+detail('Solde après',money(t.after))+'<div class="cxCopy36">'+x('copyTx:'+t.id,icon('Copy',17)+'Copier la référence','tiny')+'</div>'+x('receipt:'+t.id,icon('FileDown',18)+'Télécharger le reçu PDF','sbtn cxReceipt36')+
+ (top?x('proof:'+top.key,'Voir la recharge','btn primary'):getCase(t.ref)?x('record:'+t.ref,'Voir le dossier','btn primary'):''))
 }
 /* Minimal OOXML writer, STORE-only ZIP. All strings are written as inline text. */
 function workbook(table) {
@@ -501,26 +609,26 @@ async function downloadRecord(path,filename,pdf=false){
  downloadFile(filename,blob)
  });
 }
-async function receipt36(i){
- const t=ledger()[i];if(!t)return;
+async function receipt36(key){
+ const t=ledger().find(row=>row.id===key);if(!t)return unavailableLink();
  await downloadRecord('/api/agency/wallet/receipt?'+new URLSearchParams({id:t.id,lang:prefs3.lang}),'ESSAFARIA-'+t.number+'.pdf',true)
 }
 
 window.receiptFromCase=id=>{
  const index=ledger().findIndex(t=>t.id===id);
  if(index<0)return reportFailure(bookingError('NOT_FOUND'));
- void receipt36(index).catch(e=>reportFailure(e));
+ void receipt36(id).catch(e=>reportFailure(e));
 };
 window.receiptAction36=ref=>{
- const i=ledger().findIndex(r=>r.ref===ref&&(!getCase(ref)||r.amount<0));
+ const txRow=ledger().find(r=>r.ref===ref&&(!getCase(ref)||r.amount<0));
  const accessible=esc('Télécharger le reçu PDF · '+ref);
- return i<0?'':x('receipt:'+i,icon('FileDown',18)+'Reçu PDF','sbtn cxReceipt36','title="'+accessible+'" aria-label="'+accessible+'"')
+ return !txRow?'':x('receipt:'+txRow.id,icon('FileDown',18)+'Reçu PDF','sbtn cxReceipt36','title="'+accessible+'" aria-label="'+accessible+'"')
 };
 
 async function exportList(type){
 
  const data=filtered(),all=ledger().filter(d=>(!wfrom||d.date>=wfrom)&&(!wto||d.date<=wto));
- if(!type)return sheet('Exporter','<h2>Résultats filtrés</h2><p class="muted">'+data.length+' · <span>Recherche et filtres actifs</span></p><div class="row">'+x('export:csv',icon('Download',17)+'CSV','sbtn',data.length?'':'disabled')+x('export:xlsx',icon('Download',17)+'Excel','sbtn',data.length?'':'disabled')+'</div><h3>Relevé complet</h3><p class="muted">'+all.length+' · <span>Toutes les opérations de la période</span></p>'+x('export:pdf',icon('Download',18)+'Télécharger le relevé PDF','btn primary',all.length?'':'disabled'));
+ if(!type)return sheet('Exporter','<h2>Résultats filtrés</h2><p class="muted">'+data.length+' · <span>Recherche et filtres actifs</span></p><div class="row">'+x('export:csv',icon('Download',17)+'CSV','sbtn',data.length?'':'disabled')+x('export:xlsx',icon('Download',17)+'Excel','sbtn',data.length?'':'disabled')+'</div><h3>Relevé complet</h3><p class="muted">'+all.length+' · <span>Toutes les opérations de la période</span></p>'+x('export:pdf',icon('Download',18)+(prefs3.lang==='ar'?'Relevé PDF en français':'Télécharger le relevé PDF'),'btn primary',all.length?'':'disabled'));
  if(!(type==='pdf'?all:data).length)return err('Aucune opération à exporter.');
  const table=[['Date','Transaction','Référence','Opération','Motif','Montant (DZD)','Avant (DZD)','Après (DZD)'],...data.map(r=>[r.date,r.number,r.ref,r.type,r.label,r.amount,r.before,r.after])];
  const fn='ESSAFARIA-Transactions.'+type;
@@ -558,7 +666,7 @@ function showFile34(el,file,restored=false){
  }
 
 }
-document.addEventListener('keydown',e=>{
+document.addEventListener('keydown',async e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||q('.evcal')||!(e.target instanceof Element)||topLayer||popup)return;
  if(e.target instanceof HTMLInputElement&&['cxsearch','cxwsearch'].includes(e.target.id)){
   const people=e.target.id==='cxsearch';
@@ -566,11 +674,21 @@ document.addEventListener('keydown',e=>{
   const first=q(people?'.cxPerson':'button.cxGrid');
   if(e.key==='ArrowDown'&&first){e.preventDefault();keyMode=true;focus34(first,true);return}
   if(e.key==='Enter'&&e.target.value.trim()){
-   if(!first&&people&&filter==='all'){e.preventDefault();edit();return}
+   if(people){
+     e.preventDefault();
+     const target=e.target,term=target.value;
+     const ready=await window.waitPassport6(target);
+     if(!target.isConnected||route!=='people'||document.activeElement!==target||term!==target.value||topLayer||popup)return;
+     if(!ready)return toast('Recherche incomplète. Réessayez.','info');
+     const choices=qa('.cxPerson');
+     if(!choices.length)return;
+     keyMode=true;
+     if(choices.length===1){choices[0].click();id('cxDetail').scrollTop=0}
+     focus34(choices[0],true);return
+   }
    if(!first)return;
    e.preventDefault();keyMode=true;
-   if(people&&qa('.cxPerson').length===1&&!find(current)?.archived)choose3({personId:current});
-   else if(!people&&filtered().length===1)first.click();
+   if(filtered().length===1)first.click();
    else focus34(first,true);
    return
   }
@@ -603,7 +721,7 @@ document.addEventListener('change',e=>{
   const file=f.files[0];if(!file&&named('amount')&&pendingFile36)return;
   showFile34(f,file);
   if(f.files.length>1||file&&!validFile(file)){
-   f.value='';showFile34(f);err('Sélectionnez un seul PDF, JPG ou PNG non vide de 2 Mo maximum.','file')
+   f.value='';showFile34(f);err(file?.size>2097152?file.name+' · '+translate3('Ce fichier dépasse 2 Mo. Choisissez une copie plus légère.'):'Sélectionnez un seul PDF, JPG ou PNG non vide de 2 Mo maximum.','file')
   }
  }
  if(f.closest('.cxSheet')&&f.id!=='cxfile')clearErr34(f);
@@ -627,7 +745,7 @@ document.addEventListener('click',async e=>{
 
  switch(k){
  case 'clearPeople':query='';filter='all';personTab='history';showPass=false;renderPeople();named('search').focus();break;
- case 'person': if(current===v)break;current=v;showPass=false;list();id('cxDetail').scrollTop=0;linkPerson();focusCX('person:'+v);break;
+ case 'person': if(current===v){linkPerson();break}current=v;showPass=false;list();id('cxDetail').scrollTop=0;linkPerson();focusCX('person:'+v);break;
  case 'filter':if(filter===v)break;filter=v;personTab=v==='visas'?'visas':'history';showPass=false;renderPeople();selectedLink('people');tabFocus34('filter:'+v,tabPos);break;
  case 'tab':if(personTab===v)break;personTab=v;person(true);linkPerson();tabFocus34('tab:'+v,tabPos);break;
  case 'reveal':{
@@ -639,6 +757,8 @@ document.addEventListener('click',async e=>{
    b.setAttribute('aria-label',b.title=showPass?'Masquer le numéro':'Voir le numéro');reveal34(pass);break
  }
  case 'add':edit();break;
+ case 'resumePerson':edit({},false,null,true);break;
+ case 'freshPerson':cache34.delete('person:');edit();break;
  case 'edit':{const full=await loadProfile(p,true);if(b.isConnected)edit(full);break}
  case 'start':choose3({personId:p.id});break;
  case 'repeat':{
@@ -656,46 +776,66 @@ document.addEventListener('click',async e=>{
 
  case 'confirmMerge':sheet('Confirmer le rapprochement','<h2>Garder '+esc(p.name)+' ?</h2><p>La fiche '+esc(find(v).name)+' sera regroupée avec celle-ci. Les documents seront réunis, les références des dossiers resteront distinctes.</p>'+x('merge:'+v,'Fusionner les fiches','btn primary')+x('compare','Revenir à la comparaison','tiny'));break;
  case 'merge':await combine(find(v));break;
- case 'addDoc':addDoc(v);break;
- case 'saveDoc':await saveDoc();break;
- case 'getDoc':openAttachment(getDocs(p)[v],false);break;
- case 'historic':openAttachment(getCase(v).fileMeta[z]);break;
- case 'getVisa':openAttachment(getCase(v).decision,false);break;
-
-
+ case 'addDoc':await addDoc(v);break;
+ case 'saveDoc':if(!p||p.id!==v||String(p.version)!==z)throw bookingError('TRAVELLER_CHANGED');await saveDoc();break;
+ case 'getDoc':{
+   const doc=getDocs(p).find(d=>d.id===v);if(doc)openAttachment(doc,false);else unavailableLink();break
+ }
+ case 'historic':{
+   const doc=getCase(v)?.fileMeta.find(d=>d.id===z);if(doc)openAttachment(doc);else unavailableLink();break
+ }
+ case 'getVisa':{
+   const doc=getCase(v)?.decision;if(doc&&doc.id===z)openAttachment(doc,false);else unavailableLink();break
+ }
  case 'valid':{
-  const r=getCase(v);sheet('Validité du visa','<h2>'+esc(r.country)+'</h2><p>'+esc(p.name)+' · '+esc(r.ref)+'</p>'+date('Valable à partir du','from',r.validFrom)+date('Valable jusqu’au','to',r.validTo)+x('validSave:'+v,'Enregistrer','btn primary'));break}
+   const r=getCase(v);
+   if(!r?.decision||r.decision.id!==z)return unavailableLink();
+   sheet('Validité du visa','<h2>'+esc(r.country)+'</h2><p>'+esc(p.name)+' · '+esc(r.ref)+'</p>'+date('Valable à partir du','from',r.validFrom)+date('Valable jusqu’au','to',r.validTo)+x('validSave:'+v+':'+r.decision.id,'Enregistrer','btn primary'));break}
  case 'validSave':{
-
-  const r=getCase(v);if(!iso('from')||!iso('to')||iso('to')<iso('from'))return err('La date de fin doit être égale ou postérieure à la date de début.',!iso('from')?'from':'to');
+   const r=getCase(v);if(!r?.decision||r.decision.id!==z)return unavailableLink();
+   if(!iso('from')||!iso('to')||iso('to')<iso('from'))return err('La date de fin doit être égale ou postérieure à la date de début.',!iso('from')?'from':'to');
   await operation('activity');
   await jsonPost(profileApi,{action:'visaDates',profileId:p.id,documentId:r.decision.id,from:iso('from'),until:iso('to'),version:r.decision.validity?.version||0});
   await refreshWorkspace('cases','people');closeDrawer(false);showPerson3(p.id,'visas');toast('Dates enregistrées');break}
 
  case 'bank':openBank3();break;
- case 'rib':copyRef(live.finance.banks[Number(v)].rib);break;
+ case 'rib':{
+   const rib=b.closest('.cxBank6')?.querySelector('.cxSnapshot b')?.textContent;
+   if(rib&&live.finance.banks.some(bank=>bank.rib===rib))copyRef(rib);
+   else unavailableLink();
+   break
+ }
  case 'capacity':capacity();break;
- case 'cover':openRecharge3(quoteCapacity().short);break;
+ case 'cover':{const quote=quoteCapacity();if(quote.short)openRecharge3(quote.short);else estimate();break}
  case 'book':if(quoteCapacity().same){const d=draft32(input('country'));launch3(d.country,{resume:true,draftRef:d.draftRef});break}launch3(input('country'),{program:catalog3[input('country')][+input('offer')].name});break;
  case 'wt':if(wt===v)break;switchWallet35(v);renderWallet();selectedLink('wallet',null,{tab:v==='topups'?'recharges':null});tabFocus34('wt:'+v,tabPos);reveal34(named('Tx'));break;
  case 'recharge':openRecharge3();break;
- case 'continueVisa':closeDrawer();break;
- case 'correct':{const t=topups[+v];if(t?.status==='reject')openRecharge3(t.amount,t.note||'');break}
+ case 'continueVisa':closeDrawer();window.syncVisaBalance35?.();break;
+ case 'resumeRecharge':{
+   if(!pendingRecharge6)return;
+   pendingRecharge6=null;rechargeForm6(0,null);break
+ }
+ case 'freshRecharge':{
+   const restart=pendingRecharge6;
+   if(!restart||proofAttempt?.sent)return;
+   cache34.delete('recharge');pendingFile36=null;proofAttempt=null;pendingRecharge6=null;restart();break
+ }
+ case 'correct':{const t=topups.find(row=>row.key===v);if(t?.status==='reject')openRecharge3(t.amount,t.note||'');break}
  case 'amount':named('amount').value=money(Number(v)).split('DZD')[0].trim();named('amount').dispatchEvent(new Event('input',{bubbles:true}));pulse34(q('#cxNet b'));break;
  case 'deposit':await deposit();break;
- case 'proof':proof(+v);break;
+ case 'proof':proof(v);break;
  case 'clearProof':{
    const el=named('file');el.value='';showFile34(el);if(keyMode)focus34(el,true);break
  }
  case 'downloadProof':{
-  const item=topups[v];if(item?.proof)await downloadRecord('/api/topups/'+encodeURIComponent(item.key)+'/proof',item.proof);break
+  const item=topups.find(row=>row.key===v);if(!item?.proof)return unavailableLink();await downloadRecord('/api/topups/'+encodeURIComponent(item.key)+'/proof',item.proof);break
  }
 
- case 'tx':tx(+v);break;
+ case 'tx':tx(v);break;
  case 'receipt':{
   if(b.disabled)return;
   b.disabled=true;
-  try{await receipt36(+v)}catch(e){toast('Le reçu est indisponible. Réessayez.','error')}
+  try{await receipt36(v)}catch(e){toast('Le reçu est indisponible. Réessayez.','error')}
   setTimeout(()=>b.disabled=false,470);break
  }
  case 'sort':{
@@ -704,7 +844,7 @@ document.addEventListener('click',async e=>{
   if(keyMode)focus34(q('[data-sort="'+key+'"]'),true);
   break
  }
- case 'copyTx':copyRef(ledger()[v].number);break;
+ case 'copyTx':{const entry=ledger().find(row=>row.id===v);if(entry)copyRef(entry.number);else unavailableLink();break}
  case 'wrange':openRangeCalendar(b,{from:wfrom,to:wto,onSelect:(a,d)=>{wfrom=a;wto=d;page=0;renderWallet()}});break;
  case 'clearW':resetW();renderWallet();named('wsearch').focus({preventScroll:true});break;
  case 'prev':case 'next':page+=k==='prev'?-1:1;finance();reveal34(named('Tx'));focusCX(k);break;
@@ -715,6 +855,22 @@ document.addEventListener('click',async e=>{
 });
 })();
 window.extraTranslations3=(window.extraTranslations3||'')+`
+Compléter le passeport|Complete passport details|إكمال بيانات جواز السفر
+Une fiche est en cours|A profile is in progress|هناك ملف قيد الإعداد
+Reprendre la fiche|Resume profile|متابعة الملف
+Nouvelle fiche|New profile|ملف جديد
+Une nouvelle fiche efface ce brouillon.|A new profile clears this draft.|يؤدي إنشاء ملف جديد إلى حذف هذه المسودة.
+La fiche a changé. Vérifiez les informations à jour.|This profile has changed. Check the updated details.|تغيّر الملف. راجع المعلومات المحدثة.
+Recherche incomplète. Réessayez.|Search incomplete. Try again.|لم يكتمل البحث. أعد المحاولة.
+Un virement est en brouillon|You have a transfer draft|لديك مسودة تحويل
+Reprendre le virement|Resume transfer|متابعة التحويل
+Une nouvelle recharge efface ce brouillon et son justificatif.|A new top-up clears this draft and its transfer proof.|ستحذف عملية الشحن الجديدة هذه المسودة وإثبات التحويل.
+Solde suffisant. Vous pouvez continuer.|You have enough funds. You can continue.|الرصيد كافٍ. يمكنك المتابعة.
+Vérifier la recharge|Check top-up|التحقق من الشحن
+Vérifiez la réception avant de déclarer un autre virement.|Check receipt before reporting another transfer.|تحقق من الاستلام قبل التصريح بتحويل آخر.
+Aucune recharge trouvée. Vérifiez avant de renvoyer.|No top-up found. Check before resubmitting.|لم يتم العثور على أي شحن. تحقق قبل إعادة الإرسال.
+Relevé PDF en français|PDF statement in French|كشف PDF بالفرنسية
+Ce fichier dépasse 2 Mo. Choisissez une copie plus légère.|This file exceeds 2 MB. Choose a smaller copy.|حجم الملف يتجاوز 2 ميغابايت. اختر نسخة أصغر.
 Même formule|Same option|نفس الصيغة
 Même pays|Same country|نفس البلد
 Reprendre|Resume|متابعة

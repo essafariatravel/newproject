@@ -90,6 +90,14 @@ function rememberCasePosition(){
  casePosition={ref:chosen,page:dsPage,selection:JSON.stringify(filters),sort:caseOrder,preference:prefs3.sort,
    top:queue.scrollTop,detail:record.scrollTop,y:window.scrollY,ids:queue.dataset.ids};
 }
+function openAgencyCases(view='active'){
+ const status=view==='ready'?'ready':'all';
+ const scope=view==='todo'||view==='active'&&rows.some(r=>dsScopeMatch(r,'active'))?view:'all';
+ if(route!=='cases'){capture33();prevView=route}
+ filters=newState();filters.scope=scope;filters.status=status;
+ chosen='';casePosition=null;dsPage=0;dsMulti=false;dsSel.clear();dsBatch=false;recentReceipt35=null;
+ go('cases')
+}
 function restartCases(){
  if(route!=='cases')return;
  chosen='';dsPage=0;id('caseTable').scrollTop=0;
@@ -113,7 +121,7 @@ function pruneScratch34(){
  for(const [key,memo] of dsScratch34){
   const record=byId.get(key);
   if(!record){dsScratch34.delete(key);continue}
-  for(const id of memo.files.keys())if(!record.needs.some(n=>n.id===id))memo.files.delete(id)
+  for(const id of memo.files.keys())if(!record.needs.some(n=>n.id===id&&n.available!==false))memo.files.delete(id)
  }
 }
 function dsFocus34(el){
@@ -157,10 +165,13 @@ function dsMatches34(parts,term){
  const key=s=>norm(s).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/\bevt?[ -]?(?=\d)/g,v=>v.startsWith('evt')?'evt':'ev');
  const text=key(parts.join(' '));return key(refTerm34(term)).split(/\s+/).every(word=>text.includes(word))
 }
+// The standalone ordering tests load this file without the catalogue script.
+const dsCountryNames6=name=>typeof destinationAliases6==='function'?destinationAliases6(name):'';
+const dsStatus6=(r,status)=>status==='all'||(!r.cancelPending&&r.status===status);
 function filterList(f){
  return rows.filter(r=>{
   const d=f.filed?r.filed||r.day:r.day;
-  return (!f.search||matchedPassport("caseSearch",f.search,r)||dsMatches34([r.name,r.ref,r.country,translate3(r.country),r.program,translate3(r.program),r.passport||dsPerson(r).passport,r.vfs],f.search))&&(!f.country||r.country===f.country)&&(!f.from||d>=f.from)&&(!f.to||d<=f.to)&&dsScopeMatch(r,f.scope)
+  return (!f.search||matchedPassport("caseSearch",f.search,r)||dsMatches34([r.name,r.ref,r.country,translate3(r.country),dsCountryNames6(r.country),r.program,translate3(r.program),r.passport||dsPerson(r).passport,r.vfs],f.search))&&(!f.country||r.country===f.country)&&(!f.from||d>=f.from)&&(!f.to||d<=f.to)&&dsScopeMatch(r,f.scope)
  })
 }
 function remaining(r){
@@ -169,7 +180,7 @@ function remaining(r){
  return '<div class="level" style="'+tones(r.status)+'" aria-label="'+s.short+', étape '+d+' sur '+steps.length+'"><span class="stLabel">'+icon(s.sign,19)+s.short+'</span><span class="meter" style="grid-template-columns:repeat('+steps.length+',1fr)">'+steps.map((_,a)=>'<i class="'+(a<d?'done':'')+'"></i>').join('')+'</span></div>'
 }
 function emptyResults(done=false){
- return '<div class="empty"><h3>'+(done?'Tout est à jour':'Aucun dossier trouvé')+'</h3><p>'+(done?'Votre agence a traité les demandes de remplacement.':'Essayez un autre nom ou élargissez la recherche.')+'</p>'+(filters.search?action('clear:caseSearch','Effacer la recherche','sbtn'):action('resetFilters',done?'Voir tous les dossiers':'Effacer les filtres','sbtn'))+'</div>'
+ return '<div class="empty"><h3>'+(done?'Tout est à jour':'Aucun dossier trouvé')+'</h3><p>'+(done?'Aucune pièce à fournir pour le moment.':'Essayez un autre nom ou élargissez la recherche.')+'</p>'+(filters.search?action('clear:caseSearch','Effacer la recherche','sbtn'):action('resetFilters',done?'Voir tous les dossiers':'Effacer les filtres','sbtn'))+'</div>'
 }
 function homeRows(){
  let f=homeFilters,list=filterList(f).filter(isRunning);
@@ -209,7 +220,7 @@ function renderCases(){
  updateTable(true);restore()
 }
 const orderOpts={recent:'Plus récents',priority:'Priorité',name:'Nom du voyageur'};
-const statusOpts={all:'Tous les statuts',replace:'À compléter',ready:'Visa disponible',sent:'Demande reçue',review:'En préparation',filed:'Demande déposée',approved:'Approuvé',refused:'Refusé',cancelled:'Annulé',draft:'Brouillon'};
+const statusOpts={all:'Tous les statuts',replace:'À compléter',ready:'Visa disponible',sent:'Demande reçue',review:'En préparation',filed:'Demande déposée',approved:stage.approved.short,refused:'Refusé',cancelled:'Annulé',draft:'Brouillon'};
 function dateText(){
  const short=d=>shortDay(d);
  return filters.from&&filters.to?(filters.from===filters.to?when(filters.from):short(filters.from)+' – '+when(filters.to)):filters.from?'Depuis le '+short(filters.from):filters.to?'Au '+short(filters.to):filters.filed?'Date d’envoi':'Période'
@@ -230,7 +241,7 @@ function dsScopeCounts(pool){
 }
 function ordered(pool=filterList({...filters,scope:'all'})){
  const list=pool.filter(r=>dsScopeMatch(r,filters.scope)&&
-   (filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status)));
+   (dsStatus6(r,filters.status)));
  // Prioritise only requests that still need an agency response.
  return list.sort((a,b)=>{
    if(caseOrder==='name')return a.name.localeCompare(b.name,'fr')||dsRecent(a,b);
@@ -246,7 +257,7 @@ function dsLabel(r){
 }
 function queueRow(r){
  const k=r.status;
- const task=dsMulti||r.cancelPending?null:dsTodo(r)?['reprompt:'+r.ref,'Upload','Compléter le dossier']:k==='ready'?['dsDownload:'+r.ref+'_d','Download','Télécharger le visa']:k==='draft'?['dsResume:'+r.ref,'FilePenLine','Reprendre le brouillon']:null;
+ const task=dsMulti||r.cancelPending?null:dsTodo(r)?['reprompt:'+r.ref,'Upload','Compléter le dossier']:k==='ready'?['dsDownload:'+dsDocKey6(r.ref,r.decision),'Download','Télécharger le visa']:k==='draft'?['dsResume:'+r.ref,'FilePenLine','Reprendre le brouillon']:null;
  const quick=task?action(task[0],icon(task[1],17),'dsQuick35','aria-label="'+task[2]+'" aria-describedby="dsRow35-'+esc(r.ref)+'" title="'+task[2]+'" style="'+tones(k)+'"'):'';
  return '<div class="dsSlot'+(quick?' dsActive35':'')+'">'+(dsMulti?'<input type="checkbox" aria-label="Sélectionner '+esc(r.ref)+'" data-dsbox="'+esc(r.ref)+'" '+(dsSel.has(r.ref)?'checked':'')+'>':'')+
  action('pick:'+r.ref,'<span class="qrowname" id="dsRow35-'+esc(r.ref)+'">'+esc(r.name)+'</span><time>'+(r.overdue&&isRunning(r)&&!r.cancelPending?'<b class="caseLate">Délai dépassé</b>':localDate(r))+'</time><span class="origin">'+esc(r.country)+'<span> · '+esc(r.ref)+'</span></span><span class="queueState">'+icon(r.cancelPending?'Hourglass':stage[k].sign,18)+esc(dsLabel(r))+'</span><i>'+icon('ChevronRight',17)+'</i>','queueRow','style="'+(r.cancelPending?'--tone:#914408':tones(k))+'" aria-pressed="'+(r.ref===chosen)+'"')+quick+'</div>'
@@ -298,13 +309,14 @@ function updateTable(reveal=false){
  q('.desk').classList.toggle('dsCompact',prefs3.density==='compact');
  const queue=id('caseTable'),next=list.slice(dsPage*dsPageSize,(dsPage+1)*dsPageSize);
  const ids=next.map(r=>r.ref).join('|'),change=queue.dataset.ids!==ids;
- if(change||queue.dataset.mode!==String(dsMulti)||reveal){
+ const revision=JSON.stringify(next.map(r=>[r.status,r.statusAt,r.cancelPending,r.name,r.country,r.activity,r.needs,r.decision?.id,r.decision?.version]));
+ if(change||queue.dataset.revision!==revision||queue.dataset.mode!==String(dsMulti)||reveal){
    queue.innerHTML=next.map(queueRow).join('');
    if(change&&queue.dataset.ids!==undefined&&field!==document.activeElement)dsRefresh34(queue);
-   queue.dataset.ids=ids;queue.dataset.mode=String(dsMulti)
+   queue.dataset.ids=ids;queue.dataset.mode=String(dsMulti);queue.dataset.revision=revision
  }
  id('dsPage').innerHTML=dsPages(list.length,dsPage,'dsPage');dsSelection();
- if(!list.length){id('record').innerHTML=emptyResults(f.status==='replace'&&nActive()===0);return}
+ if(!list.length){id('record').innerHTML=emptyResults((scope==='todo'||f.status==='replace')&&!f.search&&!f.from&&!f.to&&!f.country&&!nActive());return}
  if(change)queue.scrollTop=reveal?oldY:0;
  selectRecord(chosen,change||!reveal)
 }
@@ -318,7 +330,7 @@ function selectRecord(ref,reveal){
  }});
  const target=id('record'),rec=getCase(ref);
  const old=q('.rec',target),same=old?.dataset.ref===ref;
- const key=JSON.stringify([ref,rec.status,rec.statusAt,rec.overdue,rec.day,rec.time,rec.cancelPending,rec.replaced,rec.refund,filesExpanded,hasUnread3(ref),dsNeeds(rec),rec.files]);
+ const key=JSON.stringify([ref,rec.status,rec.statusAt,rec.overdue,rec.day,rec.time,rec.cancelPending,rec.replaced,rec.refund,rec.netPaid,filesExpanded,hasUnread3(ref),dsNeeds(rec),rec.files,rec.fileMeta,rec.decision,rec.versions]);
  if(same&&target.dataset.key===key){
   const list=ordered(),i=list.indexOf(rec);
   q('[data-do="dsStep:-1"]',target).disabled=i===0;
@@ -379,8 +391,25 @@ function dsFiles(r){
    owner:r.name,day:isoDay(r.decision.at),status:'Décision',slot:'d'});
  return entries
 }
+// Actions carry the file's identity, version and whether it is a current or
+// archived attachment. A refresh must never retarget a visible row by index.
+function dsDocKey6(ref,d){
+ if(!d?.id)return ref+'_'+(d?.slot??'d');
+ const kind=d.decision||d.slot==='d'?'d':String(d.slot).startsWith('v')?'v':'f';
+ return ref+'_'+kind+'-'+encodeURIComponent(d.id)+'-'+String(d.version??'')
+}
+function dsResolveDoc6(key){
+ const ref=key.split('_')[0],record=getCase(ref);
+ const file=record&&dsFiles(record).find(d=>!d.missing&&(dsDocKey6(ref,d)===key||key===ref+'_d'&&d.slot==='d'));
+ if(!file){
+   if(route==='docs')dsLibRender();
+   if(route==='cases')updateTable(true);
+   toast('La liste a changé. Vérifiez le document avant de le rouvrir.','info')
+ }
+ return file
+}
 function dsDocument(r,d){
- const a=r.ref+'_'+d.slot;
+ const a=dsDocKey6(r.ref,d);
  if(d.missing)return '<div class="rf dsFile"><button class="dsFileBtn dsMissing" data-do="reprompt:'+esc(r.ref)+'"><i>'+icon('FilePlus2',21)+'</i><span><b>'+esc(d.title)+'</b><span>À ajouter</span></span></button>'+action('reprompt:'+r.ref,'Ajouter'+icon('ArrowRight',15),'replaceNote')+'</div>';
  return '<div class="rf dsFile">'+action('dsOpen:'+a,paper(d.name,36)+'<span><b>'+esc(d.title)+'</b><span>'+esc(d.name)+'</span></span>','dsFileBtn','title="Aperçu de '+esc(d.name)+'"')+
  (d.need?action('reprompt:'+r.ref,'Remplacer'+icon('ArrowRight',14),'replaceNote'):'<small class="dsDocStatus">'+d.status+'</small>')+'</div>'
@@ -388,7 +417,7 @@ function dsDocument(r,d){
 function recordMarkup(r){
  const k=r.status,s=stage[k],req=dsNeeds(r),list=ordered(),index=list.indexOf(r),pending=r.cancelPending;
  const needsMore=dsTodo(r)&&req.length>0;
- let call=r.decision?action('dsOpen:'+r.ref+'_d',icon('Eye',19)+(k==='ready'?'Voir le visa':'Voir la décision'),'solidAction'):needsMore?action('reprompt:'+r.ref,icon('Upload',19)+'Compléter','solidAction'):k==='draft'?action('dsResume:'+r.ref,'Reprendre'+icon('ArrowRight',18),'solidAction'):k==='cancelled'||pending?action('dsCancel:'+r.ref,'Suivi','solidAction'):'';
+ let call=r.decision?action('dsOpen:'+dsDocKey6(r.ref,r.decision),icon('Eye',19)+(k==='ready'?'Voir le visa':'Voir la décision'),'solidAction'):needsMore?action('reprompt:'+r.ref,icon('Upload',19)+'Compléter','solidAction'):k==='draft'?action('dsResume:'+r.ref,'Reprendre'+icon('ArrowRight',18),'solidAction'):k==='cancelled'||pending?action('dsCancel:'+r.ref,'Suivi','solidAction'):'';
  const title=pending?'Annulation en attente':s.title;
  const next=pending?'ESSAFARIA examine votre demande. Le remboursement reste à confirmer.':needsMore?dsLabel(r):r.replaced&&k==='review'?'Nouvelles pièces reçues. Nous reprenons la vérification.':k==='refused'&&!r.decision?'La décision est enregistrée. Aucun fichier n’est disponible.':s.next;
  const entries=dsFiles(r),docs=entries.filter(x=>typeof x.slot==='number').sort((a,b)=>Number(!!b.need)-Number(!!a.need)),prior=entries.filter(x=>String(x.slot)[0]==='v');
@@ -397,7 +426,7 @@ function recordMarkup(r){
  (sentSummary35(r)||'<div class="recState" '+(pending?'style="--tone:#8d4713;--wash:#fff3e4"':'')+'>'+(pending?'<span class="stIcon">'+icon('Hourglass',24)+'</span>':icoStage(k,24))+'<div class="recBody"><h3>'+esc(title)+'</h3><p>'+esc(next)+'</p>'+(needsMore&&req.length===1&&req[0].reason?'<p translate="no">'+esc(req[0].reason)+'</p>':'')+'</div>'+call+'</div>')+
  trackingNote(r)+journey(r)+
  '<div class="rdata">'+action('dsHistory:'+r.ref,'<span>Historique'+icon('ChevronRight',15)+'</span><b>'+when(r.day)+' · '+r.time+'</b>','dsMinor')+
- (k!=='draft'&&live.can.ledger?action('dsMoney:'+r.ref,'<span>'+(r.refund?'Net payé':'Transaction')+icon('ChevronRight',15)+'</span><b>'+money(r.price-(r.refund||0))+'</b>','dsMinor'):'<div><span>Montant</span><b>'+money(r.price)+'</b></div>')+action('quickMsg35:'+r.ref,icon('MessageSquareText',18)+(hasUnread3(r.ref)?'Message non lu':'Écrire à ESSAFARIA'),'sbtn')+'</div>'+
+ (k!=='draft'&&live.can.ledger?action('dsMoney:'+r.ref,'<span>'+(r.refund&&dsNet6(r)===0?'Remboursé intégralement':r.refund?'Net payé':'Transaction')+icon('ChevronRight',15)+'</span><b>'+(dsNet6(r)==null?'—':money(dsNet6(r)))+'</b>','dsMinor'):'<div><span>Montant</span><b>'+money(r.price)+'</b></div>')+action('quickMsg35:'+r.ref,icon('MessageSquareText',18)+(hasUnread3(r.ref)?'Message non lu':'Écrire à ESSAFARIA'),'sbtn')+'</div>'+
  '<div class="docsGate">'+action('files',icon('Paperclip',20)+'<span>Pièces jointes</span><b>'+r.files.length+(docs.length>r.files.length?' / '+docs.length:'')+'</b>'+icon('ChevronDown',17),'rfiles','aria-expanded="'+filesExpanded+'"')+
  (prior.length?action('dsVersions:'+r.ref,'Versions précédentes'+icon('History',15),'tiny'):r.departure?'<span>Départ le '+when(r.departure)+'</span>':'')+'</div>'+
  '<div class="docpile" '+(filesExpanded?'':'hidden')+'>'+docs.map(d=>dsDocument(r,d)).join('')+(docs.length?'':'<span class="muted">Aucun fichier ajouté.</span>')+'</div></article>'
@@ -440,11 +469,18 @@ async function dsHistory(r){
  '<ol class="dsEvents">'+timeline.map(({at,label,sign})=>'<li><i>'+icon(sign,19)+'</i><span><b>'+esc(label)+'</b><small>'+when(isoDay(at))+' · '+timeOf(at)+'</small></span></li>').join('')+'</ol>'+
  (r.cancelReason?action('dsCancel:'+r.ref,'Suivi de l’annulation'+icon('ArrowRight',17),'sbtn'):''))
 }
+function dsNet6(r){
+ if(!live.can.ledger||r.status==='draft')return null;
+ if(r.netPaid!==undefined)return r.netPaid!=null&&Number.isFinite(Number(r.netPaid))?Number(r.netPaid):null;
+ const ledger=live.finance?.ledger?.filter(e=>e.ref===r.ref);
+ if(!ledger?.length)return null;
+ return ledger.reduce((sum,e)=>sum+Math.round(Number(e.before)*100)-Math.round(Number(e.after)*100),0)/100;
+}
 function dsMoney(r){
  if(waitForSection('finance',()=>dsMoney(r)))return;
  if(r.status==='draft'||!live.can.ledger)return;
  const entries=live.finance.ledger.filter(e=>e.ref===r.ref).reverse();
- const net=entries.reduce((sum,e)=>sum+Math.round(Number(e.before)*100)-Math.round(Number(e.after)*100),0)/100;
+ const net=dsNet6(r);
  const body=entries.map(e=>{
    const debit=Number(e.before)>Number(e.after),amount=Math.abs(Math.round((Number(e.before)-Number(e.after))*100))/100;
    return detail('Référence',esc(e.reference))+detail(debit?'Solde avant débit':'Solde avant',money(Number(e.before)))+
@@ -452,7 +488,7 @@ function dsMoney(r){
      action('receiptLive:'+e.id,icon('Download',18)+'Télécharger le reçu','sbtn')
  }).join('');
  dsPopup('Transaction du dossier',r,detail('Date d’envoi',when(r.filed||r.day))+detail('Tarif du dossier',money(r.price))+
-   (body?body+detail('Montant net payé',money(net)):'<p class="dsSub">Aucune transaction enregistrée pour ce dossier.</p>')+
+   (body?body+detail('Montant net payé',net==null?'—':money(net)):'<p class="dsSub">Aucune transaction enregistrée pour ce dossier.</p>')+
    '<div class="receiptButtons36">'+action('go:wallet','Ouvrir le portefeuille'+icon('ArrowRight',17),'sbtn')+'</div>')
 
 }
@@ -477,9 +513,11 @@ async function dsIdentity(r){
  }catch(e){reportFailure(e)}
 }
 function dsCancel(r){
- if(r.cancelReason){
-  let pending=r.cancelPending;
-  dsPopup('Suivi de l’annulation',r,detail('Demande du',when(r.cancelDay))+detail('Motif',esc(r.cancelReason))+
+ if(!r)return;
+ if(!r.cancelPending&&!r.cancellations?.length&&r.status==='cancelled')return dsHistory(r);
+ if(r.cancelPending||r.cancelReason||r.cancellations?.length){
+  const pending=r.cancelPending;
+  dsPopup('Suivi de l’annulation',r,detail('Demande du',r.cancelDay?when(r.cancelDay):'—')+detail('Motif',esc(r.cancelReason||'—'))+
   detail('Décision d’ESSAFARIA',pending?'En attente':r.cancellations[0]?.status==='APPROVED'?'Acceptée':'Refusée')+detail('Remboursement',pending?'En attente de décision':money(r.refund||0))+
   (r.cancellations[0]?.decision?detail('Motif de la décision',esc(r.cancellations[0].decision)):'')+
   (r.refund&&live.can.ledger?action('dsMoney:'+r.ref,'Voir la transaction','btn primary'):''),true);return
@@ -496,7 +534,7 @@ function dsCancel(r){
  };dsFocus34(field)
 }
 async function dsAnnul(r){
- if(!r?.canCancel||r.cancelReason||!id('dsReason'))return;
+ if(!r?.canCancel||r.cancelPending||r.cancelReason||r.cancellations?.length||!id('dsReason'))return;
  const note=id('dsReason').value.trim(),button=q('[data-do^="dsConfirmCancel:"]',overlay);
  if(note.length<8){id('dsWarn').textContent='Indiquez le motif en 8 caractères au minimum.';id('dsReason').setAttribute('aria-invalid','true');id('dsReason').focus();dsRefresh34(id('dsWarn'));return}
  if(button.disabled)return;
@@ -513,6 +551,20 @@ function dsPending35(r){
  const pool=route==='cases'?ordered():route==='docs'?dsLibFiltered35().filter(d=>d.need).map(d=>getCase(d.ref)):rows;
  return pool.find(x=>x!==r&&dsTodo(x)&&dsNeeds(x).length)||null
 }
+function dsIssue6(file){
+ const cause=!file?.size?'Ce fichier est vide. Choisissez-en un autre.':
+   file.size>2097152?'Ce fichier dépasse 2 Mo. Choisissez une copie plus légère.':'Format non accepté. Choisissez un PDF, JPG, PNG, WebP, DOC ou DOCX.';
+ return (file?.name?file.name+' · ':'')+translate3(cause)
+}
+function dsShift6(record,from,to){
+ const files=dsMemo34(record).files;
+ const source=files.get(from.id),other=files.get(to.id);
+ if(!source||from.id===to.id||![from,to].every(slot=>dsNeeds(record).some(item=>item.id===slot.id&&item.available)))return false;
+ // Moving onto a filled slot swaps the files. Never overwrite the other one.
+ files.set(to.id,source);
+ if(other)files.set(from.id,other);else files.delete(from.id);
+ return true
+}
 function dsRequest(r){
  if(!r)return;
  if(r.cancelPending)return dsCancel(r);
@@ -521,7 +573,10 @@ function dsRequest(r){
  dsPopup('Pièces demandées',r,'<div class="dsTop35"><p class="reason">Message de l’équipe ESSAFARIA</p>'+(requests.length>1?action('dsAddAll35',icon('Files',16)+'Joindre en lot','sbtn','aria-describedby="dsLocal34"')+'<input id="dsFiles35" type="file" multiple hidden>':'')+'</div><div id="dsHint35" role="status" hidden></div>'+requests.map((req,i)=>
   '<div class="dsReq" data-req-box="'+i+'"><b>'+esc(req.title)+'</b><p>'+esc(req.reason)+'</p><div class="dsInput34">'+
   action('dsPickFile34:'+i,icon('Upload',16)+'Choisir un fichier','sbtn','aria-describedby="dsLocal34"')+
-  '<input type="file" id="dsFile34-'+i+'" hidden>'+action('dsRemove:'+i,'','tiny','data-req="'+i+'" aria-pressed="false"')+'</div><div class="dsError34" role="alert"></div></div>').join('')+
+  '<input type="file" id="dsFile34-'+i+'" hidden>'+action('dsRemove:'+i,'','tiny','data-req="'+i+'" aria-pressed="false"')+'</div>'+
+  (req.available?'<div class="dsMap6"></div>':'<p class="dsBlocked6"><span>Ajout indisponible pour cette pièce. Contactez notre équipe.</span> '+action((live.can.post?'quickMsg35:':'dsHelp:')+r.ref,live.can.post?'Écrire à ESSAFARIA':'Assistance','tiny')+'</p>')+
+  '<div class="dsError34" role="alert"></div></div>').join('')+
+  '<label class="dsCheck dsReview6" hidden><input type="checkbox" id="dsChecked6"><span>J’ai vérifié la rubrique de chaque fichier.</span></label>'+
   (more?'<label class="dsCheck"><input id="dsBatch" type="checkbox" '+(dsBatch?'checked':'')+'>Passer au dossier suivant à compléter</label>':'')+
   '<p class="dsSub" id="dsLocal34">Une pièce par fichier, 2 Mo maximum.</p>'+action('replace:'+r.ref,'','btn primary','id="dsSend" disabled'),true);
  const card=q('.dsSpec .sheet');card.classList.add('dsReplace34');card.dataset.ref=r.ref;
@@ -533,33 +588,46 @@ function dsRequest(r){
  }
  const batch=id('dsFiles35');
  function bulk(files){
-  const hint=id('dsHint35'),empty=requests.filter(x=>!memo.files.has(x.id));
-  if(!card.isConnected||!empty.length||!files.length)return;
+  const hint=id('dsHint35'),empty=requests.filter(x=>x.available&&!memo.files.has(x.id));
+  if(!card.isConnected||card.inert||!empty.length||!files.length)return;
   hint.hidden=false;hint.classList.add('dsErr35');
   if(files.length>empty.length){hint.textContent='Sélectionnez une pièce par emplacement libre.';dsRefresh34(hint);return}
-  files.forEach((file,i)=>{if(allowedFile(file))memo.files.set(empty[i].id,{name:file.name,bytes:file.size,file})});
+  files.forEach((file,i)=>{if(allowedFile(file))memo.files.set(empty[i].id,{name:file.name,bytes:file.size,file,bulk:true})});
   hint.classList.remove('dsErr35');hint.hidden=true;
   dsRequestSync34(r);
   files.forEach((file,i)=>{
    if(allowedFile(file))return;
    const err=q('[data-req-box="'+requests.indexOf(empty[i])+'"] .dsError34',card);
-   err.textContent='Vérifiez le format et la taille du fichier.';dsRefresh34(err)
+   err.textContent=dsIssue6(file);dsRefresh34(err)
   });
  }
  if(batch)batch.onchange=()=>{bulk(Array.from(batch.files));batch.value=''};
  for(const [i,req] of requests.entries()){
   const input=id(`dsFile34-${i}`),box=q('[data-req-box="'+i+'"]',card),err=q('.dsError34',box);
   function take(files){
-   if(!box.isConnected||!files?.length)return;
-   if(files.length>1&&batch&&requests.some(x=>!memo.files.has(x.id)))return bulk(Array.from(files));
+   if(!box.isConnected||!files?.length||!req.available||card.inert)return;
    if(files.length!==1||!allowedFile(files[0])){
-    err.textContent=files.length!==1?'Ajoutez un fichier à la fois.':'Vérifiez le format et la taille du fichier.';
+    err.textContent=files.length!==1?'Ajoutez un fichier à la fois.':dsIssue6(files[0]);
     dsRefresh34(err);dsFocus34(q('button',box));return
    }
 
    memo.files.set(req.id,{name:files[0].name,bytes:files[0].size,file:files[0]});dsRequestSync34(r,i)
   }
   input.onchange=()=>{take(input.files);input.value=''};
+  box.onchange=e=>{
+   const choice=e.target;
+   if(!(choice instanceof HTMLSelectElement)||!box.isConnected||card.inert)return;
+   const target=requests.find(item=>item.id===choice.value);
+   if(!target||target===req)return;
+   const fresh=getCase(r.ref);
+   if(!fresh||!dsTodo(fresh)){closeDrawer(false);redrawWorkspace();return}
+   if(card.dataset.requests!==fresh.needs.map(item=>item.id).join('/')){dsRequest(fresh);return}
+   if(dsShift6(fresh,req,target)){
+    dsRequestSync34(fresh);
+    const next=q('[data-req-box="'+requests.indexOf(target)+'"] select',card);
+    dsFocus34(next);next?.scrollIntoView({block:'nearest'})
+   }
+  };
   box.ondragover=e=>{e.preventDefault();box.classList.add('drag34')};
   box.ondragleave=e=>{if(!(e.relatedTarget instanceof Node)||!box.contains(e.relatedTarget))box.classList.remove('drag34')};
   box.ondrop=e=>{e.preventDefault();box.classList.remove('drag34');take(e.dataTransfer.files)}
@@ -568,7 +636,9 @@ function dsRequest(r){
 }
 function dsRequestSync34(r,changed=-1){
  const current=dsMemo34(r).files,requests=dsNeeds(r);
- const n=requests.filter(x=>current.has(x.id)).length;
+ const enabled=requests.filter(req=>req.available);
+ const n=enabled.filter(x=>current.has(x.id)).length;
+ const review=enabled.some(req=>current.get(req.id)?.bulk);
  for(const [i,req] of requests.entries()){
   const btn=q('[data-req="'+i+'"]'),host=btn.closest('.dsReq'),local=current.get(req.id),el=q('.sbtn',host);
   if(i!==changed&&changed!==-1)continue;
@@ -576,31 +646,39 @@ function dsRequestSync34(r,changed=-1){
   btn.innerHTML=local?icon('X',16)+'Retirer':r.fileMeta[req.at]?'Voir l’original':'Formats admis';el.disabled=!req.available;
   el.innerHTML=local?icon('CircleCheck',17)+'<span dir="auto" translate="no">'+esc(local.name)+'</span>'+icon('Pencil',15):icon('Upload',16)+'Choisir un fichier';
   if(local)el.title=local.name;else el.removeAttribute('title');
+  const map=q('.dsMap6',host);
+  if(map){
+   map.innerHTML=local&&enabled.length>1?'<label><span>Rubrique</span><select class="field" aria-label="'+esc(translate3('Rubrique')+' · '+local.name)+'">'+enabled.map((item,index)=>
+    '<option value="'+esc(item.id)+'" '+(item===req?'selected':'')+'>'+esc(translate3(item.title))+(enabled.some(s=>s!==item&&s.title===item.title)?' ('+(index+1)+')':'')+'</option>'
+   ).join('')+'</select></label>':'';
+  }
   host.classList.toggle('attached34',!!local);q('.dsError34',host).textContent='';
   if(i===changed)dsRefresh34(el)
  }
  const bulk=q('[data-do=dsAddAll35]');
  if(bulk){
-  bulk.hidden=requests.length-n<2;
-  const hint=id('dsHint35'),canSwap=requests.length===2&&n===2;
-  hint.hidden=!canSwap;
-  hint.classList.remove('dsErr35');
-  if(canSwap&&!q('[data-do=dsSwap35]',hint)){
-   hint.innerHTML='<span>Vérifiez l’ordre des fichiers.</span>'+action('dsSwap35',icon('ArrowLeftRight',16)+'Inverser','tiny');
-   dsRefresh34(hint)
-  }
+  bulk.hidden=enabled.length-n<2;
+  const hint=id('dsHint35');
+  hint.hidden=!review;hint.classList.remove('dsErr35');
+  hint.textContent=review?'Vérifiez les rubriques. Choisir une rubrique déjà remplie échange les fichiers.':''
  }
- const send=id('dsSend');send.disabled=!n;
+ const send=id('dsSend'),check=/** @type {HTMLInputElement} */(id('dsChecked6'));
+ check.parentElement.hidden=!review;check.checked=false;
+ check.onchange=()=>{send.disabled=!n||(review&&!check.checked)};
+ send.disabled=!n||review;
  send.innerHTML=icon('Upload',17)+'<span>'+(n===1?'Transmettre la pièce':'Transmettre les pièces')+'</span><b dir="ltr">'+n+' / '+requests.length+'</b>';
 }
 async function replaceCase(ref){
  let r=getCase(ref),card=q('.dsReplace34');
- if(!r||!dsTodo(r)||!card||card.dataset.ref!==ref||card.closest('.closing')||id('dsSend').disabled)return;
- if(card.dataset.requests!==r.needs.map(x=>x.id).join('/')){
+ if(!card||card.dataset.ref!==ref||card.closest('.closing')||card.inert||id('dsSend').disabled)return;
+ if(!r||!dsTodo(r)){closeDrawer(false);redrawWorkspace();if(r?.cancelPending)dsCancel(r);else unavailableLink();return}
+ if(card.dataset.requests!==r.needs.map(x=>x.id).join('/')||r.needs.some(x=>dsMemo34(r).files.has(x.id)&&!x.available)){
   dsRequest(r);toast('La demande de pièce a changé. Vérifiez les fichiers.','info');return
  }
  const selected=dsMemo34(r).files,reqs=r.needs.filter(x=>selected.has(x.id));
  if(!reqs.length)return;
+ const check=/** @type {HTMLInputElement} */(id('dsChecked6'));
+ if(reqs.some(item=>selected.get(item.id)?.bulk)&&!check.checked)return;
  id('dsSend').disabled=true;
  dsBatch=!!(id('dsBatch')&&id('dsBatch').checked);
  const send=id('dsSend');
@@ -615,6 +693,7 @@ async function replaceCase(ref){
   await refreshWorkspace('cases','notices');
   if(!send.isConnected)return;
   r=getCase(ref);
+  if(!r){closeDrawer(false);redrawWorkspace();unavailableLink();return}
   r.replaced=!r.needs.length;
  }catch(e){
    card.inert=false;
@@ -637,7 +716,7 @@ async function replaceCase(ref){
    dsLibRender();if(keyMode||next)dsFocus34(q('#dsLibrary .dsFix')||id('dsLibQ'))
   }else{
    if(next)chosen=next.ref;
-   updateTable(true);
+   updateTable(true);selectedLink('cases',getCase(chosen)?.id);
    if(keyMode||next)dsFocus34(q('.recState button')||q('.dsName')||q('#record button'))
   }
   if(next)dsRequest(next)
@@ -649,7 +728,7 @@ function dsRowMenu(b,r){
  let content=popTitle(r.name,r.ref)+'<hr>'+option('copy:'+r.ref,'Copy','Copier la référence')+option('dsIdentity:'+r.ref,'UserRound','Fiche du voyageur')+option('dsHistory:'+r.ref,'History','Historique du dossier')+
  option('jumpFiles:'+r.ref,'Paperclip','Voir les pièces')+option('quickMsg35:'+r.ref,'MessageCircle','Écrire à ESSAFARIA')+
  (r.status!=='draft'&&live.can.ledger?option('dsMoney:'+r.ref,'Wallet','Voir la transaction'):'')+
- (r.decision?option('dsDownload:'+r.ref+'_d','Download','Télécharger la décision'):'')+
+ (r.decision?option('dsDownload:'+dsDocKey6(r.ref,r.decision),'Download','Télécharger la décision'):'')+
  (dsTodo(r)?option('reprompt:'+r.ref,'Upload','Compléter le dossier'):'')+
  option('dsHelp:'+r.ref,'CircleHelp','Assistance')+
  (r.cancelReason||r.canCancel?'<hr>'+option('dsCancel:'+r.ref,'CircleSlash',r.cancelReason?'Suivi de l’annulation':'Demander l’annulation'):'');
@@ -657,10 +736,10 @@ function dsRowMenu(b,r){
 }
 function dsCountry34(button){
  if(anchor===button)return closePop(true);
- const pool=filterList({...filters,country:''}).filter(r=>filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status));
+ const pool=filterList({...filters,country:''}).filter(r=>dsStatus6(r,filters.status));
  const names=Array.from(new Set(rows.map(r=>r.country))).sort((a,b)=>translate3(a).localeCompare(translate3(b),document.documentElement.lang));
  const options=term=>{
-  const list=names.filter(name=>dsMatches34([name,translate3(name),catalog3[name]?.[0].iso],term));
+  const list=names.filter(name=>dsMatches34([name,translate3(name),dsCountryNames6(name),catalog3[name]?.[0].iso],term));
   if(!term)list.unshift('');
   return list.map(name=>{
    const active=name===filters.country;
@@ -690,11 +769,12 @@ document.addEventListener('keydown',e=>{
  const ref=list[j].ref;
  if(Math.floor(j/dsPageSize)===dsPage)selectRecord(ref,true);
  else{chosen=ref;updateTable(true)}
+ selectedLink('cases',list[j].id);
  const selected=q('.queueRow[aria-pressed=true]');dsFocus34(e.key==='Enter'?(q('.recState button')||q('.dsName')):selected)
 });
 
 function dsFilterPanel(){
- const sample=flag=>filterList({...filters,scope:'all',filed:flag}).filter(r=>filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status));
+ const sample=flag=>filterList({...filters,scope:'all',filed:flag}).filter(r=>dsStatus6(r,filters.status));
  const scopePool=sample(filters.filed);
  const opt=(key,val,title)=>'<option value="'+key+'" '+(key===val?'selected':'')+'>'+title+'</option>';
  drawer('Filtres avancés','<div class="dsControls"><label>Vue du dossier<select class="field" id="dsScope">'+
@@ -718,7 +798,7 @@ function renderLibrary(){
 }
 const dsLibList=()=>rows.flatMap(r=>dsFiles(r)).filter(d=>d.status!=='Brouillon').sort((a,b)=>b.day.localeCompare(a.day));
 function dsLibPool35(){
- return dsLibList().filter(d=>dsMatches34([d.owner,d.title,translate3(d.title),d.name,d.ref,getCase(d.ref)?.country||'',translate3(getCase(d.ref)?.country||'')],dsLib.q));
+ return dsLibList().filter(d=>dsMatches34([d.owner,d.title,translate3(d.title),d.name,d.ref,getCase(d.ref)?.country||'',translate3(getCase(d.ref)?.country||''),dsCountryNames6(getCase(d.ref)?.country||'')],dsLib.q));
 }
 function dsLibFiltered35(pool=dsLibPool35()){
  const st=dsLib.status;
@@ -741,15 +821,18 @@ function dsLibRender(){
  host.innerHTML=!list.length?'<div class="empty"><h3>'+(st==='fix'&&!dsLib.q?'Tout est à jour':'Aucun document trouvé')+'</h3>'+(dsLib.q?action('clear:dsLibQ','Effacer la recherche','sbtn'):action('dsLibClear','Réinitialiser','sbtn'))+'</div>':
  '<div class="dsLibTable"><table><thead><tr><th>'+list.length+' document'+(list.length>1?'s':'')+'</th><th>Dossier</th><th>État</th><th>Format</th><th>Date</th><th></th></tr></thead><tbody>'+
  list.slice(dsLib.page*size,(dsLib.page+1)*size).map(d=>{
- const key=d.ref+'_'+d.slot,k=d.need?'replace':d.status==='Acceptée'?'ready':d.status==='Reçue'?'review':'sent';
- const origin=esc(getCase(d.ref).country)+' · '+d.ref;
+ const key=dsDocKey6(d.ref,d),k=d.need?'replace':d.status==='Acceptée'?'ready':d.status==='Reçue'?'review':'sent';
+ const origin=esc(getCase(d.ref).country)+' · <bdi>'+esc(d.ref)+'</bdi>';
  const docMain=(d.missing?'<i>'+icon('FilePlus2',22)+'</i>':paper(d.name,38))+'<span><b>'+esc(d.title)+'</b><small>'+esc(d.name||'À ajouter')+'</small></span>';
  const td1=action(d.missing?'reprompt:'+d.ref:'dsOpen:'+key,docMain,'dsFileBtn'+(d.missing?' dsMissing':''));
  const td2=action('case:'+d.ref,'<span><b>'+esc(d.owner)+'</b><small>'+origin+'</small></span>'+icon('ArrowUpRight',16),'dsFileBtn');
  const tag=icon(d.missing?'FilePlus2':d.status==='Acceptée'?'CircleCheck':d.status==='Décision'?'FileText':d.status==='Archivée'?'Archive':d.status==='En attente'?'Hourglass':stage[k].sign,17)+d.status;
  const td3=d.need?action('reprompt:'+d.ref,tag+icon('ChevronRight',15),'queueState dsFix'):'<span class="queueState">'+tag+'</span>';
- const td4=d.missing?'—':esc(d.name.split('.').pop().toUpperCase())+' · '+(d.bytes?Math.ceil(d.bytes/1024):(86+(d.name.length*37)%379))+' Ko';
- const td6=d.missing?'':dsNav('dsDownload:'+key,'Download','Télécharger le document');
+ const bytes=d.bytes??d.size;
+ const sizeText=Number.isFinite(bytes)&&bytes>=0?translate3(Math.ceil(bytes/1024)+' Ko'):'—';
+ const td4=d.missing?'—':esc(d.name.split('.').pop().toUpperCase())+' · '+esc(sizeText);
+ const label=[translate3('Télécharger'),translate3(d.title||'Document'),d.owner,d.ref,d.name].join(' · ');
+ const td6=d.missing?'':ib('dsDownload:'+key,'Download',label,19);
  return '<tr><td>'+td1+'</td><td>'+td2+'</td><td style="'+tones(k)+'">'+td3+'</td><td>'+td4+'</td><td>'+when(d.day)+'</td><td>'+td6+'</td></tr>'}).join('')+'</tbody></table></div>'+dsPages(list.length,dsLib.page,'dsLibPage',size)
 }
 document.addEventListener('input',e=>{
@@ -769,7 +852,7 @@ function onDeskAction(b,a,v,inside){
  if(anchor===b){closePop(true);return true}
  const order=a==='order',opts=order?orderOpts:statusOpts,sel=order?caseOrder:filters.status,pool=filterList({...filters,scope:'all'});
  let content=Object.entries(opts).map(([k,label])=>action((order?'setorder:':'status:')+k,
- (k!=='all'&&!order?'<i style="color:'+stage[k].tone+'">'+icon(stage[k].sign,18)+'</i>':'')+'<span>'+label+'</span>'+(order?'':'<small>'+pool.filter(r=>k==='all'||(k==='replace'?dsTodo(r):r.status===k)).length+'</small>')+(k===sel?icon('Check',17):''),'pick chooseItem'+(k===sel?' selected':''))).join('');
+ (k!=='all'&&!order?'<i style="color:'+stage[k].tone+'">'+icon(stage[k].sign,18)+'</i>':'')+'<span>'+label+'</span>'+(order?'':'<small>'+pool.filter(r=>dsStatus6(r,k)).length+'</small>')+(k===sel?icon('Check',17):''),'pick chooseItem'+(k===sel?' selected':''))).join('');
  pop(b,a,content,order?257:307);return true
  }
  if(a==='dsScope'&&route==='cases'&&['all','active','todo'].includes(v)){
@@ -792,7 +875,12 @@ function onDeskAction(b,a,v,inside){
    restartCases();return true
  }
  if(a==='returnHome'){go('home');window.scrollTo(0,homeScroll);return true}
- if(a==='pick'&&route==='cases'){if(v!==chosen){selectRecord(v,false);selectedLink('cases',getCase(v)?.id)}return true}
+ if(a==='pick'&&route==='cases'){
+   const record=getCase(v);
+   if(!record||!ordered().includes(record)){updateTable(true);unavailableLink();return true}
+   if(v!==chosen)selectRecord(v,false);
+   selectedLink('cases',record.id);return true
+ }
  if(a==='jumpFiles'){
  closePop(true,true);filesExpanded=true;
  const files=q('.rfiles');files.setAttribute('aria-expanded','true');q('.docpile').hidden=false;
@@ -815,7 +903,7 @@ function onDeskAction(b,a,v,inside){
   boxes.forEach(c=>{c.checked=select;select?dsSel.add(c.dataset.dsbox):dsSel.delete(c.dataset.dsbox)});dsSelection();break}
  case 'dsExport':{
   const records=ordered().filter(r=>dsSel.has(r.ref));
-  if(records.length)csv3('ESSAFARIA-dossiers.csv',[['Référence','Voyageur','Destination','Visa','Statut','Net payé DZD','Dernière activité'],...records.map(r=>[r.ref,r.name,r.country,r.program,dsLabel(r),r.status==='draft'?0:r.price-(r.refund||0),r.day])]);break}
+  if(records.length)csv3('ESSAFARIA-dossiers.csv',[['Référence','Voyageur','Destination','Visa','Statut','Net payé DZD','Dernière activité'],...records.map(r=>[r.ref,r.name,r.country,r.program,dsLabel(r),dsNet6(r)??'',r.day])]);break}
  case 'dsPage':case 'dsStep':{
   const l=ordered();const entry=l[a==='dsPage'?Number(v)*dsPageSize:l.findIndex(r=>r.ref===chosen)+Number(v)];
   if(entry){chosen=entry.ref;updateTable(a==='dsStep');selectedLink('cases',entry.id);
@@ -837,14 +925,6 @@ function onDeskAction(b,a,v,inside){
  case 'dsConfirmCancel':dsAnnul(r);break;
  case 'reprompt':dsRequest(r);break;
  case 'dsAddAll35':id('dsFiles35')?.click();break;
- case 'dsSwap35':{
-  const owner=getCase(b.closest('.dsReplace34').dataset.ref);
-  if(!owner||!dsTodo(owner))break;
-  if(b.closest('.dsReplace34').dataset.requests!==owner.needs.map(x=>x.id).join('/')){dsRequest(owner);break}
-  const [first,second]=dsNeeds(owner),files=dsMemo34(owner).files;
-  if(!second||!files.has(first.id)||!files.has(second.id))break;
-  const a=files.get(first.id);files.set(first.id,files.get(second.id));files.set(second.id,a);
-  dsRequestSync34(owner);qa('.dsInput34 .sbtn').forEach(dsRefresh34);break}
  case 'dsPickFile34':id('dsFile34-'+v)?.click();break;
  case 'dsRemove':{
   const person=getCase(b.closest('.dsReplace34').dataset.ref);if(!person)break;
@@ -867,7 +947,7 @@ function onDeskAction(b,a,v,inside){
   break}
  case 'dsVersions':dsPopup('Versions précédentes',r,dsFiles(r).filter(x=>String(x.slot)[0]==='v').map(d=>dsDocument(r,d)).join(''));break;
  case 'dsOpen':case 'dsDownload':{
-  const d=dsFiles(r).find(x=>String(x.slot)===v.split('_')[1]);
+  const d=dsResolveDoc6(v);
   if(d){if(a==='dsOpen')dsPreview35(d);else openAttachment(d,false)}break}
  case 'dsLibFilter':{
   if(anchor===b){closePop(true);break}
@@ -880,12 +960,22 @@ function onDeskAction(b,a,v,inside){
  return true
 }
 window.extraTranslations3=(window.extraTranslations3||'')+`
+La demande de pièce a changé. Vérifiez les fichiers.|The document request has changed. Check the files.|تغير طلب الوثائق. تحقق من الملفات.
+Ce fichier dépasse 2 Mo. Choisissez une copie plus légère.|This file exceeds 2 MB. Choose a smaller copy.|يتجاوز حجم الملف 2 ميغابايت. اختر نسخة أصغر.
+Format non accepté. Choisissez un PDF, JPG, PNG, WebP, DOC ou DOCX.|Unsupported format. Choose a PDF, JPG, PNG, WebP, DOC or DOCX file.|صيغة غير مدعومة. اختر ملف PDF أو JPG أو PNG أو WebP أو DOC أو DOCX.
+Ajout indisponible pour cette pièce. Contactez notre équipe.|This document cannot be uploaded here. Contact our team.|لا يمكن إرفاق هذه الوثيقة هنا. تواصل مع فريقنا.
+Rubrique|Document type|نوع الوثيقة
+J’ai vérifié la rubrique de chaque fichier.|I checked the document type for each file.|تحققت من نوع الوثيقة لكل ملف.
+Vérifiez les rubriques. Choisir une rubrique déjà remplie échange les fichiers.|Check the document types. Selecting a filled slot swaps the two files.|تحقق من أنواع الوثائق. اختيار خانة مشغولة يبدّل الملفين.
+Aucune pièce à fournir pour le moment.|No documents are needed right now.|لا توجد وثائق مطلوبة حاليًا.
+La liste a changé. Vérifiez le document avant de le rouvrir.|The list has changed. Check the document before opening it again.|تغيّرت القائمة. راجع الوثيقة قبل فتحها مجددًا.
 Approuvé · fichier à venir|Approved · file pending|مقبول · الملف قيد التحضير
 Le fichier sera disponible ici dès sa réception.|The file will be available here once received.|سيظهر الملف هنا فور استلامه.
 Sélection ajustée aux filtres actifs|Selection updated for current filters|تم تحديث التحديد حسب الفلاتر
 À ajouter|To add|مطلوب
 En attente|Pending|قيد الانتظار
 ESSAFARIA examine votre demande. Le remboursement reste à confirmer.|ESSAFARIA is reviewing your request. The refund is pending approval.|طلبك قيد المراجعة لدى أسفارية. استرجاع المبلغ رهن الموافقة.
+Remboursé intégralement|Fully refunded|تم الاسترداد بالكامل
 Net payé|Net paid|الصافي المدفوع
 Écrire à ESSAFARIA|Contact ESSAFARIA|مراسلة أسفارية
 mouvement antérieur au relevé|transaction before this statement|عملية سابقة لفترة الكشف
@@ -936,7 +1026,10 @@ function dsPreview35(d,step=1){
  wrap.insertAdjacentHTML('beforebegin','<div class="dsBrowse35"><b dir="auto">'+esc(d.owner)+'</b>'+control(-1,'Document précédent')+'<span dir="ltr" aria-live="polite">'+(i+1)+' / '+list.length+'</span>'+control(1,'Document suivant')+'</div>');
  const bar=q('.dsBrowse35',overlay),dir=document.documentElement.dir==='rtl'?-1:1;
  const btn=delta=>/** @type {HTMLButtonElement} */(q('[data-step="'+delta+'"]',bar));
- for(const delta of [-1,1])btn(delta).onclick=()=>dsPreview35(list[i+delta],delta);
+ for(const delta of [-1,1])btn(delta).onclick=()=>{
+  const target=list[i+delta];
+  if(target)dsPreview35(dsResolveDoc6(dsDocKey6(target.ref,target)),delta)
+ };
  bar.parentElement.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
   if(q('.sample3.big',overlay)&&e.target instanceof Node&&wrap.contains(e.target))return;

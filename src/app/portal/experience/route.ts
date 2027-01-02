@@ -103,6 +103,80 @@ ${art.style}<style>
 @media (max-width: 400px) {
   .vsOffer::before { inset-inline: -3.8vw }
 }
+
+/* Documents and requested files */
+.dsReplace34 .dsMap6:empty,.dsReplace34 .dsReview6[hidden]{display:none}
+.dsReplace34 .dsMap6{width:100%;min-width:0}
+.dsMap6 label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin-top:7px;font-size:15px}
+.dsMap6 select.field{width:100%;min-width:0;min-height:44px;text-overflow:ellipsis}
+.dsReplace34 .dsReview6{min-height:44px;cursor:pointer}
+.dsReplace34 #dsHint35,.dsReplace34 .dsError34,.dsReplace34 .dsBlocked6{overflow-wrap:anywhere}
+.dsReplace34 .dsInput34 .sbtn,.dsLibrary .dsFileBtn,.dsLibrary .ico-btn,.dsLibrary .dsFix{min-height:44px}
+.dsLibrary .ico-btn{min-width:44px}
+.dsLibrary .dsLibQuery .find,.dsLibrary .dsLibQuery input{min-width:0}
+@media(max-width:1120px){
+ .dsLibrary .dsLibQuery{flex-wrap:wrap}
+ .dsLibrary .docTabs33{order:5;flex:0 0 100%;margin:0}
+ .dsLibrary .dsLibTable table,.dsLibrary .dsLibTable tbody{display:block;min-width:0;width:100%}
+ .dsLibrary .dsLibTable thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+ .dsLibrary .dsLibTable tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto 44px;grid-template-areas:"file person state download" "format date state download";column-gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+ .dsLibrary .dsLibTable td{border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+ .dsLibrary .dsLibTable td:first-child{grid-area:file}
+ .dsLibrary .dsLibTable td:nth-child(2){grid-area:person}
+ .dsLibrary .dsLibTable td:nth-child(3){grid-area:state}
+ .dsLibrary .dsLibTable td:nth-child(4){grid-area:format;color:var(--muted)}
+ .dsLibrary .dsLibTable td:nth-child(5){grid-area:date;color:var(--muted)}
+ .dsLibrary .dsLibTable td:last-child{grid-area:download}
+ .dsLibrary .docTabs33 button,.dsLibrary .dsPages button,.dsLibrary .dsLibQuery button.qbutton,.dsLibrary .resetq{min-height:44px}
+ .dsLibrary .dsPages button{min-width:44px}
+}
+@media(max-width:720px){
+ .dsLibrary .deskTop{flex-wrap:wrap;gap:8px}
+ .dsLibrary .dsLibQuery{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px}
+ .dsLibrary .dsLibQuery .find,.dsLibrary .docTabs33{grid-column:1/-1;width:100%}
+ .dsLibrary .dsLibQuery .qbutton{min-width:0;justify-content:space-between}
+ .dsLibrary .docTabs33 button{flex:1;min-width:0;padding:5px 2px;flex-wrap:wrap;font-size:14px;gap:4px;overflow-wrap:anywhere}
+ .dsLibrary .dsLibTable tbody tr{grid-template-columns:minmax(0,1fr) auto 44px;grid-template-areas:"file file download" "person person person" "state state state" "format date date";gap:6px 8px;padding-block:14px}
+ .dsLibrary .dsLibTable .dsFileBtn span b,.dsLibrary .dsLibTable .dsFileBtn span small{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+ .dsLibrary .dsLibTable td:nth-child(4),.dsLibrary .dsLibTable td:nth-child(5){font-size:14px}
+ .dsLibrary .dsLibTable td:nth-child(5){text-align:end}
+ .dsReplace34 .dsInput34,.dsReplace34 .dsTop35{flex-wrap:wrap;gap:6px}
+ .dsReplace34 .dsInput34 .sbtn{flex:1 1 150px;max-width:100%}
+ .dsReplace34 .dsInput34 .tiny{min-height:44px}
+}
+
+#roomMatches6[hidden]{display:none}
+#fly .bellPair6{background:var(--soft);border-radius:12px;padding-bottom:2px}
+#fly .bellPair6 .pick{min-width:0;white-space:normal}
+#fly .bellPair6 .pick>span{min-width:0;overflow-wrap:anywhere}
+#fly .bellPair6 .tiny{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 13px;margin-inline-start:22px}
+#fly .bellPair6 .tiny:hover{background:#e5eef6}
+#noteList3 [data-do="moreNotices6"]{display:flex;justify-content:center;gap:9px;align-items:center;min-height:44px;margin:14px auto}
+
+.vsProfiles .vsPerson{height:auto;min-height:52px;padding-block:6px}
+.vsProfiles .vsPerson>span:last-child{min-width:0}
+.vsIdentity6{display:block;font-size:13px;line-height:1.35;font-weight:500;color:#45576c;white-space:normal;overflow-wrap:anywhere}
+.vsFund6{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;margin:0 0 9px}
+.vsFund6 p{width:100%;font-size:14px;line-height:1.4;color:#485e74;margin:0}
+.vsFund6 button{padding-inline:0;text-align:start;white-space:normal;min-height:38px}
+.vsRoot .vsLabel .vsNote6,.vsPane .vsNote6{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.38;font-size:14px;color:#486078;margin-block-start:4px}
+.vsFiles .vsFile:has(.vsNote6),.vsFiles .vsFileName:has(.vsNote6){height:auto;min-height:60px;padding-block:5px}
+.vsProfiles .vsPerson{max-width:100%;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.firstVisa6{max-width:100%;text-align:start;white-space:normal}
+.guideVisa6 ol{padding-inline-start:1.4em;display:grid;gap:16px;line-height:1.5;margin:8px 0 24px}
+.guideVisa6 li::marker{font-weight:700;color:var(--ink)}
+.destName32{min-width:0;overflow-wrap:anywhere}
+.destName32 small,.answer32 .totalPrice6{display:block;margin-top:3px;font-size:14px;line-height:1.35}
+.answer32 .cost32{text-align:end}
+.countryGrid33 .pick:has(.totalPrice6),.countryGrid33 .pick:has(small+small){height:auto;min-height:91px}
+.countryGrid33 .pick>span:last-child{min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:520px){
+.answer32:has(.totalPrice6){display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+.answer32:has(.totalPrice6) .cost32{grid-column:2/-1;text-align:start;margin-inline:0!important;white-space:normal;width:100%}
+.answer32:has(.totalPrice6) .totalPrice6{display:inline;margin-inline-start:9px}
+.countryGrid33 .pick .miniPhoto33{width:64px;height:56px}
+}
+
 </style></head><body><header class="shell"><div class="wrap top" id="top"></div></header>
 <main class="wrap" id="view"></main>
 <div id="overlay"></div><div id="fly"></div><div id="alerts" role="status" aria-live="polite"></div>

@@ -33,11 +33,17 @@ function moveDraftFiles(person,previous,next){
   const shelf=new Map(person.shelf);
   previous.requirements.forEach(({id},i)=>{
     const entries=person.files[i];
-    if(entries?.length)shelf.set(id,entries);else shelf.delete(id);
+    const portable=entries?.filter(ref=>!ref.source?.tripSpecific);
+    const bound=entries?.filter(ref=>ref.source?.tripSpecific&&ref.source.programmeId===previous.id);
+    const key=previous.id+'/'+id;
+    if(portable?.length)shelf.set(id,portable);else shelf.delete(id);
+    if(bound?.length)shelf.set(key,bound);else shelf.delete(key);
   });
   const files={};
   next.requirements.forEach(({id,shared},i)=>{
-    const entries=shelf.get(id)?.filter(ref=>shared||!ref.shared);
+    const entries=[...(shelf.get(id)||[]),...(shelf.get(next.id+'/'+id)||[])]
+      .filter(ref=>(shared||!ref.shared)&&(!ref.source?.tripSpecific||ref.source.programmeId===next.id));
+    if(entries.length>3)throw bookingError('SLOT_LIMIT');
     if(entries?.length)files[i]=entries;
   });
   return {...person,files,shelf};
@@ -55,8 +61,10 @@ async function checkBeforeSend(offer,members){
     fullName:p.name,nationality:nationalityCode(p.nationality),
   })));
   if(checks.some(c=>c.catalogueChanged||c.fee==null||Number(c.fee)!==offer.price))throw bookingError('CATALOGUE_CHANGED');
-  if(checks.some(c=>Number(c.balance)<members.length*offer.price))throw bookingError('INSUFFICIENT_FUNDS');
-  return checks.find(c=>c.possibleDuplicate);
+  const balance=Math.min(...checks.map(c=>Number(c.balance)));
+  if(!Number.isFinite(balance))throw bookingError('UNAVAILABLE');
+  if(balance<members.length*offer.price)throw Object.assign(bookingError('INSUFFICIENT_FUNDS'),{balance});
+  return checks;
 }
 /** @param {{group:string;persons:string[]}} key @returns {Promise<PanoramaOrder>} */
 async function prepareApplication(offer,members,departure,key){
@@ -67,7 +75,10 @@ async function prepareApplication(offer,members,departure,key){
     const attempt=key.persons[i],files=[];
     for(const [index,list] of Object.entries(p.files)){
       const requirement=offer.requirements[index];
-      for(const [slot,ref] of list.entries())files.push(await stagePiece(p,ref,{attempt,visaTypeId:offer.id},requirement.id,slot));
+      for(const [slot,ref] of list.entries()){
+        if(ref.source?.tripSpecific&&ref.source.programmeId!==offer.id)throw bookingError('TRAVELLER_CHANGED');
+        files.push(await stagePiece(p,ref,{attempt,visaTypeId:offer.id},requirement.id,slot));
+      }
     }
     const notes=[departure?'Départ le '+departure:'',p.note].filter(Boolean).join('\n');
     roster.push({attempt,profileId:p.id||undefined,name:p.name,nationality:nationalityCode(p.nationality),

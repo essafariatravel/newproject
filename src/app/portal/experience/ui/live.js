@@ -57,7 +57,7 @@ function readCases(items){
   return items.map((r,i)=>{
     const seen=new Map(),versions=[],fileMeta=[],offer=byId.get(r.visaId);
     const official=r.files.find(f=>f.decision);
-    const decision=official?{...official,name:official.filename,day:isoDay(official.at)}:null;
+    const decision=official?{...official,name:official.filename,bytes:official.size,day:isoDay(official.at)}:null;
     for(const f of r.files){
       if(f.decision)continue;
       const file={...f,name:f.filename,bytes:f.size,day:isoDay(f.at)};
@@ -123,23 +123,34 @@ function applyState(data){
 }
 // Read only the matches for a typed number, and discard superseded replies.
 const searchInputs=new WeakMap();
+async function waitPassport6(input){
+  const state=searchInputs.get(input);
+  if(!state)return true;
+  if(state.text!==input.value)return false;
+  if(!state.done)return true;
+  return await state.done&&state.text===input.value&&state===searchInputs.get(input);
+}
 function searchPassport(input,render){
   const previous=searchInputs.get(input);
   if(previous?.text===input.value)return;
   clearTimeout(previous?.timer);
+  previous?.settle?.(false);
   const state={text:input.value,ids:new Set()};
   searchInputs.set(input,state);
   const term=state.text.toUpperCase().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/\s+/g,'');
   if(!/^[A-Z0-9]{5,20}$/.test(term)||!/[0-9]/.test(term))return;
+  state.done=new Promise(resolve=>{state.settle=resolve});
   state.timer=setTimeout(async()=>{
-    if(!input.isConnected||input.value!==state.text)return;
+    if(!input.isConnected||input.value!==state.text)return state.settle(false);
     try{
       const reply=await operation('passportSearch',{term});
       if(input.isConnected&&input.value===state.text&&searchInputs.get(input)===state){
         state.ids=new Set(reply.matches);
         render();
+        state.settle(true);
       }
-    }catch{/* The name, reference and last four digits remain searchable offline. */}
+    }catch{/* Keep local matches navigable by hand if offline. */}
+    finally{state.settle(false)}
   },240);
 }
 function matchedPassport(key,term,record){

@@ -25,7 +25,7 @@
     try { el.focus({preventScroll:true}); } catch(e) { el.focus(); }
   }
   function iconButton(id, name, picture) {
-    return '<button type="button" class="evcal-icon" aria-label="' + name + '" data-key="' + id + '">' + picture + '</button>';
+    return '<button type="button" class="evcal-icon" aria-label="' + esc(translate3(name)) + '" data-key="' + id + '">' + picture + '</button>';
   }
   function dismissCalendar() { if (activePopup) activePopup.close(false); }
   function popup(anchor, options, range) {
@@ -33,6 +33,12 @@
     if (activePopup && anchor === activePopup.anchor) { activePopup.close(true); return; }
     dismissCalendar();
     var opts = options || {};
+    // Accessible names combine translated controls and dates before focus enters the dialog.
+    const lang=prefs3.lang,locale=lang==='ar'?'ar-DZ':lang==='en'?'en-GB':'fr-FR';
+    const say=(fr,en,ar)=>lang==='ar'?ar:lang==='en'?en:fr;
+    const fullDate=new Intl.DateTimeFormat(locale,{timeZone:'UTC',dateStyle:'full',calendar:'gregory'});
+    const localMonths=months.map(m=>translate3(m)),shortMonths=short.map(m=>translate3(m));
+    const dayNames=say(weekdays.map(w=>w.slice(0,2)),['Mo','Tu','We','Th','Fr','Sa','Su'],['اثن','ثلا','أرب','خمي','جمع','سبت','أحد']);
     var lo = parse(opts.min, Date.UTC(1000, 0, 1));
     var hi = Math.max(lo, range ? today : parse(opts.max, Date.UTC(9999, 11, 31)));
     var selected = parse(range ? opts.from : opts.value, null);
@@ -47,7 +53,7 @@
     var yearStart = yearPage(current);
     var mode = 'day', layer = document.createElement('div');
     var oldExpanded = anchor.getAttribute('aria-expanded'), oldControls = anchor.getAttribute('aria-controls');
-    var heading = opts.label || (range ? 'Période d’activité' : 'Choisir une date');
+    var heading = translate3(opts.label || (range ? 'Période d’activité' : 'Choisir une date'));
     layer.id = 'evcal-dialog';
     layer.className = range ? 'evcal evcal-range' : 'evcal';
     layer.setAttribute('role', 'dialog');
@@ -116,10 +122,10 @@
         (mode === 'day' ? ' data-iso="' + iso(t) + '"' : '') +
         (disabled ? ' disabled' : '') + '><span>' + text + '</span></button>';
     }
-    function stamp(t) {return date(t) + ' ' + short[mon(t)].toLowerCase();}
+    function stamp(t) {return date(t) + ' ' + shortMonths[mon(t)];}
     function paint(hover) {
       if (!range) return;
-      var a=selected, b=last || hover, hint='Choisissez la date de début';
+      var a=selected, b=last || hover, hint=translate3('Choisissez la date de début');
       if (a !== null) {
         if (b !== null && b < a) {var swap=a; a=b; b=swap;}
         if (!b) hint=stamp(a)+' · '+translate3('Un jour ou choisissez la fin');
@@ -162,7 +168,7 @@
         const t=m?parse(m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'),null):null;
         if(t===null||t<lo||t>hi){
           field.setAttribute('aria-invalid','true');hint.setAttribute('role','alert');
-          hint.textContent=t===null?'Date non valide. Utilisez le format JJ/MM/AAAA.':translate3('Date hors période')+' · '+limits;
+          hint.textContent=t===null?translate3('Date non valide. Utilisez le format JJ/MM/AAAA.'):translate3('Date hors période')+' · '+limits;
           focus(field);field.select();shake34(field);position();return
         }
         choose(t)
@@ -175,32 +181,33 @@
       var startYear = yearStart = bound(yearStart,year(lo),Math.max(year(lo),year(hi)-11));
       var start = days ? Date.UTC(y,m,1) : years ? Date.UTC(startYear,0,1) : Date.UTC(y,0,1);
       var end = days ? Date.UTC(y,m+1,0) : years ? Date.UTC(startYear+11,11,31) : Date.UTC(y,11,31);
-      var title = years ? startYear + ' – ' + (startYear + 11) : days ? months[m] + ' ' + y : String(y);
+      var title = years ? startYear + ' – ' + (startYear + 11) : days ? localMonths[m] + ' ' + y : String(y);
       var center = days ?
-        '<button type="button" data-key="month" aria-label="Changer de mois, ' + months[m] + '">' + months[m] + '</button>' +
-        '<button type="button" data-key="year" aria-label="Changer d’année, ' + y + '">' + y + icon('ChevronDown',14) + '</button>' :
-        '<button type="button" data-key="day" aria-label="Retour au calendrier">' + title + icon('ChevronUp',14) + '</button>';
+        '<button type="button" data-key="month" aria-label="' + say('Changer de mois, ','Change month, ','تغيير الشهر، ') + localMonths[m] + '">' + localMonths[m] + '</button>' +
+        '<button type="button" data-key="year" aria-label="' + say('Changer d’année, ','Change year, ','تغيير السنة، ') + y + '">' + y + icon('ChevronDown',14) + '</button>' :
+        '<button type="button" data-key="day" aria-label="' + translate3('Retour au calendrier') + '">' + title + icon('ChevronUp',14) + '</button>';
       var content = '', i, t;
       if (days) {
-        for (i=0;i<7;i++) content += '<span class="evcal-weekday" aria-hidden="true">' + weekdays[i].slice(0,2) + '</span>';
+        for (i=0;i<7;i++) content += '<span class="evcal-weekday" aria-hidden="true">' + dayNames[i] + '</span>';
         var first = start - weekday(start)*day;
         var slots = Math.max(35,Math.ceil(((end-first)/day+1)/7)*7);
         for (i=0;i<slots;i++) {
           t = first + i*day;
-          content += cell(t,date(t),weekdays[i%7] + ' ' + date(t) + ' ' + months[mon(t)].toLowerCase() + ' ' + year(t),mon(t)!==m);
+          content += cell(t,date(t),fullDate.format(t),mon(t)!==m);
         }
       } else {
         for (i=0;i<12;i++) {
           t = years ? Date.UTC(startYear+i,0,1) : Date.UTC(y,i,1);
-          content += cell(t, years ? year(t) : short[i], years ? String(year(t)) : months[i] + ' ' + y, false);
+          content += cell(t, years ? year(t) : shortMonths[i], years ? String(year(t)) : localMonths[i] + ' ' + y, false);
         }
       }
-      var unit = days ? 'Mois' : years ? 'Groupe d’années' : 'An';
+      const previous=days?say('Mois précédent','Previous month','الشهر السابق'):years?say('Groupe d’années précédent','Previous year range','مجموعة السنوات السابقة'):say('Année précédente','Previous year','السنة السابقة');
+      const next=days?say('Mois suivant','Next month','الشهر التالي'):years?say('Groupe d’années suivant','Next year range','مجموعة السنوات التالية'):say('Année suivante','Next year','السنة التالية');
       const typing=range?'':iconButton('entry','Saisir une date',icon('Keyboard',18));
       var quick=range ? '<div class="evcal-shortcuts">'+preset('today',1,'Aujourd’hui')+preset('7d',7,'7 jours')+preset('30d',30,'30 jours')+'</div>' : '';
       layer.innerHTML =
         '<div class="evcal-nav"><div class="evcal-select" aria-live="polite">' + center + '</div>' +
-        typing+iconButton('prev',unit + ' précédent',icon('ChevronLeft',17)) + iconButton('next',unit + ' suivant',icon('ChevronRight',17)) + '</div>' +
+        typing+iconButton('prev',previous,icon('ChevronLeft',17)) + iconButton('next',next,icon('ChevronRight',17)) + '</div>' +
         quick +
         '<div class="evcal-grid evcal-' + mode + (dir < 0 ? ' evcal-back' : dir > 0 ? ' evcal-forward' : '') + '" role="group" aria-label="' + title + '">' + content + '</div>' +
         (range ? '<div class="evcal-hint" aria-live="polite"></div>' : '') +
@@ -269,8 +276,8 @@
         else close(true);
         return;
       }
-      if (!layer.contains(e.target)) return;
-      if (!range&&mode==='day'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-9]$/.test(key)){e.preventDefault();direct34(key);return}
+      if (!layer.contains(e.target)||e.isComposing) return;
+      if (!range&&mode==='day'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-9٠-٩۰-۹]$/.test(key)){e.preventDefault();direct34(String(key.charCodeAt(0)&15));return}
       if(mode==='entry'&&key==='Enter'&&e.target.id==='entry34'){e.preventDefault();/** @type {HTMLButtonElement} */(layer.querySelector('[data-key=apply]')).click();return}
       if (key === 'Tab') {
         var all = layer.querySelectorAll('input,button:not([disabled]):not([tabindex="-1"])');

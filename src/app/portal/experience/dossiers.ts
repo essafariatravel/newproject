@@ -31,7 +31,7 @@ type Attachment={id:string;filename:string;mime:string;size:number;at:string;ver
 type Need={id:string;item:string;reason:string;code:string;name:string;fr:string|null;available:boolean};
 type CaseRecord={
   id:string; ref:string; countryName:string; iso:string|null; visaId:string; program:string;
-  name:string;code:string;terminal:boolean;submitted:string|null;created:string;activity:string;price:string;
+  name:string;code:string;terminal:boolean;submitted:string|null;created:string;activity:string;price:string;netPaid:string|null;
   minDays:number|null;maxDays:number|null;personId:string|null;nationality:string|null;groupId:string|null;vfs:string|null;
   otherProfiles:string[];groupPosition:number|null;
   cancellations:{reason:string;status:string;at:string;decision:string|null;date:string|null;refund:string|null}[];
@@ -66,6 +66,7 @@ export function statusForCase(code:string,available:boolean,open:boolean) {
 export async function dossiersFor(member:Member,view:"all"|"index"|"history"="all",onlyId?:string) {
   assertMember(member);
   requirePermission(member,"documents.view.all");
+  const financial=hasPermission(member,"wallet.view.own")&&hasPermission(member,"transactions.view.own");
   const hub=hubEnabled(),groups=canAccessGroups(member);
   const provider=configuredStorageProvider();
   const localFiles=provider==="db";
@@ -88,6 +89,9 @@ export async function dossiersFor(member:Member,view:"all"|"index"|"history"="al
         (select max(m.created_at) from ${table("communications")} m where m.application_id=a.id and m.visibility='AGENCY'),
         (select max(r.updated_at) from ${table("document_requests")} r where r.application_id=a.id)) activity,
       coalesce(a.effective_price,a.submitted_price,a.fee)::text price,
+      ${financial?`(select sum(w.balance_before-w.balance_after)::text
+        from ${table("wallet_transactions")} w where w.application_id=a.id
+        and w.agency_id=a.agency_id and w.currency='DZD')`:"null"} "netPaid",
       ${hub?`(select l.profile_id from ${table("traveller_profile_links")} l where l.agency_id=a.agency_id and l.applicant_id=t.id)`:"null"} "personId",
       ${hub?`array(select l.profile_id from ${table("traveller_profile_links")} l
         join ${table("applicants")} other on other.id=l.applicant_id

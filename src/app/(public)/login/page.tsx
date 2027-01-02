@@ -64,7 +64,7 @@ export default async function LoginPage({searchParams}: LoginPageProps) {
       registerLabel={ct("Register your agency")}
       disclosure={ct("Access is restricted to authorized users. All activity is logged and audited.")}
     >
-      {notices.has("reason") && <p role="status" className="premium-notice">{ct("Your session has expired. Sign in again to continue.")}</p>}
+      {notices.has("reason") && <p role="status" className="premium-notice">{locale === "ar" ? "سجّل الدخول للمتابعة." : locale === "en" ? "Sign in to continue." : "Connectez-vous pour continuer."}</p>}
       {notices.has("reset") && <p role="status" className="premium-notice" data-tone="success">{ct("Your password has been updated. Sign in with your new password.")}</p>}
       {sp.refresh === "deployment" && <p role="status" className="premium-notice">{releaseRecoveryCopy(locale).login}</p>}
       <ReleaseUpdate deployment={releaseIdentity().deployment} locale={locale} className="premium-notice" />

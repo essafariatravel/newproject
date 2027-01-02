@@ -44,7 +44,7 @@ export async function agencyNotificationTotals(userId: string, agencyId: string)
 
 export type AgencyNotificationFilter = keyof typeof category | "action" | "all";
 // Staff feeds and notification delivery continue to use the original query.
-export async function listAgencyNotifications(userId: string, limit: number, filter: AgencyNotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;groupPage?:{page:number;size:number}}, reader: Pick<typeof db,"select"> = db) {
+export async function listAgencyNotifications(userId: string, limit: number, filter: AgencyNotificationFilter, options: {agencyId:string;unread?:boolean;q?:string;offset?:number;financial?:boolean;excludeAction?:boolean;detail?:boolean;requestContext?:boolean;workspaceHistory?:"full"|"updates";groupPage?:{page:number;size:number}}, reader: Pick<typeof db,"select"> = db) {
   const conditions = [recipientScope(userId, options.agencyId)];
   if (filter !== "action" && filter !== "all") conditions.push(category[filter]);
   // Agency action projection: the request must still be open, or the latest public message awaits a reply.
@@ -77,6 +77,13 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
   )`;
   const topupMatch=sql`topup.agency_id=${options.agencyId} and (topup.id=${notifications.topupRequestId} or (${notifications.type}='WALLET_TOPUP_DECIDED' and topup.reference=substring(${notifications.body} from '^Request (TOP-[0-9]{4}-[0-9]+) was ')))`;
   const txMatch=sql`tx.agency_id=${options.agencyId} and tx.currency='DZD' and ((${notifications.type}='WALLET_ADJUSTED' and tx.reference=substring(${notifications.body} from 'Reference (WLT-[0-9]{4}-[0-9]+)[.]$')) or (${notifications.type}='WALLET_TOPUP_DECIDED' and exists (select 1 from ${table("wallet_topup_requests")} topup where ${topupMatch} and topup.wallet_transaction_id=tx.id and topup.status='PROCESSED')))`;
+  if(options.workspaceHistory==="updates"){
+    conditions.push(sql`(${notifications.readAt} is null or ${actionCondition} or ${notifications.id} in (
+      select recent.id from ${table("notifications")} recent
+      where recent.user_id=${userId} and (recent.agency_id is null or recent.agency_id=${options.agencyId})
+      order by recent.created_at desc,recent.id desc limit 100
+    ))`);
+  }
   if (filter === "action") conditions.push(actionCondition);
   if (options) {
     if (options.unread) conditions.push(isNull(notifications.readAt));
@@ -167,6 +174,8 @@ export async function listAgencyNotifications(userId: string, limit: number, fil
     .leftJoin(visaTypes, eq(applications.visaTypeId, visaTypes.id))
     .where(and(...conditions))
     .orderBy(desc(notifications.createdAt),desc(notifications.id));
-  if(options.groupPage)return selection;
+  // The agency workspace groups and filters notifications locally. Applying
+  // a row limit here used to drop unresolved actions and older unread messages.
+  if(options.groupPage||options.workspaceHistory)return selection;
   return selection.limit(Number.isFinite(limit)?Math.min(100,Math.max(1,Math.floor(limit))):50).offset(options?Math.max(0,Math.min(100000,Math.floor(options.offset??0))):0);
 }

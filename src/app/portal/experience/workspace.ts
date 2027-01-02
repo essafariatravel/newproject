@@ -86,11 +86,11 @@ export async function financeFor(member:Member,unavailable:OptionalSection[]=[])
   return {ledger:entries.rows,topups:requests.rows,banks:(banks??[]).map(({holderName,bankName,rib})=>({holderName,bankName,rib}))};
 }
 
-export async function noticesFor(member:Member){
+export async function noticesFor(member:Member,workspaceHistory:"full"|"updates"="full"){
   assertMember(member);
   const financial=canReadLedger(member);
   const list=await workspaceSelect(reader=>listAgencyNotifications(
-    member.id,100,"all",{agencyId:member.agencyId,financial,requestContext:true},reader));
+    member.id,100,"all",{agencyId:member.agencyId,financial,requestContext:true,workspaceHistory},reader));
   return list.flatMap(n=>{
     const wallet=n.type.includes("WALLET")||n.type==="TOPUP_REQUESTED";
     if(wallet&&!financial)return [];
@@ -138,7 +138,7 @@ export async function readWorkspaceParts(member:Member,parts:readonly Part[]){
     want.has("people")?peopleFor(member):undefined,
     want.has("finance")?financeFor(member,unavailable):undefined,
     want.has("messages")?messagesFor(member):undefined,
-    want.has("notices")?optionalSection("notices",unavailable,()=>noticesFor(member)):undefined,
+    want.has("notices")?optionalSection("notices",unavailable,()=>noticesFor(member,want.size===1?"updates":"full")):undefined,
     want.has("contact")?optionalSection("contact",unavailable,readContact):undefined,
   ]);
   return {scope:sessionScope(member),unavailable,

@@ -25,7 +25,7 @@ function showMenu(el,key,ref){
  if(anchor===el)return closePop(true);
  let html='',w=300;
  if(key==='more')html=option('new3','Plus','Nouvelle demande')+option('go:docs','Files','Documents')+option('go:news','Newspaper','Actualités visas')+(live.can.ledger?option('go:wallet','Wallet','Portefeuille'):'')+option('profile3:help','CircleHelp','Assistance');
- else if(key==='wallet')html=popTitle(money(account),'Solde disponible')+option('go:wallet','Wallet','Mon portefeuille')+option('recharge3','ArrowUpFromLine','Recharger')+option('bank3','Landmark','Coordonnées bancaires')+option('cap35','Calculator','Capacité de réservation');
+ else if(key==='wallet')html=popTitle(money(account),'Solde disponible')+option('go:wallet','Wallet','Mon portefeuille')+(live.can.fund?option('recharge3','ArrowUpFromLine','Recharger'):'')+option('bank3','Landmark','Coordonnées bancaires')+option('cap35','Calculator','Capacité de réservation');
  else if(key==='profile')html=popTitle(live.me.name,agencyName31()+' · '+translate3(live.me.admin?'Administrateur':'Agent'))+option('profile3:me','UserRound','Mon compte')+option('profile3:agency','Building2','Profil de l’agence')+option('profile3:prefs','SlidersHorizontal','Préférences')+option('profile3:lang','Languages','Français · English · العربية')+'<hr>'+option('logout3','LogOut','Se déconnecter');
  else if(key==='notices'&&window.bell3){html=bell3();w=383}
  else if(key==='country')return selectCountry3();
@@ -42,8 +42,15 @@ function listKeys3(e,key){
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();buttons[e.key==='ArrowDown'?0:buttons.length-1].focus()}
  if(e.key==='Enter'){e.preventDefault();buttons[0].click()}
 }
+function searchParty6(){
+ const n=route==='home'?size32:1;
+ return {travellers32:n,group:n>1}
+}
 function command3(previous=''){
- let d=[['new3','Nouvelle demande','Plus'],['go:cases','Tous les dossiers','Folders'],['go:docs','Pièces et documents','Files'],['follow3','Reprendre un dossier','History'],['go:news','Actualités visas','Newspaper'],['go:people','Voyageurs','UsersRound'],['go:messages','Messages','MessageCircle'],['go:notices','Notifications','Bell'],['go:wallet','Portefeuille','Wallet'],['profile3:prefs','Préférences','Settings']];if(!live.can.ledger)d=d.filter(([key])=>key!=='go:wallet');else d.push(['recharge3','Recharger','ArrowUpFromLine'],['bank3','Coordonnées bancaires','Landmark'],['cap35','Capacité de réservation','Calculator']);
+ let d=[['new3','Nouvelle demande','Plus'],['go:cases','Tous les dossiers','Folders'],['go:docs','Pièces et documents','Files'],['follow3','Voir les dossiers','Folders'],['go:news','Actualités visas','Newspaper'],['go:people','Voyageurs','UsersRound'],['go:messages','Messages','MessageCircle'],['go:notices','Notifications','Bell'],['go:wallet','Portefeuille','Wallet'],['profile3:prefs','Préférences','Settings']];if(!live.can.ledger)d=d.filter(([key])=>key!=='go:wallet');else{
+  if(live.can.fund)d.push(['recharge3','Recharger','ArrowUpFromLine']);
+  d.push(['bank3','Coordonnées bancaires','Landmark'],['cap35','Capacité de réservation','Calculator'])
+ }
  d.push(['profile3:help','Assistance','CircleHelp'],['profile3:agency','Profil de l’agence','Building2'],['profile3:lang','Langues et préférences de travail','Languages']);
  if(drafts36().length)d.push(['draftList35','Brouillons','Bookmark']);
  modal3('Recherche rapide',field3('glob3','Voyageur, dossier, document ou action',typeof previous==='string'?previous:'')+'<div id="globResults" class="list3"></div>','picker3');
@@ -53,15 +60,23 @@ function command3(previous=''){
  const flat=x=>norm(x).replace(/[٠-٩۰-۹]/g,x=>String(x.charCodeAt(0)&15)).replace(/[\s._—–'’/-]+/g,'');
  const s=flat(f.value),terms=norm(f.value).split(/\s+/).map(flat).filter(Boolean);
  const finds=x=>{const t=flat(x);return t.includes(s)||terms.every(w=>t.includes(w))};
- const matches=s?rows.filter(r=>matchedPassport("glob3",f.value,r)||finds([r.name,r.ref,r.vfs,r.country,translate3(r.country),r.passport||dsPerson(r).passport,dsLabel(r),translate3(dsLabel(r))].join(' '))):[];
- const travellers=s?people3.filter(p=>!p.merged&&!p.archived&&(matchedPassport("glob3",f.value,p)||finds([p.name,p.passport].join(' ')))).map(p=>['traveller34:'+p.id,p.name,'UsersRound',translate3('Fiche voyageur')+(p.passport?' · •••'+p.passport.slice(-3):'')]):[];
+ const matches=s?rows.filter(r=>matchedPassport("glob3",f.value,r)||finds([r.name,r.ref,r.vfs,destinationAliases6(r.country),r.passport||dsPerson(r).passport,dsLabel(r),translate3(dsLabel(r))].join(' '))):[];
+ const travellers=s?people3.filter(p=>!p.merged&&!p.archived&&(matchedPassport("glob3",f.value,p)||finds([p.name,p.passport].join(' ')))).map(p=>['traveller34:'+p.id,p.name,'UsersRound',translate3('Fiche voyageur')+(p.passport?' · •••'+p.passport.slice(-4):'')]):[];
  const actions=d.filter(r=>!s||finds(r[1]+' '+translate3(r[1])));
- const dest=s?countries3.filter(p=>finds(p+' '+translate3(p))).map(p=>['visa:'+p,translate3('Nouvelle demande')+' · '+translate3(p),'Plane',money(price3(p))+' · '+catalog3[p].length+' '+translate3(catalog3[p].length>1?'formules':'formule')]):[];
- const quick=s?flatCatalog3.map((o,i)=>[o,i]).filter(([o])=>finds([o.p,o.name,translate3(o.p),translate3(o.name)].join(' '))&&!finds(o.p+' '+translate3(o.p))).slice(0,6).map(([o,i])=>['program3:'+i,translate3(o.name),'Plane',translate3(o.p)+' · '+money(o.price)]):[];
+ const n=searchParty6().travellers32;
+ const fare=price=>n===1?money(price):money(price)+' '+translate3('/ pers.')+' · '+translate3('Total')+' '+money(n*price);
+ const dest=s?countries3.filter(p=>finds(destinationAliases6(p))).map(p=>['visa:'+p,translate3('Nouvelle demande')+' · '+translate3(p),'Plane',(catalog3[p].length>1?translate3('Dès')+' ':'')+fare(price3(p))+' · '+catalog3[p].length+' '+translate3(catalog3[p].length>1?'formules':'formule')]):[];
+ const quick=s?flatCatalog3.map((o,i)=>[o,i]).filter(([o])=>finds([destinationAliases6(o.p),o.name,translate3(o.name)].join(' '))&&!finds(destinationAliases6(o.p))).map(([o,i])=>['program3:'+i,translate3(o.name),'Plane',translate3(o.p)+' · '+fare(o.price)]):[];
  const pane=id('globResults');
  pane.innerHTML=results36(s,finds,actions,dest,matches,travellers,quick)||'<div class="searchEmpty34"><p>Aucun résultat.</p>'+B3('clear:glob3','Effacer la recherche','X','sbtn')+'</div>';
  pane.scrollTop=0;
- };f.oninput(new InputEvent('input'));f.focus();f.onkeydown=e=>listKeys3(e,'globResults');
+ };f.oninput(new InputEvent('input'));f.focus();f.onkeydown=async e=>{
+  if(e.key==='Enter'&&!e.isComposing&&window.waitPassport6){
+   e.preventDefault();
+   if(!await window.waitPassport6(f)||!f.isConnected||document.activeElement!==f)return
+  }
+  listKeys3(e,'globResults')
+ };
 }
 function follow3(){follow36()}
 function route3(where){
@@ -74,7 +89,7 @@ function route3(where){
 function globalAction3(b,a,v,inside){
  if(action36(b,a,v,inside))return true;
  if(flowAction35(b,a,v,inside))return true;
- let fn={command3,follow3,emptyNews34:()=>{newsKey3='';newsType3='Toutes';renderNews3();focus34(id('newsQuery'));reveal34(id('newsList3'))},traveller34:()=>showPerson3(v),story3:()=>story3(+v),newsClass:()=>{if(newsType3===v)return;newsType3=v;renderNews3();reveal34(id('newsList3'),3);if(keyMode)q('.filter3 [aria-pressed=true]').focus({preventScroll:true})},new3:()=>selectCountry3(),to3:()=>options35(v,{...selection3}),again3:()=>launch3(brief3.country,{program:brief3.program}),visaPDF3:()=>openAttachment(getCase(v)?.decision,false),bank3:()=>openBank3(),recharge3:()=>openRecharge3(),cap35:()=>openCapacity35(),resume3:()=>{let d=window.visaDraft3&&window.visaDraft3();if(d)launch3(d.country,{resume:true,draftRef:d.draftRef});else go('home')},agency:()=>profile3('agency'),hideNews3:()=>{newsHide3=!newsHide3;renderNews3()},program3:()=>{let item=flatCatalog3[+v];launch3(item.p,{program:item.name})}};
+ let fn={command3,follow3,emptyNews34:()=>{newsKey3='';newsType3='Toutes';renderNews3();focus34(id('newsQuery'));reveal34(id('newsList3'))},traveller34:()=>showPerson3(v),story3:()=>story3(+v),newsClass:()=>{if(newsType3===v)return;newsType3=v;renderNews3();reveal34(id('newsList3'),3);if(keyMode)q('.filter3 [aria-pressed=true]').focus({preventScroll:true})},new3:()=>selectCountry3(),to3:()=>selectOffer6(v,id('countryQuery')?.value||'',selection3),again3:()=>launch3(brief3.country,{program:brief3.program}),visaPDF3:()=>openAttachment(getCase(v)?.decision,false),bank3:()=>openBank3(),recharge3:()=>openRecharge3(),cap35:()=>openCapacity35(),resume3:()=>{let d=window.visaDraft3&&window.visaDraft3();if(d)resume36(d.id36);else go('home')},agency:()=>profile3('agency'),hideNews3:()=>{newsHide3=!newsHide3;renderNews3()},program3:()=>{let item=flatCatalog3[+v];launch3(item.p,{...searchParty6(),program:item.name})}};
  if(Object.hasOwnProperty.call(fn,a)){if(inside)closePop(false,true);fn[a]();return true}
  for(let handler of [window.linksAction33,window.landingAction32,window.refineAction31,window.comAction3,window.accountAction3])if(handler&&handler(b,a,v,inside))return true;
  return false;

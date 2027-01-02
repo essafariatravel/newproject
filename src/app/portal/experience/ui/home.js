@@ -2,11 +2,11 @@ function task31(r){
  const k=r.status,ready=k==='ready',arr=rows.filter(x=>x.status===k&&!x.cancelPending),multi=arr.length>1;
  let cta=multi?'work31:'+k:'case:'+r.ref,summary=multi?arr.slice(0,2).map(x=>x.name).join(' · ')+(arr.length>2?' +'+(arr.length-2):''):r.name+' · '+r.country;
  const label=multi?arr.length+(ready?' visas disponibles':' dossiers à compléter'):stage[k].short;
- return '<div class="workitem" style="'+tones(k)+'">'+action(cta,icoStage(k,23)+'<span><strong>'+esc(label)+'</strong><span class="jobName">'+esc(summary)+'</span></span>','jobtext')+(ready&&!multi?B3('visaPDF3:'+r.ref,'Télécharger','Download','wbtn'):A3(cta,(multi?'Voir les dossiers':'Compléter')+I3('ArrowRight',18),'wbtn'))+'</div>';
+ return '<div class="workitem" style="'+tones(k)+'">'+action(cta,icoStage(k,23)+'<span><strong>'+esc(label)+'</strong><span class="jobName">'+esc(summary)+'</span></span>','jobtext')+(ready&&!multi?B3('dsDownload:'+dsDocKey6(r.ref,{...r.decision,slot:'d'}),'Télécharger','Download','wbtn'):A3(cta,(multi?'Voir les dossiers':'Compléter')+I3('ArrowRight',18),'wbtn'))+'</div>';
 }
 window.refineAction31=function(b,a,v,inside){
  if(a==='work31'){
-  homeScroll=window.scrollY;filters={...newState(),status:v};chosen='';dsPage=0;dsMulti=false;dsSel.clear();prevView='home';go('cases');return true
+  openAgencyCases(v==='replace'?'todo':v);return true
  }
  if(a==='fave31'){
   const fav=prefs3.favorites,i=fav.indexOf(v),opt=i<0?fav:countries3.filter(p=>!fav.includes(p));
@@ -47,9 +47,18 @@ Réponse trop longue. Raccourcissez le message avant l’insertion.|Shorten your
 ;
 
 'use strict';
-let place32='',size32=1,typed32='',choice32=-1,results32=[],panel32='';
-window.resetHome32=()=>{place32=typed32=panel32='';choice32=-1;size32=1};
-const track32=()=>action('follow3',icon('History',18)+'<span>Mon suivi</span>'+icon('ArrowRight',17),'track32');
+let offerQuery6='',place32='',size32=1,typed32='',choice32=-1,results32=[],panel32='';
+window.resetHome32=()=>{offerQuery6=place32=typed32=panel32='';choice32=-1;size32=1};
+const track32=()=>!rows.length&&!drafts36().length?
+ action('firstVisa6',icon('CircleHelp',18)+'<span>Comment envoyer ma première demande ?</span>','track32 firstVisa6'):
+ action('follow3',icon('Folders',18)+'<span>Voir les dossiers</span>'+icon('ArrowRight',17),'track32');
+function firstVisa6(){
+ drawer('Première demande','<div class="vsPane guideVisa6"><ol>'+
+  '<li>Choisissez le pays, le nombre de voyageurs et la formule.</li>'+
+  '<li>Sélectionnez le voyageur et ajoutez ses pièces.</li>'+
+  '<li>Vérifiez le total et le solde avant d’envoyer la demande.</li></ol>'+
+  B3('allCountries35','Choisir le pays','MapPin','btn primary')+'</div>')
+}
 const hasPhoto32=p=>photos[p]?.startsWith('data:image/webp');
 const party32=()=>size32===1?'1 personne':size32+' personnes';
 function hero32(){
@@ -81,7 +90,8 @@ function urgent32(){
  if(todo.length)tools.push(action('needs35:'+todo[0].ref,icon('FilePenLine',19)+'<span>'+todo.length+(todo.length>1?' dossiers à compléter':' dossier à compléter')+'</span>'+icon('ChevronRight',16),'act32 needs32'));
  if(ready.length===1){
   const r=ready[0],vis=translate3('Voir le visa')+' · '+r.name,dl=translate3('Télécharger le visa')+' · '+r.name;
-  tools.push('<div class="vis35">'+action('ready35',icon('FileCheck2',19)+'<span>1 visa disponible</span>','act32 good32','title="'+esc(vis)+'" aria-label="'+esc(vis)+'"')+ib('dsDownload:'+r.ref+'_d','Download',dl,17)+'</div>')
+  const key=r.decision?dsDocKey6(r.ref,{...r.decision,slot:'d'}):'';
+  tools.push('<div class="vis35">'+action(key?'dsOpen:'+key:'case:'+r.ref,icon('FileCheck2',19)+'<span>1 visa disponible</span>','act32 good32','title="'+esc(vis)+'" aria-label="'+esc(vis)+'"')+(key?ib('dsDownload:'+key,'Download',dl+' · '+r.ref,17):'')+'</div>')
  }else if(ready.length)tools.push(action('ready35',icon('FileCheck2',19)+'<span>'+ready.length+' visas disponibles</span>'+icon('ChevronRight',16),'act32 good32'));
  if(draft)tools.push(action(drafts36().length>1?'draftList35':'resume3',icon('Bookmark',18)+(drafts36().length>1?'<span>Brouillons</span><b>'+drafts36().length+'</b>':'<span>Reprendre le brouillon</span>')+icon('ChevronRight',16),'act32 resume32'));
  return tools.length?'<div class="strip32"><div class="acts32">'+tools.join('<i></i>')+'</div>'+track32()+'</div>':''
@@ -99,7 +109,7 @@ function renderHome(){
  view.innerHTML=hero32()+'<div class="inside32">'+tasks+'<section class="inspire32"><div class="section32"><h2>Vos destinations</h2><div class="toplinks32">'+(tasks?'':track32())+action('allCountries35','Toutes les destinations'+icon('ArrowRight',17),'track32')+'</div></div><div class="pool32">'+prefs3.favorites.map(inspire32).join('')+'</div></section>'+
  (stories3.length?'<div class="updates32">'+action('story3:0',icon('Newspaper',21)+'<strong>Actualités visas</strong><i></i><span>'+esc(stories3[0][2])+'</span><span>·</span><span>'+esc(stories3[0][4])+'</span>'+icon('ChevronRight',17),'story32')+action('go:news','Tout voir'+icon('ArrowRight',17),'track32')+'</div>':'')+'</div>';
  const f=id('place32');f.onfocus=()=>{f.select();openPlaces32()};f.onclick=()=>{if(panel32!=='where')openPlaces32()};
- f.oninput=()=>{f.removeAttribute('aria-invalid');place32='';typed32=f.value;id('erase32').hidden=!typed32;openPlaces32()};
+ f.oninput=()=>{f.removeAttribute('aria-invalid');place32=offerQuery6='';typed32=f.value;id('erase32').hidden=!typed32;openPlaces32()};
  f.onkeydown=e=>{
   if(['ArrowDown','ArrowUp'].includes(e.key)){
    e.preventDefault();if(panel32!=='where')openPlaces32();
@@ -122,11 +132,45 @@ function dismiss32(){
  id('place32').removeAttribute('aria-activedescendant');id('place32').setAttribute('aria-expanded','false');
  id('finder32').removeAttribute('data-panel')
 }
+// Always search across all three languages, independent of the display language.
+const destinationCache6=new Map();
+const countryNames6=typeof Intl.DisplayNames==='function'?['fr','en','ar'].map(lang=>new Intl.DisplayNames([lang],{type:'region'})):[];
+function destinationTerms6(p){
+ if(destinationCache6.has(p))return destinationCache6.get(p);
+ const iso=(catalog3[p]?.[0]?.iso||'').toUpperCase();
+ const labels=live.nationalities.find(row=>row[0]===iso);
+ const names=[p,translate3(p),iso,...(labels?.slice(1)||[])];
+ if(/^[A-Z]{2}$/.test(iso))names.push(...countryNames6.map(table=>table.of(iso)));
+ if(iso==='TR')names.push('Turkey');
+ const terms=[...new Set(names.filter(Boolean))];
+ destinationCache6.set(p,terms);
+ return terms
+}
+function destinationAliases6(p){return destinationTerms6(p).join(' ')}
+function destinationHit6(p,query){
+ const t=norm(query),list=catalog3[p],names=destinationTerms6(p).map(norm);
+ const rank=!t||names.includes(t)?0:names.some(n=>n.startsWith(t))?1:names.some(n=>n.includes(t))?2:3;
+ const labels=o=>[o.name,translate3(o.name)].map(norm);
+ const exact=t?list.filter(o=>labels(o).includes(t)):[];
+ const selected=rank<3?list:exact.length?exact:list.filter(o=>dsMatches34([destinationAliases6(p),...labels(o)],t));
+ if(!selected.length)return null;
+ const program=rank===3&&selected.length===1?selected[0].name:'';
+ return {rank,program,price:Math.min(...selected.map(o=>o.price)),multi:selected.length>1}
+}
 function matches32(s){
- let order=[...new Set([...prefs3.favorites,...countries3])],t=norm(s);
- if(!t)return order;
- let rank=p=>[p,translate3(p),catalog3[p][0].iso].some(n=>norm(n)===t)?0:[p,translate3(p)].some(n=>norm(n).startsWith(t))?1:([p,translate3(p)].some(n=>norm(n).includes(t))?2:3);
- return order.filter(p=>rank(p)<3||catalog3[p].some(o=>[o.name,translate3(o.name)].some(n=>norm(n).includes(t)))).sort((a,b)=>rank(a)-rank(b))
+ const order=[...new Set([...prefs3.favorites,...countries3])].filter(p=>catalog3[p]?.length);
+ const hits=order.map(p=>({p,hit:destinationHit6(p,s)})).filter(item=>item.hit);
+ return hits.sort((a,b)=>a.hit.rank-b.hit.rank).map(item=>item.p)
+}
+function countryPrice6(hit,n){
+ let label=(hit.multi?'<span>Dès</span> ':'')+'<b dir="ltr">'+money(hit.price)+'</b>';
+ if(n>1)label+='<span class="per33"> / pers.</span><small class="totalPrice6"><span>Total</span> <b dir="ltr">'+money(hit.price*n)+'</b></small>';
+ return label
+}
+function selectOffer6(p,query,opts){
+ const hit=destinationHit6(p,query);
+ if(!hit)return;
+ options35(p,{...opts,program:hit.program||undefined})
 }
 function openPlaces32(){
  const inp=id('place32'),s=place32?'':typed32;
@@ -136,7 +180,8 @@ function openPlaces32(){
  id('locTitle32').textContent=s?'Résultats':'Destinations';
  lst.innerHTML=results32.map((p,n)=>{
   let thumb=hasPhoto32(p)?'<img alt="" src="'+photos[p]+'">':'<span class="code32" dir="ltr">'+catalog3[p][0].iso+'</span>';
-  let str='<span class="destName32">'+esc(translate3(p))+'</span>'+(prefs3.favorites.includes(p)?icon('Star',15):'')+'<span class="cost32"><span>Dès</span> <b dir="ltr">'+money(price3(p))+'</b></span>';
+  const hit=destinationHit6(p,s);
+  let str='<span class="destName32">'+esc(translate3(p))+(hit.program?'<small>'+esc(translate3(hit.program))+'</small>':'')+'</span>'+(prefs3.favorites.includes(p)?icon('Star',15):'')+'<span class="cost32">'+countryPrice6(hit,size32)+'</span>';
   return '<div role="option" class="answer32" aria-selected="false" data-index="'+n+'" id="ans32-'+n+'">'+thumb+str+'</div>'
  }).join('')||'<p role="status" class="empty32">Aucun visa trouvé. Essayez un autre pays.</p>';
  lst.scrollTop=0;lst.onmousedown=e=>{if(e.target instanceof Element&&e.target.closest('[data-index]'))e.preventDefault()};lst.onclick=e=>{if(!(e.target instanceof Element))return;const opt=e.target.closest('[data-index]');if(opt instanceof HTMLElement)setPlace32(results32[+opt.dataset.index])};
@@ -146,28 +191,29 @@ function fitPlaces32(){
  let el=id('results32');if(el&&!el.parentElement.hidden)el.style.maxHeight=Math.min(333,Math.max(135,window.innerHeight-el.getBoundingClientRect().top-22))+'px'
 }
 function setPlace32(p){
- if(!p)return;id('place32').removeAttribute('aria-invalid');place32=p;typed32=translate3(p);id('place32').value=typed32;id('erase32').hidden=false;
- dismiss32();focus34(q('.launch32'));startChoice32(p)
+ if(!p)return;id('place32').removeAttribute('aria-invalid');offerQuery6=place32?'':typed32;place32=p;typed32=translate3(p);id('place32').value=typed32;id('erase32').hidden=false;
+ dismiss32();focus34(q('.launch32'));startChoice32(p,offerQuery6)
 }
 function goPlace32(){
  const f=id('place32'),list=matches32(typed32);
- if(place32)return startChoice32(place32);
+ if(place32)return startChoice32(place32,offerQuery6);
  if(!norm(typed32))return allCountries35();
- if(norm(typed32)&&list.length&&(list.length===1||[list[0],translate3(list[0]),catalog3[list[0]][0].iso].some(n=>norm(n)===norm(typed32))))return startChoice32(list[0]);
+ if(norm(typed32)&&list.length&&(list.length===1||destinationTerms6(list[0]).some(n=>norm(n)===norm(typed32))))return setPlace32(list[0]);
  f.focus();openPlaces32();if(!list.length&&typed32.trim()){f.setAttribute('aria-invalid','true');shake34(q('.location32'))}
 }
-function startChoice32(p){
+function startChoice32(p,query=''){
  if(!catalog3[p])return;
  dismiss32();
- options35(p,{travellers32:size32,group:size32>1})
+ selectOffer6(p,query,{travellers32:size32,group:size32>1})
 }
 window.landingAction32=(b,a,v)=>{
  if(route!=='home')return false;
+ if(a==='firstVisa6'){firstVisa6();return true}
  if(a==='inc32'){
-  size32=Math.max(1,Math.min(5,size32+(v==='more'?1:-1)));syncCount32();reveal34(id('count32'),3);
+  size32=Math.max(1,Math.min(live.can.maxParty,size32+(v==='more'?1:-1)));syncCount32();if(panel32==='where')openPlaces32();reveal34(id('count32'),3);
   if(b.disabled&&keyMode)focus34(q('.step35 button:not(:disabled)'));return true
  }
- if(a==='erase32'){id('place32').removeAttribute('aria-invalid');place32=typed32=id('place32').value='';id('erase32').hidden=true;id('place32').focus();openPlaces32();return true}
+ if(a==='erase32'){id('place32').removeAttribute('aria-invalid');offerQuery6=place32=typed32=id('place32').value='';id('erase32').hidden=true;id('place32').focus();openPlaces32();return true}
  if(a==='launch32'){goPlace32();return true}
  if(a==='visa'&&b.closest('#overlay'))return false;
  if(a==='visa'||a==='pick32'){startChoice32(v);return true}
@@ -185,6 +231,11 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('resize',fitPlaces32);
 
 window.extraTranslations3=(window.extraTranslations3||'')+`
+Comment envoyer ma première demande ?|How do I submit my first application?|كيف أرسل طلبي الأول؟
+Première demande|First application|أول طلب
+Choisissez le pays, le nombre de voyageurs et la formule.|Choose a country, the number of travellers and a visa option.|اختر البلد وعدد المسافرين ونوع التأشيرة.
+Sélectionnez le voyageur et ajoutez ses pièces.|Select the traveller and add their documents.|اختر المسافر وأضف وثائقه.
+Vérifiez le total et le solde avant d’envoyer la demande.|Check the total and your balance before submitting.|تحقق من المبلغ الإجمالي والرصيد قبل إرسال الطلب.
 Voir les visas|Find visas|عرض التأشيرات
 Destinations|Destinations|الوجهات
 Gérer les favoris|Manage favorites|إدارة المفضلة
@@ -244,13 +295,12 @@ function selectCountry3(opts={}){
  q('.sheet',overlay).classList.add('countries33');
  const f=id('countryQuery');f.oninput=()=>{
  const s=norm(f.value),fav=prefs3.favorites;
- const list=countries3.filter(p=>norm([p,translate3(p),...catalog3[p].flatMap(o=>[o.name,translate3(o.name)])].join(' ')).includes(s)||norm(catalog3[p][0].iso)===s)
- .sort((a,b)=>{let i=fav.indexOf(a),j=fav.indexOf(b);return(i>=0?i:10)-(j>=0?j:10)||translate3(a).localeCompare(translate3(b),document.documentElement.lang)});
+ const list=matches32(s);
  id('countryLabel33').textContent=s?'Résultats':'Destinations';
  id('numCountries33').textContent=String(list.length);
  id('countryResults').innerHTML=list.map(p=>{
-   const active=fav.includes(p),l=catalog3[p].length;
-   const info='<span class="miniPhoto33" data-highlight="'+esc(p)+'"><img alt="" src="'+photos[p]+'"></span><span><strong>'+esc(p)+'</strong><small>'+(l===1?'':'<span>Dès</span> ')+'<b dir="ltr">'+money(price3(p))+'</b><span class="per33"> / pers.</span></small></span>';
+   const active=fav.includes(p),hit=destinationHit6(p,s);
+   const info='<span class="miniPhoto33" data-highlight="'+esc(p)+'"><img alt="" src="'+photos[p]+'"></span><span><strong>'+esc(p)+'</strong>'+(hit.program?'<small>'+esc(translate3(hit.program))+'</small>':'')+'<small>'+countryPrice6(hit,selection3.travellers32)+(selection3.travellers32===1?'<span class="per33"> / pers.</span>':'')+'</small></span>';
    return '<div class="countryItem31">'+A3('to3:'+p,info,'pick')+A3('fave31:'+p,icon('Star',18),'star31','aria-pressed="'+active+'" title="'+(active?'Changer ce favori':'Afficher sur l’accueil')+'" aria-label="Favori · '+esc(p)+'"')+'</div>'
  }).join('')||'<p class="empty">Aucune destination trouvée.</p>';
  id('countryResults').scrollTop=0;
@@ -265,7 +315,7 @@ function renderNews3(){
  const input=id('newsQuery');input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)q('.newsLine3')?.click()};input.oninput=()=>{
   newsKey3=input.value;
   id('newsList3').innerHTML=stories3.map(([day,type,p,i,title,body],k)=>{
-   const o=catalog3[p][i];if(newsType3!=='Toutes'&&type!==newsType3||!norm([p,translate3(p),title,translate3(title),body,translate3(body),o.name,translate3(o.name)].join(' ')).includes(norm(newsKey3)))return '';
+   const o=catalog3[p][i];if(newsType3!=='Toutes'&&type!==newsType3||!norm([destinationAliases6(p),title,translate3(title),body,translate3(body),o.name,translate3(o.name)].join(' ')).includes(norm(newsKey3)))return '';
    const delta=storyDelta(stories3[k]);
    return '<div class="newsRow36">'+A3('story3:'+k,'<span class="journey33"><img src="'+photos[p]+'" alt=""><span>'+esc(p)+'</span></span><span class="headline33"><b>'+esc(title)+'</b><small>'+type+'</small></span>'+delta+'<time>'+day+'</time>'+icon('ChevronRight',18),'newsLine3')+action('newsStart36:'+k,icon('Plus',17)+'<span>Demande</span>','offerAction36','title="'+esc(translate3('Nouvelle demande')+' · '+translate3(o.name))+'" aria-label="'+esc(translate3('Nouvelle demande')+' · '+translate3(o.name))+'"')+'</div>'
   }).join('')||'<div class="empty"><p>Aucun changement pour cette recherche.</p>'+B3('emptyNews34','Effacer les filtres','RotateCcw','sbtn')+'</div>'
@@ -282,7 +332,7 @@ window.linksAction33=(b,a,v)=>{
  if(a==='family33'){selectCountry3({travellers32:2});return true}
  if(a==='countryBack33'){selectCountry3(selection3);return true}
  if(a==='size33'){
-  const s=selection3;s.travellers32=Math.max(1,Math.min(live.can.maxParty,s.travellers32+(v==='more'?1:-1)));s.group=s.travellers32>1;showCount33();
+  const s=selection3;s.travellers32=Math.max(1,Math.min(live.can.maxParty,s.travellers32+(v==='more'?1:-1)));s.group=s.travellers32>1;showCount33();id('countryQuery').oninput(new InputEvent('input'));
   if(b.disabled)q('.crew33 button:not([disabled])').focus({preventScroll:true});
   return true
  }

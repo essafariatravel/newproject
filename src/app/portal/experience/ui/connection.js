@@ -108,6 +108,7 @@ function refreshWorkspace(...parts){
       const warn=missing.size>0&&!live.unavailable?.length;
       fresh.unavailable=[...missing];
       applyState(fresh);
+      if(fresh.agency)window.syncVisaBalance35?.();
       if(fresh.finance)window.syncFinance?.();
       if(warn)warnUnavailable();
       head();
@@ -215,8 +216,48 @@ async function downloadAttachment(address,file){
   }catch{toast('Document indisponible. Réessayez.','error')}
 }
 
+function hasWork6(){
+  return !!window.pendingClient6?.()||Array.from(dsScratch34.values()).some(m=>m.files.size||m.reason?.trim())
+    ||!!window.drafts36?.().some(d=>d.keep)||Object.values(drafts3).some(v=>v?.trim())
+    ||!!document.querySelector('input[type=file]')&&
+       Array.from(document.querySelectorAll('input[type=file]')).some(f=>f instanceof HTMLInputElement&&f.files?.length);
+}
+function allowLeave6(){
+  return !hasWork6()||window.confirm(translate3('Vos saisies non envoyées seront perdues. Quitter quand même ?'));
+}
+let compactFeed6=false,historyRead6=false,seenVersion6=0;
+async function loadOlderNotices6(){
+  if(!compactFeed6||historyRead6||route!=='notices')return;
+  historyRead6=true;
+  const version=seenVersion6;
+  try{
+    const data=await operation('notifications');
+    if(leavingPortal||route!=='notices'||!compactFeed6||version!==seenVersion6)return;
+    live.notices=data.notices;
+    notice3=readNotices(live.notices);
+    compactFeed6=false;
+    syncNotices3();
+    drawNotes3();
+  }catch(e){if(!leavingPortal)reportFailure(e,null)}
+  finally{historyRead6=false}
+}
 function observeSession(){
+  window.addEventListener('beforeunload',event=>{
+    if(leavingPortal||!hasWork6())return;
+    event.preventDefault();
+    event.returnValue=true;
+  });
   let serverDay=live.today,trackingChanged=false,nextTouch=0,checking=false,allowedUntil=Infinity,absolute=false,noticesBusy=false;
+  function flushChanges6(){
+    if(!trackingChanged||leavingPortal||document.hidden||popup||topLayer||route==='visa'||
+      document.activeElement?.matches('input,select,textarea,[contenteditable]'))return;
+    redrawWorkspace();
+    trackingChanged=false;
+  }
+  // Run after the click or key action has finished, never between mousedown and click.
+  for(const event of ['click','keyup'])window.addEventListener(event,()=>{
+    if(trackingChanged)setTimeout(flushChanges6,0);
+  });
   async function check(){
     if(checking||leavingPortal)return;
     checking=true;
@@ -255,12 +296,18 @@ function observeSession(){
       const version=latestRefresh;
       // A failing feed must not prevent recovery of unrelated sections.
       // Session, permission, network and rate-limit errors end this poll.
-      const data=await operation('notifications').catch(error=>{
+      const seenVersion=seenVersion6;
+      const compact=(compactFeed6||notice3.length>=100)&&route!=='notices'&&!live.unavailable?.includes('notices');
+      const data=await (compact?operation('parts',{parts:['notices']}):operation('notifications')).catch(error=>{
         if(error?.status>=500)return null;
         throw error;
       });
-      if(latestRefresh!==version)return;
-      const next=data?readNotices(data.notices):notice3;
+      if(latestRefresh!==version||seenVersion6!==seenVersion)return;
+      if(compact&&data){
+        validScope(data);
+        if(route==='notices')return;
+      }
+      const next=data?.notices?readNotices(data.notices):notice3;
       if(data&&next[0]?.id!==notice3[0]?.id&&next[0]&&!next[0].read&&prefs3.sound)ping3();
       const seen=new Set(notice3.map(n=>n.id));
       const parts=new Set(partsForNotices(next.filter(n=>!seen.has(n.id))));
@@ -275,11 +322,17 @@ function observeSession(){
         live.today=dsToday=day;
         trackingChanged=true;
       }
-      if(data){
+      if(data?.notices&&seenVersion===seenVersion6){
+        const changed=route==='notices'&&(compactFeed6||next.length!==notice3.length||next.some((n,i)=>n.id!==notice3[i]?.id||n.read!==notice3[i]?.read));
+        compactFeed6=compact;
         live.notices=data.notices;notice3=next;syncNotices3();
+        if(changed)drawNotes3();
         live.unavailable=live.unavailable.filter(k=>k!=='notices');
       }
-      if((parts.size||trackingChanged)&&!popup&&!topLayer&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&route!=='visa'){redrawWorkspace();trackingChanged=false}
+      if(compactFeed6&&route==='notices')void loadOlderNotices6();
+      if(parts.size)trackingChanged=true;
+      if(trackingChanged&&typeof syncActiveRoom6==='function'&&syncActiveRoom6()&&route==='messages')trackingChanged=false;
+      flushChanges6();
     }catch{/* No synthetic feed. A later poll repeats the scoped read. */}
     finally{noticesBusy=false}
   }
@@ -292,17 +345,34 @@ function observeSession(){
   setInterval(()=>{
     const remaining=allowedUntil-Date.now();
     if(remaining<=0)return endSession();
-    if(remaining>300000||id('sessionWarning'))return;
+    flushChanges6();
+    if(remaining>300000)return;
+    const old=id('sessionWarning');
+    const expiry=new Date(allowedUntil).toLocaleTimeString(prefs3.lang||'fr',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const key=expiry+'-'+absolute+'-'+prefs3.lang;
+    if(old?.dataset.key===key)return;
+    old?.remove();
     const warning=document.createElement('div');
     warning.id='sessionWarning';warning.setAttribute('role','alert');warning.className='shown';
     warning.style.cssText='position:fixed;inset:auto 1rem 1rem;z-index:10000;padding:14px;background:#102944;color:white;border-radius:12px;text-align:center';
-    warning.textContent=translate3('Votre session va expirer.')+' ';
+    warning.dataset.key=key;
+    warning.textContent=translate3('Fin de session à')+' '+expiry+'. '+translate3('Les saisies non envoyées seront perdues.')+' ';
     const button=document.createElement('button');
     button.className='sbtn';button.textContent=translate3(absolute?'Se reconnecter':'Rester connecté');
     button.onclick=async e=>{
-      if(absolute){await operation('logout');endSession();return}
+      if(absolute){
+        if(!allowLeave6())return;
+        try{await operation('logout');endSession()}catch(error){if(!leavingPortal)reportFailure(error,null)}
+        return;
+      }
       nextTouch=0;await activity(e);
     };
     warning.append(button);document.body.append(warning);
   },1000);
 }
+
+if(typeof window!=='undefined')window.addTranslations3?.(`
+Fin de session à|Session ends at|تنتهي الجلسة الساعة
+Les saisies non envoyées seront perdues.|Unsent changes will be lost.|ستفقد البيانات التي لم ترسلها.
+Vos saisies non envoyées seront perdues. Quitter quand même ?|Unsent changes will be lost. Leave anyway?|ستفقد البيانات التي لم ترسلها. هل تريد المغادرة؟
+`);

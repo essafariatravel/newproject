@@ -18,7 +18,8 @@ function options35(p,opts={}){
  let memo=draft32(p);
  const detail=list.map((o,i)=>{
   const a=o.min||1,b=o.max||a,delay=a===b?(a===1?'1 jour ouvré':a+' jours ouvrés'):a+' à '+b+' jours ouvrés';
-  const copy='<span><b>'+esc(o.name)+'</b><small>'+esc(delay)+'</small></span><strong dir="ltr">'+money(n*o.price)+'</strong>'+icon('ArrowRight',18);
+  const each=n>1?'<small><bdi dir="ltr">'+money(o.price)+'</bdi><span class="per33"> / pers.</span></small>':'';
+  const copy='<span><b>'+esc(o.name)+'</b><small>'+esc(delay)+'</small>'+each+'</span><strong dir="ltr">'+money(n*o.price)+'</strong>'+icon('ArrowRight',18);
   return action('pickOffer35:'+i,copy,'offer35')
  }).join('');
  const pic='<div data-highlight="'+esc(p)+'" class="orig35"><img alt="" src="'+photos[p]+'"><div><b>'+esc(p)+'</b><span>'+esc(name|| (n===1?'1 personne':partyCount35(n)))+'</span></div></div>';
@@ -38,21 +39,13 @@ function options35(p,opts={}){
  }
 }
 function partyCount35(n){return n+' personnes'}
-function showReady35(){
- const list=rows.filter(r=>r.status==='ready'&&r.decision&&!r.cancelPending);
- if(!list.length)return renderHome();
- if(list.length===1){
-  const r=list[0],doc=dsFiles(r).find(x=>x.slot==='d');
-  if(doc)dsPreview35(doc);else showCase(r.ref);return
- }
- drawer('Visas disponibles','<div class="readyList35">'+list.map(r=>'<div>'+opt3('dsOpen:'+r.ref+'_d',r.name,'FileCheck2',translate3(r.country)+' · '+r.ref)+ib('dsDownload:'+r.ref+'_d','Download','Télécharger le visa')+'</div>').join('')+'</div>')
-}
+function showReady35(){openAgencyCases('ready')}
 function showDrafts35(){showDrafts36()}
 function flowAction35(b,a,v,inside){
  const cmds={
   recent35:()=>{let o=flatCatalog3[+v];launch3(o.p,{program:o.name,travellers32:size32,group:size32>1})},
   allCountries35,ready35:showReady35,draftList35:showDrafts35,
-  needs35:()=>{const r=getCase(v);if(r&&dsTodo(r))dsRequest(r)},
+  needs35:()=>openAgencyCases('todo'),
   pickOffer35:()=>{if(pick35){let {p,opts}=pick35;launch3(p,{...opts,program:catalog3[p][+v].name})}},
   reviseCountry35:()=>selectCountry3(pick35.opts),
   compareOffer35:()=>{if(pick35){let {p,opts}=pick35;launch3(p,opts);if(route==='visa'&&!topLayer)q('[data-vs=compare]',view)?.click()}},
@@ -85,13 +78,13 @@ function thread35(ref){
  // may identify the first unread message. Never guess from the timestamp.
  const unread=new Set(notice3.filter(n=>n.ref===ref&&n.kind==='message'&&!n.read).map(n=>n.id));
  const firstUnread=conv3[ref].findIndex(m=>!m[0]&&m[6]&&unread.has(m[6]));
- markThread3(ref);
- if(route==='notices')drawNotes3();
  drawer('Messages','<div id="room3"></div>','reply35');
  inlineThread35=prior;
  msgId=ref;ma3='';msgMode3='Tous';pinnedMsg31=ref;matchPos3=0;lastRoom34='';
  q('.sheet',overlay).classList.add('reply35');
  room3();
+ markThread3(ref);
+ if(route==='notices')drawNotes3();
  const start=firstUnread<0?null:qa('#threadflow3 .note3')[firstUnread];
  if(start){
   const label=document.createElement('strong');
@@ -152,8 +145,9 @@ function action36(b,a,v,inside){
  case 'resume36':return resume36(v),true;
  case 'remove36':return discard36(v,b),true;
  case 'searchFile36':{
-  const text=id('glob3').value,ref=v.split('_')[0];
-  const d=dsFiles(getCase(ref)).find(x=>String(x.slot)===v.split('_')[1]);if(!d)return true;
+  const text=id('glob3').value;
+  const d=dsResolveDoc6(v);if(!d)return true;
+  const ref=d.ref;
   openAttachment(d);
   const header=q('.sheet>.between',overlay);
   const back=document.createElement('button');
@@ -166,7 +160,7 @@ function action36(b,a,v,inside){
  case 'filesFor36':{
   dsLib={page:0,status:'all',q:search36};go('docs');return true
  }
- case 'createIn36':options35(v);return true;
+ case 'createIn36':options35(v,searchParty6());return true;
  case 'newsStart36':{const o=stories3[Number(v)];if(o)launch3(o[2],{program:catalog3[o[2]][o[3]].name});return true}
  default:return false;
  }
@@ -208,23 +202,13 @@ function discard36(key,btn){
  redraw();toast('Brouillon retiré','info',()=>{restore();redraw()})
 }
 function quickCase36(r,detail=''){
- const k=r.status,act=dsTodo(r)?['reprompt:'+r.ref,'Upload','Compléter le dossier']:r.decision&&(k==='ready'||k==='refused')?['dsDownload:'+r.ref+'_d','Download',k==='ready'?'Télécharger le visa':'Télécharger la décision']:k==='draft'?['dsResume:'+r.ref,'FilePenLine','Reprendre le brouillon']:['quickMsg35:'+r.ref,'MessageCircle','Écrire à ESSAFARIA'];
+ const k=r.status,act=dsTodo(r)?['reprompt:'+r.ref,'Upload','Compléter le dossier']:r.decision&&(k==='ready'||k==='refused')?['dsDownload:'+dsDocKey6(r.ref,{...r.decision,slot:'d'}),'Download',k==='ready'?'Télécharger le visa':'Télécharger la décision']:k==='draft'?['dsResume:'+r.ref,'FilePenLine','Reprendre le brouillon']:['quickMsg35:'+r.ref,'MessageCircle','Écrire à ESSAFARIA'];
  const iconTag='<i style="color:'+stage[k].tone+';background:'+stage[k].wash+'">'+icon(stage[k].sign,19)+'</i>';
  const note=[detail||r.ref,translate3(r.country),translate3(dsLabel(r))].join(' · ');
  const row=action('case:'+r.ref,iconTag+'<span><b dir="auto">'+esc(r.name)+'</b><small>'+esc(note)+'</small></span>','pick');
  return '<div class="workRow36">'+row+ib(act[0],act[1],translate3(act[2])+' · '+r.name,18)+'</div>'
 }
-function follow36(){
- const last=getCase(lastSeen3),unsent=drafts36(),linked=new Set(unsent.map(d=>d.draftRef).filter(Boolean));
- const batch=pred=>rows.filter(pred).map(r=>quickCase36(r)).join('');
- const title=(t,b)=>b?'<h3>'+t+'</h3>'+b:'';
- const unread=notice3.filter(n=>n.kind==='message'&&!n.read).length;
- const priority=batch(dsTodo);
- const drafts=unsent.map(d=>draftRow36(d,false)).join('')+batch(r=>r.status==='draft'&&!linked.has(r.ref));
- const decisions=batch(r=>['ready','approved','refused','cancelled'].includes(r.status));
- const resume=last&&!dsTodo(last)&&!['draft','approved','refused','ready','cancelled'].includes(last.status)?title('Dernier dossier',quickCase36(last)):'';
- drawer('Mon suivi','<section class="timeline36">'+(unread?opt3('unread3','Messages non lus','MailOpen',String(unread)):'')+title('À compléter',priority)+resume+title('Brouillons',drafts)+title('Décisions récentes',decisions)+'</section>');
-}
+function follow36(){openAgencyCases('active')}
 window.extraTranslations3+='\nRetirer le brouillon|Remove draft|إزالة المسودة\nBrouillon retiré|Draft removed|تمت إزالة المسودة\nVoyageur à choisir|Choose a traveller|اختر المسافر\nLes brouillons restent disponibles dans cet onglet jusqu’à son actualisation.|Drafts stay in this tab until you refresh it.|تبقى المسودات في علامة التبويب هذه حتى إعادة تحميلها.\nAucun brouillon dans cet onglet.|No drafts in this tab.|لا توجد مسودات في علامة التبويب.\n';
 let search36='';
 function results36(term,finds,actions,countries,cases,people,variants){
@@ -238,10 +222,10 @@ function results36(term,finds,actions,countries,cases,people,variants){
   const recent=working.length?renderDrafts(working.slice(0,2)):last?quickCase36(last):'';
   return section('Reprendre',recent)+section('Actions',lines(actions))
  }
- const local=working.filter(d=>finds([d.country,translate3(d.country),d.names.join(' '),d.program,translate3(d.program),d.draftRef].join(' ')));
- const list=dsLibList().filter(d=>!d.missing&&finds([d.owner,d.ref,d.name,d.title,translate3(d.title),getCase(d.ref).country,translate3(getCase(d.ref).country)].join(' ')));
+ const local=working.filter(d=>finds([destinationAliases6(d.country),d.names.join(' '),d.program,translate3(d.program),d.draftRef].join(' ')));
+ const list=dsLibList().filter(d=>!d.missing&&finds([d.owner,d.ref,d.name,d.title,translate3(d.title),destinationAliases6(getCase(d.ref).country)].join(' ')));
  const files=list.slice(0,4).map(d=>{
-  const k=d.ref+'_'+d.slot;
+  const k=dsDocKey6(d.ref,d);
   return '<div class="workRow36">'+action('searchFile36:'+k,paper(d.name,34)+'<span><b>'+esc(d.title)+'</b><small dir="auto">'+esc(d.owner+' · '+d.ref+' · '+d.name)+'</small></span>','pick')+ib('dsDownload:'+k,'Download',translate3('Télécharger')+' · '+d.ref+' · '+d.name,17)+'</div>'
  }).join('')+(list.length>4?action('filesFor36','<span>Tous les documents</span>'+icon('ArrowRight',16),'sbtn more36'):'');
  return section('Brouillons',renderDrafts(local))+section('Destinations',lines(countries.map(row=>['createIn36:'+row[0].slice(5),...row.slice(1)])))+section('Dossiers',cases.map(r=>quickCase36(r)).join(''))+

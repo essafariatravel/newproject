@@ -184,16 +184,26 @@ const agencyJourney=(()=>{
  ['Documents','Comment remplacer un document ?','Ouvrez le dossier à compléter. Consultez le motif de la demande, choisissez le nouveau fichier, puis confirmez l’envoi.','go:cases','Dossiers'],
  ['Portefeuille','Pourquoi mon solde reste-t-il inchangé ?','Retrouvez la demande dans Portefeuille, puis Recharges. Le solde change dès que le virement est confirmé.','prTopups33','Recharges'],
  ['Compte','Où consulter les coordonnées de facturation ?','Consultez le profil de votre agence. Pour une correction, contactez ESSAFARIA.','prBilling36','Profil de l’agence'],
- ['Suivi','Où demander des nouvelles d’un dossier ?','Ouvrez le fil du dossier depuis Messages pour retrouver les échanges avec ESSAFARIA.','go:messages','Messages']
+ ['Suivi','Où demander des nouvelles d’un dossier ?','Ouvrez le fil du dossier depuis Messages pour retrouver les échanges avec ESSAFARIA.','go:messages','Messages'],
+ ['Portefeuille','Comment télécharger le reçu ?','Ouvrez la transaction puis choisissez « Télécharger le reçu PDF ». Vous pouvez chercher par référence, voyageur ou montant.','prReceipt6','Transactions'],
+ ['Portefeuille','Où trouver mon relevé ?','Choisissez la période dans Transactions, puis Exporter. Le relevé PDF couvre toute la période. Les fichiers Excel et CSV suivent les filtres.','prStatement6','Exporter'],
+ ['Portefeuille','Ma recharge a été refusée. Que faire ?','Ouvrez la recharge refusée. Vérifiez le motif et le justificatif avant de corriger la demande.','prRejected6','Recharges refusées'],
+ ['Compte','Comment modifier mon mot de passe ?','Munissez-vous de votre mot de passe actuel. Si vous l’avez oublié, utilisez « Mot de passe oublié » sur la page de connexion.','prPassword','Modifier le mot de passe'],
+ ['Portefeuille','Où trouver le RIB pour un virement ?','Copiez le RIB dans Coordonnées bancaires. Après le virement, déclarez le montant et joignez le justificatif.','prBank6','Coordonnées bancaires']
  ];
  const topics=['Tous les sujets',...new Set(faq.map(f=>f[0]))];
  const aliases36=[
   'reprendre brouillon interrompu récupération draft saved unfinished مسودة استئناف',
-  'fichier ajouter ajout import envoyé reçu joint téléverser joindre pdf jpg photo passeport upload sent passport ملف رفع صورة إرفاق جواز',
+  'fichier ajouter ajout import envoyé joint téléverser joindre pdf jpg photo passeport upload sent passport ملف رفع صورة إرفاق جواز',
   'pièce remplacement corriger rejet refus modifier correction replacement missing rejected replace استبدال رفض تعويض تعديل',
   'argent paiement recharger virement recharge crédit balance money top up transfer funding الدفع تحويل شحن الرصيد',
   'facture nif fiscal facturation modifier coordonnées adresse invoice billing tax id فاتورة فواتير ضريبي',
-  'délai échange discussion support suivi contacter conversation référence visa statut problème tracking status update message chat متابعة تواصل حالة'
+  'délai échange discussion support suivi contacter conversation référence visa statut problème tracking status update message chat متابعة تواصل حالة',
+  'reçu télécharger paiement pdf justificatif ticket transaction download receipt payment proof pdf إيصال تحميل تنزيل وصل الدفع المعاملة',
+  'relevé compte bancaire portefeuille télécharger exporter pdf excel csv transactions historique wallet account statement download export كشف حساب المحفظة تحميل تنزيل تصدير',
+  'virement refusé recharge refusée rejetée refus rejet refusés rejeté corriger correction demande motif funding rejected declined transfer refused top-up topup recharge رفض مرفوضة مرفوض المرفوضة المرفوض الشحن التحويل شحن',
+  'changer modifier mot de passe oublié réinitialiser connexion mdp password forgot forgotten change reset sign in نسيت تغيير استعادة كلمة المرور سر السر',
+  'rib coordonnées banque bancaire compte virement faire recharge recharger bank transfer details payment تحويل حساب بنكي البيانات البنكية شحن'
  ];
  function showFAQ(){
   const field=id('pr-search'),term=norm(field.value),topic=+val('topic'),host=id('prAnswers');
@@ -202,17 +212,24 @@ const agencyJourney=(()=>{
 
   field.type='search';
   if(r){
-   const task=r.status==='ready'&&!r.cancelPending?B('dsDownload:'+r.ref+'_d','Télécharger le visa','Download'):r.status==='draft'?B('dsResume:'+r.ref,'Reprendre','FilePenLine'):B('quickMsg35:'+r.ref,'Écrire à ESSAFARIA','MessageSquare');
-   host.innerHTML=row(esc(r.name),esc(r.ref)+' · '+esc(translate3(r.country))+' · '+esc(stage[r.status].short),'<div class="prQuick36">'+B('case:'+r.ref,'Voir le dossier','Folder')+task+'</div>');
+   const task=r.status==='ready'&&r.decision&&!r.cancelPending?B('dsDownload:'+dsDocKey6(r.ref,r.decision),'Télécharger le visa','Download'):r.status==='draft'&&live.can.create?B('dsResume:'+r.ref,'Reprendre','FilePenLine'):dsTodo(r)?B('reprompt:'+r.ref,'Compléter le dossier','Upload'):live.can.post?B('quickMsg35:'+r.ref,'Écrire à ESSAFARIA','MessageSquare'):'';
+   host.innerHTML=row(esc(r.name),esc(r.ref)+' · '+esc(translate3(r.country))+' · '+esc(translate3(dsLabel(r))),'<div class="prQuick36">'+B('case:'+r.ref,'Voir le dossier','Folder')+task+'</div>');
    return
   }
   const keys=term.split(/[\s,.'’?!،؟]+/).filter(w=>w.length>1&&!/^(comment|pour|des?|le|la|les|une?|mon|mes|ma|je|peux|how|can|do|my|an|the|to|كيف|هل|عن|في|ما)$/.test(w));
   const matches=faq.filter((f,i)=>{
-   if(!live.can.ledger&&f[0]==='Portefeuille')return false;if(topic&&f[0]!==topics[topic])return false;
+   if(topic&&f[0]!==topics[topic])return false;
    const words=norm(f.slice(0,3).concat(f.slice(0,3).map(v=>translate3(v)),aliases36[i]).join(' '));
    return (keys.length?keys:[term]).every(k=>words.includes(k))
   });
-  host.innerHTML=matches.map(f=>'<details'+(matches.length===1?' open':'')+'><summary>'+f[1]+icon('ChevronDown',18)+'</summary><div class="answer36">'+note(f[2])+B(f[3],f[4],'ArrowUpRight','tiny')+'</div></details>').join('')||note(number?'Référence introuvable. Vérifiez le numéro du dossier.':'Aucune réponse trouvée. Essayez un autre mot ou contactez ESSAFARIA.')+B('prClear','Voir toutes les réponses','RotateCcw','sbtn')
+  host.innerHTML=matches.map(([topic,title,answer,cmd,label])=>{
+   const restricted=!live.can.ledger&&(topic==='Portefeuille'||cmd==='prBilling36')||
+     !live.can.create&&cmd==='go:home'||!live.can.post&&cmd==='go:messages';
+   const manager=!live.can.fund&&(cmd==='prRejected6'||cmd==='prBank6');
+   const body=note(restricted||manager?'Contactez le responsable de votre agence.':answer);
+   const link=restricted?'':B(cmd,label,'ArrowUpRight','tiny');
+   return '<details'+(matches.length===1?' open':'')+'><summary>'+title+icon('ChevronDown',18)+'</summary><div class="answer36">'+body+link+'</div></details>'
+  }).join('')||note(number?'Référence introuvable. Vérifiez le numéro du dossier.':'Aucune réponse trouvée. Essayez un autre mot ou contactez ESSAFARIA.')+B('prClear','Voir toutes les réponses','RotateCcw','sbtn')
  }
  function editLabel36(){
   return personal34?'Reprendre la saisie':'Modifier'
@@ -322,7 +339,7 @@ const agencyJourney=(()=>{
    closeDrawer(false);refreshChannels();toast(channelState.copy.saved)
  }
  function preferences(){
-  return '<div class="heading36"><h2>Préférences de travail</h2><span role="status" id="auto36">'+icon('Check',16)+'Enregistrement automatique</span></div><div class="prGrid">'+pick('nation','Nationalité par défaut',live.nationalities.map(n=>[n[1],n[prefs3.lang==='ar'?3:prefs3.lang==='en'?2:1]]).sort((a,b)=>a[1].localeCompare(b[1],prefs3.lang)),prefs3.nationality)+pick('sort','Tri des dossiers',[['priority','À traiter en premier'],['recent','Activité récente'],['name','Nom du voyageur']],prefs3.sort)+pick('density','Densité',[['standard','Standard'],['compact','Compacte']],prefs3.density)+'</div><h3>Destinations de l’accueil</h3><div class="prGrid prFav">'+prefs3.favorites.map((p,i)=>pick('fav'+i,'Choix '+(i+1),countries3.map(c=>[c,c]),p)).join('')+'</div><h3>Communications</h3><div class="prGrid">'+check('sound','Son des notifications',prefs3.sound)+
+  return '<div class="heading36"><h2>Préférences de travail</h2><span role="status" id="auto36">'+icon('Check',16)+'Enregistrement automatique</span></div><div class="prGrid">'+pick('nation','Nationalité par défaut',live.nationalities.map(n=>[n[1],n[prefs3.lang==='ar'?3:prefs3.lang==='en'?2:1]]).sort((a,b)=>a[1].localeCompare(b[1],prefs3.lang)),prefs3.nationality)+pick('sort','Tri des dossiers',Object.entries(orderOpts),prefs3.sort)+pick('density','Densité',[['standard','Standard'],['compact','Compacte']],prefs3.density)+'</div><h3>Destinations de l’accueil</h3><div class="prGrid prFav">'+prefs3.favorites.map((p,i)=>pick('fav'+i,'Choix '+(i+1),countries3.map(c=>[c,c]),p)).join('')+'</div><h3>Communications</h3><div class="prGrid">'+check('sound','Son des notifications',prefs3.sound)+
    check('service','Suivi par e-mail',!!channelState?.service)+check('news','Actualités visas',channelState?.status==='consented')+
    '</div>'+note('Le suivi des dossiers par e-mail est géré par ESSAFARIA.')+agencyJourney.control()+'<p role="alert" id="prErr" class="warn"></p>'
  }
@@ -413,12 +430,27 @@ const agencyJourney=(()=>{
  document.addEventListener('input',e=>{if(!(e.target instanceof Element))return;if(e.target.id==='pr-search')showFAQ();if(e.target.id==='pr-ref')fillMail()});
  document.addEventListener('change',e=>{if(!(e.target instanceof Element))return;if(e.target.id==='pr-topic')showFAQ();if(e.target.id==='pr-subject')fillMail()});
 
+ function walletHelp6(kind){
+  if(!live.can.ledger)return;
+  if(waitForSection('finance',()=>walletHelp6(kind)))return;
+  if(kind==='reject'){
+   openRecharge33();
+   const filter=/** @type {HTMLSelectElement} */(id('cxkind'));
+   if(filter){filter.value='Refusée';filter.dispatchEvent(new Event('change',{bubbles:true}));focus34(filter,true)}
+   return
+  }
+  showTransactions();
+  if(kind==='statement')q('[data-cx="export"]',view)?.click();
+  else if(id('cxwsearch'))focus34(id('cxwsearch'),true)
+ }
  window.accountAction3=function(b,a,v,inside){
   if(!['profile3','logout3','lang3'].includes(a)&&!a.startsWith('pr'))return false;
-  const goOut=async()=>{await operation('logout');endSession(false)};
+  const goOut=async()=>{if(!allowLeave6())return;await operation('logout');endSession(false)};
   const commands={
    profile3:()=>profile3(v),logout3:goOut,
    lang3:async()=>{await operation('language',{lang:v});prefs3.lang=v;if(window.applyLanguage3)window.applyLanguage3(v);head();if(route==='profile'){renderProfile3();const active=q('.prLanguage[aria-pressed=true]');if(active){focus34(active);pulse34(q('svg',active))}}},
+   prReceipt6:()=>walletHelp6('receipt'),prStatement6:()=>walletHelp6('statement'),
+   prRejected6:()=>walletHelp6('reject'),prBank6:()=>openBank3(),
    prBilling36:()=>profile3('agency'),prTopups33:()=>openRecharge33(),prEdit:()=>editAgency(),prRevert:()=>{const undo=personal34;personal34=null;editAgency();toast('Coordonnées rétablies','info',()=>{personal34=undo;syncDraft36();if(id('pr-tel'))editAgency()})},prSave:saveAgency,prPrefs:savePrefs,prDevices:sessions,
    prRevoke:()=>{
     const device=security?.devices.find(d=>d.id&&d.id===v);if(!device)return;
@@ -452,6 +484,18 @@ const agencyJourney=(()=>{
 })();
 window.extraTranslations3=(window.extraTranslations3||'')+`
 Mon espace|My workspace|مساحتي
+Comment télécharger le reçu ?|How can I download a receipt?|كيف أنزّل الإيصال؟
+Ouvrez la transaction puis choisissez « Télécharger le reçu PDF ». Vous pouvez chercher par référence, voyageur ou montant.|Open the transaction and select “Download PDF receipt”. Search by reference, traveller or amount.|افتح المعاملة واختر «تنزيل الإيصال بصيغة PDF». يمكنك البحث بالمرجع أو المسافر أو المبلغ.
+Où trouver mon relevé ?|Where is my statement?|أين أجد كشف الحساب؟
+Choisissez la période dans Transactions, puis Exporter. Le relevé PDF couvre toute la période. Les fichiers Excel et CSV suivent les filtres.|Select a date range in Transactions, then Export. The PDF statement covers the entire period. Excel and CSV use your filters.|حدّد الفترة في المعاملات ثم اختر تصدير. يشمل كشف PDF الفترة كاملة. تتبع ملفات Excel وCSV عوامل التصفية.
+Ma recharge a été refusée. Que faire ?|What if my top-up was declined?|ماذا أفعل إذا رُفض طلب الشحن؟
+Ouvrez la recharge refusée. Vérifiez le motif et le justificatif avant de corriger la demande.|Open the declined top-up. Check the reason and transfer proof before correcting your request.|افتح طلب الشحن المرفوض. تحقّق من السبب وإثبات التحويل قبل تصحيح الطلب.
+Recharges refusées|Declined top-ups|طلبات الشحن المرفوضة
+Comment modifier mon mot de passe ?|How do I change my password?|كيف أغيّر كلمة المرور؟
+Munissez-vous de votre mot de passe actuel. Si vous l’avez oublié, utilisez « Mot de passe oublié » sur la page de connexion.|Have your current password ready. If you forgot it, use “Forgot password?” on the sign-in page.|جهّز كلمة مرورك الحالية. إذا نسيتها، اختر «نسيت كلمة المرور؟» في صفحة تسجيل الدخول.
+Où trouver le RIB pour un virement ?|Where can I find the bank details for a transfer?|أين أجد بيانات الحساب البنكي للتحويل؟
+Copiez le RIB dans Coordonnées bancaires. Après le virement, déclarez le montant et joignez le justificatif.|Copy the RIB from Bank details. After the transfer, report the amount and attach the transfer proof.|انسخ رقم الحساب من البيانات البنكية. بعد التحويل، صرّح بالمبلغ وأرفق إثبات التحويل.
+Contactez le responsable de votre agence.|Contact your agency administrator.|تواصل مع مسؤول وكالتك.
 Réglages|Settings|الإعدادات
 Sécurité|Security|الأمان
 Appareils et connexions|Devices and sign-ins|الأجهزة وتسجيل الدخول

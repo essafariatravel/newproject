@@ -39,6 +39,7 @@ function csv3(filename,table){const safe=v=>{if(typeof v==='number'&&Number.isFi
 const today=live.today,earliest=live.minimumExpiry;
 const validityDate=new Date(earliest+'T12:00:00').toLocaleDateString('fr-FR',{year:'numeric',month:'long',day:'numeric'});
 let serial36=0, drafts, lists, active=null, blobs=[];
+function releasePreview6(){blobs.forEach(url=>URL.revokeObjectURL(url));blobs=[]}
 function reset(){
  drafts=new Map();serial36=0; lists=[]; active=null;
  blobs.forEach(url=>URL.revokeObjectURL(url));blobs=[];
@@ -107,6 +108,19 @@ const nameKey=s=>norm(s).replace(/\s+/g,' ');
 const token=s=>s.passport.trim().toUpperCase();
 function duplicate(p,all){return all.some(a=>a!==p&&((token(a)&&token(a)===token(p))||(p.id&&p.id===a.id)))}
 function safeFiles(p){return Object.values(p.files).flat()}
+const copy6=(fr,en,ar)=>prefs3.lang==='ar'?ar:prefs3.lang==='en'?en:fr;
+function mask6(p){
+ const digits=String(p.passport||'').replace(/[^A-Za-z0-9]/g,'').slice(-4);
+ return digits?'<bdi dir="ltr" translate="no">•••• '+esc(digits)+'</bdi>':''
+}
+function identityLine6(p){
+ return [mask6(p),p.expiry?esc(when(p.expiry)):''].filter(Boolean).join(' · ')
+}
+const changedIdentity6=(a,b)=>a.name.trim().replace(/\s+/g,' ').toLowerCase()!==b.name.trim().replace(/\s+/g,' ').toLowerCase()
+ ||nationalityCode(a.nationality)!==nationalityCode(b.nationality)||token(a)!==token(b)||a.expiry!==b.expiry;
+function containsWork6(p){
+ return p.name||p.passport||p.expiry||p.note||safeFiles(p).length||p.shelf?.size
+}
 function validity(day){
  let rem=0;
  for(let date=Date.parse(today)+864e5;date<=Date.parse(day);date+=864e5)if(![5,6].includes(new Date(date).getUTCDay()))rem++;
@@ -132,7 +146,18 @@ function session(country){
  const required=()=>docs().map((_,i)=>i).filter(i=>!optional(i));
  const missing=p=>required().filter(i=>!p.files[i]||!p.files[i].length);
  const match=(s)=>rows.find(r=>r.visaId===sel().id&&nameKey(r.name)===nameKey(s.name)&&!['ready','cancelled','refused','rejected','draft'].includes(r.status));
+ function groupLimit(){
+  if(!group())return '';
+  const files=members.flatMap(safeFiles);
+  const bytes=files.reduce((n,f)=>n+f.bytes,0);
+  const mb=copy6('Mo','MB','ميغابايت');
+  if(files.length>30)return files.length+' / 30 '+copy6('fichiers. Retirez les fichiers en trop.','files. Remove extra files.','ملفاً. احذف الملفات الزائدة.');
+  if(bytes<=24*1048576)return '';
+  const amount=n=>Number((Math.ceil(n*10/1048576)/10).toFixed(1)).toLocaleString(prefs3.lang);
+  return amount(bytes)+' '+mb+' / 24 '+mb+' · '+copy6('À réduire de','Reduce by','خفّض الحجم بمقدار')+' '+amount(bytes-24*1048576)+' '+mb
+ }
  function issue(){
+  if(groupLimit())return groupLimit();
   if(total()>account)return 'Solde insuffisant pour cette formule.';
 
 
@@ -200,7 +225,7 @@ function session(country){
  function conditions(i){
   const o=offers[i];
   openVS('Conditions et pièces','<h2>'+esc(o.name)+'</h2>'+groupCaption()+'<div class="vsConditionsFare">'+offerPrice(i)+'<span class="vsDelivery">'+dayText(o)+'</span></div><p>'+esc(o.desc||'Consultez les pièces requises pour cette formule.')+'</p><h3>'+labelN(o.docs.length)+'</h3>'+
-   o.docs.map((s,i)=>'<div class="vsLine">'+paper(filename(s),28)+'<span>'+esc(s)+((o.optional||[]).includes(s)?'<small>Facultatif</small>':'')+'</span></div>').join('')+
+   o.docs.map((s,i)=>'<div class="vsLine">'+paper(filename(s),28)+'<span>'+esc(s)+((o.optional||[]).includes(s)?'<small>Facultatif</small>':'')+hint6(o.requirements[i])+'</span></div>').join('')+
    (pick!==i?btn('program','Choisir cette formule '+icon('ArrowRight'),'btn primary',i):''));
   agencyJourney.price(q('.vsConditionsFare .vsPrice',overlay),o)
  }
@@ -226,7 +251,9 @@ function session(country){
   '<label>Numéro du passeport'+(group()?'':' <small>Facultatif</small>')+'<input class="field" id="vsPass" dir="ltr" spellcheck="false" autocapitalize="characters" aria-required="'+group()+'" value="'+esc(p.passport)+'" placeholder="Ex. A10000045" autocomplete="off" maxlength="20"></label>'+
   '<div>Expiration du passeport'+btn('expiry',(p.expiry?when(p.expiry):'Choisir une date')+icon('CalendarDays',18),'field vsExpiry','','id="vsExpiry" aria-label="Expiration du passeport" aria-describedby="vsValidity" data-day="'+esc(p.expiry)+'"')+'<small id="vsValidity"></small></div>'+
   '<label>Note pour ESSAFARIA <small>Facultatif</small><textarea class="field" rows="2" id="vsMemo" maxlength="250">'+esc(p.note)+'</textarea></label></div>'+errorSlot+
-  btn('savePerson','Utiliser pour cette demande','btn primary',edit?1:0)+btn('lookup','Rechercher un voyageur','vsTextAction'));
+  btn('savePerson','Utiliser pour cette demande','btn primary',edit?1:0)+
+  (edit&&person().id&&window.editVisaTraveller6?btn('editProfile6',copy6('Corriger la fiche voyageur','Edit traveller profile','تعديل ملف المسافر'),'vsTextAction'):'')+
+  btn('lookup','Rechercher un voyageur','vsTextAction'));
   validityHint();
   const first=invalidField(p,group())?.[0];
   const field=id(edit&&first?first:'vsName');
@@ -254,19 +281,21 @@ function session(country){
   const terms=norm(s).replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).split(/\s+/).filter(Boolean);
   return list().filter(p=>matchedPassport('vsFind',s,p)||terms.every(t=>norm(p.name+' '+p.passport).includes(t))).map(p=>{
    const taken=duplicate(p,members.filter((_,i)=>i!==current));
-   return btn('choosePerson','<span class="vsInitials">'+esc(initials(p.name))+'</span><span><b>'+esc(p.name)+'</b><small>'+esc(p.nationality)+(taken?' · Déjà sélectionné':!p.expiry||p.expiry<earliest||group()&&!p.passport?' · À compléter':' · Passeport valide')+'</small></span>'+icon('ChevronRight',17),'vsLine',esc(p.id),taken?'disabled':'')
+   return btn('choosePerson','<span class="vsInitials">'+esc(initials(p.name))+'</span><span><b>'+esc(p.name)+'</b><small>'+esc(p.nationality)+(identityLine6(p)?' · '+identityLine6(p):'')+(taken?' · Déjà sélectionné':!p.expiry||p.expiry<earliest||group()&&!p.passport?' · À compléter':' · Passeport valide')+'</small></span>'+icon('ChevronRight',17),'vsLine',esc(p.id),taken?'disabled':'')
   }).join('')||'<p class="vsNote">Aucun voyageur trouvé.</p>'
  }
  function lookup(){
   openVS('Choisir un voyageur','<h2>Vos voyageurs</h2><input type="search" class="field" id="vsFind"  aria-label="Nom ou passeport" placeholder="Nom ou passeport">'+
    btn('custom',icon('Plus',18)+'Nouveau voyageur','btn primary')+'<div id="vsMatches">'+searchPeople()+'</div>');
   id('vsFind').focus();
-  id('vsFind').onkeydown=e=>{
+  id('vsFind').onkeydown=async e=>{
    if(e.isComposing||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;
-   e.preventDefault();const results=qa('#vsMatches button:not([disabled])',overlay);
+   e.preventDefault();
+   const input=id('vsFind');
+   if(e.key==='Enter'&&window.waitPassport6&&(!await window.waitPassport6(input)||!input.isConnected||document.activeElement!==input))return;
+   const results=qa('#vsMatches button:not([disabled])',overlay);
    if(e.key!=='Enter'){focus34(results[e.key==='ArrowDown'?0:results.length-1],true);return}
-   if(!results.length&&id('vsFind').value.trim()&&!q('#vsMatches button',overlay))q('[data-vs=custom]',overlay).click();
-   else if(results.length===1)results[0].click();
+   if(results.length===1)results[0].click();
    else if(results.length)results[0].focus()
   };
   id('vsMatches').onkeydown=e=>{
@@ -279,9 +308,9 @@ function session(country){
  function profiles(){
   const p=person();
 
-  if(p.name)return '<div class="vsSelected">'+btn('editPerson','<span class="vsInitials">'+esc(initials(p.name))+'</span><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.nationality)+' · '+(p.expiry?'Expire le '+when(p.expiry):'Expiration manquante')+'</small></span>'+icon('Pencil',16),'vsProfileEdit')+btn('lookup',icon('ArrowLeftRight',17)+'Autre voyageur','vsTextAction')+'</div>';
+  if(p.name)return '<div class="vsSelected">'+btn('editPerson','<span class="vsInitials">'+esc(initials(p.name))+'</span><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.nationality)+(mask6(p)?' · '+mask6(p):'')+' · '+(p.expiry?'Expire le '+when(p.expiry):'Expiration manquante')+'</small></span>'+icon('Pencil',16),'vsProfileEdit')+btn('lookup',icon('ArrowLeftRight',17)+'Autre voyageur','vsTextAction')+'</div>';
   const choices=list().filter(item=>!duplicate(item,members.filter((_,j)=>j!==current))).slice(0,3);
-  return '<div class="vsProfiles">'+choices.map(item=>btn('person','<span class="vsInitials">'+esc(initials(item.name))+'</span><span>'+esc(item.name)+'</span>','vsPerson',list().indexOf(item))).join('')+
+  return '<div class="vsProfiles">'+choices.map(item=>btn('person','<span class="vsInitials">'+esc(initials(item.name))+'</span><span>'+esc(item.name)+'<small class="vsIdentity6">'+identityLine6(item)+'</small></span>','vsPerson',esc(item.id))).join('')+
     btn('lookup',icon('Search',17)+'Autre','vsTextAction')+btn('custom',icon('UserPlus',19),'vsIcon vsCreate35','','title="Nouveau voyageur" aria-label="Nouveau voyageur"')+'</div>'
  }
  const complete=p=>!!(p.name&&!legal(p,group())&&!duplicate(p,members)&&!missing(p).length);
@@ -299,12 +328,14 @@ function session(country){
    btn('saveGroup','Enregistrer les voyageurs','btn primary'))
  }
  function usePerson(p,confirm=false){
-  if(!confirm&&p!==person()&&person().name&&(!p.id||person().id!==p.id)&&safeFiles(person()).length&&person().files!==p.files){
+  const old=person();
+  const replacing=old.name&&(!p.id||old.id!==p.id||changedIdentity6(old,p))&&old.files!==p.files;
+  if(!confirm&&p!==old&&replacing&&(safeFiles(old).length||old.shelf?.size)){
    swapPerson=p;
    openVS('Changer de voyageur','<h2>'+esc(p.name)+'</h2><p class="vsNote">Les pièces de '+esc(person().name)+' seront retirées de cette demande.</p>'+btn('swap','Changer de voyageur','btn primary')+btn('done','Annuler','btn vsDone'));return
   }
   if(duplicate(p,members.filter((_,i)=>i!==current))){err('Ce voyageur ou son passeport est déjà dans le groupe.');return}
-  if(!person().name||person().id&&person().id===p.id){
+  if(!replacing&&(!person().name||person().id&&person().id===p.id)){
    if(person().id&&p.files!==person().files)p.note=person().note;
    p.files=person().files;p.shelf=person().shelf
   }
@@ -332,13 +363,14 @@ function session(country){
   if(checkout)return btn('retry',checkout.sent?'Vérifier l’envoi':'Renvoyer la même demande','btn primary vsSend');
   /** @param {string|number} [idx] */
   const action=(key,label,symbol='ArrowRight',idx='')=>btn(key,label+icon(symbol,19),'btn primary vsSend',idx);
-  if(total()>account)return live.can.fund?action('wallet','Recharger le portefeuille','Wallet'):btn('done','Solde insuffisant','btn primary vsSend','','disabled');
+  if(groupLimit())return btn('done',copy6('Limite du groupe dépassée','Group limit exceeded','تجاوزت حد المجموعة'),'btn primary vsSend','','disabled');
   const p=person();
   if(!p.name)return action('lookup','Choisir un voyageur');
   if(legal(p,group())||duplicate(p,members))return action('editPerson','Modifier le passeport');
   if(missing(p).length)return action('batch','Ajouter '+labelN(missing(p).length),'Upload');
   const j=members.findIndex(m=>!complete(m));
   if(j>=0)return action('member',members[j].name?'<span>Continuer avec</span> '+esc(members[j].name.split(' ')[0]):'Passer au voyageur '+(j+1),'ArrowRight',j);
+  if(total()>account)return live.can.fund?action('wallet','Déclarer un virement','Wallet'):btn('done','Solde insuffisant','btn primary vsSend','','disabled');
   return btn('send','<span>Envoyer la demande</span><span>· '+money(total())+'</span>'+icon('ArrowUpRight',20),'btn primary vsSend vsReady')
  }
  function summary(){
@@ -352,7 +384,12 @@ function session(country){
    '<dl class="vsMoney"><div><dt>Solde disponible</dt><dd>'+money(account)+'</dd></div>'+
    '<div class="'+(short?'vsShort':'')+'"><dt>'+(short?'Montant manquant':'Solde après envoi')+'</dt><dd>'+money(Math.abs(account-amount))+'</dd></div>'+
    '<div><dt>Total'+(group()?'<small>'+members.length+' × '+money(unit())+'</small>':'')+'</dt><dd>'+money(amount)+'</dd></div></dl>'+
-   (phrase?'<p class="vsWarnMsg" role="status">'+esc(phrase)+'</p>':'')+primaryAction()+
+   (groupLimit()?'<p class="vsWarnMsg" role="status">'+esc(groupLimit())+'</p>':'')+
+   (phrase?'<p class="vsWarnMsg" role="status">'+esc(phrase)+'</p>':'')+
+   (short&&!checkout&&!live.can.fund?'<p class="vsWarnMsg">'+copy6('Contactez le responsable de votre agence.','Contact your agency administrator.','تواصل مع مسؤول وكالتك.')+'</p>':'')+
+   (short&&!checkout&&live.can.fund?'<div class="vsFund6"><p>'+copy6('Préparez vos pièces. L’envoi sera possible après crédit.','Prepare your files now. Submit when the funds arrive.','يمكنك تحضير الملفات الآن وإرسال الطلب عند وصول الرصيد.')+'</p>'+
+    btn('bank6','Coordonnées bancaires','vsTextAction')+(cnt<members.length?btn('wallet','Déclarer un virement','vsTextAction'):'')+'</div>':'')+
+   primaryAction()+
    '<div class="vsScenario">'+btn('pause',icon('Bookmark',18)+'Reprendre plus tard','vsTextAction')+'</div></aside>'
  }
  function vault(i,p=person()){
@@ -361,12 +398,16 @@ function session(country){
   return entry.reusable.find(d=>d.typeId===sel().requirements[i].id&&(!d.tripSpecific||d.programmeId===sel().id))
 
  }
+ function hint6(item){
+  const text=item?.notes?.trim();
+  return text?'<small class="vsNote6" dir="auto">'+esc(text)+'</small>':''
+ }
  function docRows(){
   return docs().map((s,i)=>{
    const files=person().files[i]||[], f=files[0], reuse=vault(i);
    const shared=canShare(i)&&f&&members.some(m=>m!==person()&&!(m.files[i]||[]).length);
    const line=f?'<span><b>Ajouté</b> · '+esc(f.name)+(files.length>1?' + '+(files.length-1):'')+'</span>':optional(i)?'<span>Facultatif</span>':'';
-   return '<li class="vsFile" data-slot="'+i+'">'+btn(f?(files.length===1?'preview35':'file'):'add','<span class="vsThumb">'+paper(filename(s),39)+(f?'<span>'+icon('Check',14)+'</span>':'')+'</span><span class="vsLabel">'+esc(s)+line+'</span>','vsFileName',i,'title="'+(f?(files.length===1?'Aperçu':'Gérer les fichiers'):'Ajouter des fichiers')+'"')+
+   return '<li class="vsFile" data-slot="'+i+'">'+btn(f?(files.length===1?'preview35':'file'):'add','<span class="vsThumb">'+paper(filename(s),39)+(f?'<span>'+icon('Check',14)+'</span>':'')+'</span><span class="vsLabel">'+esc(s)+line+(!f?hint6(sel().requirements[i]):'')+'</span>','vsFileName',i,'title="'+(f?(files.length===1?'Aperçu':'Gérer les fichiers'):'Ajouter des fichiers')+'"')+
    (f?(shared?btn('share',icon('UsersRound',17)+'Pour tous','vsTextAction',i,'title="Copier aux voyageurs sans pièce dans cette rubrique"'):'')+btn('file',icon('Ellipsis',21),'vsIcon',i,'aria-label="Gérer les fichiers" title="Gérer les fichiers"'):
    (reuse?btn('reuse','Réutiliser','vsTextAction',i):'')+btn('native35',icon('Plus',18)+'<span>Ajouter</span>','vsLite',i,'title="Choisir un fichier"'))+'</li>'
   }).join('')
@@ -377,7 +418,7 @@ function session(country){
   const reuse=fromVault35();
   return '<div class="vsDocHead"><h2>'+(group()&&p.name?'Pièces · '+esc(p.name.split(' ')[0]):'Pièces')+'<span class="vsCount">'+c+'<span> / '+n+'</span></span></h2>'+
    '<div class="vsRow">'+(c<n?btn('fileHints','Exemples','vsTextAction','','title="Exemples de noms de fichiers"'): '<strong class="vsComplete">'+icon('Check',16)+'Ajoutées</strong>')+
-   (!p.name||!legal(p,group())&&missing(p).length&&total()<=account?'':btn('batch',icon('Upload',17)+'Importer','vsTextAction'))+'</div></div>'+
+   (!p.name||!legal(p,group())&&missing(p).length?'':btn('batch',icon('Upload',17)+'Importer','vsTextAction'))+'</div></div>'+
    (c<n?'<div class="vsDirect35">'+icon('Upload',16)+'<span>Déposez vos fichiers ici · PDF, JPG, PNG · 2 Mo par fichier</span>'+
      (reuse.length>1?btn('vault35',icon('FolderOpen',17)+'<span>Réutiliser les pièces</span> <b>'+reuse.length+'</b>','vsTextAction','','title="Reprendre les pièces du coffre"'):'')+'</div>':'')+
    '<input type="file" hidden id="vsNative35" accept=".pdf,.jpg,.jpeg,.png" multiple aria-label="Choisir un fichier"><ul class="vsFiles">'+docRows()+'</ul>'
@@ -479,14 +520,20 @@ function session(country){
     btn('done','Terminé','btn vsDone')+errorSlot)
  }
  function preview(j){
-  const file=ownFiles(batchSlot)[j],actual=!!file.url,pdf=!!file.pdf;
+  const file=ownFiles(batchSlot)[j];
+  if(!file)return;
+  const pdf=/\.pdf$/i.test(file.name);
+  const actual=/\.(?:jpe?g|png)$/i.test(file.name);
   if(file.source)return openAttachment(linkedAttachment(file.owner,file.source));
-  if(!actual&&!pdf)return toast('Aperçu indisponible.','info');
+  if(!file.file||(!actual&&!pdf))return toast('Aperçu indisponible.','info');
+  releasePreview6();
+  const previewUrl=URL.createObjectURL(new Blob([file.file],{type:pdf?'application/pdf':/\.png$/i.test(file.name)?'image/png':'image/jpeg'}));
+  blobs.push(previewUrl);
   const control=btn('minus',icon('Minus',18),'vsIcon','','aria-label="Réduire"')+btn('fit','100 %','vsFit','','id="vsScale" title="Taille initiale"')+btn('plus',icon('Plus',18),'vsIcon','','aria-label="Agrandir"');
   openVS('Aperçu de la pièce','<div class="vsViewBar">'+btn('file',icon('ArrowLeft',18)+'Retour aux fichiers','vsTextAction',batchSlot)+(pdf?'':'<div class="vsControl">'+control+'</div>')+'</div>'+
     '<h3>'+esc(file.name)+'</h3>'+
-    (pdf?'<p class="vsNote">PDF local. Aucun transfert.</p><a target="_blank" rel="noopener noreferrer" href="'+esc(file.pdf)+'" class="vsPdf">Ouvrir le PDF '+icon('ArrowUpRight',18)+'</a>':
-    '<div class="vsZoom"><div id="vsZoomTarget">'+('<img alt="Image sélectionnée" src="'+esc(file.url)+'">')+'</div></div>'));
+    (pdf?'<p class="vsNote">PDF local. Aucun transfert.</p><a target="_blank" rel="noopener noreferrer" href="'+esc(previewUrl)+'" class="vsPdf">Ouvrir le PDF '+icon('ArrowUpRight',18)+'</a>':
+    '<div class="vsZoom"><div id="vsZoomTarget">'+('<img alt="Image sélectionnée" src="'+esc(previewUrl)+'">')+'</div></div>'));
   q('.sheet',overlay).classList.add('vsViewer')
  }
  function showBatch(warnings=[],near=-1){
@@ -503,7 +550,7 @@ function session(country){
   clearError();
   id('vsImport').value='';
   id('vsWarnings').innerHTML=notes;
-  id('vsQueue').innerHTML=rendered;
+  id('vsQueue').innerHTML=(staged.length>1?'<p class="vsNote">'+copy6('Vérifiez la rubrique de chaque fichier.','Check the category for each file.','تأكد من فئة كل ملف.')+'</p>':'')+rendered;
   const add=q('[data-vs=commit]',overlay);add.disabled=!staged.length;
 
 
@@ -541,16 +588,13 @@ function session(country){
   const choices=batch.map(f=>i>=0?i:docs().findIndex(s=>norm(f.name).includes(filename(s).split('.')[0])));
   choices.forEach(k=>{if(k>=0)slots[k]++});
   batch.forEach((f,j)=>{
-   let url='',pdf='';
-   if(/^image\/(jpeg|png)$/.test(f.type)){url=URL.createObjectURL(f);blobs.push(url)}
-   if(/\.pdf$/i.test(f.name)){pdf=URL.createObjectURL(new Blob([f],{type:'application/pdf'}));blobs.push(pdf)}
    let slot=choices[j];
    if(slot<0){
     slot=missing(person()).find(k=>slots[k]===0)??slots.findIndex(count=>count===0);
     if(slot<0)slot=Math.max(0,slots.findIndex(count=>count<3));
     slots[slot]++
    }
-   staged.push({slot,file:f,name:f.name,bytes:f.size,url,pdf,local:true})
+   staged.push({slot,file:f,name:f.name,bytes:f.size,local:true})
   });
   if(direct&&i>=0&&target<0&&staged.length===1&&!failed.length&&!ownFiles(i).length){
    const row=staged[0],owner=person();
@@ -559,7 +603,12 @@ function session(country){
   }
   showBatch(failed)
  }
- function assign(){
+ function sharedTargets6(){
+  const original=ownFiles(batchSlot)[target];
+  if(!original?.file||!group()||!sel().requirements[batchSlot]?.shared)return [];
+  return members.filter(m=>m!==person()&&m.files[batchSlot]?.some(row=>row.file===original.file))
+ }
+ function assign(scope=''){
   const result={};
   for(const row of staged){
    const i=row.slot;
@@ -568,10 +617,25 @@ function session(country){
    else result[i].push(row);
    if(result[i].length>3)return err('Trois fichiers maximum par rubrique. Changez la rubrique ou retirez ce fichier.',q('[data-map="'+staged.indexOf(row)+'"]',overlay));
   }
+  if(target>=0){
+   const others=sharedTargets6(),old=ownFiles(batchSlot)[target];
+   if(!old||!staged.length)return;
+   if(others.length&&!scope){
+    openVS('Remplacer un fichier','<h2>'+esc(docs()[batchSlot])+'</h2><p class="vsNote">'+
+     copy6('Cette copie est partagée avec','This file is shared with','الملف مشترك مع')+' '+others.map(m=>esc(m.name||translate3('Voyageur')+' '+(members.indexOf(m)+1))).join(' · ')+'</p>'+
+     btn('replaceOne6',copy6('Ce voyageur uniquement','Only this traveller','هذا المسافر فقط'),'btn primary')+
+     btn('replaceAll6',copy6('Tous les utilisateurs de cette copie','Everyone using this copy','جميع المسافرين الذين يستخدمون هذه النسخة'),'btn vsDone')+btn('done','Annuler','btn vsDone'));
+    return
+   }
+   if(scope==='all')others.forEach(other=>{
+    other.files[batchSlot]=other.files[batchSlot].map(row=>row.file===old.file?{...staged[0],shared:true}:row)
+   });
+  }
   Object.assign(person().files,result); closeDrawer(false);refresh(-1);staged=[];target=-1
  }
  /** @type {PanoramaOrder|null} */
  let checkout=null;
+ let duplicateWarning='';
  /** @type {PanoramaReceipt[]|null} */
  let confirmed=null;
  async function changedMember(){
@@ -625,7 +689,7 @@ function session(country){
   freezed=true;
   try{
    const fresh=await hydrate(p);
-   if(active!==api||person()!==p||!button.isConnected)return;
+   if(active!==api||person()!==p||(button&&!button.isConnected))return;
    if(!fresh||fresh.id!==p.id||duplicate(fresh,members.filter(m=>m!==p)))return err('Vérifiez le voyageur sélectionné.');
    // A draft can contain a mix of local uploads and obsolete vault links.
    // Keep local files, including those set aside for another programme.
@@ -633,6 +697,10 @@ function session(country){
    for(const slot of Object.keys(p.files))p.files[slot]=p.files[slot].filter(valid);
    if(p.shelf)for(const [slot,files] of p.shelf)p.shelf.set(slot,files.filter(valid));
    fresh.note=pendingIdentity.get(p)?.existing?.note??p.note;
+   if((p.passport&&p.passport!==fresh.passport)||nameKey(p.name)!==nameKey(fresh.name)||nationalityCode(p.nationality)!==nationalityCode(fresh.nationality)){
+    if(fresh.note===p.note)fresh.note='';
+    usePerson(fresh);return
+   }
    fresh.files=p.files;
    usePerson(fresh);
    toast('Fiche actualisée. Vérifiez les pièces avant l’envoi.')
@@ -646,10 +714,20 @@ function session(country){
      btn('retry',e?.code==='NO_RECEIPT'?'Renvoyer la même demande':unknown?'Vérifier sans double débit':'Réessayer','btn primary'))+
     btn('done','Retour','btn vsDone'));
  }
+ function callBalance6(){
+  const short=total()-account;
+  if(live.agency)live.agency.balance=account;
+  if(typeof head==='function')head();
+  refresh(-1);
+  if(short>0){
+   toast(translate3('Montant manquant')+' · '+money(short),'info');
+   focusStep('.vsSend')
+  }else toast(translate3('Solde insuffisant pour cette formule.'),'error')
+ }
  async function submit(ok=false){
   if(freezed)return;
   const reason=issue();
-  if(!checkout&&reason){toast(reason,'error');focusStep('.vsSend');return}
+  if(!checkout&&reason){refresh(-1);toast(reason,'error');focusStep('.vsSend');return}
   const programme=sel(),seq=++cycle;
   if(!checkout)agencyJourney.signal('review',programme);
   const currentScreen=()=>seq===cycle&&active===api&&shell.isConnected&&route==='visa';
@@ -662,11 +740,17 @@ function session(country){
     const [changed,related]=await Promise.all([changedMember(),checkBeforeSend(programme,members)]);
     if(!currentScreen())return;
     if(changed>=0)return reviewProfile(changed);
-    const similar=rows.find(r=>r.id===related?.similarApplicationId)||members.map(match).find(Boolean);
-    if(!ok&&(related||similar)){
-     openVS('Vérifier le voyageur','<h2>Un dossier similaire existe</h2><p class="vsNote">'+
-       (similar?esc(similar.name)+' · '+esc(similar.ref)+'. ':'')+'Vérifiez si une autre demande est nécessaire.</p>'+
-       (similar?btn('inspect','Consulter le dossier','vsTextAction',similar.ref):'')+
+    const similar=members.flatMap((m,i)=>{
+     const check=related[i];
+     const prior=check?.similarApplicationId;
+     const found=prior?rows.find(r=>r.id===prior):match(m);
+     return found||prior||check?.possibleDuplicate?[{m,found,prior}]:[]
+    });
+    const fingerprint=JSON.stringify(similar.map(({m,found,prior})=>[m.name,m.passport,prior||found?.ref]));
+    if(similar.length&&(!ok||fingerprint!==duplicateWarning)){
+     duplicateWarning=fingerprint;
+     openVS('Vérifier le voyageur','<h2>Un dossier similaire existe</h2><p class="vsNote">Vérifiez si une autre demande est nécessaire.</p>'+
+       similar.map(({m,found})=>'<p class="vsNote">'+esc(m.name)+' '+mask6(m)+(found?' · '+esc(found.ref)+' '+btn('inspect','Consulter le dossier','vsTextAction',esc(found.ref)):'')+'</p>').join('')+
        btn('confirmed','Créer une autre demande','btn primary')+btn('done','Revoir la demande','btn vsDone'));
      return
     }
@@ -690,6 +774,13 @@ function session(country){
     const index=changed>=0?changed:members.findIndex(p=>p.id&&safeFiles(p).some(f=>f.source));
     if(index>=0)return reviewProfile(index);
     if(person().id)return reviewProfile(current)
+   }
+   if(!checkout&&currentScreen()&&e?.code==='INSUFFICIENT_FUNDS'){
+    if(Number.isFinite(e.balance))account=e.balance;
+    else await refreshWorkspace('agency').catch(()=>{});
+    if(!currentScreen())return;
+    callBalance6();
+    return
    }
    if(!checkout&&e?.code==='VISA_TYPE_INVALID')e=bookingError('CATALOGUE_CHANGED');
    if(currentScreen())receiptError(e,!!checkout);else toast(purchaseFeedback(e),'error');
@@ -718,6 +809,7 @@ function session(country){
  }
  async function chooseProfile(entry,button){
   const before=person();
+  if(!entry){toast(copy6('Choisissez à nouveau le voyageur.','Select the traveller again.','اختر المسافر من جديد.'),'info');lookup();return}
   const profile=await hydrate(entry);
   if(active===api&&person()===before&&button.isConnected&&profile)usePerson(profile)
  }
@@ -761,8 +853,10 @@ function session(country){
   finally{freezed=false}
  }
  function choose(i){
-  if(lastPick!==-1&&lastPick!==i)
-   members.forEach(p=>Object.assign(p,moveDraftFiles(p,offers[lastPick],offers[i])));
+  if(lastPick!==-1&&lastPick!==i){
+   const drafts=members.map(p=>moveDraftFiles(p,offers[lastPick],offers[i]));
+   members.forEach((p,j)=>Object.assign(p,drafts[j]))
+  }
   pick=lastPick=i;window.lastPrograms3[country]=sel().name;draw(true);
   agencyJourney.signal('visa',sel());
   agencyJourney.price(q('.vsMoney>div:last-child dd',shell),sel())
@@ -781,14 +875,20 @@ function session(country){
     if(members[0].id&&profile(members[0].id))opts.personId=members[0].id;
     choose3(opts);break
    }
-   case 'wallet':openRecharge3(Math.max(0,total()-account));break;
+   case 'bank6':if(live.can.fund)openBank3();break;
+   case 'wallet':{
+    const short=total()-account;
+    if(short>0&&live.can.fund)openRecharge3(short);
+    else refresh(-1);
+    break
+   }
    case 'edit':pick=-1;draw(true);break;
    case 'clear':search=category=order='';draw();focusStep('#vsSearch');break;
    case 'compare':compare();break;
    case 'conditions':conditions(i);break;
    case 'program':closeDrawer(false);choose(i);break;
    case 'swap':if(swapPerson)usePerson(swapPerson,true);swapPerson=null;break;
-   case 'person':await chooseProfile(list()[i],b);break;
+   case 'person':await chooseProfile(profile(v),b);break;
    case 'choosePerson':await chooseProfile(profile(v),b);break;
    case 'lookup':lookup();break;
    case 'custom':{
@@ -797,6 +897,15 @@ function session(country){
     editor(vacant({name:!pass?term.slice(0,60):'',passport:pass?term.toUpperCase().replace(/\s/g,'').slice(0,20):'',nationality:prefs3.nationality}));break
    }
    case 'editPerson':editor(p);break;
+   case 'editProfile6':{
+    if(!p.id||!window.editVisaTraveller6)break;
+    trackIdentity();
+    await window.editVisaTraveller6(p.id,async()=>{
+     if(active!==api||route!=='visa'||person()!==p)return;
+     try{await refreshPerson(null)}catch(e){if(active===api)reportFailure(e)}
+    });
+    break
+   }
    case 'confirmPassport':await confirmPassport(b);break;
    case 'refreshPerson':await refreshPerson(b);break;
    case 'expiry':openCalendar(b,{value:b.dataset.day,min:today,max:'2050-12-31',label:'Expiration du passeport',onSelect:d=>{b.dataset.day=d||'';b.innerHTML=(d?when(d):'Choisir une date')+icon('CalendarDays',17);if(b.getAttribute('aria-describedby')==='vsError')clearError();b.setAttribute('aria-describedby','vsValidity');validityHint();trackIdentity()}});break;
@@ -808,7 +917,10 @@ function session(country){
      if(key==='vsExpiry')id('vsValidity').hidden=true;
      err(text,id(key));return
     }
-    if(i){f.id=p.id;f.files=p.files;f.shelf=p.shelf;f.dob=p.dob;f.source=p.source}
+    if(i&&!p.id&&changedIdentity6(p,f)&&f.note===p.note)f.note='';
+    if(i&&(p.id||!changedIdentity6(p,f))){
+     f.id=p.id;f.files=p.files;f.shelf=p.shelf;f.dob=p.dob;f.source=p.source
+    }
     if(duplicate(f,members.filter((m,j)=>j!==current)))return err('Ce voyageur ou son passeport est déjà dans le groupe.',id('vsPass'));
     if(f.id){
       const source=Number.isSafeInteger(p.source?.version)?p.source:(await hydrate(p))?.source;
@@ -837,10 +949,17 @@ function session(country){
     focusStep('.vsDate')
    }});break;
    case 'group':if(live.can.groups&&!group()){members.push(vacant());current=members[0].name?1:0;draw()}break;
-   case 'single':if(group())openVS('Revenir à une demande individuelle','<h2>Conserver uniquement '+(esc(p.name)||'ce voyageur')+' ?</h2><p class="vsNote">Les autres voyageurs et leurs fichiers seront retirés de cette demande.</p>'+btn('solo','Conserver ce voyageur','btn primary')+btn('done','Annuler','btn vsDone'));break;
-   case 'solo':members=[p];current=0;closeDrawer(false);draw();break;
+   case 'single':{
+    if(!group())break;
+    const filled=members.filter(m=>containsWork6(m)||pendingIdentity.has(m));
+    if(filled.length<2){members=[filled[0]||p];current=0;draw(false,'person');break}
+    openVS('Revenir à une demande individuelle','<h2>'+copy6('Quel voyageur garder ?','Which traveller do you want to keep?','أي مسافر تريد الإبقاء عليه؟')+'</h2><p class="vsNote">Les autres voyageurs et leurs fichiers seront retirés de cette demande.</p>'+
+     filled.map(m=>btn('solo','<span>'+esc(m.name||pendingIdentity.get(m)?.entry?.name||translate3('Voyageur')+' '+(members.indexOf(m)+1))+'<small>'+identityLine6(m)+'</small></span>'+icon('ChevronRight',17),'vsLine',members.indexOf(m))).join('')+btn('done','Annuler','btn vsDone'));
+    break
+   }
+   case 'solo':if(group()&&members[i]){members=[members[i]];current=0;closeDrawer(false);draw()}break;
    case 'addMember':if(members.length<live.can.maxParty){current=members.length;members.push(vacant());draw()}break;
-   case 'dropMember':if(!p.name&&!safeFiles(p).length){members.splice(current,1);current=Math.min(current,members.length-1);draw();break}
+   case 'dropMember':if(!containsWork6(p)&&!pendingIdentity.has(p)){members.splice(current,1);current=Math.min(current,members.length-1);draw();break}
     openVS('Retirer ce voyageur','<h2>'+esc(p.name)+'</h2><p class="vsNote">Ses pièces seront retirées de cette demande.</p>'+btn('confirmDrop','Retirer ce voyageur','btn primary')+btn('done','Annuler','btn vsDone'));break;
    case 'confirmDrop':closeDrawer(false);if(members.length>2){members.splice(current,1);current=Math.min(current,members.length-1);draw()}break;
    case 'member':if(current!==i){
@@ -863,8 +982,8 @@ function session(country){
    case 'load':case 'loadConfirmed':{
     const {sources}=await jsonPost('/api/agency/saved-groups',{action:'load',id:lists[i].id});
     if(active!==api||!b.isConnected)return;
-    const next=sources.map(x=>members.find(m=>m.id===x.id&&m.passport===x.passport&&m.expiry===x.expiry&&nameKey(m.name)===nameKey(x.name))||fromProfile(x));
-    if(a==='load'&&members.some(m=>!next.includes(m)&&safeFiles(m).length)){
+    const next=sources.map(x=>members.find(m=>m.id===x.id&&m.passport===x.passport&&m.expiry===x.expiry&&nationalityCode(m.nationality)===x.nationality&&nameKey(m.name)===nameKey(x.name))||fromProfile(x));
+    if(a==='load'&&members.some(m=>!next.includes(m)&&(containsWork6(m)||pendingIdentity.has(m)))){
      openVS('Mes groupes','<h2>'+esc(lists[i].label)+'</h2><p class="vsNote">Les fichiers des voyageurs absents de cette liste seront retirés de la demande.</p>'+btn('loadConfirmed','Utiliser cette liste','btn primary',i)+btn('lists','Annuler','btn vsDone'));break
     }
     members=next;current=0;closeDrawer(false);draw(false,'member');agencyJourney.signal('start',sel());break
@@ -907,7 +1026,7 @@ function session(country){
    case 'del':openVS('Retirer ce fichier','<h2>'+esc(ownFiles(batchSlot)[i].name)+'</h2><p class="vsNote">Seule la copie de cette demande sera retirée.</p>'+btn('confirmDel','Retirer ce fichier','btn primary',i)+btn('file','Annuler','btn vsDone',batchSlot));break;
    case 'confirmDel':ownFiles(batchSlot).splice(i,1);fileConfig(batchSlot);refresh(batchSlot);break;
    case 'reuse':if(vault(i)){const old=ownFiles(i);if(old.length>=3)return err('Retirez une pièce pour en réutiliser une autre.');if(!old.some(x=>x.vault&&x.name===vault(i).name))p.files[i]=old.concat(reuseFile(i));agencyJourney.signal('start',sel());agencyJourney.signal('documents',sel())}closeDrawer(false);refresh(i);toast('Pièce reprise depuis le coffre');break;
-   case 'share':members.forEach(a=>{if(a!==p&&!(a.files[i]||[]).length)a.files[i]=ownFiles(i).map(x=>({...x,shared:true}))});closeDrawer(false);refresh(i);toast('Pièce commune ajoutée aux voyageurs concernés');break;
+   case 'share':if(!canShare(i)||!ownFiles(i).length)break;members.forEach(a=>{if(a!==p&&!(a.files[i]||[]).length)a.files[i]=ownFiles(i).map(x=>({...x,shared:true}))});closeDrawer(false);refresh(i);toast('Pièce commune ajoutée aux voyageurs concernés');break;
    case 'zoom':preview(i);break;
    case 'fit':case 'plus':case 'minus':
     f=id('vsScale');xx=a==='fit'?100:Math.min(250,Math.max(50,parseInt(f.textContent)+(a==='plus'?25:-25)));f.textContent=xx+' %';id('vsZoomTarget').style.width=xx+'%';if(q('.vsPaper',overlay))q('.vsPaper',overlay).style.fontSize=xx+'%';break;
@@ -916,10 +1035,12 @@ function session(country){
 
    case 'unstage':staged.splice(i,1);showBatch([],i);break;
    case 'commit':assign();break;
+   case 'replaceOne6':assign('one');break;
+   case 'replaceAll6':assign('all');break;
 
 
    case 'inspect':showCase(v);break;
-   case 'pause':agencyJourney.signal('pause',sel());kept36=true;go('home');toast('Brouillon conservé dans cet onglet');break;
+   case 'pause':agencyJourney.signal('pause',sel());kept36=true;go('home');toast(copy6('Brouillon conservé dans cet onglet jusqu’à son actualisation ou à la déconnexion.','Draft kept in this tab until you refresh or sign out.','يُحفظ الطلب في هذه الصفحة حتى تحديثها أو تسجيل الخروج.'));break;
    case 'send':submit();break;
    case 'confirmed':case 'retry':closeDrawer(false);submit(a==='confirmed');break;
    case 'reloadOffer':await reloadOffer();break;
@@ -942,7 +1063,7 @@ function session(country){
   if(el.id==='vsImport'){importFiles(el.files,batchSlot);return}
   if(el.id==='vsNative35'&&shell.contains(el)&&!freezed&&!checkout&&!topLayer){
    const files=Array.from(el.files);el.value='';if(!files.length)return;
-   staged=[];target=-1;batchSlot=files.length===1?Number(el.dataset.slot):-1;
+   staged=[];target=-1;batchSlot=Number(el.dataset.slot);
    importFiles(files,batchSlot,true);return
   }
   if(el.hasAttribute('data-map')){staged[Number(el.dataset.map)].slot=Number(el.value);clearError();return}
@@ -969,8 +1090,7 @@ function session(country){
   const dest=e.target.closest(topLayer?'.vsDrop':'.vsDocuments');
   if(!dest){clear();e.dataTransfer.dropEffect='none';return}
   e.dataTransfer.dropEffect='copy';
-  const multiple=e.dataTransfer.files.length>1||Array.from(e.dataTransfer.items||[]).filter(item=>item.kind==='file').length>1;
-  const row=multiple?null:e.target.closest('[data-slot]');
+  const row=e.target.closest('[data-slot]');
   const marker=row||dest;
   if(hot!==marker)clear();
   if(e.type==='drop'){
@@ -984,7 +1104,12 @@ function session(country){
    if(dest.matches('.vsDocuments'))dest.classList.add('vsDrag35')
   }
  }
- const api={click,changes,drag,balance35:()=>{if(pick>=0&&shell.isConnected)refresh(-1)},
+ const api={click,changes,drag,balance35:()=>{
+   if(pick>=0&&shell.isConnected&&!freezed){
+    const aside=q('aside',shell);
+    if(aside)aside.outerHTML=summary()
+   }
+  },
   id36,
   selection:()=>({id36,count:members.length,offer:pick>=0?sel().id:null}),
   draft:()=>{
@@ -994,7 +1119,7 @@ function session(country){
    return {country,draftRef,personId:members[0].id,program:offers[lastPick].name,name:names[0]||'',group:group(),count:members.length,
     id36,entries,names,departure:date,keep:!!(kept36||date||names.length||entries||draftRef||members.some(p=>p.note||pendingIdentity.has(p)))}
   },
-  leave(){cycle++;if(!freezed&&!api.draft()?.keep)drafts.delete(id36)},
+  leave(){cycle++;releasePreview6();if(!freezed&&!api.draft()?.keep)drafts.delete(id36)},
   mount(opts={}){
    draftRef=opts.draftRef||draftRef;
    if(opts.travellers32&&!members.some(x=>x.name||safeFiles(x).length)){
@@ -1046,6 +1171,7 @@ window.visaDraft3=()=>drafts36()[0]||null;
 document.addEventListener('click',e=>{
  if(!(e.target instanceof Element))return;
  const b=/** @type {HTMLButtonElement} */(e.target.closest('[data-vs]'));
+ if(blobs.length&&b&&!['fit','plus','minus'].includes(b.dataset.vs))releasePreview6();
  if(active&&route==='visa'&&b&&!b.disabled&&b.isConnected)active.click(b).catch(e=>reportFailure(e,id('vsError')))
 });
 document.addEventListener('input',e=>{if(active&&route==='visa'&&e.target instanceof Element&&e.target.matches('input:not([type=file]),textarea'))active.changes(e.target)});
