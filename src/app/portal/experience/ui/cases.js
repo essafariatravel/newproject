@@ -80,9 +80,23 @@ const icoStage=(k,s=19)=>'<span aria-hidden="true" class="stIcon">'+icon(stage[k
 const dsTodo=r=>r.status==='replace'&&!r.cancelPending;
 const nActive=()=>rows.filter(dsTodo).length;
 
-let chosen='',caseOrder='priority',filesExpanded=true,prevView='home',pinned='',homeScroll=0;
+let chosen='',caseOrder='recent',filesExpanded=true,prevView='home',pinned='',homeScroll=0;
 let dsToday=live.today;
-const dsPageSize=8;
+const dsPageSize=15;
+let casePosition=null;
+function rememberCasePosition(){
+ const queue=id('caseTable'),record=id('record');
+ if(!queue||!record)return;
+ casePosition={ref:chosen,page:dsPage,selection:JSON.stringify(filters),sort:caseOrder,preference:prefs3.sort,
+   top:queue.scrollTop,detail:record.scrollTop,y:window.scrollY,ids:queue.dataset.ids};
+}
+function restartCases(){
+ if(route!=='cases')return;
+ chosen='';dsPage=0;id('caseTable').scrollTop=0;
+ updateTable();
+ selectedLink('cases',null)
+}
+
 const dsDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const dsEnd=r=>['cancelled','approved','refused','ready'].includes(r.status);
 let dsPage=0,dsSel=new Set(),dsMulti=false,dsLib={},dsSession='',dsBatch=false;
@@ -117,7 +131,8 @@ function dsRefresh34(el){
  dsMotion34(el,[{opacity:.5,transform:'translateY(4px)'},{opacity:1,transform:'none'}])
 }
 function resetDesk(){
- chosen='';caseOrder='priority';filesExpanded=true;prevView='home';pinned='';homeScroll=0;dsMulti=false;dsSel.clear();dsPage=0;dsSession='';dsBatch=false;dsLib={page:0,q:'',status:'all'};
+ casePosition=null;
+ chosen='';caseOrder='recent';filesExpanded=true;prevView='home';pinned='';homeScroll=0;dsMulti=false;dsSel.clear();dsPage=0;dsSession='';dsBatch=false;dsLib={page:0,q:'',status:'all'};
 }
 
 function localDate(r){return r.day===dsToday?r.time:r.day===dsDays(dsToday,-1)?'Hier':shortDay(r.day)}
@@ -129,8 +144,11 @@ function dsPerson(r){
 }
 const dsScopes={all:'Tous les dossiers',active:'En cours',todo:'À compléter',closed:'Dossiers clos',unread:'Messages non lus',cancel:'Annulations en attente',stale:'Sans activité depuis 7 jours',decision:'Décisions'};
 function dsScopeMatch(r,k){
- return !k||k==='all'||({
-  active:!dsEnd(r)&&r.status!=='draft',todo:dsTodo(r),closed:dsEnd(r),unread:hasUnread3(r.ref),
+ if(!k||k==='all')return true;
+ if(k==='active')return isRunning(r)&&!r.cancelPending;
+ if(k==='todo')return dsTodo(r);
+ return ({
+  closed:dsEnd(r),unread:hasUnread3(r.ref),
   cancel:r.cancelPending,stale:!dsEnd(r)&&r.status!=='draft'&&r.day<=dsDays(dsToday,-7),decision:['approved','refused','ready'].includes(r.status)
  })[k]
 }
@@ -142,7 +160,7 @@ function dsMatches34(parts,term){
 function filterList(f){
  return rows.filter(r=>{
   const d=f.filed?r.filed||r.day:r.day;
-  return (matchedPassport("caseSearch",f.search,r)||dsMatches34([r.name,r.ref,r.country,translate3(r.country),r.program,translate3(r.program),r.passport||dsPerson(r).passport,r.vfs],f.search))&&(!f.country||r.country===f.country)&&(!f.from||d>=f.from)&&(!f.to||d<=f.to)&&dsScopeMatch(r,f.scope)
+  return (!f.search||matchedPassport("caseSearch",f.search,r)||dsMatches34([r.name,r.ref,r.country,translate3(r.country),r.program,translate3(r.program),r.passport||dsPerson(r).passport,r.vfs],f.search))&&(!f.country||r.country===f.country)&&(!f.from||d>=f.from)&&(!f.to||d<=f.to)&&dsScopeMatch(r,f.scope)
  })
 }
 function remaining(r){
@@ -165,7 +183,12 @@ function homeRows(){
  list.map(r=>'<tr data-record="'+esc(r.ref)+'"><td>'+action('case:'+r.ref,'<b>'+esc(r.name)+'</b><small>'+esc(r.ref)+'</small>','trav')+'</td><td>'+esc(r.country)+'</td><td>'+remaining(r)+'</td><td>'+(r.cancelPending?'ESSAFARIA':stage[r.status].who)+'</td><td class="time">'+localDate(r)+'</td><td>'+ib('case:'+r.ref,'ArrowUpRight','Ouvrir '+r.ref,18)+'</td></tr>').join('')+'</tbody></table>';
 }
 function renderCases(){
- caseOrder=prefs3.sort||'priority';
+ const saved=casePosition;casePosition=null;
+ const resume=saved&&saved.ref===chosen&&saved.selection===JSON.stringify(filters)&&saved.preference===prefs3.sort&&!recentReceipt35;
+ caseOrder=recentReceipt35?'recent':resume?saved.sort:prefs3.sort||'recent';
+ const scopes=[['all','Tous'],['active','En cours'],['todo','À compléter']].map(([key,label])=>
+  action('dsScope:'+key,'<span>'+label+'</span><bdi>0</bdi>','dsScope','data-ds-scope="'+key+'" aria-pressed="false" aria-controls="caseTable"')
+ ).join('');
  view.innerHTML='<section class="desk"><div class="deskTop">'+returnButton33()+'<h1>Dossiers</h1><div class="deskAct"><span id="returnView36"></span>'+draftButton36()+action('dsMode',icon('ListChecks',20)+'<span id="dsModeTxt">Sélectionner</span>','sbtn')+action('menu:country',icon('Plus',21)+'Nouvelle demande','btn primary','aria-expanded="false"')+'</div></div>'+
  '<div class="query">'+searchField('caseSearch','Nom, passeport ou référence',filters.search)+
  action('caseStatus',icon('ListFilter',19)+'<span id="statusval"></span>'+icon('ChevronDown',16),'qbutton','aria-expanded="false"')+
@@ -173,19 +196,47 @@ function renderCases(){
  action('range',icon('CalendarDays',18)+'<span id="dateval"></span>'+icon('ChevronDown',16),'qbutton','aria-expanded="false"')+
  action('dsFilters',icon('SlidersHorizontal',18)+'<span id="dsAdvanced">Filtres</span>','qbutton','aria-label="Filtres avancés"')+
  action('resetFilters',icon('RotateCcw',18),'resetq','id="resetFilters" aria-label="Effacer les filtres" title="Effacer les filtres"')+'</div>'+
- '<div class="workspace"><section class="inbox" aria-label="Liste des dossiers"><div class="queueHead"><div role="status" aria-live="polite" aria-atomic="true"><strong id="count"></strong><span id="plural"></span></div>'+action('order','<span id="sortby"></span>'+icon('ArrowDownWideNarrow',17),'tiny','aria-expanded="false"')+'</div><div id="dsSelect" role="status" aria-live="polite"></div><div id="caseTable" role="group" aria-label="Liste des dossiers"></div><div id="dsPage"></div></section><section id="record" aria-label="Dossier sélectionné"></section></div></section>';
- updateTable(true)
+ '<div class="workspace"><div class="queueHead dsListHead"><div class="dsScopes" role="group" aria-label="Dossiers">'+scopes+'</div>'+
+ '<div class="dsResultCount" role="status" aria-live="polite" aria-atomic="true"><strong id="count"></strong><span id="plural"></span></div>'+
+ action('order','<span id="sortby"></span>'+icon('ArrowDownWideNarrow',17),'tiny','aria-expanded="false" aria-label="Trier les dossiers"')+'</div>'+
+ '<section class="inbox" aria-label="Liste des dossiers"><div id="dsSelect" role="status" aria-live="polite"></div><div id="caseTable" role="group" aria-label="Liste des dossiers"></div><div id="dsPage"></div></section><section id="record" aria-label="Dossier sélectionné"></section></div></section>';
+ const restore=()=>{
+   if(!resume||route!=='cases'||chosen!==saved.ref||dsPage!==saved.page||id('caseTable').dataset.ids!==saved.ids)return;
+   id('caseTable').scrollTop=saved.top;id('record').scrollTop=saved.detail;
+   window.scrollTo(0,saved.y)
+ };
+ if(filters.search)searchPassport(id('caseSearch'),()=>{if(resume&&!chosen)chosen=saved.ref;updateTable();restore()});
+ updateTable(true);restore()
 }
-const orderOpts={priority:'Priorité',recent:'Plus récents',name:'Nom du voyageur'};
+const orderOpts={recent:'Plus récents',priority:'Priorité',name:'Nom du voyageur'};
 const statusOpts={all:'Tous les statuts',replace:'À compléter',ready:'Visa disponible',sent:'Demande reçue',review:'En préparation',filed:'Demande déposée',approved:'Approuvé',refused:'Refusé',cancelled:'Annulé',draft:'Brouillon'};
 function dateText(){
  const short=d=>shortDay(d);
  return filters.from&&filters.to?(filters.from===filters.to?when(filters.from):short(filters.from)+' – '+when(filters.to)):filters.from?'Depuis le '+short(filters.from):filters.to?'Au '+short(filters.to):filters.filed?'Date d’envoi':'Période'
 }
-function ordered(){
- const list=filterList(filters).filter(r=>filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status));
- const rank=r=>caseOrder==='priority'?(dsTodo(r)?0:r.status==='ready'?1:2):0;
- return list.sort((a,b)=>caseOrder==='name'?a.name.localeCompare(b.name,'fr'):rank(a)-rank(b)||(b.day+b.time).localeCompare(a.day+a.time))
+// Compare full instants before pagination; the minute shown on a row is only a label.
+function dsRecent(a,b){
+ const activity=r=>r.activityMs||Date.parse(r.activity)||Date.parse(r.submitted||r.created)||0;
+ const sent=r=>r.sentMs||Date.parse(r.submitted||r.created)||0;
+ return activity(b)-activity(a)||sent(b)-sent(a)||String(b.id||b.ref).localeCompare(String(a.id||a.ref))
+}
+function dsScopeCounts(pool){
+ const counts={all:pool.length,active:0,todo:0};
+ for(const r of pool){
+  if(dsScopeMatch(r,'active'))counts.active++;
+  if(dsTodo(r))counts.todo++;
+ }
+ return counts
+}
+function ordered(pool=filterList({...filters,scope:'all'})){
+ const list=pool.filter(r=>dsScopeMatch(r,filters.scope)&&
+   (filters.status==='all'||(filters.status==='replace'?dsTodo(r):r.status===filters.status)));
+ // Prioritise only requests that still need an agency response.
+ return list.sort((a,b)=>{
+   if(caseOrder==='name')return a.name.localeCompare(b.name,'fr')||dsRecent(a,b);
+   if(caseOrder==='priority'&&dsTodo(a)!==dsTodo(b))return dsTodo(a)?-1:1;
+   return dsRecent(a,b)
+ })
 }
 const dsNeeds=r=>r.needs||[];
 function dsLabel(r){
@@ -221,12 +272,20 @@ function dsSelection(){
 }
 function updateTable(reveal=false){
  if(route!=='cases'||!id('record'))return;
- let list=ordered(),f=filters;
+ const f=filters,pool=filterList({...f,scope:'all'}),list=ordered(pool),counts=dsScopeCounts(pool);
+ const scope=f.scope||'all';
+ for(const button of qa('[data-ds-scope]')){
+   const key=button.dataset.dsScope;
+   button.setAttribute('aria-pressed',String(scope===key));
+   q('bdi',button).textContent=String(counts[key])
+ }
  const was=id('count').textContent;
  if(was!==''&&was!==String(list.length)&&document.activeElement!==id('caseSearch'))dsPop34(id('count'));
  id('count').textContent=list.length;id('plural').textContent=list.length>1?' dossiers':' dossier';id('sortby').textContent=orderOpts[caseOrder];
- const extra=f.scope&&f.scope!=='all';viewShortcut36();
- for(let [k,txt,sel] of [['statusval',statusOpts[f.status],f.status!=='all'],['destval',f.country||'Destination',f.country],['dateval',dateText(),f.from||f.to],['dsAdvanced',extra?dsScopes[f.scope]:'Filtres',extra||f.filed]]){
+ const extra=scope!=='all',advanced=extra&&scope!=='active'&&scope!=='todo';
+ q('.dsResultCount').classList.toggle('dsCountVisible',advanced||f.status!=='all');
+ viewShortcut36();
+ for(let [k,txt,sel] of [['statusval',statusOpts[f.status],f.status!=='all'],['destval',f.country||'Destination',f.country],['dateval',dateText(),f.from||f.to],['dsAdvanced',advanced?dsScopes[scope]:'Filtres',advanced||f.filed]]){
   id(k).textContent=txt;id(k).parentElement.title=k==='dateval'?(filters.filed?'Date d’envoi':'Dernière activité'):txt;id(k).parentElement.classList.toggle('filtered',!!sel)
  }
  const field=id('caseSearch');
@@ -247,7 +306,7 @@ function updateTable(reveal=false){
  id('dsPage').innerHTML=dsPages(list.length,dsPage,'dsPage');dsSelection();
  if(!list.length){id('record').innerHTML=emptyResults(f.status==='replace'&&nActive()===0);return}
  if(change)queue.scrollTop=reveal?oldY:0;
- selectRecord(chosen,true)
+ selectRecord(chosen,change||!reveal)
 }
 function selectRecord(ref,reveal){
  chosen=ref;let scroll=id('caseTable');
@@ -705,15 +764,33 @@ function onDeskAction(b,a,v,inside){
   if(route!=='cases'){capture33();prevView=route}
   if(!b.closest('.topnav')){filters=newState();chosen='';dsPage=0;dsMulti=false;dsSel.clear();dsBatch=false}
  }
- if(a==='range'&&route==='cases'){if(popup)closePop(false,true);openRangeCalendar(b,{from:filters.from,to:filters.to,onSelect:(from,to)=>{filters.from=from;filters.to=to;updateTable()}});return true}
+ if(a==='range'&&route==='cases'){if(popup)closePop(false,true);openRangeCalendar(b,{from:filters.from,to:filters.to,onSelect:(from,to)=>{filters.from=from;filters.to=to;restartCases()}});return true}
  if((a==='caseStatus'||a==='order')&&route==='cases'){
  if(anchor===b){closePop(true);return true}
- const order=a==='order',opts=order?orderOpts:statusOpts,sel=order?caseOrder:filters.status,pool=filterList(filters);
+ const order=a==='order',opts=order?orderOpts:statusOpts,sel=order?caseOrder:filters.status,pool=filterList({...filters,scope:'all'});
  let content=Object.entries(opts).map(([k,label])=>action((order?'setorder:':'status:')+k,
  (k!=='all'&&!order?'<i style="color:'+stage[k].tone+'">'+icon(stage[k].sign,18)+'</i>':'')+'<span>'+label+'</span>'+(order?'':'<small>'+pool.filter(r=>k==='all'||(k==='replace'?dsTodo(r):r.status===k)).length+'</small>')+(k===sel?icon('Check',17):''),'pick chooseItem'+(k===sel?' selected':''))).join('');
  pop(b,a,content,order?257:307);return true
  }
- if((a==='setorder'||a==='status')&&route==='cases'){closePop(true,true);if(a==='setorder'){prefs3.sort=caseOrder=v;persistPreferences().catch(e=>reportFailure(e))}else filters.status=v;chosen='';updateTable();return true}
+ if(a==='dsScope'&&route==='cases'&&['all','active','todo'].includes(v)){
+   // The three tabs are shortcuts across statuses. Retain search, destination and dates.
+   filters.scope=v;filters.status='all';restartCases();return true
+ }
+ if((a==='setorder'||a==='status')&&route==='cases'){
+   closePop(true,true);
+   if(a==='setorder'){
+     const previous=prefs3.sort;
+     prefs3.sort=caseOrder=v;
+     persistPreferences().catch(e=>{
+       if(prefs3.sort===v){prefs3.sort=previous;caseOrder=previous||'recent';if(route==='cases')updateTable(true)}
+       reportFailure(e)
+     })
+   }else{
+     filters.status=v;
+     if(v!=='all')filters.scope='all'
+   }
+   restartCases();return true
+ }
  if(a==='returnHome'){go('home');window.scrollTo(0,homeScroll);return true}
  if(a==='pick'&&route==='cases'){if(v!==chosen){selectRecord(v,false);selectedLink('cases',getCase(v)?.id)}return true}
  if(a==='jumpFiles'){
@@ -723,15 +800,15 @@ function onDeskAction(b,a,v,inside){
  }
  if(a==='files'&&route==='cases'){filesExpanded=!filesExpanded;b.setAttribute('aria-expanded',String(filesExpanded));q('.docpile').hidden=!filesExpanded;return true}
  if(a==='rowmenu'&&route==='cases'){dsRowMenu(b,getCase(v));return true}
- if(a==='resetFilters'&&route==='cases'){chosen='';filters=newState();updateTable();dsFocus34(id('caseSearch'));return true}
+ if(a==='resetFilters'&&route==='cases'){filters=newState();restartCases();dsFocus34(id('caseSearch'));return true}
  if(!a.startsWith('ds')&&a!=='reprompt')return false;
  if(inside)closePop(true,true);
  const r=v?getCase(v.split('_')[0]):null;
  switch(a){
  case 'dsHelp':helpContact3(r.ref);break;
  case 'dsFilters':dsFilterPanel();break;
- case 'dsApply':{const write=id('keep36')?.checked;filters.scope=id('dsScope').value;filters.filed=id('dsField').value==='filed';prefs3.density=id('dsDensity').value;if(write)rememberView36();closeDrawer(false);chosen='';updateTable();if(write)toast('Vue enregistrée pour cette session');break}
- case 'dsClear':filters=newState();closeDrawer(false);chosen='';updateTable();dsFocus34(id('caseSearch'));break;
+ case 'dsApply':{const write=id('keep36')?.checked;filters.scope=id('dsScope').value;filters.filed=id('dsField').value==='filed';prefs3.density=id('dsDensity').value;if(write)rememberView36();closeDrawer(false);restartCases();if(write)toast('Vue enregistrée pour cette session');break}
+ case 'dsClear':filters=newState();closeDrawer(false);restartCases();dsFocus34(id('caseSearch'));break;
  case 'dsMode':dsMulti=!dsMulti;dsSel.clear();updateTable(true);break;
  case 'dsSelectPage':{
   const boxes=qa('[data-dsbox]'),select=boxes.some(c=>!c.checked);

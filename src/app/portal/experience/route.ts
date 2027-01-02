@@ -31,6 +31,43 @@ export async function GET(request:Request){
   return new Response(`<!DOCTYPE html><html lang="${locale}" dir="${locale==="ar"?"rtl":"ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>ESSAFARIA Visa OS · Panorama 03.6</title>
 <link rel="preload" as="script" href="${experiencePath}/script" nonce="${nonce}">
 ${art.style}<style>
+.desk .workspace { grid-template-rows:auto minmax(0,1fr) }
+.desk .queueHead.dsListHead { grid-column:1/-1; display:flex; align-items:center; flex-wrap:nowrap; gap:16px; padding:0; min-height:0; border-block-end:1px solid var(--line) }
+.desk .workspace .inbox { padding-block-start:10px }
+.desk .dsScopes { display:flex; align-items:stretch; gap:clamp(16px,2vw,32px); margin-inline-end:auto }
+.desk .dsScope { position:relative; display:flex; align-items:center; justify-content:center; gap:8px; min-height:52px; padding:0 3px; color:#526379; font-size:15px; font-weight:600; line-height:1.35; background:none; border:0; border-radius:0; cursor:pointer }
+.desk .dsScope bdi { color:inherit; font-size:14px; font-weight:550; font-variant-numeric:tabular-nums }
+.desk .dsScope:hover,.desk .dsScope[aria-pressed=true] { color:#0b263d }
+.desk .dsScope[aria-pressed=true]::after { content:""; position:absolute; inset-inline:0; inset-block-end:-1px; height:3px; border-radius:2px; background:currentColor }
+.desk .dsScope:focus-visible { outline:2px solid #12588f; outline-offset:-3px; border-radius:4px }
+.desk .dsListHead .tiny { flex:none; min-height:44px; margin:0; padding-inline:6px; font-weight:600 }
+.desk .dsResultCount { font-size:14px; font-variant-numeric:tabular-nums }
+.desk .dsResultCount:not(.dsCountVisible) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+@media(max-width:960px){
+ .desk .workspace { grid-template-rows:auto auto }
+ .desk .dsScope { min-height:48px }
+ .desk .dsListHead .dsResultCount { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+}
+@media(max-width:700px){
+ .desk .queueHead.dsListHead { gap:4px }
+ .desk .dsScopes { flex:1; gap:5px; justify-content:space-around }
+ .desk .dsScope { flex-direction:column; gap:1px; padding:5px 2px; min-height:52px; font-size:14px }
+ .desk .dsScope bdi { font-size:13px }
+ .desk .dsListHead .tiny { min-width:40px; justify-content:center }
+ .desk .dsListHead #sortby { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+ .desk .workspace .inbox { max-height:clamp(300px,46dvh,430px); padding-inline:0; border-inline:0 }
+}
+@media(max-width:430px){
+ body[data-route=cases] .shell #top .topnav { max-width:100%; gap:clamp(1px,1vw,4px); justify-content:space-between }
+ body[data-route=cases] .shell #top .topnav button { padding-inline:1px; font-size:clamp(12px,3.6vw,14px) }
+ .desk .dsPages .ico-btn { min-width:44px; min-height:44px; flex:none }
+ .desk .dsPages { padding-inline:0; gap:4px }
+ .desk .dsPages span { min-width:0; text-align:center }
+}
+@media(max-width:365px){
+ .desk .dsScope { font-size:13px; padding-inline:0 }
+ .desk .dsScopes { gap:3px }
+}
 .rec .caseTracking { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; margin-block:8px 12px; color:#526379; font-size:14px; line-height:1.5 }
 .rec .caseTracking strong { display:inline-flex; align-items:center; gap:6px; color:#99400e; font-weight:600; margin-inline-start:auto }
 .queueRow time .caseLate { color:#99400e; font-size:13px; font-weight:600 }

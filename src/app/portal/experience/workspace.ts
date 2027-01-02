@@ -21,7 +21,14 @@ import { publicContactDetails } from "@/lib/public-contact";
 import { catalogueForWorkspace } from "./catalogue";
 import { assertMember,dossiersFor,peopleFor,type Member } from "./dossiers";
 
-export const orderCookie="evos_panorama_sort";
+// The former preference was often saved as "priority" by unrelated settings.
+// Honour explicit new choices and keep previously selected alphabetical lists.
+export const orderCookie="evos_panorama_sort_v2";
+export function agencyOrder(memberId:string,current?:string,legacy?:string) {
+  if(current===memberId+".priority")return "priority";
+  if(current===memberId+".name"||(!current&&legacy===memberId+".name"))return "name";
+  return "recent";
+}
 export const soundCookie="evos_agency_panorama_sound";
 export function canReadLedger(member:Member){
   return hasPermission(member,"wallet.view.own")&&hasPermission(member,"transactions.view.own");
@@ -159,8 +166,8 @@ export async function readWorkspace(member:Member,lang?:string,complete=false){
       post:hasPermission(member,"communications.post.agency"),vault:vaultEnabled(),groups:canAccessGroups(member),
       maxParty:canAccessGroups(member)?GROUP_MAX:1},
     preferences:{...prefs,lang:locale,
-      sort:store.get(orderCookie)?.value===member.id+".name"?"name":
-        store.get(orderCookie)?.value===member.id+".recent"?"recent":"priority",favorites:prioritizeFavorites(prefs.favorites,ids,ids),
+      sort:agencyOrder(member.id,store.get(orderCookie)?.value,store.get("evos_panorama_sort")?.value),
+      favorites:prioritizeFavorites(prefs.favorites,ids,ids),
       sound:store.get(soundCookie)?.value===member.id},
     nationalities:NATIONALITIES.map(n=>[n.code,nationalityLabel(n.code,"fr"),nationalityLabel(n.code,"en"),nationalityLabel(n.code,"ar")]),
     agency,contact:contact??{email:"",phone:"",address:"",officeHours:"",social:{}},cases,people,

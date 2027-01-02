@@ -276,7 +276,7 @@ function viewShortcut36(){
 function useView36(){
  if(!savedView36)return;
  const active=viewIsSet36();
- const next=active?beforeView36||{filters:newState(),density:'standard',order:'priority'}:savedView36;
+ const next=active?beforeView36||{filters:newState(),density:'standard',order:prefs3.sort||'recent'}:savedView36;
  beforeView36=active?null:snapView36();
  filters={...next.filters};prefs3.density=next.density;caseOrder=next.order;
  chosen='';dsPage=0;updateTable(true);if(keyMode)dsFocus34(q('.savedFilter36'))

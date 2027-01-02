@@ -39,7 +39,10 @@ function go(where){
  if(where!=='cases')recentReceipt35=null;
  const before=sectionStart34(),from=route;
  qa('.handover').forEach(el=>el.remove());if(where==='success'&&window.resetHome32)resetHome32();
- if(route==='cases'&&chosen&&where!=='cases')lastSeen3=chosen;
+ if(route==='cases'&&where!=='cases'){
+   if(chosen)lastSeen3=chosen;
+   rememberCasePosition()
+ }
  if(route==='visa'&&where!=='visa'&&window.rememberVisa3)window.rememberVisa3();
 
  closePop();closeDrawer(false);clearTimeout(heroTimer);hideAlert34();if(window.dismissCalendar)window.dismissCalendar();route=where;
@@ -154,7 +157,7 @@ function handle(e){
  case 'case':showCase(v);break;
  case 'copy':copyRef(v);break;
  case 'tab':filters.status=v;updateTable();if(keyMode)q('#tabs .active').focus();break;
- case 'dest':filters.country=v;updateTable();break;
+ case 'dest':filters.country=v;restartCases();break;
  case 'resetFilters':
    if(route==='cases')filters=newState();else homeFilters=newState();
    id('caseSearch').value='';id('caseSearch').dispatchEvent(new Event('input',{bubbles:true}));break;
@@ -176,7 +179,10 @@ function boot(){
  document.addEventListener('input',e=>{
  if(!isFormControl(e.target))return;
  let el=e.target,d=el.closest('.find');if(d){d.classList.toggle('filled',!!el.value);if(q('.ico-btn',d))q('.ico-btn',d).hidden=!el.value}
- if(el.id==='caseSearch'){(route==='home'?homeFilters:filters).search=el.value;searchPassport(el,()=>updateTable());updateTable()}
+ if(el.id==='caseSearch'){
+  (route==='home'?homeFilters:filters).search=el.value;
+  searchPassport(el,()=>updateTable());restartCases()
+ }
 
  });
  document.addEventListener('keydown',e=>{

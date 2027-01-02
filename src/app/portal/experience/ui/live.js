@@ -71,6 +71,7 @@ function readCases(items){
     });
     const cancel=r.cancellations[0];
     return {...r,status:agencyStage(r),program:offer?.name||r.program,dsid:i+1,needs,decision,fileMeta,versions,
+      activityMs:Date.parse(r.activity),sentMs:Date.parse(r.submitted||r.created),
       validFrom:decision?.validity?.from,validTo:decision?.validity?.until,
       files:fileMeta.map(d=>d.name),day:isoDay(r.activity),time:timeOf(r.activity),
       filed:isoDay(r.submitted||r.created),nationality:nationalityName(r.nationality),

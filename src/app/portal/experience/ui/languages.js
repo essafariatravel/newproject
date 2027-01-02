@@ -11,6 +11,8 @@
  extend(`
 Accueil|Home|الرئيسية
 Dossiers|Cases|الملفات
+Liste des dossiers|Case list|قائمة الملفات
+Trier les dossiers|Sort cases|ترتيب الملفات
 Voyageurs|Travellers|المسافرون
 Messages|Messages|الرسائل
 Plus|More|المزيد

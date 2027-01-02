@@ -20,7 +20,7 @@ function choose3(opt={}){if(window.selectCountry3)return selectCountry3(opt);lau
 function finishVisa(done){
  const total=done.reduce((amount,r)=>amount+Number(r.price),0);
 
- let r=done[0];chosen=r.ref;lastSeen3=r.ref;
+ const r=[...done].sort(dsRecent)[0];chosen=r.ref;lastSeen3=r.ref;
  activeOpt3={};window.nextVisa3={};brief3={country:r.country,program:r.program};
  resetHome32();homeFilters=newState();filters=newState();dsMulti=false;dsSel.clear();dsPage=0;dsBatch=false;
  prevView='home';homeScroll=0;context33=null;
