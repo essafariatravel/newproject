@@ -5,7 +5,7 @@ import {hasPermission} from "@/lib/rbac";
 import {AppError,isAgencyRole,type AuthUser} from "@/lib/types";
 import {directorySort,uuid,passportKey,normalizedQuery,pageNumber,minimumExpiry,reusableDocument,tripSpecificDocument,hubEnabled,nameKey,type ReuseFile} from "./traveller-hub-policy";
 import {vaultOptions,vaultList} from "./traveller-vault";
-import {autoEligible,vaultEnabled,sameDeclaredIdentity,type TravellerIdentity} from "./traveller-hub-policy";
+import {autoEligible,vaultEnabled,sameDeclaredIdentity,type TravellerIdentity,type TravellerSource} from "./traveller-hub-policy";
 import {algeriaToday} from "./travel-deadline";
 export type Actor=AuthUser&{agencyId:string};
 export function scope(user:Actor){if(!hubEnabled()||!isAgencyRole(user.role)||!uuid(user.agencyId)||user.userStatus!=="ACTIVE"||user.agencyStatus!=="ACTIVE"||user.mustChangePassword||!hasPermission(user,"applicants.view.all"))throw Error("Traveller access denied");return user.agencyId}
@@ -75,7 +75,7 @@ export async function changedProfiles(user:Actor,profiles:SelectedIdentity[]){
  }).map(p=>p.id);
 }
 
-export async function repeatSource(user:Actor,id:string){
+export async function repeatSource(user:Actor,id:string):Promise<TravellerSource|null>{
  const profile=await travellerProfile(user,id);if(!profile||profile.anchor.archived_at||!hasPermission(user,"applications.create"))return null;
  const a=profile.anchor;
  const documents=hasPermission(user,"documents.upload.own")?await travellerDocuments(user,profile):[];
